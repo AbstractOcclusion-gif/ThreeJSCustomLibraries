@@ -145,7 +145,7 @@ test('a tunnel dug from a full pit to an empty one carries its water over, and n
   for (let step = 0; step < 120 * 60; step++) { section.step(STEP); most = Math.max(most, drops.count); assert.ok(Math.abs(section.balance) < 1e-6, `balance ${section.balance}`); }
   assert.ok(most > 5, 'drops ran through the tunnel');
   assert.ok(empty.volume > .4, `the empty pit took water: ${empty.volume}`);
-  // shortcut: water only runs down a tunnel, a drowned far end does not push back; upgrade with the pooling work.
+  assert.ok(empty.level <= full.level + .03, `the lower pit does not end above the other: ${empty.level} and ${full.level}`);
   assert.ok(full.level < 1.5, `the full pit fell toward the tunnel's mouth: ${full.level}`);
 });
 

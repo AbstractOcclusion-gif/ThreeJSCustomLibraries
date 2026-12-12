@@ -30,6 +30,7 @@ const VIEW = Object.freeze({fov: 30, target: [0, .1, 0], elevation: .16, margin:
 const TAP_SPLASH = Object.freeze({radius: .45, foamRadius: 1.5, foamAmount: 1.1});   // a tap on the water, as on the Pond page
 // The critter's digging: the disc it opens (m) and how far ahead of itself, the way it is steered.
 const DIG = Object.freeze({radius: .36, reach: .2});
+const DROP_LANDING = Object.freeze({minSpeed: 1, fullSpeed: 6, strength: .3, foamRadius: .35, depth: .3});
 const BUCKET = Object.freeze({volume: .4, x: -4.4, strength: .9, radius: .7});       // m3 thrown into the pond at x
 
 const renderer = benchRenderer();
@@ -66,7 +67,6 @@ const spill = section.addSpill({id: 'fall', from: pond, to: pool, at: LIP.at, si
 const cistern = section.addBasin({id: 'cistern', x: CISTERN.x, bedAt: bed.bedAt});
 const pipe = section.addPipe({id: 'pipe', from: pool, to: cistern, height: PIPE.height, bore: PIPE.bore});
 const fixed = createFixedStep();
-const dropsView = createDropsView({scene, camera, drops: section.setSoil(soil), front: SECTION.z[1]});
 
 // How the basins are drawn. 'per basin': each has its own inland surface, so its own capture and caustic map: the
 // sharpest light, for a level of one or two basins. 'shared': one surface draws them all, for a level of many (a
@@ -81,6 +81,14 @@ const sectionViews = (surfaces === 'shared' ? [basins] : basins.map(basin => [ba
   .map(group => createSectionView({renderer, scene, camera, sky, basins: group, z: SECTION.z}));
 const views = sectionViews.flatMap(view => view.views);
 const [pondView, poolView] = views;
+// Water coming out of the dug ground onto a basin stirs it where it lands, from minSpeed (m/s) up; water that
+// joins it more than `depth` m under its surface leaves the surface alone.
+const dropsView = createDropsView({scene, camera, front: SECTION.z[1], drops: section.setSoil(soil, {onTaken(basin, x, y, speed) {
+  if (speed < DROP_LANDING.minSpeed || basin.level - y > DROP_LANDING.depth) return;
+  const view = views.find(candidate => candidate.basin === basin), strength = Math.min(speed / DROP_LANDING.fullSpeed, 1) * DROP_LANDING.strength;
+  view.ripples.splash(x, 0, strength);
+  view.foamLayer.deposit(x, 0, DROP_LANDING.foamRadius, strength);
+}})});
 // The particles fade against what the pool's surface captured: the foot of the fall is theirs.
 const poolSurface = sectionViews.find(view => view.views.includes(poolView)).water;
 const fxScene = new THREE.Scene();

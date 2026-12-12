@@ -5,10 +5,11 @@ const SPEED_FLOOR_CELLS = 1;   // the least depth a breach is given, in cells: w
 
 // Returns {cells (x, y, direction along x, flattened), rate (m3/s out in the last step), step(dt)}.
 export function createBreaches({basin, soil, drops, thickness, gravity}) {
-  const {cell} = soil, cells = [];
+  const {cell} = soil, cells = [], room = 2 * drops.settings.radius;
   let seen = '', owed = 0, next = 0, rate = 0;
   const wet = (x, y) => x >= basin.x[0] && x <= basin.x[1] && y >= basin.bedAt(x) && y < basin.level;
-  // Every open cell beside one of the basin's water cells that is not its water: under an overhang, or past its ends.
+  // Every open cell beside one of the basin's water cells that is not its water (under an overhang, or past its
+  // ends) with room for a drop behind it: a dent in a wall is not a way out.
   function find() {
     cells.length = 0;
     const level = basin.level;
@@ -16,7 +17,7 @@ export function createBreaches({basin, soil, drops, thickness, gravity}) {
       for (let y = basin.bedAt(x) + cell / 2; y < level; y += cell) {
         for (const side of [-1, 1]) {
           const beside = x + side * cell;
-          if (!soil.isGround(beside, y) && !wet(beside, y)) cells.push(beside, y, side);
+          if (!soil.isGround(beside, y) && !wet(beside, y) && !soil.isGround(beside + side * room, y)) cells.push(beside, y, side);
         }
       }
     }
@@ -36,7 +37,7 @@ export function createBreaches({basin, soil, drops, thickness, gravity}) {
       let refused = 0;
       while (owed >= drops.volume && basin.volume >= drops.volume && refused < open) {
         const at = (next++ % open) * 3, speed = Math.sqrt(2 * gravity * Math.max(basin.level - cells[at + 1], SPEED_FLOOR_CELLS * cell));
-        if (!drops.add(cells[at], cells[at + 1], cells[at + 2] * speed, 0)) { refused++; continue; }
+        if (!drops.add(cells[at], cells[at + 1], cells[at + 2] * speed, 0, basin)) { refused++; continue; }
         refused = 0;
         basin.add(-drops.volume);
         owed -= drops.volume; rate += drops.volume / dt;

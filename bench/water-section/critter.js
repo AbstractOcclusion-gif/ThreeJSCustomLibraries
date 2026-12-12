@@ -23,7 +23,9 @@ const ENTRY = Object.freeze({minSpeed: 1.2, fullSpeed: 7, weakest: .15, radius: 
 // The wake: the Interactable drops heights (m) on a sim window; a ripple field takes splashes instead, of this much
 // strength per m of height, over `radius` balls. One drop every `along` balls of travel and `plunge` balls of dive:
 // wide enough apart that the wake depends on the distance covered, not on the frame rate.
-const WAKE = Object.freeze({splashPerMetre: 3, radius: 1.2, along: .5, plunge: .2});
+// Deeper than `depth` balls under the level it leaves the surface alone: a long dive (down a dug shaft) would
+// otherwise keep denting it, and the dent takes the ball's float away.
+const WAKE = Object.freeze({splashPerMetre: 3, radius: 1.2, along: .5, plunge: .2, depth: 2});
 const AIR_DAMPING = Object.freeze({linear: .01, angular: .35});   // Cannon dampings of the ball out of the water
 
 // ground: the BufferGeometry of the slab's ground. probes: createSectionProbes(). onSplash(view, x, z, strength,
@@ -92,7 +94,7 @@ export function createCritter({scene, ground, probes, gravity, onSplash, ...over
     update() {
       mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion);
       view = probes.viewAt(body.position.x, body.position.z);
-      if (view && settings.wake > 0) interactable.update(wakeWindow, view.basin.level);
+      if (view && settings.wake > 0 && view.basin.level - body.position.y < radius * WAKE.depth) interactable.update(wakeWindow, view.basin.level);
       else interactable.tracking = false;
     },
     dispose() { buoyancy.dispose(); scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); },
