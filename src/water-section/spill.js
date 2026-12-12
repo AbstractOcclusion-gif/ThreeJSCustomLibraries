@@ -2,6 +2,8 @@
 // broad crest: the sheet thins to the critical depth, CRITICAL_SHARE of the head, and leaves at the speed of a wave
 // of that depth. The water in the air belongs to the link until it lands (`inFlight`), so nothing is lost on the way.
 // When the lower basin stands above the sill the two share one surface: the flow then only evens their levels out.
+import {evening} from './basin.js';
+
 const CRITICAL_SHARE = 2 / 3;   // critical depth over a broad crest, as a share of the head
 // Steps the falling water can be held for: a delay line, one slot per fixed step (8.5 s of fall at 1/120 s).
 // A longer fall lands at the end of the line.
@@ -16,10 +18,13 @@ export function createSpill({id, from, to, at, sill, direction = 1, width, thick
   if (!(width > 0)) throw new RangeError(`Spill ${id}: width is above 0`);
   const falling = new Float64Array(FALL_SLOTS);
   const impact = {x: at, y: sill, speed: 0};
-  let cursor = 0, inFlight = 0, rate = 0, landing = 0, head = 0, lipSpeed = 0, fallSeconds = 0;
+  let cursor = 0, inFlight = 0, rate = 0, landing = 0, head = 0, lipSpeed = 0, fallSeconds = 0, open = 1;
 
   return {
     id, from, to, at, sill, direction, width, impact,
+    // Its gate: the share of the sill left open, 0 to 1.
+    get open() { return open; },
+    set open(share) { if (!(share >= 0 && share <= 1)) throw new RangeError(`Spill ${id}: open is 0 to 1`); open = share; },
     get rate() { return rate; },                 // m3/s leaving over the sill in the last step
     get landing() { return landing; },           // m3/s reaching the lower basin in the last step
     get inFlight() { return inFlight; },         // m3 in the air
@@ -35,13 +40,12 @@ export function createSpill({id, from, to, at, sill, direction = 1, width, thick
       const lower = to.level, backedUp = lower >= sill;
       head = Math.max(0, from.level - Math.max(sill, lower));
       rate = lipSpeed = fallSeconds = 0;
-      if (head > 0) {
+      if (head > 0 && open > 0) {
         const critical = CRITICAL_SHARE * head;
         lipSpeed = Math.sqrt(gravity * critical);
-        const upperWidth = from.surfaceWidth, lowerWidth = to.surfaceWidth;
         // No more than the sill lets go; backed up, no more than what brings both to one level.
-        const most = backedUp ? head * thickness * upperWidth * lowerWidth / (upperWidth + lowerWidth) : from.volumeAbove(sill);
-        const moved = -from.add(-Math.min(lipSpeed * critical * width * dt, most));
+        const most = backedUp ? evening(from, to, head, thickness) : from.volumeAbove(sill);
+        const moved = -from.add(-Math.min(open * lipSpeed * critical * width * dt, most));
         rate = moved / dt;
         if (backedUp) to.add(moved);
         else {

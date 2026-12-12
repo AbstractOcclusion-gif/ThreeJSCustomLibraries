@@ -14,16 +14,20 @@ export function critterControls(gui, critter) {
 }
 
 // state: {tap, drain} in L/s. actions: {label: function}. Returns {folder, refresh()}: refresh rewrites the readings.
-export function sectionControls(gui, {state, section, pond, pool, spill, quality, setQuality, actions}) {
+export function sectionControls(gui, {state, section, pond, pool, cistern, spill, pipe, gate, quality, setQuality, actions}) {
   const folder = gui.addFolder('Section · volumes and fall');
   folder.add({quality: 'high'}, 'quality', Object.keys(quality)).name('Quality').onChange(setQuality);
   folder.add(state, 'tap', 0, 600, 5).name('Tap into the pond · L/s');
   folder.add(state, 'drain', 0, 600, 5).name('Drain from the pool · L/s');
+  folder.add(state, 'gate', 0, 1, .05).name('Pipe gate (the plate opens it too)');
   for (const [name, action] of Object.entries(actions)) folder.add({[name]: action}, name);
-  const reading = {fps: 0, pond: 0, pool: 0, fall: 0, air: 0, total: 0, balance: 0};
+  const reading = {fps: 0, pond: 0, pool: 0, cistern: 0, pipe: 0, goal: '', fall: 0, air: 0, total: 0, balance: 0};
   folder.add(reading, 'fps').name('Frame rate · fps').disable().listen();
   folder.add(reading, 'pond').name('Pond level · m').disable().listen();
   folder.add(reading, 'pool').name('Pool level · m').disable().listen();
+  folder.add(reading, 'cistern').name('Cistern level · m').disable().listen();
+  folder.add(reading, 'pipe').name('Through the pipe · L/s').disable().listen();
+  folder.add(reading, 'goal').name('Goal · fill the cistern').disable().listen();
   folder.add(reading, 'fall').name('Over the sill · L/s').disable().listen();
   folder.add(reading, 'air').name('In the air · L').disable().listen();
   folder.add(reading, 'total').name('Water in the section · m³').disable().listen();
@@ -34,6 +38,8 @@ export function sectionControls(gui, {state, section, pond, pool, spill, quality
     refresh(fps) {
       if (Number.isFinite(fps)) reading.fps = Math.round(fps);
       reading.pond = round(pond.level, 3); reading.pool = round(pool.level, 3);
+      reading.cistern = round(cistern.level, 3); reading.pipe = round(pipe.rate * LITRES, 1);
+      reading.goal = gate.puzzle.solved ? 'solved' : Math.round(gate.puzzle.progress * 100) + ' %';
       reading.fall = round(spill.rate * LITRES, 1); reading.air = round(spill.inFlight * LITRES, 1);
       reading.total = round(section.volume, 3); reading.balance = round(section.balance * LITRES * LITRES, 3);
     },

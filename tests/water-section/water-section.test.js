@@ -70,6 +70,46 @@ test('a pool that rises above the sill evens out with the pond instead of passin
   assert.ok(Math.abs(section.balance) < 1e-9);
 });
 
+test('a pipe evens two basins out without passing the level, and its gate shuts it', () => {
+  const section = createWaterSection();
+  const high = section.addBasin({id: 'high', x: [0, 4], bedAt: hollow(2, 0), level: 1.8});
+  const low = section.addBasin({id: 'low', x: [4, 8], bedAt: hollow(6, 0), level: .6});
+  const pipe = section.addPipe({id: 'pipe', from: low, to: high, height: .3, bore: .05});
+  pipe.open = 0;
+  for (let step = 0; step < 240; step++) section.step(STEP);
+  assert.equal(pipe.rate, 0);
+  assert.ok(Math.abs(high.level - 1.8) < 1e-9, 'a shut gate passes nothing');
+  pipe.open = 1;
+  let gap = high.level - low.level;
+  for (let step = 0; step < 6000; step++) {
+    section.step(STEP);
+    const next = high.level - low.level;
+    assert.ok(next >= -1e-9 && next <= gap + 1e-9, `gap went from ${gap} to ${next}`);
+    gap = next;
+  }
+  assert.ok(gap < 1e-3);
+  assert.ok(pipe.rate <= 0, 'it ran from `to` to `from`: the higher basin was `to`');
+  assert.ok(Math.abs(section.balance) < 1e-9);
+  assert.throws(() => { pipe.open = 2; }, /open is 0 to 1/);
+});
+
+test('a pipe fills an empty basin from its mouth up, and passes nothing from a mouth left dry', () => {
+  const section = createWaterSection();
+  const full = section.addBasin({id: 'full', x: [0, 4], bedAt: hollow(2, 0), level: 1.5});
+  const empty = section.addBasin({id: 'empty', x: [4, 8], bedAt: hollow(6, 0)});
+  section.addPipe({id: 'pipe', from: full, to: empty, height: 1, bore: .05});
+  for (let step = 0; step < 12000; step++) section.step(STEP);
+  assert.ok(full.level >= 1 - 1e-9, 'the pipe takes nothing from under its mouth');
+  assert.ok(empty.volume > 0 && empty.level <= full.level + 1e-9);
+  assert.ok(Math.abs(section.balance) < 1e-9);
+});
+
+test('a spill half open lets half the flow over', () => {
+  const rateAt = open => { const {section, upper, spill} = cascade(); spill.open = open; section.pour(upper, .2); section.step(STEP); return spill.rate; };
+  assert.ok(Math.abs(rateAt(.5) / rateAt(1) - .5) < 1e-9);
+  assert.equal(rateAt(0), 0);
+});
+
 test('pour and drain are counted, and a drain takes no more than there is', () => {
   const {section, lower} = cascade();
   assert.equal(section.pour(lower, .3), .3);

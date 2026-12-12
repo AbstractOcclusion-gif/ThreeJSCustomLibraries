@@ -2,6 +2,11 @@
 // The section is the play plane, x along and y up; the water is `thickness` m deep across it, so volumes are m3.
 // The ends of the span are walls: water leaves a basin only through its links (spill.js).
 export const BASIN_DEFAULTS = Object.freeze({columns: 64});   // bed samples across the span
+// m3 that brings two basins standing `gap` m apart to one level: what a link between them may move at most.
+export function evening(a, b, gap, thickness) {
+  const widths = a.surfaceWidth + b.surfaceWidth;
+  return widths > 0 ? gap * thickness * a.surfaceWidth * b.surfaceWidth / widths : 0;
+}
 const LEVEL_SEARCH_STEPS = 52;   // halvings when a volume is turned back into its level: past a double's precision
 
 // x: [from, to] (m); bedAt(x) -> bed height (m); thickness (m). Start it with a level or a volume (empty without).

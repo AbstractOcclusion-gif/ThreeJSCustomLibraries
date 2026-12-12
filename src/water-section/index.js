@@ -1,8 +1,9 @@
 // Water section: water as volumes in a side-on section of the world (x along, y up, `thickness` m deep across it).
-// Basins hold it, spills carry it from one to the next, and a ledger shows that none is made or lost on the way.
+// Basins hold it, spills and pipes carry it from one to the next (each with a gate), and a ledger shows that none is made or lost on the way.
 // Pure simulation, no Three: a host draws it with the water module's surfaces and sends its splashes to the particles.
 import {createBasin} from './basin.js';
 import {createSpill} from './spill.js';
+import {createPipe} from './pipe.js';
 
 export {BASIN_DEFAULTS} from './basin.js';
 
@@ -27,7 +28,7 @@ export function createWaterSection(overrides = {}) {
   if (unknown.length) throw new Error('Unknown water section setting: ' + unknown.join(', '));
   const settings = Object.freeze({...WATER_SECTION_DEFAULTS, ...overrides});
   validateWaterSection(settings);
-  const basins = [], spills = [], ids = new Set();
+  const basins = [], spills = [], pipes = [], ids = new Set();
   let started = 0, poured = 0, drained = 0;
   function claim(id) {
     if (typeof id !== 'string' || !id) throw new TypeError('A water section part needs an id');
@@ -38,7 +39,7 @@ export function createWaterSection(overrides = {}) {
   const amount = volume => { if (!(volume >= 0)) throw new RangeError('A poured or drained volume is 0 or more'); return volume; };
 
   return {
-    settings, basins, spills,
+    settings, basins, spills, pipes,
     // {id, x: [from, to], bedAt(x), level | volume, columns}: see basin.js.
     addBasin(options) {
       claim(options.id);
@@ -54,6 +55,13 @@ export function createWaterSection(overrides = {}) {
       spills.push(spill);
       return spill;
     },
+    // {id, from, to, height, bore}: see pipe.js.
+    addPipe(options) {
+      claim(options.id);
+      const pipe = createPipe({...options, from: own(options.from), to: own(options.to), thickness: settings.thickness, gravity: settings.gravity});
+      pipes.push(pipe);
+      return pipe;
+    },
     // Water from outside (a tap, rain) and out of the section (a drain). Both return the m3 really moved.
     pour(basin, volume) { const added = own(basin).add(amount(volume)); poured += added; return added; },
     drain(basin, volume) { const taken = -own(basin).add(-amount(volume)); drained += taken; return taken; },
@@ -61,6 +69,7 @@ export function createWaterSection(overrides = {}) {
     step(dt) {
       if (!(dt > 0)) throw new RangeError('Water section step needs a dt above 0');
       for (const spill of spills) spill.step(dt);
+      for (const pipe of pipes) pipe.step(dt);
     },
     // m3 in the basins and in the air.
     get volume() { return basins.reduce((sum, basin) => sum + basin.volume, 0) + spills.reduce((sum, spill) => sum + spill.inFlight, 0); },

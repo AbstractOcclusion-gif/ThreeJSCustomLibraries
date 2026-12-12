@@ -12,7 +12,8 @@ import {aimRay} from '../kit/input.js';
 import {createBenchPondSettings, waterMaterialControls, pondWindControls} from '../water/controls.js';
 import {splashControls, sprayControls} from '../particles/controls.js';
 import {bindRippleGesture} from '../ripple-gesture.js';
-import {SECTION, POND, POOL, LIP, groundAt, createSectionGround} from './scene.js';
+import {SECTION, POND, POOL, LIP, CISTERN, PIPE, groundAt, createSectionGround} from './scene.js';
+import {createGate} from './gate.js';
 import {createSectionView} from './section-view.js';
 import {createFall} from './fall.js';
 import {createSectionProbes} from './probes.js';
@@ -58,9 +59,11 @@ const section = createWaterSection({thickness: SECTION.z[1] - SECTION.z[0]});
 const pond = section.addBasin({id: 'pond', x: POND.x, bedAt: groundAt, level: POND.level});
 const pool = section.addBasin({id: 'pool', x: POOL.x, bedAt: groundAt, level: POOL.level});
 const spill = section.addSpill({id: 'fall', from: pond, to: pool, at: LIP.at, sill: LIP.sill});
+const cistern = section.addBasin({id: 'cistern', x: CISTERN.x, bedAt: groundAt});
+const pipe = section.addPipe({id: 'pipe', from: pool, to: cistern, height: PIPE.height, bore: PIPE.bore});
 const fixed = createFixedStep();
 
-const view = createSectionView({renderer, scene, camera, sky, basins: [pond, pool], z: SECTION.z}), {views} = view;
+const view = createSectionView({renderer, scene, camera, sky, basins: [pond, pool, cistern], z: SECTION.z}), {views} = view;
 const [pondView, poolView] = views;
 const fxScene = new THREE.Scene();
 const light = {uniforms: {uSunCol: sky.uniforms.uSunCol, uFxAmbient: sky.uniforms.uAmb}, direction: sky.uniforms.uSkySunDir.value, ambient: sky.uniforms.uAmb.value};
@@ -82,10 +85,11 @@ function splashAt(view, x, z, strength, radius) {
   view.foamLayer.deposit(x, z, radius * TAP_SPLASH.foamRadius, strength * TAP_SPLASH.foamAmount);
 }
 
-const state = {...createBenchPondSettings(), planarReflection: {...POND_REFLECTION_DEFAULTS, on: false}, bankFoam: .12, splashFoam: 1, tap: 150, drain: 0};
+const state = {...createBenchPondSettings(), planarReflection: {...POND_REFLECTION_DEFAULTS, on: false}, bankFoam: .12, splashFoam: 1, tap: 150, drain: 0, gate: 0};
 const probes = createSectionProbes({views, z: SECTION.z, rippleStrength: () => state.rippleStrength});
 const critter = createCritter({scene, ground: ground.surface, probes, gravity: section.settings.gravity, onSplash: splashAt});
 const input = createCritterInput(critter);
+const gate = createGate({scene, pipe, cistern, critter, state});
 
 // Low: no light shafts (their pass is skipped) and one screen pixel per CSS pixel. High: the pond page's look.
 const QUALITY = Object.freeze({low: {godRays: 0, pixelRatio: 1}, high: {godRays: state.godRays, pixelRatio: BENCH_PIXEL_RATIO}});
@@ -97,7 +101,7 @@ function setQuality(name) {
 
 const gui = createBenchPanel('Water section');
 stageControls(gui, stage, {wind: false, onChange: () => sky.setEnvironment(stage.environment)}).apply();
-const panel = sectionControls(gui, {state, section, pond, pool, spill, quality: QUALITY, setQuality, actions: {
+const panel = sectionControls(gui, {state, section, pond, pool, cistern, spill, pipe, gate, quality: QUALITY, setQuality, actions: {
   'Throw a bucket in the pond': () => { section.pour(pond, BUCKET.volume); splashAt(pondView, BUCKET.x, 0, BUCKET.strength, BUCKET.radius); },
   'Empty the pool': () => section.drain(pool, pool.volume),
 }});
@@ -137,6 +141,7 @@ startFrameLoop(renderer, (dt, now) => {
     critter.step(step);
   });
   critter.update();
+  gate.update(dt);
   gesture.update(dt);
   fall.update(dt);
   view.update(dt, state.rippleStrength);
@@ -159,6 +164,7 @@ onLeave(() => {
   removeEventListener('resize', frameView);
   gesture.dispose();
   input.dispose();
+  gate.dispose();
   critter.dispose();
   fall.dispose();
   spray.dispose();

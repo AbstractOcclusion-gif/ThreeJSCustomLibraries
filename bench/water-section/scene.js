@@ -8,12 +8,18 @@ export const SECTION = Object.freeze({x: [-9, 9], z: [-1.5, 1.5], bottom: -30, f
 // The cut's outline, [x, y] in m: the pond, a ramp a creature can climb up to its lip at the sill, the cliff, the
 // pool and its bank.
 const GROUND = Object.freeze([[-9, 2.45], [-7.3, 2.4], [-6.6, 1.2], [-5.6, .6], [-4.6, .55], [-1.5, 2], [-1, 2],
-  [-.85, -1.25], [.2, -1.35], [3.2, -1.3], [4.8, -.7], [6.2, .1], [6.8, .32], [9, .5]]);
+  [-.85, -1.25], [.2, -1.35], [3.2, -1.3], [4.8, -.7], [6.2, .1], [6.8, .32], [7.15, .36], [7.3, -1], [8.6, -1], [8.75, .42], [9, .45]]);
 // The same land with its hollows filled: the ground behind the slab, and the top of its back wall.
-const LAND = Object.freeze([[-9, 2.45], [-7.3, 2.4], [-1, 2.3], [-.85, .35], [6.8, .32], [9, .5]]);
+const LAND = Object.freeze([[-9, 2.45], [-7.3, 2.4], [-1, 2.3], [-.85, .35], [6.8, .32], [7.15, .36], [8.75, .42], [9, .45]]);
 export const POND = Object.freeze({x: [-7.3, -1], level: 1.95});
 export const POOL = Object.freeze({x: [-.85, 6.8], level: -.35, outlet: .2});   // outlet: an overflow in the bank, m
 export const LIP = Object.freeze({at: -1, sill: 2});
+// The cistern past the pool's bank, dry at the start; goal: the level the page asks the visitor to bring it to.
+export const CISTERN = Object.freeze({x: [7.15, 8.75], goal: -.3});
+// The pipe under the bank, from the pool's slope to the cistern's wall: x of its two mouths, its height, its bore (m2).
+export const PIPE = Object.freeze({x: [4.85, 7.3], height: -.68, bore: .05});
+// The plate on the bank that opens the pipe's gate while something stands on it: its span along x.
+export const PLATE = Object.freeze({x: [6.3, 6.95]});
 const COLORS = Object.freeze({grass: [.2, .3, .11], bed: [.36, .3, .2], soil: [.2, .14, .09], deepSoil: [.1, .07, .05]});
 const HOLLOW_FROM = .05;   // m under the land from which the ground is a bed, not grass
 
