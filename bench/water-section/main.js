@@ -1,0 +1,150 @@
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {createBenchPanel} from '../panel.js';
+import {createWaterSection} from '../../src/water-section/index.js';
+import {createImpactSplash, createParticleDepthBinding, createWaterSpray} from '../../src/particles/water/index.js';
+import {proceduralSky, POND_REFLECTION_DEFAULTS} from '../../src/water/index.js';
+import {createBasicStage} from '../../src/stage/index.js';
+import {createFixedStep} from '../../src/core/fixed-step.js';
+import {benchRenderer, startFrameLoop, onLeave, STATUS_REFRESH_MS} from '../kit/page.js';
+import {stageControls} from '../kit/controls.js';
+import {aimRay} from '../kit/input.js';
+import {createBenchPondSettings, waterMaterialControls, pondWindControls} from '../water/controls.js';
+import {splashControls, sprayControls} from '../particles/controls.js';
+import {bindRippleGesture} from '../ripple-gesture.js';
+import {SECTION, POND, POOL, LIP, groundAt, createSectionGround} from './scene.js';
+import {createBasinView} from './basin-view.js';
+import {createFall} from './fall.js';
+import {sectionControls} from './controls.js';
+import '../bench.css';
+
+const LITRES = 1000;          // per m3
+const FLOW_TIME_SCALE = .12;  // the surface's foam clock against real seconds, as on the Pond page
+// The side-on view: a narrow lens looking at the cut from a little above it; the drag turns it only this far.
+const VIEW = Object.freeze({fov: 30, target: [0, .1, 0], elevation: .16, margin: 1.06, height: 6.4, azimuth: .55, polar: [1.1, 1.62]});
+const TAP_SPLASH = Object.freeze({radius: .45, foamRadius: 1.5, foamAmount: 1.1});   // a tap on the water, as on the Pond page
+const BUCKET = Object.freeze({volume: .4, x: -4.4, strength: .9, radius: .7});       // m3 thrown into the pond at x
+
+const renderer = benchRenderer();
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(VIEW.fov, innerWidth / innerHeight, .5, 400);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(...VIEW.target);
+controls.enableDamping = true; controls.enablePan = false; controls.enableZoom = false;
+controls.minAzimuthAngle = -VIEW.azimuth; controls.maxAzimuthAngle = VIEW.azimuth;
+[controls.minPolarAngle, controls.maxPolarAngle] = VIEW.polar;
+// Far enough for the whole cut to fit the screen, across and up.
+function frameView() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  const half = Math.tan(THREE.MathUtils.degToRad(VIEW.fov / 2)), width = (SECTION.x[1] - SECTION.x[0]) * VIEW.margin;
+  const distance = Math.max(width / 2 / (half * camera.aspect), VIEW.height / 2 / half);
+  camera.position.set(VIEW.target[0], VIEW.target[1] + distance * Math.sin(VIEW.elevation), distance * Math.cos(VIEW.elevation));
+  camera.updateProjectionMatrix();
+  controls.update();
+}
+frameView();
+addEventListener('resize', frameView);
+
+// Standalone: the basic stage gives the sun and light; the water and its particles read the procedural sky's uniforms.
+const stage = createBasicStage({scene, ground: false});
+const sky = proceduralSky();
+const ground = createSectionGround(scene);
+
+const section = createWaterSection({thickness: SECTION.z[1] - SECTION.z[0]});
+const pond = section.addBasin({id: 'pond', x: POND.x, bedAt: groundAt, level: POND.level});
+const pool = section.addBasin({id: 'pool', x: POOL.x, bedAt: groundAt, level: POOL.level});
+const spill = section.addSpill({id: 'fall', from: pond, to: pool, at: LIP.at, sill: LIP.sill});
+const fixed = createFixedStep();
+
+const views = [pond, pool].map(basin => createBasinView({renderer, scene, camera, sky, basin, z: SECTION.z}));
+const [pondView, poolView] = views;
+const fxScene = new THREE.Scene();
+const light = {uniforms: {uSunCol: sky.uniforms.uSunCol, uFxAmbient: sky.uniforms.uAmb}, direction: sky.uniforms.uSkySunDir.value, ambient: sky.uniforms.uAmb.value};
+const depth = createParticleDepthBinding({THREE, camera, depthTexture: poolView.water.depthTexture, viewport: poolView.water.viewport, softDistance: .25});
+// The spray's droplets stand on the pool: its level is their surface.
+const poolLevel = {value: pool.level};
+const spray = createWaterSpray({THREE, scene: fxScene, renderer, depth, lighting: light,
+  surface: {glsl: 'uniform float uOceanAmplitude, uPoolLevel; float surfaceHeightAt(vec2 xz) { return uPoolLevel; }',
+    uniforms: {uOceanAmplitude: {value: 1}, uPoolLevel: poolLevel}}});
+const splash = createImpactSplash({THREE, scene: fxScene, depth, lighting: light});
+splash.ready.catch(console.error);
+const fall = createFall({scene, spill, z: SECTION.z, pool: poolView, spray, splash, gravity: section.settings.gravity});
+
+const splashPoint = new THREE.Vector3();
+// Something hits the water of a basin at (x, z): the splash, its ripples and the foam it leaves.
+function splashAt(view, x, z, strength, radius) {
+  splash.emit(splashPoint.set(x, view.basin.level, z), strength, radius);
+  view.ripples.splash(x, z, strength);
+  view.foamLayer.deposit(x, z, radius * TAP_SPLASH.foamRadius, strength * TAP_SPLASH.foamAmount);
+}
+
+const state = {...createBenchPondSettings(), planarReflection: {...POND_REFLECTION_DEFAULTS, on: false}, bankFoam: .12, splashFoam: 1, tap: 150, drain: 0};
+const gui = createBenchPanel('Water section');
+stageControls(gui, stage, {wind: false, onChange: () => sky.setEnvironment(stage.environment)}).apply();
+const panel = sectionControls(gui, {state, section, pond, pool, spill, actions: {
+  'Throw a bucket in the pond': () => { section.pour(pond, BUCKET.volume); splashAt(pondView, BUCKET.x, 0, BUCKET.strength, BUCKET.radius); },
+  'Empty the pool': () => section.drain(pool, pool.volume),
+}});
+const waterFolder = gui.addFolder('Water');
+waterMaterialControls(waterFolder, state);
+pondWindControls(waterFolder.addFolder('Wind ripples'), state.windWaves);
+waterFolder.close();
+splashControls(gui, splash).close();
+sprayControls(gui, {spray, depth}).close();
+if (matchMedia('(pointer: coarse)').matches) gui.close();   // on a phone the screen is the scene's: a tap on its title opens the panel
+
+// A tap on the water: on its open surface, or on the cut, where it lands on the surface above.
+const canvas = renderer.domElement, ray = new THREE.Raycaster(), hit = new THREE.Vector3();
+const cut = new THREE.Plane(new THREE.Vector3(0, 0, 1), -SECTION.z[1]), surfacePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let tapped = null;
+const gesture = bindRippleGesture(canvas, controls, event => {
+  aimRay(ray, event, canvas, camera);
+  for (const view of views) {
+    surfacePlane.constant = -view.basin.level;
+    if (ray.ray.intersectPlane(surfacePlane, hit) && hit.z >= SECTION.z[0] && hit.z <= SECTION.z[1] && view.contains(hit.x)) { tapped = view; return hit; }
+    if (ray.ray.intersectPlane(cut, hit) && hit.y < view.basin.level && hit.y > groundAt(hit.x) && view.contains(hit.x)) { tapped = view; return hit.setZ(0); }
+  }
+}, ({x, z}, strength) => splashAt(tapped, x, z, strength, TAP_SPLASH.radius));
+
+let time = 0, sinceReading = Infinity;
+startFrameLoop(renderer, dt => {
+  time += dt;
+  controls.update();
+  stage.update(camera);
+  fixed.advance(dt, step => {
+    section.pour(pond, state.tap / LITRES * step);
+    // What stands above the overflow in the bank leaves at once; the drain takes its share on top.
+    section.drain(pool, pool.volumeAbove(POOL.outlet) + state.drain / LITRES * step);
+    section.step(step);
+  });
+  gesture.update(dt);
+  fall.update(dt);
+  for (const view of views) view.update(dt, state.rippleStrength);
+  poolLevel.value = pool.level;
+  spray.update(dt);
+  splash.update(dt);
+  for (const view of views) view.render(time * FLOW_TIME_SCALE, {...state, waveTime: time});
+  renderer.render(scene, camera);
+  renderer.autoClear = false;
+  try { renderer.render(fxScene, camera); }
+  finally { renderer.autoClear = true; }
+  sinceReading += dt;
+  if (sinceReading * 1000 >= STATUS_REFRESH_MS) { sinceReading = 0; panel.refresh(); }
+});
+document.body.dataset.ready = 'true';
+
+onLeave(() => {
+  renderer.setAnimationLoop(null);
+  removeEventListener('resize', frameView);
+  gesture.dispose();
+  fall.dispose();
+  spray.dispose();
+  splash.dispose();
+  for (const view of views) view.dispose();
+  ground.dispose();
+  stage.dispose();
+  controls.dispose();
+  gui.destroy();
+  renderer.dispose();
+});

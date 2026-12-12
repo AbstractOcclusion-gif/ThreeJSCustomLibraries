@@ -1,0 +1,27 @@
+// The Water section page's own controls: what goes in and out of the section, and what the simulation reads back.
+// The water's look, the splash and the spray keep their panels from the Water and Particles pages.
+const LITRES = 1000;   // per m3
+
+// state: {tap, drain} in L/s. actions: {label: function}. Returns {folder, refresh()}: refresh rewrites the readings.
+export function sectionControls(gui, {state, section, pond, pool, spill, actions}) {
+  const folder = gui.addFolder('Section · volumes and fall');
+  folder.add(state, 'tap', 0, 600, 5).name('Tap into the pond · L/s');
+  folder.add(state, 'drain', 0, 600, 5).name('Drain from the pool · L/s');
+  for (const [name, action] of Object.entries(actions)) folder.add({[name]: action}, name);
+  const reading = {pond: 0, pool: 0, fall: 0, air: 0, total: 0, balance: 0};
+  folder.add(reading, 'pond').name('Pond level · m').disable().listen();
+  folder.add(reading, 'pool').name('Pool level · m').disable().listen();
+  folder.add(reading, 'fall').name('Over the sill · L/s').disable().listen();
+  folder.add(reading, 'air').name('In the air · L').disable().listen();
+  folder.add(reading, 'total').name('Water in the section · m³').disable().listen();
+  folder.add(reading, 'balance').name('Made or lost · mL').disable().listen();
+  const round = (value, digits) => Number(value.toFixed(digits));
+  return {
+    folder,
+    refresh() {
+      reading.pond = round(pond.level, 3); reading.pool = round(pool.level, 3);
+      reading.fall = round(spill.rate * LITRES, 1); reading.air = round(spill.inFlight * LITRES, 1);
+      reading.total = round(section.volume, 3); reading.balance = round(section.balance * LITRES * LITRES, 3);
+    },
+  };
+}

@@ -32,6 +32,7 @@ const PAGES = {
   pond: ['water', 'particles'], terrain: ['terrain', 'surface'], ui: ['ui'], vegetation: ['vegetation', 'trees'],
   rocks: ['rocks'],
   water: ['water'], weather: ['weather'], sound: ['sound'],
+  'water-section': ['water-section', 'water', 'particles'],   // drawn with the inland surface, splashing with the water particles
   interaction: ['interaction', 'puzzle'],
   save: ['save'],
   lighting: ['lighting'],
