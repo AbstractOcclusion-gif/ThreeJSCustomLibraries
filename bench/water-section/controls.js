@@ -14,12 +14,14 @@ export function critterControls(gui, critter) {
 }
 
 // state: {tap, drain} in L/s. actions: {label: function}. Returns {folder, refresh()}: refresh rewrites the readings.
-export function sectionControls(gui, {state, section, pond, pool, spill, actions}) {
+export function sectionControls(gui, {state, section, pond, pool, spill, quality, setQuality, actions}) {
   const folder = gui.addFolder('Section · volumes and fall');
+  folder.add({quality: 'high'}, 'quality', Object.keys(quality)).name('Quality').onChange(setQuality);
   folder.add(state, 'tap', 0, 600, 5).name('Tap into the pond · L/s');
   folder.add(state, 'drain', 0, 600, 5).name('Drain from the pool · L/s');
   for (const [name, action] of Object.entries(actions)) folder.add({[name]: action}, name);
-  const reading = {pond: 0, pool: 0, fall: 0, air: 0, total: 0, balance: 0};
+  const reading = {fps: 0, pond: 0, pool: 0, fall: 0, air: 0, total: 0, balance: 0};
+  folder.add(reading, 'fps').name('Frame rate · fps').disable().listen();
   folder.add(reading, 'pond').name('Pond level · m').disable().listen();
   folder.add(reading, 'pool').name('Pool level · m').disable().listen();
   folder.add(reading, 'fall').name('Over the sill · L/s').disable().listen();
@@ -29,7 +31,8 @@ export function sectionControls(gui, {state, section, pond, pool, spill, actions
   const round = (value, digits) => Number(value.toFixed(digits));
   return {
     folder,
-    refresh() {
+    refresh(fps) {
+      if (Number.isFinite(fps)) reading.fps = Math.round(fps);
       reading.pond = round(pond.level, 3); reading.pool = round(pool.level, 3);
       reading.fall = round(spill.rate * LITRES, 1); reading.air = round(spill.inFlight * LITRES, 1);
       reading.total = round(section.volume, 3); reading.balance = round(section.balance * LITRES * LITRES, 3);

@@ -6,14 +6,14 @@ import {createImpactSplash, createParticleDepthBinding, createWaterSpray} from '
 import {proceduralSky, POND_REFLECTION_DEFAULTS} from '../../src/water/index.js';
 import {createBasicStage} from '../../src/stage/index.js';
 import {createFixedStep} from '../../src/core/fixed-step.js';
-import {benchRenderer, startFrameLoop, onLeave, STATUS_REFRESH_MS} from '../kit/page.js';
+import {benchRenderer, startFrameLoop, onLeave, STATUS_REFRESH_MS, BENCH_PIXEL_RATIO} from '../kit/page.js';
 import {stageControls} from '../kit/controls.js';
 import {aimRay} from '../kit/input.js';
 import {createBenchPondSettings, waterMaterialControls, pondWindControls} from '../water/controls.js';
 import {splashControls, sprayControls} from '../particles/controls.js';
 import {bindRippleGesture} from '../ripple-gesture.js';
 import {SECTION, POND, POOL, LIP, groundAt, createSectionGround} from './scene.js';
-import {createBasinView} from './basin-view.js';
+import {createSectionView} from './section-view.js';
 import {createFall} from './fall.js';
 import {createSectionProbes} from './probes.js';
 import {createCritter} from './critter.js';
@@ -60,11 +60,11 @@ const pool = section.addBasin({id: 'pool', x: POOL.x, bedAt: groundAt, level: PO
 const spill = section.addSpill({id: 'fall', from: pond, to: pool, at: LIP.at, sill: LIP.sill});
 const fixed = createFixedStep();
 
-const views = [pond, pool].map(basin => createBasinView({renderer, scene, camera, sky, basin, z: SECTION.z}));
+const view = createSectionView({renderer, scene, camera, sky, basins: [pond, pool], z: SECTION.z}), {views} = view;
 const [pondView, poolView] = views;
 const fxScene = new THREE.Scene();
 const light = {uniforms: {uSunCol: sky.uniforms.uSunCol, uFxAmbient: sky.uniforms.uAmb}, direction: sky.uniforms.uSkySunDir.value, ambient: sky.uniforms.uAmb.value};
-const depth = createParticleDepthBinding({THREE, camera, depthTexture: poolView.water.depthTexture, viewport: poolView.water.viewport, softDistance: .25});
+const depth = createParticleDepthBinding({THREE, camera, depthTexture: view.water.depthTexture, viewport: view.water.viewport, softDistance: .25});
 // The spray's droplets stand on the pool: its level is their surface.
 const poolLevel = {value: pool.level};
 const spray = createWaterSpray({THREE, scene: fxScene, renderer, depth, lighting: light,
@@ -87,9 +87,17 @@ const probes = createSectionProbes({views, z: SECTION.z, rippleStrength: () => s
 const critter = createCritter({scene, ground: ground.surface, probes, gravity: section.settings.gravity, onSplash: splashAt});
 const input = createCritterInput(critter);
 
+// Low: no light shafts (their pass is skipped) and one screen pixel per CSS pixel. High: the pond page's look.
+const QUALITY = Object.freeze({low: {godRays: 0, pixelRatio: 1}, high: {godRays: state.godRays, pixelRatio: BENCH_PIXEL_RATIO}});
+function setQuality(name) {
+  state.godRays = QUALITY[name].godRays;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[name].pixelRatio));
+  gui.controllersRecursive().forEach(controller => controller.updateDisplay());
+}
+
 const gui = createBenchPanel('Water section');
 stageControls(gui, stage, {wind: false, onChange: () => sky.setEnvironment(stage.environment)}).apply();
-const panel = sectionControls(gui, {state, section, pond, pool, spill, actions: {
+const panel = sectionControls(gui, {state, section, pond, pool, spill, quality: QUALITY, setQuality, actions: {
   'Throw a bucket in the pond': () => { section.pour(pond, BUCKET.volume); splashAt(pondView, BUCKET.x, 0, BUCKET.strength, BUCKET.radius); },
   'Empty the pool': () => section.drain(pool, pool.volume),
 }});
@@ -115,8 +123,8 @@ const gesture = bindRippleGesture(canvas, controls, event => {
   }
 }, ({x, z}, strength) => splashAt(tapped, x, z, strength, TAP_SPLASH.radius));
 
-let time = 0, sinceReading = Infinity;
-startFrameLoop(renderer, dt => {
+let time = 0, readAt = -Infinity, frames = 0;
+startFrameLoop(renderer, (dt, now) => {
   time += dt;
   controls.update();
   stage.update(camera);
@@ -131,17 +139,18 @@ startFrameLoop(renderer, dt => {
   critter.update();
   gesture.update(dt);
   fall.update(dt);
-  for (const view of views) view.update(dt, state.rippleStrength);
+  view.update(dt, state.rippleStrength);
   poolLevel.value = pool.level;
   spray.update(dt);
   splash.update(dt);
-  for (const view of views) view.render(time * FLOW_TIME_SCALE, {...state, waveTime: time});
+  view.render(time * FLOW_TIME_SCALE, {...state, waveTime: time});
   renderer.render(scene, camera);
   renderer.autoClear = false;
   try { renderer.render(fxScene, camera); }
   finally { renderer.autoClear = true; }
-  sinceReading += dt;
-  if (sinceReading * 1000 >= STATUS_REFRESH_MS) { sinceReading = 0; panel.refresh(); }
+  frames++;
+  // The frame rate from the clock, not from dt: the loop caps dt on a slow frame.
+  if (now - readAt >= STATUS_REFRESH_MS) { panel.refresh(frames * 1000 / (now - readAt)); readAt = now; frames = 0; }
 });
 document.body.dataset.ready = 'true';
 
@@ -154,7 +163,7 @@ onLeave(() => {
   fall.dispose();
   spray.dispose();
   splash.dispose();
-  for (const view of views) view.dispose();
+  view.dispose();
   ground.dispose();
   stage.dispose();
   controls.dispose();
