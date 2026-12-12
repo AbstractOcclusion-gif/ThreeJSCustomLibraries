@@ -6,13 +6,15 @@ import {createSoil} from '../../src/water-section/index.js';
 // x: the span drawn (m). z: [back, front] of the slab the cut shows. bottom: where the cut faces end, deep enough to
 // fill an upright phone screen. far: how far the land runs on behind the slab. columns: samples along x.
 export const SECTION = Object.freeze({x: [-9, 9], z: [-1.5, 1.5], bottom: -30, far: -45, columns: 240});
-// The cut's outline, [x, y] in m: the pond, a ramp a creature can climb up to its lip at the sill, the cliff, the
+// The cut's outline, [x, y] in m: the stream's bed, the pond, a ramp a creature can climb up to its lip at the sill, the cliff, the
 // pool and its bank.
-const GROUND = Object.freeze([[-9, 2.45], [-7.3, 2.4], [-6.6, 1.2], [-5.6, .6], [-4.6, .55], [-1.5, 2], [-1, 2],
+const GROUND = Object.freeze([[-9, 2.6], [-6.5, 2.08], [-6.2, 1.2], [-5.6, .6], [-4.6, .55], [-1.5, 2], [-1, 2],
   [-.85, -1.25], [.2, -1.35], [3.2, -1.3], [4.8, -.7], [6.2, .1], [6.8, .32], [7.15, .36], [7.3, -1], [8.6, -1], [8.75, .42], [9, .45]]);
 // The same land with its hollows filled: the ground behind the slab, and the top of its back wall.
-const LAND = Object.freeze([[-9, 2.45], [-7.3, 2.4], [-1, 2.3], [-.85, .35], [6.8, .32], [7.15, .36], [8.75, .42], [9, .45]]);
-export const POND = Object.freeze({x: [-7.3, -1], level: 1.95});
+const LAND = Object.freeze([[-9, 2.78], [-6.5, 2.3], [-1, 2.3], [-.85, .35], [6.8, .32], [7.15, .36], [8.75, .42], [9, .45]]);
+export const POND = Object.freeze({x: [-6.5, -1], level: 1.95});
+// The stream that feeds the pond: from its source at the edge of the cut down to the pond's bank.
+export const STREAM = Object.freeze({x: [-8.9, -6.5]});
 export const POOL = Object.freeze({x: [-.85, 6.8], level: -.35, outlet: .2});   // outlet: an overflow in the bank, m
 export const LIP = Object.freeze({at: -1, sill: 2});
 // The cistern past the pool's bank, dry at the start; goal: the level the page asks the visitor to bring it to.

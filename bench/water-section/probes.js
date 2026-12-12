@@ -25,7 +25,7 @@ export function createSectionProbes({views, z: [back, front], rippleStrength}) {
       for (const {points, samples} of sets) points.forEach((point, index) => {
         const sample = samples[index], view = viewAt(point.x, point.z);
         if (!view) { sample.valid = false; sample.view = null; sample.velocity.set(0, 0, 0); return; }
-        const height = view.basin.level + view.ripples.heightAt(point.x, point.z) * strength;
+        const height = view.surfaceAt(point.x) + view.ripples.heightAt(point.x, point.z) * strength;
         // The surface's own rise and fall; none on the step a point passes from one basin to the other.
         sample.velocity.set(0, sample.view === view && dt > 0 ? (height - sample.height) / dt : 0, 0);
         sample.height = height; sample.valid = true; sample.view = view;

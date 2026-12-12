@@ -191,6 +191,25 @@ test('a dead end floods and takes nothing', () => {
   assert.ok(flood.wet.some(owner => owner === 1), 'its cells are flooded by the upper pit');
 });
 
+test('a reach carries what is poured in down to its basin: deeper and faster with more flow', () => {
+  const section = createWaterSection({thickness: 3});
+  const basin = section.addBasin({id: 'pond', x: [0, 4], bedAt: () => 0});
+  const reach = section.addReach({id: 'stream', x: [-5, 0], bedAt: x => -x * .2, to: basin});
+  assert.equal(reach.direction, 1);
+  const settle = flow => { for (let step = 0; step < 120 * 30; step++) { section.pour(reach, flow * STEP); section.step(STEP); } return {depth: reach.depth, speed: reach.speed}; };
+  const low = settle(.15);
+  assert.ok(Math.abs(reach.rate - .15) < 5e-3, `it gives what it takes: ${reach.rate}`);
+  // Uniform flow: flow = thickness x depth x run x root(g x slope x depth).
+  assert.ok(Math.abs(3 * low.depth * 1.5 * Math.sqrt(9.81 * .2 * low.depth) - .15) < 5e-3);
+  assert.ok(Math.abs(reach.surfaceAt(-2) - (.4 + low.depth)) < 1e-9 && Math.abs(reach.level - (1 + low.depth)) < 1e-9);
+  const high = settle(.6);
+  assert.ok(high.depth > low.depth && high.speed > low.speed);
+  for (let step = 0; step < 120 * 120; step++) section.step(STEP);
+  assert.ok(reach.volume < .02, `with no source it runs out: ${reach.volume}`);
+  assert.ok(Math.abs(section.balance) < 1e-9 && basin.volume > 20);
+  assert.throws(() => section.addReach({id: 'flat', x: [1, 1], bedAt: () => 0, to: basin}), RangeError);
+});
+
 test('pour and drain are counted, and a drain takes no more than there is', () => {
   const {section, lower} = cascade();
   assert.equal(section.pour(lower, .3), .3);

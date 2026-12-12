@@ -14,6 +14,8 @@ export const CRITTER_DEFAULTS = Object.freeze({
   buoyancy: 1.2,            // lift as a share of its weight when it is all under: above 1 it floats
   waterLinearDamping: 2.5,  // drag of the water, per second
   wake: 1,                  // scale on the ripples it makes
+  currentDrag: 3,           // per second: how fast running water brings it to its own speed
+  currentGrip: 4,           // the share of that drag per share of the ball under water: shallow water still takes it
   start: [-4.4, 3.6],       // x, y it is dropped from, over the pond
 });
 // It leaves the section past these: then it is dropped again.
@@ -29,9 +31,9 @@ const WAKE = Object.freeze({splashPerMetre: 3, radius: 1.2, along: .5, plunge: .
 const AIR_DAMPING = Object.freeze({linear: .01, angular: .35});   // Cannon dampings of the ball out of the water
 
 // ground: the BufferGeometry of the slab's ground. probes: createSectionProbes(). onSplash(view, x, z, strength,
-// radius): the page's splash. Returns {mesh, settings, apply() (after a change of settings), drive: {x, y} (-1..1,
+// radius): the page's splash. currentAt(x) -> m/s along x of the water at x (running water; 0 for still). Returns {mesh, settings, apply() (after a change of settings), drive: {x, y} (-1..1,
 // set by the page), drop(), setGround(geometry) (the ground changed), position, step(dt) (one fixed step), update() (once per frame), dispose()}.
-export function createCritter({scene, ground, probes, gravity, onSplash, ...overrides}) {
+export function createCritter({scene, ground, probes, gravity, onSplash, currentAt = () => 0, ...overrides}) {
   const unknown = Object.keys(overrides).filter(key => !(key in CRITTER_DEFAULTS));
   if (unknown.length) throw new Error('Unknown critter setting: ' + unknown.join(', '));
   const settings = {...CRITTER_DEFAULTS, ...overrides}, {radius} = settings;
@@ -82,6 +84,9 @@ export function createCritter({scene, ground, probes, gravity, onSplash, ...over
       buoyancy.step();
       const swimming = buoyancy.submergedFraction > 0;
       body.applyForce(push.set(drive.x, swimming ? drive.y : 0, 0).scale(settings.mass * settings.swim, push));
+      // Running water takes it along.
+      const current = swimming ? currentAt(body.position.x) : 0;
+      if (current) body.applyForce(push.set((current - body.velocity.x) * settings.mass * settings.currentDrag * Math.min(1, buoyancy.submergedFraction * settings.currentGrip), 0, 0));
       // Into the water: a splash sized by how fast it came down.
       if (swimming && !wet && body.velocity.y < -ENTRY.minSpeed) {
         const speed = body.velocity.length(), hit = probes.viewAt(body.position.x, body.position.z);
@@ -94,7 +99,8 @@ export function createCritter({scene, ground, probes, gravity, onSplash, ...over
     update() {
       mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion);
       view = probes.viewAt(body.position.x, body.position.z);
-      if (view && settings.wake > 0 && view.basin.level - body.position.y < radius * WAKE.depth) interactable.update(wakeWindow, view.basin.level);
+      const surface = view?.surfaceAt(body.position.x);
+      if (view && settings.wake > 0 && surface - body.position.y < radius * WAKE.depth) interactable.update(wakeWindow, surface);
       else interactable.tracking = false;
     },
     dispose() { buoyancy.dispose(); scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); },

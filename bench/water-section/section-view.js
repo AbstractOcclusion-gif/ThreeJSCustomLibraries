@@ -22,7 +22,7 @@ const UNCLIPPED = -1e4;
 const RIPPLE_MARGIN = 1;   // cells of field past the basins' ends and the slab's back: the cells at a field's edge stay still
 
 // basins: water-section basins. z: [back, front] of the slab (m). Returns {water (the channel surface), ripples,
-// foamLayer, views: [{basin, ripples, foamLayer, contains(x)}] (one per basin, sharing the field and the foam),
+// foamLayer, views: [{basin, ripples, foamLayer, contains(x), surfaceAt(x)}] (one per basin, sharing the field and the foam),
 // update(dt, rippleStrength), render(seconds, settings), dispose()}.
 export function createSectionView({renderer, scene, camera, sky, basins, z: [back, front], ...overrides}) {
   const {cell, foamDetail, frontReach, causticDetail, causticSegmentsMax} = {...SECTION_VIEW_DEFAULTS, ...overrides};
@@ -65,14 +65,16 @@ export function createSectionView({renderer, scene, camera, sky, basins, z: [bac
   water.surface.geometry = geometry;
   water.surface.frustumCulled = false;   // its vertices move with the levels every frame
 
-  const contains = (basin, x) => x >= basin.x[0] && x <= basin.x[1] && basin.bedAt(x) < basin.level;
+  // A basin stands level; a reach (running water) gives its own surface along x.
+  const surfaceAt = (basin, x) => basin.surfaceAt ? basin.surfaceAt(x) : basin.level;
+  const contains = (basin, x) => x >= basin.x[0] && x <= basin.x[1] && basin.bedAt(x) < surfaceAt(basin, x);
   let wetKey = '', wasRippling = false, placedAt = '';
   // The ripple field carries water where a basin's bed is under its level; told again only when a wet span changes.
   function maskWet() {
     let key = '';
     for (const {basin, bed, columns} of parts) {
       let first = -1, last = -1;
-      for (let column = 0; column <= columns; column++) if (bed[column] < basin.level) { if (first < 0) first = column; last = column; }
+      for (let column = 0; column <= columns; column++) if (bed[column] < surfaceAt(basin, basin.x[0] + column * cell)) { if (first < 0) first = column; last = column; }
       key += first + ':' + last + ' ';
     }
     if (key === wetKey) return;
@@ -88,8 +90,7 @@ export function createSectionView({renderer, scene, camera, sky, basins, z: [bac
     const top = Math.max(...levels);
     water.surface.position.y = top;
     for (const {basin, bed, columns, stride, start, face} of parts) {
-      const level = basin.level, base = level - top;
-      for (let i = start; i < face; i++) at[i * 3 + 1] = base + (rippling ? ripples.heightAt(at[i * 3], at[i * 3 + 2]) * rippleStrength : 0);
+      for (let i = start; i < face; i++) at[i * 3 + 1] = surfaceAt(basin, at[i * 3]) - top + (rippling ? ripples.heightAt(at[i * 3], at[i * 3 + 2]) * rippleStrength : 0);
       for (let column = 0; column <= columns; column++) {
         const upper = face + column * 2, edge = at[(start + rows * stride + column) * 3 + 1];
         at[upper * 3 + 1] = edge;
@@ -111,7 +112,7 @@ export function createSectionView({renderer, scene, camera, sky, basins, z: [bac
       bedHeight.needsUpdate = true;
       wetKey = placedAt = '';
     },
-    views: basins.map(basin => ({basin, ripples, foamLayer, contains: x => contains(basin, x)})),
+    views: basins.map(basin => ({basin, ripples, foamLayer, contains: x => contains(basin, x), surfaceAt: x => surfaceAt(basin, x)})),
     update(dt, rippleStrength) {
       maskWet();
       ripples.update(dt);

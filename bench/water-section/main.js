@@ -9,10 +9,10 @@ import {createFixedStep} from '../../src/core/fixed-step.js';
 import {benchRenderer, startFrameLoop, onLeave, STATUS_REFRESH_MS, BENCH_PIXEL_RATIO} from '../kit/page.js';
 import {stageControls} from '../kit/controls.js';
 import {aimRay} from '../kit/input.js';
-import {createBenchPondSettings, waterMaterialControls, pondWindControls} from '../water/controls.js';
+import {createBenchPondSettings, waterMaterialControls, pondWindControls, STREAM_MOTION} from '../water/controls.js';
 import {splashControls, sprayControls} from '../particles/controls.js';
 import {bindRippleGesture} from '../ripple-gesture.js';
-import {SECTION, SOIL, POND, POOL, LIP, CISTERN, PIPE, createSectionSoil, createBedProfile, createSectionGround} from './scene.js';
+import {SECTION, SOIL, POND, STREAM, POOL, LIP, CISTERN, PIPE, createSectionSoil, createBedProfile, createSectionGround} from './scene.js';
 import {createFloodView} from './flood-view.js';
 import {createGate} from './gate.js';
 import {createSectionView} from './section-view.js';
@@ -62,6 +62,7 @@ const ground = createSectionGround(scene, soil);
 const section = createWaterSection({thickness: SECTION.z[1] - SECTION.z[0]});
 const pond = section.addBasin({id: 'pond', x: POND.x, bedAt: bed.bedAt, level: POND.level});
 const pool = section.addBasin({id: 'pool', x: POOL.x, bedAt: bed.bedAt, level: POOL.level});
+const stream = section.addReach({id: 'stream', x: STREAM.x, bedAt: bed.bedAt, to: pond});
 const spill = section.addSpill({id: 'fall', from: pond, to: pool, at: LIP.at, sill: LIP.sill});
 const cistern = section.addBasin({id: 'cistern', x: CISTERN.x, bedAt: bed.bedAt});
 const pipe = section.addPipe({id: 'pipe', from: pool, to: cistern, height: PIPE.height, bore: PIPE.bore});
@@ -76,8 +77,10 @@ function storedSurfaces() {
   try { const stored = localStorage.getItem(SURFACES.key); return SURFACES.choices.includes(stored) ? stored : SURFACES.choices[0]; }
   catch { return SURFACES.choices[0]; }   // a page opened from a file may have no storage
 }
-const surfaces = storedSurfaces(), basins = [pond, pool, cistern];
-const sectionViews = (surfaces === 'shared' ? [basins] : basins.map(basin => [basin]))
+// The stream is drawn after the basins: on its own surface it runs (current, moving foam); on the shared one it
+// only stands, as all of that surface does.
+const surfaces = storedSurfaces(), basins = [pond, pool, cistern], waters = [...basins, stream];
+const sectionViews = (surfaces === 'shared' ? [waters] : waters.map(water => [water]))
   .map(group => createSectionView({renderer, scene, camera, sky, basins: group, z: SECTION.z}));
 const views = sectionViews.flatMap(view => view.views);
 const [pondView, poolView] = views;
@@ -99,14 +102,16 @@ const floodView = createFloodView({scene, flood, soil, basins, views, z: SECTION
 const splashPoint = new THREE.Vector3();
 // Something hits the water of a basin at (x, z): the splash, its ripples and the foam it leaves.
 function splashAt(view, x, z, strength, radius) {
-  splash.emit(splashPoint.set(x, view.basin.level, z), strength, radius);
+  splash.emit(splashPoint.set(x, view.surfaceAt(x), z), strength, radius);
   view.ripples.splash(x, z, strength);
   view.foamLayer.deposit(x, z, radius * TAP_SPLASH.foamRadius, strength * TAP_SPLASH.foamAmount);
 }
 
 const state = {...createBenchPondSettings(), planarReflection: {...POND_REFLECTION_DEFAULTS, on: false}, bankFoam: .12, splashFoam: 1, tap: 150, drain: 0, gate: 0};
 const probes = createSectionProbes({views, z: SECTION.z, rippleStrength: () => state.rippleStrength});
-const critter = createCritter({scene, ground: ground.surface, probes, gravity: section.settings.gravity, onSplash: splashAt});
+const streamView = views.find(view => view.basin === stream);
+const critter = createCritter({scene, ground: ground.surface, probes, gravity: section.settings.gravity, onSplash: splashAt,
+  currentAt: x => streamView.contains(x) ? stream.direction * stream.speed : 0});
 const input = createCritterInput(critter);
 const gate = createGate({scene, pipe, cistern, critter, state});
 
@@ -120,7 +125,7 @@ function setQuality(name) {
 
 const gui = createBenchPanel('Water section');
 stageControls(gui, stage, {wind: false, onChange: () => sky.setEnvironment(stage.environment)}).apply();
-const panel = sectionControls(gui, {state, section, pond, pool, cistern, spill, pipe, gate, quality: QUALITY, setQuality,
+const panel = sectionControls(gui, {state, section, stream, pond, pool, cistern, spill, pipe, gate, quality: QUALITY, setQuality,
   surfaces: {value: surfaces, choices: SURFACES.choices, set(choice) { try { localStorage.setItem(SURFACES.key, choice); location.reload(); } catch (error) { console.warn('The surfaces choice could not be kept', error); } }}, actions: {
   'Throw a bucket in the pond': () => { section.pour(pond, BUCKET.volume); splashAt(pondView, BUCKET.x, 0, BUCKET.strength, BUCKET.radius); },
   'Empty the pool': () => section.drain(pool, pool.volume),
@@ -141,9 +146,9 @@ let tapped = null;
 const gesture = bindRippleGesture(canvas, controls, event => {
   aimRay(ray, event, canvas, camera);
   for (const view of views) {
-    surfacePlane.constant = -view.basin.level;
+    surfacePlane.constant = -view.surfaceAt((view.basin.x[0] + view.basin.x[1]) / 2);
     if (ray.ray.intersectPlane(surfacePlane, hit) && hit.z >= SECTION.z[0] && hit.z <= SECTION.z[1] && view.contains(hit.x)) { tapped = view; return hit; }
-    if (ray.ray.intersectPlane(cut, hit) && hit.y < view.basin.level && hit.y > bed.bedAt(hit.x) && view.contains(hit.x)) { tapped = view; return hit.setZ(0); }
+    if (ray.ray.intersectPlane(cut, hit) && hit.y < view.surfaceAt(hit.x) && hit.y > bed.bedAt(hit.x) && view.contains(hit.x)) { tapped = view; return hit.setZ(0); }
   }
 }, ({x, z}, strength) => splashAt(tapped, x, z, strength, TAP_SPLASH.radius));
 
@@ -171,7 +176,7 @@ startFrameLoop(renderer, (dt, now) => {
   stage.update(camera);
   input.update();
   fixed.advance(dt, step => {
-    section.pour(pond, state.tap / LITRES * step);
+    section.pour(stream, state.tap / LITRES * step);
     // What stands above the overflow in the bank leaves at once; the drain takes its share on top.
     section.drain(pool, pool.volumeAbove(POOL.outlet) + state.drain / LITRES * step);
     if (critter.drive.dig) dig();
@@ -188,7 +193,11 @@ startFrameLoop(renderer, (dt, now) => {
   poolLevel.value = pool.level;
   spray.update(dt);
   splash.update(dt);
-  for (const view of sectionViews) view.render(time * FLOW_TIME_SCALE, {...state, waveTime: time});
+  for (const view of sectionViews) {
+    // The stream's own surface moves as the Water page's stream does, at the reach's speed.
+    const running = view.views.length === 1 && view.views[0] === streamView;
+    view.render(time * (running ? 1 : FLOW_TIME_SCALE), {...state, ...(running ? {...STREAM_MOTION, speed: stream.speed} : null), waveTime: time});
+  }
   renderer.render(scene, camera);
   renderer.autoClear = false;
   try { renderer.render(fxScene, camera); }
