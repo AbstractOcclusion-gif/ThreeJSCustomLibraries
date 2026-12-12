@@ -15,7 +15,10 @@ import {bindRippleGesture} from '../ripple-gesture.js';
 import {SECTION, POND, POOL, LIP, groundAt, createSectionGround} from './scene.js';
 import {createBasinView} from './basin-view.js';
 import {createFall} from './fall.js';
-import {sectionControls} from './controls.js';
+import {createSectionProbes} from './probes.js';
+import {createCritter} from './critter.js';
+import {createCritterInput} from './input.js';
+import {sectionControls, critterControls} from './controls.js';
 import '../bench.css';
 
 const LITRES = 1000;          // per m3
@@ -80,12 +83,17 @@ function splashAt(view, x, z, strength, radius) {
 }
 
 const state = {...createBenchPondSettings(), planarReflection: {...POND_REFLECTION_DEFAULTS, on: false}, bankFoam: .12, splashFoam: 1, tap: 150, drain: 0};
+const probes = createSectionProbes({views, z: SECTION.z, rippleStrength: () => state.rippleStrength});
+const critter = createCritter({scene, ground: ground.surface, probes, gravity: section.settings.gravity, onSplash: splashAt});
+const input = createCritterInput(critter);
+
 const gui = createBenchPanel('Water section');
 stageControls(gui, stage, {wind: false, onChange: () => sky.setEnvironment(stage.environment)}).apply();
 const panel = sectionControls(gui, {state, section, pond, pool, spill, actions: {
   'Throw a bucket in the pond': () => { section.pour(pond, BUCKET.volume); splashAt(pondView, BUCKET.x, 0, BUCKET.strength, BUCKET.radius); },
   'Empty the pool': () => section.drain(pool, pool.volume),
 }});
+critterControls(gui, critter);
 const waterFolder = gui.addFolder('Water');
 waterMaterialControls(waterFolder, state);
 pondWindControls(waterFolder.addFolder('Wind ripples'), state.windWaves);
@@ -112,12 +120,15 @@ startFrameLoop(renderer, dt => {
   time += dt;
   controls.update();
   stage.update(camera);
+  input.update();
   fixed.advance(dt, step => {
     section.pour(pond, state.tap / LITRES * step);
     // What stands above the overflow in the bank leaves at once; the drain takes its share on top.
     section.drain(pool, pool.volumeAbove(POOL.outlet) + state.drain / LITRES * step);
     section.step(step);
+    critter.step(step);
   });
+  critter.update();
   gesture.update(dt);
   fall.update(dt);
   for (const view of views) view.update(dt, state.rippleStrength);
@@ -138,6 +149,8 @@ onLeave(() => {
   renderer.setAnimationLoop(null);
   removeEventListener('resize', frameView);
   gesture.dispose();
+  input.dispose();
+  critter.dispose();
   fall.dispose();
   spray.dispose();
   splash.dispose();

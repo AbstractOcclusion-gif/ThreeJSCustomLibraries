@@ -2,6 +2,17 @@
 // The water's look, the splash and the spray keep their panels from the Water and Particles pages.
 const LITRES = 1000;   // per m3
 
+// The stand-in creature: its float and drag keep the labels and ranges of the Ocean coast demo's buoyancy panel.
+export function critterControls(gui, critter) {
+  const folder = gui.addFolder('Critter');
+  folder.add(critter, 'drop').name('Drop it over the pond');
+  folder.add(critter.settings, 'buoyancy', 0, 6, .05).name('Float strength').onChange(critter.apply);
+  folder.add(critter.settings, 'waterLinearDamping', 0, 8, .05).name('Linear damping').onChange(critter.apply);
+  folder.add(critter.settings, 'swim', 0, 40, .5).name('Swim push · m/s²');
+  folder.add(critter.settings, 'wake', 0, 3, .05).name('Wake ×');
+  return folder;
+}
+
 // state: {tap, drain} in L/s. actions: {label: function}. Returns {folder, refresh()}: refresh rewrites the readings.
 export function sectionControls(gui, {state, section, pond, pool, spill, actions}) {
   const folder = gui.addFolder('Section · volumes and fall');

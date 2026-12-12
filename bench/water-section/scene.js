@@ -5,8 +5,9 @@ import * as THREE from 'three';
 // x: the span drawn (m). z: [back, front] of the slab the cut shows. bottom: where the cut faces end, deep enough to
 // fill an upright phone screen. far: how far the land runs on behind the slab. columns: samples along x.
 export const SECTION = Object.freeze({x: [-9, 9], z: [-1.5, 1.5], bottom: -30, far: -45, columns: 240});
-// The cut's outline, [x, y] in m: the pond, its lip at the sill, the cliff, the pool and its bank.
-const GROUND = Object.freeze([[-9, 2.45], [-7.3, 2.4], [-6.6, 1.2], [-5.6, .6], [-3.2, .55], [-2.2, 1.1], [-1.7, 2], [-1, 2],
+// The cut's outline, [x, y] in m: the pond, a ramp a creature can climb up to its lip at the sill, the cliff, the
+// pool and its bank.
+const GROUND = Object.freeze([[-9, 2.45], [-7.3, 2.4], [-6.6, 1.2], [-5.6, .6], [-4.6, .55], [-1.5, 2], [-1, 2],
   [-.85, -1.25], [.2, -1.35], [3.2, -1.3], [4.8, -.7], [6.2, .1], [6.8, .32], [9, .5]]);
 // The same land with its hollows filled: the ground behind the slab, and the top of its back wall.
 const LAND = Object.freeze([[-9, 2.45], [-7.3, 2.4], [-1, 2.3], [-.85, .35], [6.8, .32], [9, .5]]);
@@ -57,5 +58,6 @@ export function createSectionGround(scene) {
   const group = new THREE.Group();
   for (const geometry of geometries) group.add(new THREE.Mesh(geometry, material));
   scene.add(group);
-  return {group, dispose() { scene.remove(group); for (const geometry of geometries) geometry.dispose(); material.dispose(); }};
+  // surface: the ground of the slab, for whoever needs its triangles (a collider).
+  return {group, surface: geometries[0], dispose() { scene.remove(group); for (const geometry of geometries) geometry.dispose(); material.dispose(); }};
 }
