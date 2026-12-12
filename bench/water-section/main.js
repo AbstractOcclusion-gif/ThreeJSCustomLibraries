@@ -63,11 +63,24 @@ const cistern = section.addBasin({id: 'cistern', x: CISTERN.x, bedAt: groundAt})
 const pipe = section.addPipe({id: 'pipe', from: pool, to: cistern, height: PIPE.height, bore: PIPE.bore});
 const fixed = createFixedStep();
 
-const view = createSectionView({renderer, scene, camera, sky, basins: [pond, pool, cistern], z: SECTION.z}), {views} = view;
+// How the basins are drawn. 'per basin': each has its own inland surface, so its own capture and caustic map: the
+// sharpest light, for a level of one or two basins. 'shared': one surface draws them all, for a level of many (a
+// world of cascades), with softer caustics. The choice is kept for the next load of the page.
+const SURFACES = Object.freeze({key: 'water-section:surfaces', choices: ['per basin', 'shared']});
+function storedSurfaces() {
+  try { const stored = localStorage.getItem(SURFACES.key); return SURFACES.choices.includes(stored) ? stored : SURFACES.choices[0]; }
+  catch { return SURFACES.choices[0]; }   // a page opened from a file may have no storage
+}
+const surfaces = storedSurfaces(), basins = [pond, pool, cistern];
+const sectionViews = (surfaces === 'shared' ? [basins] : basins.map(basin => [basin]))
+  .map(group => createSectionView({renderer, scene, camera, sky, basins: group, z: SECTION.z}));
+const views = sectionViews.flatMap(view => view.views);
 const [pondView, poolView] = views;
+// The particles fade against what the pool's surface captured: the foot of the fall is theirs.
+const poolSurface = sectionViews.find(view => view.views.includes(poolView)).water;
 const fxScene = new THREE.Scene();
 const light = {uniforms: {uSunCol: sky.uniforms.uSunCol, uFxAmbient: sky.uniforms.uAmb}, direction: sky.uniforms.uSkySunDir.value, ambient: sky.uniforms.uAmb.value};
-const depth = createParticleDepthBinding({THREE, camera, depthTexture: view.water.depthTexture, viewport: view.water.viewport, softDistance: .25});
+const depth = createParticleDepthBinding({THREE, camera, depthTexture: poolSurface.depthTexture, viewport: poolSurface.viewport, softDistance: .25});
 // The spray's droplets stand on the pool: its level is their surface.
 const poolLevel = {value: pool.level};
 const spray = createWaterSpray({THREE, scene: fxScene, renderer, depth, lighting: light,
@@ -101,7 +114,8 @@ function setQuality(name) {
 
 const gui = createBenchPanel('Water section');
 stageControls(gui, stage, {wind: false, onChange: () => sky.setEnvironment(stage.environment)}).apply();
-const panel = sectionControls(gui, {state, section, pond, pool, cistern, spill, pipe, gate, quality: QUALITY, setQuality, actions: {
+const panel = sectionControls(gui, {state, section, pond, pool, cistern, spill, pipe, gate, quality: QUALITY, setQuality,
+  surfaces: {value: surfaces, choices: SURFACES.choices, set(choice) { try { localStorage.setItem(SURFACES.key, choice); location.reload(); } catch (error) { console.warn('The surfaces choice could not be kept', error); } }}, actions: {
   'Throw a bucket in the pond': () => { section.pour(pond, BUCKET.volume); splashAt(pondView, BUCKET.x, 0, BUCKET.strength, BUCKET.radius); },
   'Empty the pool': () => section.drain(pool, pool.volume),
 }});
@@ -144,11 +158,11 @@ startFrameLoop(renderer, (dt, now) => {
   gate.update(dt);
   gesture.update(dt);
   fall.update(dt);
-  view.update(dt, state.rippleStrength);
+  for (const view of sectionViews) view.update(dt, state.rippleStrength);
   poolLevel.value = pool.level;
   spray.update(dt);
   splash.update(dt);
-  view.render(time * FLOW_TIME_SCALE, {...state, waveTime: time});
+  for (const view of sectionViews) view.render(time * FLOW_TIME_SCALE, {...state, waveTime: time});
   renderer.render(scene, camera);
   renderer.autoClear = false;
   try { renderer.render(fxScene, camera); }
@@ -169,7 +183,7 @@ onLeave(() => {
   fall.dispose();
   spray.dispose();
   splash.dispose();
-  view.dispose();
+  for (const view of sectionViews) view.dispose();
   ground.dispose();
   stage.dispose();
   controls.dispose();

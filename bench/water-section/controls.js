@@ -14,9 +14,10 @@ export function critterControls(gui, critter) {
 }
 
 // state: {tap, drain} in L/s. actions: {label: function}. Returns {folder, refresh()}: refresh rewrites the readings.
-export function sectionControls(gui, {state, section, pond, pool, cistern, spill, pipe, gate, quality, setQuality, actions}) {
+export function sectionControls(gui, {state, section, pond, pool, cistern, spill, pipe, gate, quality, setQuality, surfaces, actions}) {
   const folder = gui.addFolder('Section · volumes and fall');
   folder.add({quality: 'high'}, 'quality', Object.keys(quality)).name('Quality').onChange(setQuality);
+  folder.add({surfaces: surfaces.value}, 'surfaces', surfaces.choices).name('Surfaces (reloads)').onChange(surfaces.set);
   folder.add(state, 'tap', 0, 600, 5).name('Tap into the pond · L/s');
   folder.add(state, 'drain', 0, 600, 5).name('Drain from the pool · L/s');
   folder.add(state, 'gate', 0, 1, .05).name('Pipe gate (the plate opens it too)');

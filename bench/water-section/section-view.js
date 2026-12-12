@@ -13,6 +13,9 @@ export const SECTION_VIEW_DEFAULTS = Object.freeze({
   // m of ripple field in front of the cut: the water goes on where the cut took the ground away. Sunlight that enters
   // there still reaches the bed behind the cut, and the still cells at the field's edge stay clear of what is drawn.
   frontReach: 1.2,
+  // Cells of the caustic grid per ripple cell along the field, and the most it may have a side: the one grid now
+  // spans every basin, and a coarser one no longer shows a wake's small ripples in the light on the bed.
+  causticDetail: 2, causticSegmentsMax: 360,
 });
 // Bed height given to the cut faces' vertices: far under them, so the surface's bed clip and bank foam leave them alone.
 const UNCLIPPED = -1e4;
@@ -22,7 +25,7 @@ const RIPPLE_MARGIN = 1;   // cells of field past the basins' ends and the slab'
 // foamLayer, views: [{basin, ripples, foamLayer, contains(x)}] (one per basin, sharing the field and the foam),
 // update(dt, rippleStrength), render(seconds, settings), dispose()}.
 export function createSectionView({renderer, scene, camera, sky, basins, z: [back, front], ...overrides}) {
-  const {cell, foamDetail, frontReach} = {...SECTION_VIEW_DEFAULTS, ...overrides};
+  const {cell, foamDetail, frontReach, causticDetail, causticSegmentsMax} = {...SECTION_VIEW_DEFAULTS, ...overrides};
   const from = Math.min(...basins.map(basin => basin.x[0])), to = Math.max(...basins.map(basin => basin.x[1]));
   const rows = Math.round((front - back) / cell);
   const field = {origin: [from - RIPPLE_MARGIN * cell, back - RIPPLE_MARGIN * cell],
@@ -32,7 +35,8 @@ export function createSectionView({renderer, scene, camera, sky, basins, z: [bac
   // The surface asks for a flow bake and its rocks; still water has neither, so the bake is never run.
   const flow = createFlowBake({origin: field.origin, size: [4, 4], cell});
   const obstacles = Array.from({length: CHANNEL_OBSTACLE_COUNT}, () => new THREE.Vector4());
-  const water = createChannelSurface({renderer, scene, camera, sky, ripples, obstacles, flow, foamLayer, clipToBed: true, pondOptics: true});
+  const water = createChannelSurface({renderer, scene, camera, sky, ripples, obstacles, flow, foamLayer, clipToBed: true, pondOptics: true,
+    causticSegments: Math.min(causticSegmentsMax, Math.max(...field.size) * causticDetail)});
 
   // Per basin: a ribbon of (columns + 1) x (rows + 1) vertices, then its face: a top and a bottom vertex per column.
   const positions = [], normals = [], bedHeights = [], indices = [];
