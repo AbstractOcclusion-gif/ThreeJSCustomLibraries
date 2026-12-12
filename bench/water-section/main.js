@@ -12,7 +12,7 @@ import {aimRay} from '../kit/input.js';
 import {createBenchPondSettings, waterMaterialControls, pondWindControls, STREAM_MOTION} from '../water/controls.js';
 import {splashControls, sprayControls} from '../particles/controls.js';
 import {bindRippleGesture} from '../ripple-gesture.js';
-import {SECTION, SOIL, POND, STREAM, POOL, LIP, CISTERN, PIPE, createSectionSoil, createBedProfile, createSectionGround} from './scene.js';
+import {SECTION, SOIL, POND, STREAM, SEA, POOL, LIP, CISTERN, PIPE, createSectionSoil, createBedProfile, createSectionGround} from './scene.js';
 import {createFloodView} from './flood-view.js';
 import {createGate} from './gate.js';
 import {createSectionView} from './section-view.js';
@@ -26,7 +26,7 @@ import '../bench.css';
 const LITRES = 1000;          // per m3
 const FLOW_TIME_SCALE = .12;  // the surface's foam clock against real seconds, as on the Pond page
 // The side-on view: a narrow lens looking at the cut from a little above it; the drag turns it only this far.
-const VIEW = Object.freeze({fov: 30, target: [0, .1, 0], elevation: .16, margin: 1.06, height: 6.4, azimuth: .55, polar: [1.1, 1.62]});
+const VIEW = Object.freeze({fov: 30, target: [(SECTION.x[0] + SECTION.x[1]) / 2, .1, 0], elevation: .16, margin: 1.06, height: 6.4, azimuth: .55, polar: [1.1, 1.62]});
 const TAP_SPLASH = Object.freeze({radius: .45, foamRadius: 1.5, foamAmount: 1.1});   // a tap on the water, as on the Pond page
 // The critter's digging: the disc it opens (m) and how far ahead of itself, the way it is steered.
 const DIG = Object.freeze({radius: .36, reach: .2});
@@ -66,6 +66,7 @@ const stream = section.addReach({id: 'stream', x: STREAM.x, bedAt: bed.bedAt, to
 const spill = section.addSpill({id: 'fall', from: pond, to: pool, at: LIP.at, sill: LIP.sill});
 const cistern = section.addBasin({id: 'cistern', x: CISTERN.x, bedAt: bed.bedAt});
 const pipe = section.addPipe({id: 'pipe', from: pool, to: cistern, height: PIPE.height, bore: PIPE.bore});
+const sea = section.addSea({id: 'sea', x: SEA.x, bedAt: bed.bedAt, level: SEA.level});
 const fixed = createFixedStep();
 const flood = section.setSoil(soil);
 
@@ -79,7 +80,7 @@ function storedSurfaces() {
 }
 // The stream is drawn after the basins: on its own surface it runs (current, moving foam); on the shared one it
 // only stands, as all of that surface does.
-const surfaces = storedSurfaces(), basins = [pond, pool, cistern], waters = [...basins, stream];
+const surfaces = storedSurfaces(), basins = [pond, pool, cistern], waters = [...basins, sea, stream];
 const sectionViews = (surfaces === 'shared' ? [waters] : waters.map(water => [water]))
   .map(group => createSectionView({renderer, scene, camera, sky, basins: group, z: SECTION.z}));
 const views = sectionViews.flatMap(view => view.views);
@@ -97,7 +98,7 @@ const spray = createWaterSpray({THREE, scene: fxScene, renderer, depth, lighting
 const splash = createImpactSplash({THREE, scene: fxScene, depth, lighting: light});
 splash.ready.catch(console.error);
 const fall = createFall({scene, spill, z: SECTION.z, pool: poolView, spray, splash, gravity: section.settings.gravity});
-const floodView = createFloodView({scene, flood, soil, basins, views, z: SECTION.z, spray, splash, gravity: section.settings.gravity});
+const floodView = createFloodView({scene, flood, soil, basins: [...basins, sea], views, z: SECTION.z, spray, splash, gravity: section.settings.gravity});
 
 const splashPoint = new THREE.Vector3();
 // Something hits the water of a basin at (x, z): the splash, its ripples and the foam it leaves.
@@ -125,7 +126,7 @@ function setQuality(name) {
 
 const gui = createBenchPanel('Water section');
 stageControls(gui, stage, {wind: false, onChange: () => sky.setEnvironment(stage.environment)}).apply();
-const panel = sectionControls(gui, {state, section, stream, pond, pool, cistern, spill, pipe, gate, quality: QUALITY, setQuality,
+const panel = sectionControls(gui, {state, section, stream, sea, pond, pool, cistern, spill, pipe, gate, quality: QUALITY, setQuality,
   surfaces: {value: surfaces, choices: SURFACES.choices, set(choice) { try { localStorage.setItem(SURFACES.key, choice); location.reload(); } catch (error) { console.warn('The surfaces choice could not be kept', error); } }}, actions: {
   'Throw a bucket in the pond': () => { section.pour(pond, BUCKET.volume); splashAt(pondView, BUCKET.x, 0, BUCKET.strength, BUCKET.radius); },
   'Empty the pool': () => section.drain(pool, pool.volume),

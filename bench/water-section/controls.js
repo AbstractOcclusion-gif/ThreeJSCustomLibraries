@@ -14,15 +14,17 @@ export function critterControls(gui, critter) {
 }
 
 // state: {tap, drain} in L/s. actions: {label: function}. Returns {folder, refresh()}: refresh rewrites the readings.
-export function sectionControls(gui, {state, section, stream, pond, pool, cistern, spill, pipe, gate, quality, setQuality, surfaces, actions}) {
+export function sectionControls(gui, {state, section, stream, sea, pond, pool, cistern, spill, pipe, gate, quality, setQuality, surfaces, actions}) {
   const folder = gui.addFolder('Section · volumes and fall');
   folder.add({quality: 'high'}, 'quality', Object.keys(quality)).name('Quality').onChange(setQuality);
   folder.add({surfaces: surfaces.value}, 'surfaces', surfaces.choices).name('Surfaces (reloads)').onChange(surfaces.set);
   folder.add(state, 'tap', 0, 600, 5).name('Stream source · L/s');
   folder.add(state, 'drain', 0, 600, 5).name('Drain from the pool · L/s');
+  folder.add(sea, 'level', -1.5, .3, .01).name('Sea level (tide) · m');
+  folder.add(sea.settings, 'swell', 0, .4, .01).name('Swell · m');
   folder.add(state, 'gate', 0, 1, .05).name('Pipe gate (the plate opens it too)');
   for (const [name, action] of Object.entries(actions)) folder.add({[name]: action}, name);
-  const reading = {fps: 0, stream: '', pond: 0, pool: 0, cistern: 0, pipe: 0, goal: '', fall: 0, air: 0, ground: 0, total: 0, balance: 0};
+  const reading = {fps: 0, stream: '', pond: 0, pool: 0, cistern: 0, pipe: 0, goal: '', fall: 0, air: 0, ground: 0, sea: 0, total: 0, balance: 0};
   folder.add(reading, 'fps').name('Frame rate · fps').disable().listen();
   folder.add(reading, 'stream').name('Stream · depth, speed').disable().listen();
   folder.add(reading, 'pond').name('Pond level · m').disable().listen();
@@ -33,6 +35,7 @@ export function sectionControls(gui, {state, section, stream, pond, pool, cister
   folder.add(reading, 'fall').name('Over the sill · L/s').disable().listen();
   folder.add(reading, 'air').name('In the air · L').disable().listen();
   folder.add(reading, 'ground').name('Through the dug ground · L/s').disable().listen();
+  folder.add(reading, 'sea').name('Gone to the sea · m³').disable().listen();
   folder.add(reading, 'total').name('Water in the section · m³').disable().listen();
   folder.add(reading, 'balance').name('Made or lost · mL').disable().listen();
   const round = (value, digits) => Number(value.toFixed(digits));
@@ -46,6 +49,7 @@ export function sectionControls(gui, {state, section, stream, pond, pool, cister
       reading.goal = gate.puzzle.solved ? 'solved' : Math.round(gate.puzzle.progress * 100) + ' %';
       reading.fall = round(spill.rate * LITRES, 1); reading.air = round(spill.inFlight * LITRES, 1);
       reading.ground = round((section.flood?.rate ?? 0) * LITRES, 1);
+      reading.sea = round(sea.taken, 3);
       reading.total = round(section.volume, 3); reading.balance = round(section.balance * LITRES * LITRES, 3);
     },
   };

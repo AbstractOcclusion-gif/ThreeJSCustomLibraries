@@ -210,6 +210,29 @@ test('a reach carries what is poured in down to its basin: deeper and faster wit
   assert.throws(() => section.addReach({id: 'flat', x: [1, 1], bedAt: () => 0, to: basin}), RangeError);
 });
 
+test('a sea keeps its level, takes and gives through a tunnel, and its swell dies on the beach', () => {
+  const soil = createSoil({origin: [0, -3], size: [240, 120], heightAt: x => x > 1 && x < 3 ? 0 : x > 6 ? 2 - (x - 6) * .6 : 2});
+  const section = createWaterSection();
+  const bedAt = x => soil.floorAt(x, 2.9);
+  const pit = section.addBasin({id: 'pit', x: [1, 3], bedAt, level: 1.8});
+  const sea = section.addSea({id: 'sea', x: [6, 12], bedAt, level: .5});
+  section.setSoil(soil);
+  for (let x = 2.9; x <= 9.2; x += .1) soil.dig(x, .3 - (x - 2.9) * .12, .25);   // from the pit's foot to under the sea
+  for (let y = -.45; y <= .2; y += .1) soil.dig(9.2, y, .25);                    // and up through its bed
+  section.dug();
+  const step = seconds => { for (let i = 0; i < 120 * seconds; i++) { section.step(STEP); assert.ok(Math.abs(section.balance) < 1e-6, `balance ${section.balance}`); } };
+  step(60);
+  assert.equal(sea.level, .5);
+  assert.ok(Math.abs(pit.level - .5) < 1e-3 && sea.taken > 2, `the pit ran down to the sea: ${pit.level}, ${sea.taken}`);
+  sea.level = 1.2;   // the tide comes in
+  step(60);
+  assert.ok(Math.abs(pit.level - 1.2) < 1e-3 && sea.taken < 2, `and the tide fills it back: ${pit.level}`);
+  assert.equal(sea.surfaceAt(7), 1.2, 'no swell on the dry beach');
+  let highest = -Infinity, lowest = Infinity;
+  for (let i = 0; i < 120 * 8; i++) { section.step(STEP); const height = sea.surfaceAt(11.5); highest = Math.max(highest, height); lowest = Math.min(lowest, height); }
+  assert.ok(highest > 1.25 && highest <= 1.2 + sea.settings.swell + 1e-9 && lowest < 1.15, `the swell at sea: ${lowest} to ${highest}`);
+});
+
 test('pour and drain are counted, and a drain takes no more than there is', () => {
   const {section, lower} = cascade();
   assert.equal(section.pour(lower, .3), .3);

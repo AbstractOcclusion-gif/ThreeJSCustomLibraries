@@ -6,11 +6,13 @@ import {createSpill} from './spill.js';
 import {createPipe} from './pipe.js';
 import {createFlood} from './flood.js';
 import {createReach} from './reach.js';
+import {createSea} from './sea.js';
 
 export {BASIN_DEFAULTS} from './basin.js';
 export {createSoil, SOIL_DEFAULTS} from './soil.js';
 export {FLOOD_DEFAULTS} from './flood.js';
 export {REACH_DEFAULTS} from './reach.js';
+export {SEA_DEFAULTS} from './sea.js';
 
 const number = (label, min, max, step) => Object.freeze({label, min, max, step});
 export const WATER_SECTION_DEFAULTS = Object.freeze({
@@ -33,7 +35,7 @@ export function createWaterSection(overrides = {}) {
   if (unknown.length) throw new Error('Unknown water section setting: ' + unknown.join(', '));
   const settings = Object.freeze({...WATER_SECTION_DEFAULTS, ...overrides});
   validateWaterSection(settings);
-  const basins = [], spills = [], pipes = [], reaches = [], ids = new Set();
+  const basins = [], spills = [], pipes = [], reaches = [], seas = [], ids = new Set();
   let flood = null;
   let started = 0, poured = 0, drained = 0;
   function claim(id) {
@@ -41,18 +43,18 @@ export function createWaterSection(overrides = {}) {
     if (ids.has(id)) throw new Error('Duplicate water section id: ' + id);
     ids.add(id);
   }
-  const own = basin => { if (!basins.includes(basin)) throw new Error('Not a basin of this water section'); return basin; };
+  const own = basin => { if (!basins.includes(basin) && !seas.includes(basin)) throw new Error('Not a basin or a sea of this water section'); return basin; };
   const holds = part => { if (!basins.includes(part) && !reaches.includes(part)) throw new Error('Not a basin or a reach of this water section'); return part; };
   const amount = volume => { if (!(volume >= 0)) throw new RangeError('A poured or drained volume is 0 or more'); return volume; };
 
   return {
-    settings, basins, spills, pipes, reaches,
+    settings, basins, spills, pipes, reaches, seas,
     get flood() { return flood; },
     // The soil the basins lie in (createSoil), once they are all added: from then on their water goes through
     // the ground where it is dug (flood.js); options: FLOOD_DEFAULTS. Call dug() after every dig that changed the soil.
     setSoil(soil, options) {
       if (flood) throw new Error('This water section already has its soil');
-      flood = createFlood({...options, soil, basins, thickness: settings.thickness, gravity: settings.gravity});
+      flood = createFlood({...options, soil, basins: [...basins, ...seas], thickness: settings.thickness, gravity: settings.gravity});
       return flood;
     },
     dug() { for (const basin of basins) basin.reshape(); },
@@ -79,6 +81,13 @@ export function createWaterSection(overrides = {}) {
       return pipe;
     },
     // Water from outside (a tap, rain) and out of the section (a drain). Both return the m3 really moved.
+    // A sea ends the section: what reaches it has left (it counts as drained), what it gives has come in.
+    addSea(options) {
+      claim(options.id);
+      const sea = createSea({...options, thickness: settings.thickness});
+      seas.push(sea);
+      return sea;
+    },
     addReach(options) {
       claim(options.id);
       const reach = createReach({...options, to: own(options.to), thickness: settings.thickness, gravity: settings.gravity});
@@ -91,6 +100,7 @@ export function createWaterSection(overrides = {}) {
     // One fixed step (drive it with core's createFixedStep).
     step(dt) {
       if (!(dt > 0)) throw new RangeError('Water section step needs a dt above 0');
+      for (const sea of seas) sea.step(dt);
       for (const reach of reaches) reach.step(dt);
       for (const spill of spills) spill.step(dt);
       for (const pipe of pipes) pipe.step(dt);
@@ -99,8 +109,8 @@ export function createWaterSection(overrides = {}) {
     // m3 in the basins and in the air.
     get volume() { return basins.reduce((sum, basin) => sum + basin.volume, 0) + spills.reduce((sum, spill) => sum + spill.inFlight, 0) + reaches.reduce((sum, reach) => sum + reach.volume, 0); },
     get poured() { return poured; },
-    get drained() { return drained; },
+    get drained() { return drained + seas.reduce((sum, sea) => sum + sea.taken, 0); },
     // m3 made (+) or lost (-) since the start: 0 as long as the section keeps its water.
-    get balance() { return this.volume - started - poured + drained; },
+    get balance() { return this.volume - started - poured + this.drained; },
   };
 }

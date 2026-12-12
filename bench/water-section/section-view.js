@@ -85,7 +85,8 @@ export function createSectionView({renderer, scene, camera, sky, basins, z: [bac
   // follows its ripples; each face hangs from its ribbon's front edge to the bed.
   function place(rippleStrength) {
     const rippling = ripples.active && rippleStrength > 0, levels = basins.map(basin => basin.level), key = levels.join(' ');
-    if (key === placedAt && !rippling && !wasRippling) return;
+    // A surface with a swell moves on its own.
+    if (key === placedAt && !rippling && !wasRippling && !basins.some(basin => basin.moving)) return;
     placedAt = key; wasRippling = rippling;
     const top = Math.max(...levels);
     water.surface.position.y = top;

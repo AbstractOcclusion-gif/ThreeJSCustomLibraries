@@ -6,7 +6,8 @@ import {createFall} from './fall.js';
 const LOOK = Object.freeze({color: 0x5fb0ab, opacity: .72, roughness: .3});
 const BEHIND_CUT = .02;   // m between the cut and the flooded cells' sheet: the soil's face covers its soft edge
 
-// flood: section.flood. soil: its soil. views: the basin views, in the basins' order. z: [back, front] of the slab.
+// flood: section.flood. soil: its soil. basins: what the flood runs between (basins, then seas), and their views
+// in the same order. z: [back, front] of the slab.
 // spray, splash, gravity: as createFall takes them. Returns {update(dt) (once per frame), dispose()}.
 export function createFloodView({scene, flood, soil, basins, views, z, spray, splash, gravity}) {
   const [columns, rows] = soil.size, {cell} = soil;

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {Body, Sphere, Trimesh, Vec3, World} from 'cannon-es';
 import {Buoyancy, Interactable} from '../../src/water/index.js';
 import {cannonBody} from '../kit/cannon-body.js';
+import {SECTION} from './scene.js';
 
 export const CRITTER_DEFAULTS = Object.freeze({
   radius: .28,              // m
@@ -19,7 +20,7 @@ export const CRITTER_DEFAULTS = Object.freeze({
   start: [-4.4, 3.6],       // x, y it is dropped from, over the pond
 });
 // It leaves the section past these: then it is dropped again.
-const LOST = Object.freeze({x: 9.4, y: -3});
+const LOST = Object.freeze({x: [SECTION.x[0] - .4, SECTION.x[1] + .4], y: -3});
 // Hitting the water: no splash under minSpeed (m/s), a full one from fullSpeed; the splash is `radius` balls wide.
 const ENTRY = Object.freeze({minSpeed: 1.2, fullSpeed: 7, weakest: .15, radius: 1.6});
 // The wake: the Interactable drops heights (m) on a sim window; a ripple field takes splashes instead, of this much
@@ -94,7 +95,7 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
       }
       wet = swimming;
       world.step(dt);
-      if (Math.abs(body.position.x) > LOST.x || body.position.y < LOST.y) drop();
+      if (body.position.x < LOST.x[0] || body.position.x > LOST.x[1] || body.position.y < LOST.y) drop();
     },
     update() {
       mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion);
