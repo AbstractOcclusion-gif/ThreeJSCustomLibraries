@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWaterSection, WATER_SECTION_DEFAULTS, WATER_SECTION_FIELDS, validateWaterSection} from '../../src/water-section/index.js';
+import {createWaterSection, createSoil, WATER_SECTION_DEFAULTS, WATER_SECTION_FIELDS, validateWaterSection} from '../../src/water-section/index.js';
 
 const STEP = 1 / 120;
 // A V-shaped hollow 4 m wide and 2 m deep, its bottom at `floor`.
@@ -108,6 +108,57 @@ test('a spill half open lets half the flow over', () => {
   const rateAt = open => { const {section, upper, spill} = cascade(); spill.open = open; section.pour(upper, .2); section.step(STEP); return spill.rate; };
   assert.ok(Math.abs(rateAt(.5) / rateAt(1) - .5) < 1e-9);
   assert.equal(rateAt(0), 0);
+});
+
+// Flat ground at 2 m with two square pits 1 m deep: a full one from x = 1 to 3, an empty one from 5 to 7.
+function pits() {
+  const soil = createSoil({origin: [0, 0], size: [160, 60], heightAt: x => (x > 1 && x < 3) || (x > 5 && x < 7) ? 1 : 2});
+  const section = createWaterSection();
+  const bedAt = x => soil.floorAt(x, 1.95);
+  const full = section.addBasin({id: 'full', x: [1, 3], bedAt, level: 1.9});
+  const empty = section.addBasin({id: 'empty', x: [5, 7], bedAt});
+  const drops = section.setSoil(soil);
+  return {soil, section, full, empty, drops};
+}
+
+test('soil: digging opens the ground, and the floor under a point follows', () => {
+  const {soil} = pits();
+  assert.ok(soil.isGround(4, 1.5) && !soil.isGround(4, 2.5));
+  assert.ok(Math.abs(soil.floorAt(4, 2.9) - 2) < .03);
+  assert.equal(soil.dig(4, 2.9, .2), false, 'digging the air changes nothing');
+  const before = soil.version;
+  assert.equal(soil.dig(4, 2, .4), true);
+  assert.equal(soil.version, before + 1);
+  assert.ok(!soil.isGround(4, 1.8) && Math.abs(soil.floorAt(4, 2.9) - 1.6) < .06);
+  let stretches = 0;
+  soil.outline((x0, y0, x1, y1) => { stretches++; const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, n = .02 / Math.hypot(x1 - x0, y1 - y0); assert.ok(soil.valueAt(mx + (y1 - y0) * n, my - (x1 - x0) * n) > soil.valueAt(mx - (y1 - y0) * n, my + (x1 - x0) * n), 'ground on the right'); });
+  assert.ok(stretches > 100);
+});
+
+test('a tunnel dug from a full pit to an empty one carries its water over, and none is lost', () => {
+  const {soil, section, full, empty, drops} = pits();
+  for (let step = 0; step < 240; step++) section.step(STEP);
+  assert.equal(drops.count, 0, 'no breach, no drops');
+  for (let x = 2.9; x <= 5.2; x += .1) soil.dig(x, 1.45 - (x - 2.9) * .06, .22);   // sloping down, to come out above the empty pit's bed
+  section.dug();
+  let most = 0;
+  for (let step = 0; step < 120 * 60; step++) { section.step(STEP); most = Math.max(most, drops.count); assert.ok(Math.abs(section.balance) < 1e-6, `balance ${section.balance}`); }
+  assert.ok(most > 5, 'drops ran through the tunnel');
+  assert.ok(empty.volume > .4, `the empty pit took water: ${empty.volume}`);
+  // shortcut: water only runs down a tunnel, a drowned far end does not push back; upgrade with the pooling work.
+  assert.ok(full.level < 1.5, `the full pit fell toward the tunnel's mouth: ${full.level}`);
+});
+
+test('a dead end fills with drops that keep apart, then holds the water back', () => {
+  const {soil, section, full, drops} = pits();
+  soil.dig(3.3, 1.3, .35); soil.dig(3.7, .9, .35);   // a dead end beside the full pit, below it
+  section.dug();
+  for (let step = 0; step < 120 * 40; step++) section.step(STEP);
+  assert.ok(drops.count > 3 && drops.count < 100, `the hollow holds about its room in drops: ${drops.count}`);
+  assert.ok(Math.abs(section.balance) < 1e-6);
+  const before = full.volume;
+  for (let step = 0; step < 120 * 5; step++) section.step(STEP);
+  assert.ok(before - full.volume <= drops.volume, 'a full hollow takes no more');
 });
 
 test('pour and drain are counted, and a drain takes no more than there is', () => {

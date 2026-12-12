@@ -28,20 +28,26 @@ const AIR_DAMPING = Object.freeze({linear: .01, angular: .35});   // Cannon damp
 
 // ground: the BufferGeometry of the slab's ground. probes: createSectionProbes(). onSplash(view, x, z, strength,
 // radius): the page's splash. Returns {mesh, settings, apply() (after a change of settings), drive: {x, y} (-1..1,
-// set by the page), drop(), step(dt) (one fixed step), update() (once per frame), dispose()}.
+// set by the page), drop(), setGround(geometry) (the ground changed), position, step(dt) (one fixed step), update() (once per frame), dispose()}.
 export function createCritter({scene, ground, probes, gravity, onSplash, ...overrides}) {
   const unknown = Object.keys(overrides).filter(key => !(key in CRITTER_DEFAULTS));
   if (unknown.length) throw new Error('Unknown critter setting: ' + unknown.join(', '));
   const settings = {...CRITTER_DEFAULTS, ...overrides}, {radius} = settings;
   const world = new World({gravity: new Vec3(0, -gravity, 0)});
+  let floor = null;
   // The ground's triangles, turned over: Cannon pushes a ball out along a triangle's own side, and the ground's face up.
-  const turned = Array.from(ground.index.array);
-  for (let i = 0; i < turned.length; i += 3) [turned[i + 1], turned[i + 2]] = [turned[i + 2], turned[i + 1]];
-  const floor = new Body({mass: 0, shape: new Trimesh(Array.from(ground.attributes.position.array), turned)});
+  function setGround(geometry) {
+    const turned = Array.from(geometry.index.array);
+    for (let i = 0; i < turned.length; i += 3) [turned[i + 1], turned[i + 2]] = [turned[i + 2], turned[i + 1]];
+    if (floor) world.removeBody(floor);
+    floor = new Body({mass: 0, shape: new Trimesh(Array.from(geometry.attributes.position.array), turned)});
+    world.addBody(floor);
+  }
   const body = new Body({mass: settings.mass, shape: new Sphere(radius), linearDamping: AIR_DAMPING.linear, angularDamping: AIR_DAMPING.angular});
   body.linearFactor.set(1, 1, 0);    // it stays in the play plane
   body.angularFactor.set(0, 0, 1);   // and rolls about the axis across it
-  world.addBody(floor); world.addBody(body);
+  world.addBody(body);
+  setGround(ground);
 
   const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(radius, 1), new THREE.MeshStandardMaterial({color: 0xf1a240, roughness: .6, flatShading: true}));
   scene.add(mesh);
@@ -51,7 +57,7 @@ export function createCritter({scene, ground, probes, gravity, onSplash, ...over
   apply();
   const interactable = new Interactable(mesh, new THREE.Vector3(), half, -radius,
     {rippleRadius: radius * WAKE.radius, horizontalEmitSpacing: radius * WAKE.along, verticalEmitSpacing: radius * WAKE.plunge});
-  const push = new Vec3(), drive = {x: 0, y: 0};
+  const push = new Vec3(), drive = {x: 0, y: 0, dig: false};
   let wet = false, view = null;
   // The Interactable's sim window, on the ripple field of the basin the ball is in.
   const wakeWindow = {addDrop(x, z, dropRadius, height) { view.ripples.splash(x, z, -height * WAKE.splashPerMetre * settings.wake, dropRadius); }};
@@ -65,7 +71,8 @@ export function createCritter({scene, ground, probes, gravity, onSplash, ...over
   drop();
 
   return {
-    mesh, settings, apply, drive, drop,
+    mesh, settings, apply, drive, drop, setGround,
+    position: body.position,
     get submerged() { return buoyancy.submergedFraction; },
     step(dt) {
       buoyancy.updateProbePoints();

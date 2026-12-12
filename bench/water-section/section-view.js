@@ -101,6 +101,16 @@ export function createSectionView({renderer, scene, camera, sky, basins, z: [bac
 
   return {
     water, ripples, foamLayer,
+    // The basins' beds changed shape (the soil was dug): read them again.
+    reshape() {
+      const bedHeight = geometry.attributes.bedHeight;
+      for (const {basin, bed, columns, stride, start} of parts) {
+        for (let column = 0; column <= columns; column++) bed[column] = basin.bedAt(basin.x[0] + column * cell);
+        for (let row = 0; row <= rows; row++) bedHeight.array.set(bed, start + row * stride);
+      }
+      bedHeight.needsUpdate = true;
+      wetKey = placedAt = '';
+    },
     views: basins.map(basin => ({basin, ripples, foamLayer, contains: x => contains(basin, x)})),
     update(dt, rippleStrength) {
       maskWet();

@@ -17,9 +17,14 @@ export function createBasin({id, x, bedAt, thickness, columns = BASIN_DEFAULTS.c
   if (!(thickness > 0)) throw new RangeError(`Basin ${id}: thickness is above 0`);
   if (level !== undefined && volume !== undefined) throw new Error(`Basin ${id}: give a level or a volume, not both`);
   const [from, to] = x, width = (to - from) / columns;
-  const bed = Float64Array.from({length: columns}, (_, column) => bedAt(from + (column + .5) * width));
-  if (!bed.every(Number.isFinite)) throw new RangeError(`Basin ${id}: bedAt gave a height that is not finite`);
-  const floor = bed.reduce((low, height) => Math.min(low, height), Infinity);
+  const bed = new Float64Array(columns);
+  let floor;
+  function sample() {
+    for (let column = 0; column < columns; column++) bed[column] = bedAt(from + (column + .5) * width);
+    if (!bed.every(Number.isFinite)) throw new RangeError(`Basin ${id}: bedAt gave a height that is not finite`);
+    floor = bed.reduce((low, height) => Math.min(low, height), Infinity);
+  }
+  sample();
 
   // m3 standing above a height if the water stood at `surface`.
   function held(surface, above = -Infinity) {
@@ -47,7 +52,10 @@ export function createBasin({id, x, bedAt, thickness, columns = BASIN_DEFAULTS.c
   }
 
   return {
-    id, x: Object.freeze([from, to]), floor, bedAt,
+    id, x: Object.freeze([from, to]), bedAt,
+    get floor() { return floor; },
+    // The bed changed shape (the soil was dug): read again; the basin keeps its water, on its new level.
+    reshape() { sample(); stale = true; },
     get volume() { return stored; },
     get level() {
       if (stale) { surface = levelOf(stored); stale = false; }

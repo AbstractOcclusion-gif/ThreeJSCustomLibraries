@@ -1,6 +1,7 @@
 // The bench's cut through the ground: a slab of soil seen from its side, with an upper pond, a lip and a pool below.
 // Authored layout only: plain meshes, so the water is the one thing this page shows.
 import * as THREE from 'three';
+import {createSoil} from '../../src/water-section/index.js';
 
 // x: the span drawn (m). z: [back, front] of the slab the cut shows. bottom: where the cut faces end, deep enough to
 // fill an upright phone screen. far: how far the land runs on behind the slab. columns: samples along x.
@@ -20,6 +21,9 @@ export const CISTERN = Object.freeze({x: [7.15, 8.75], goal: -.3});
 export const PIPE = Object.freeze({x: [4.85, 7.3], height: -.68, bore: .05});
 // The plate on the bank that opens the pipe's gate while something stands on it: its span along x.
 export const PLATE = Object.freeze({x: [6.3, 6.95]});
+// The part of the cut that can be dug: its span up (m). Under it the ground is solid.
+export const SOIL = Object.freeze({y: [-2.6, 3]});
+const FIELD_TEXEL = Object.freeze({ground: 128, perCell: 64});   // the soil field as bytes: the outline's value, and a cell's worth of depth
 const COLORS = Object.freeze({grass: [.2, .3, .11], bed: [.36, .3, .2], soil: [.2, .14, .09], deepSoil: [.1, .07, .05]});
 const HOLLOW_FROM = .05;   // m under the land from which the ground is a bed, not grass
 
@@ -33,6 +37,26 @@ function along(outline, x) {
 }
 export const groundAt = x => along(GROUND, x);
 export const landAt = x => along(LAND, x);
+
+// The section's soil: its ground at the start, as a field that can be dug.
+export function createSectionSoil() {
+  const span = SECTION.x[1] - SECTION.x[0], cell = span / Math.round(span / .05);
+  return createSoil({origin: [SECTION.x[0], SOIL.y[0]], size: [Math.round(span / cell), Math.round((SOIL.y[1] - SOIL.y[0]) / cell)], heightAt: groundAt, cell});
+}
+
+// The ground seen from above, column by column of the soil, kept until refresh(): what a basin reads as its bed.
+export function createBedProfile(soil) {
+  const [left] = soil.origin, [columns] = soil.size, bed = new Float32Array(columns + 1);
+  const refresh = () => { for (let column = 0; column <= columns; column++) bed[column] = soil.floorAt(left + column * soil.cell, SOIL.y[1]); };
+  refresh();
+  return {
+    refresh,
+    bedAt(x) {
+      const at = Math.min(Math.max((x - left) / soil.cell, 0), columns), column = Math.min(Math.floor(at), columns - 1), share = at - column;
+      return bed[column] * (1 - share) + bed[column + 1] * share;
+    },
+  };
+}
 
 // A band of quads along x between two edges: edge(x) -> [y, z, colour].
 function band(near, far) {
@@ -50,12 +74,43 @@ function band(near, far) {
   return geometry;
 }
 
-export function createSectionGround(scene) {
-  const [back, front] = SECTION.z;
-  const top = x => landAt(x) - groundAt(x) > HOLLOW_FROM ? COLORS.bed : COLORS.grass;
+// The soil's outline carried across the slab: a quad per stretch, the ground's side down. Also the ground's collider.
+function outlineBand(soil) {
+  const [back, front] = SECTION.z, positions = [], normals = [], colors = [], indices = [], out = {x: 0, y: 0};
+  soil.outline((x0, y0, x1, y1) => {
+    const a = positions.length / 3;
+    for (const [x, y] of [[x0, y0], [x1, y1]]) {
+      soil.outward(x, y, out);
+      const color = landAt(x) - y > HOLLOW_FROM ? COLORS.bed : COLORS.grass;
+      for (const z of [front, back]) { positions.push(x, y, z); normals.push(out.x, out.y, 0); colors.push(...color); }
+    }
+    indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+// soil: createSectionSoil(). Returns {group, surface (the ground's triangles, for a collider), refresh() (after a
+// dig), dispose()}.
+export function createSectionGround(scene, soil) {
+  const [back, front] = SECTION.z, [columns, rows] = soil.size, {cell} = soil;
+  // The cut face over the soil: one quad, shown where the soil's field says ground (a texel per node).
+  const texels = new Uint8Array((columns + 1) * (rows + 1) * 4), fieldMap = new THREE.DataTexture(texels, columns + 1, rows + 1);
+  fieldMap.magFilter = fieldMap.minFilter = THREE.LinearFilter;
+  function readField() {
+    for (let node = 0; node < soil.field.length; node++) texels.fill(Math.min(255, Math.max(0, FIELD_TEXEL.ground + soil.field[node] / cell * FIELD_TEXEL.perCell)), node * 4, node * 4 + 4);
+    fieldMap.needsUpdate = true;
+  }
+  readField();
+  const faceMaterial = new THREE.MeshStandardMaterial({color: new THREE.Color(...COLORS.soil), roughness: .95, alphaMap: fieldMap, alphaTest: FIELD_TEXEL.ground / 255});
+  const face = new THREE.Mesh(new THREE.PlaneGeometry((columns + 1) * cell, (rows + 1) * cell), faceMaterial);
+  face.position.set(soil.origin[0] + columns * cell / 2, soil.origin[1] + rows * cell / 2, front);
   const geometries = [
-    band(x => [groundAt(x), front, top(x)], x => [groundAt(x), back, top(x)]),                          // the ground of the slab
-    band(x => [SECTION.bottom, front, COLORS.deepSoil], x => [groundAt(x), front, COLORS.soil]),        // its cut face
+    band(x => [SECTION.bottom, front, COLORS.deepSoil], x => [SOIL.y[0], front, COLORS.soil]),          // the cut face under the soil
     band(x => [SECTION.bottom, back, COLORS.deepSoil], x => [landAt(x), back, COLORS.soil]),            // the wall behind
     band(x => [landAt(x), back, COLORS.grass], x => [landAt(x), SECTION.far, COLORS.grass]),            // the land behind
   ];
@@ -63,7 +118,13 @@ export function createSectionGround(scene) {
   const material = new THREE.MeshStandardMaterial({vertexColors: true, roughness: .95, side: THREE.DoubleSide});
   const group = new THREE.Group();
   for (const geometry of geometries) group.add(new THREE.Mesh(geometry, material));
+  const top = new THREE.Mesh(outlineBand(soil), material);
+  group.add(top, face);
   scene.add(group);
-  // surface: the ground of the slab, for whoever needs its triangles (a collider).
-  return {group, surface: geometries[0], dispose() { scene.remove(group); for (const geometry of geometries) geometry.dispose(); material.dispose(); }};
+  return {
+    group,
+    get surface() { return top.geometry; },
+    refresh() { top.geometry.dispose(); top.geometry = outlineBand(soil); readField(); },
+    dispose() { scene.remove(group); for (const geometry of [...geometries, top.geometry, face.geometry]) geometry.dispose(); material.dispose(); faceMaterial.dispose(); fieldMap.dispose(); },
+  };
 }

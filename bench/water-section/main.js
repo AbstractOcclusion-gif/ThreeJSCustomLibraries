@@ -12,7 +12,8 @@ import {aimRay} from '../kit/input.js';
 import {createBenchPondSettings, waterMaterialControls, pondWindControls} from '../water/controls.js';
 import {splashControls, sprayControls} from '../particles/controls.js';
 import {bindRippleGesture} from '../ripple-gesture.js';
-import {SECTION, POND, POOL, LIP, CISTERN, PIPE, groundAt, createSectionGround} from './scene.js';
+import {SECTION, SOIL, POND, POOL, LIP, CISTERN, PIPE, createSectionSoil, createBedProfile, createSectionGround} from './scene.js';
+import {createDropsView} from './drops-view.js';
 import {createGate} from './gate.js';
 import {createSectionView} from './section-view.js';
 import {createFall} from './fall.js';
@@ -27,6 +28,8 @@ const FLOW_TIME_SCALE = .12;  // the surface's foam clock against real seconds, 
 // The side-on view: a narrow lens looking at the cut from a little above it; the drag turns it only this far.
 const VIEW = Object.freeze({fov: 30, target: [0, .1, 0], elevation: .16, margin: 1.06, height: 6.4, azimuth: .55, polar: [1.1, 1.62]});
 const TAP_SPLASH = Object.freeze({radius: .45, foamRadius: 1.5, foamAmount: 1.1});   // a tap on the water, as on the Pond page
+// The critter's digging: the disc it opens (m) and how far ahead of itself, the way it is steered.
+const DIG = Object.freeze({radius: .36, reach: .2});
 const BUCKET = Object.freeze({volume: .4, x: -4.4, strength: .9, radius: .7});       // m3 thrown into the pond at x
 
 const renderer = benchRenderer();
@@ -53,15 +56,17 @@ addEventListener('resize', frameView);
 // Standalone: the basic stage gives the sun and light; the water and its particles read the procedural sky's uniforms.
 const stage = createBasicStage({scene, ground: false});
 const sky = proceduralSky();
-const ground = createSectionGround(scene);
+const soil = createSectionSoil(), bed = createBedProfile(soil);
+const ground = createSectionGround(scene, soil);
 
 const section = createWaterSection({thickness: SECTION.z[1] - SECTION.z[0]});
-const pond = section.addBasin({id: 'pond', x: POND.x, bedAt: groundAt, level: POND.level});
-const pool = section.addBasin({id: 'pool', x: POOL.x, bedAt: groundAt, level: POOL.level});
+const pond = section.addBasin({id: 'pond', x: POND.x, bedAt: bed.bedAt, level: POND.level});
+const pool = section.addBasin({id: 'pool', x: POOL.x, bedAt: bed.bedAt, level: POOL.level});
 const spill = section.addSpill({id: 'fall', from: pond, to: pool, at: LIP.at, sill: LIP.sill});
-const cistern = section.addBasin({id: 'cistern', x: CISTERN.x, bedAt: groundAt});
+const cistern = section.addBasin({id: 'cistern', x: CISTERN.x, bedAt: bed.bedAt});
 const pipe = section.addPipe({id: 'pipe', from: pool, to: cistern, height: PIPE.height, bore: PIPE.bore});
 const fixed = createFixedStep();
+const dropsView = createDropsView({scene, camera, drops: section.setSoil(soil), front: SECTION.z[1]});
 
 // How the basins are drawn. 'per basin': each has its own inland surface, so its own capture and caustic map: the
 // sharpest light, for a level of one or two basins. 'shared': one surface draws them all, for a level of many (a
@@ -137,9 +142,26 @@ const gesture = bindRippleGesture(canvas, controls, event => {
   for (const view of views) {
     surfacePlane.constant = -view.basin.level;
     if (ray.ray.intersectPlane(surfacePlane, hit) && hit.z >= SECTION.z[0] && hit.z <= SECTION.z[1] && view.contains(hit.x)) { tapped = view; return hit; }
-    if (ray.ray.intersectPlane(cut, hit) && hit.y < view.basin.level && hit.y > groundAt(hit.x) && view.contains(hit.x)) { tapped = view; return hit.setZ(0); }
+    if (ray.ray.intersectPlane(cut, hit) && hit.y < view.basin.level && hit.y > bed.bedAt(hit.x) && view.contains(hit.x)) { tapped = view; return hit.setZ(0); }
   }
 }, ({x, z}, strength) => splashAt(tapped, x, z, strength, TAP_SPLASH.radius));
+
+// The critter opens the soil ahead of itself; never the soil's own edges, under which nothing is drawn.
+function dig() {
+  const x = critter.position.x + critter.drive.x * DIG.reach, y = critter.position.y + critter.drive.y * DIG.reach, keep = DIG.radius + 2 * soil.cell;
+  if (x - keep > SECTION.x[0] && x + keep < SECTION.x[1] && y - keep > SOIL.y[0]) soil.dig(x, y, DIG.radius);
+}
+// What reads the soil's shape follows it, once per frame however many digs there were.
+let dugAt = soil.version;
+function followSoil() {
+  if (soil.version === dugAt) return;
+  dugAt = soil.version;
+  bed.refresh();
+  section.dug();
+  ground.refresh();
+  critter.setGround(ground.surface);
+  for (const view of sectionViews) view.reshape();
+}
 
 let time = 0, readAt = -Infinity, frames = 0;
 startFrameLoop(renderer, (dt, now) => {
@@ -151,9 +173,12 @@ startFrameLoop(renderer, (dt, now) => {
     section.pour(pond, state.tap / LITRES * step);
     // What stands above the overflow in the bank leaves at once; the drain takes its share on top.
     section.drain(pool, pool.volumeAbove(POOL.outlet) + state.drain / LITRES * step);
+    if (critter.drive.dig) dig();
     section.step(step);
     critter.step(step);
   });
+  followSoil();
+  dropsView.update();
   critter.update();
   gate.update(dt);
   gesture.update(dt);
@@ -180,6 +205,7 @@ onLeave(() => {
   input.dispose();
   gate.dispose();
   critter.dispose();
+  dropsView.dispose();
   fall.dispose();
   spray.dispose();
   splash.dispose();

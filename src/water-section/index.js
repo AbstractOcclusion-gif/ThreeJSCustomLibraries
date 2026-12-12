@@ -4,8 +4,12 @@
 import {createBasin} from './basin.js';
 import {createSpill} from './spill.js';
 import {createPipe} from './pipe.js';
+import {createDrops} from './drops.js';
+import {createBreaches} from './breach.js';
 
 export {BASIN_DEFAULTS} from './basin.js';
+export {createSoil, SOIL_DEFAULTS} from './soil.js';
+export {DROP_DEFAULTS} from './drops.js';
 
 const number = (label, min, max, step) => Object.freeze({label, min, max, step});
 export const WATER_SECTION_DEFAULTS = Object.freeze({
@@ -28,7 +32,8 @@ export function createWaterSection(overrides = {}) {
   if (unknown.length) throw new Error('Unknown water section setting: ' + unknown.join(', '));
   const settings = Object.freeze({...WATER_SECTION_DEFAULTS, ...overrides});
   validateWaterSection(settings);
-  const basins = [], spills = [], pipes = [], ids = new Set();
+  const basins = [], spills = [], pipes = [], breaches = [], ids = new Set();
+  let drops = null;
   let started = 0, poured = 0, drained = 0;
   function claim(id) {
     if (typeof id !== 'string' || !id) throw new TypeError('A water section part needs an id');
@@ -39,7 +44,17 @@ export function createWaterSection(overrides = {}) {
   const amount = volume => { if (!(volume >= 0)) throw new RangeError('A poured or drained volume is 0 or more'); return volume; };
 
   return {
-    settings, basins, spills, pipes,
+    settings, basins, spills, pipes, breaches,
+    get drops() { return drops; },
+    // The soil the basins lie in (createSoil), once they are all added: from then on water leaves a basin where the
+    // soil is opened beside it, as drops; options: DROP_DEFAULTS. Call dug() after every dig that changed the soil.
+    setSoil(soil, options) {
+      if (drops) throw new Error('This water section already has its soil');
+      drops = createDrops({...options, soil, basins, thickness: settings.thickness, gravity: settings.gravity});
+      for (const basin of basins) breaches.push(createBreaches({basin, soil, drops, thickness: settings.thickness, gravity: settings.gravity}));
+      return drops;
+    },
+    dug() { for (const basin of basins) basin.reshape(); },
     // {id, x: [from, to], bedAt(x), level | volume, columns}: see basin.js.
     addBasin(options) {
       claim(options.id);
@@ -70,9 +85,11 @@ export function createWaterSection(overrides = {}) {
       if (!(dt > 0)) throw new RangeError('Water section step needs a dt above 0');
       for (const spill of spills) spill.step(dt);
       for (const pipe of pipes) pipe.step(dt);
+      for (const breach of breaches) breach.step(dt);
+      drops?.step(dt);
     },
-    // m3 in the basins and in the air.
-    get volume() { return basins.reduce((sum, basin) => sum + basin.volume, 0) + spills.reduce((sum, spill) => sum + spill.inFlight, 0); },
+    // m3 in the basins, in the air and in the drops.
+    get volume() { return basins.reduce((sum, basin) => sum + basin.volume, 0) + spills.reduce((sum, spill) => sum + spill.inFlight, 0) + (drops?.carried ?? 0); },
     get poured() { return poured; },
     get drained() { return drained; },
     // m3 made (+) or lost (-) since the start: 0 as long as the section keeps its water.
