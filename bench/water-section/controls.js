@@ -31,7 +31,7 @@ export function sectionControls(gui, {state, section, pond, pool, cistern, spill
   folder.add(reading, 'goal').name('Goal · fill the cistern').disable().listen();
   folder.add(reading, 'fall').name('Over the sill · L/s').disable().listen();
   folder.add(reading, 'air').name('In the air · L').disable().listen();
-  folder.add(reading, 'ground').name('In the dug ground · L').disable().listen();
+  folder.add(reading, 'ground').name('Through the dug ground · L/s').disable().listen();
   folder.add(reading, 'total').name('Water in the section · m³').disable().listen();
   folder.add(reading, 'balance').name('Made or lost · mL').disable().listen();
   const round = (value, digits) => Number(value.toFixed(digits));
@@ -43,7 +43,7 @@ export function sectionControls(gui, {state, section, pond, pool, cistern, spill
       reading.cistern = round(cistern.level, 3); reading.pipe = round(pipe.rate * LITRES, 1);
       reading.goal = gate.puzzle.solved ? 'solved' : Math.round(gate.puzzle.progress * 100) + ' %';
       reading.fall = round(spill.rate * LITRES, 1); reading.air = round(spill.inFlight * LITRES, 1);
-      reading.ground = round((section.drops?.carried ?? 0) * LITRES, 1);
+      reading.ground = round((section.flood?.rate ?? 0) * LITRES, 1);
       reading.total = round(section.volume, 3); reading.balance = round(section.balance * LITRES * LITRES, 3);
     },
   };

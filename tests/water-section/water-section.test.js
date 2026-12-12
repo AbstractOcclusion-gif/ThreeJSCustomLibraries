@@ -110,19 +110,29 @@ test('a spill half open lets half the flow over', () => {
   assert.equal(rateAt(0), 0);
 });
 
-// Flat ground at 2 m with two square pits 1 m deep: a full one from x = 1 to 3, an empty one from 5 to 7.
-function pits() {
-  const soil = createSoil({origin: [0, 0], size: [160, 60], heightAt: x => (x > 1 && x < 3) || (x > 5 && x < 7) ? 1 : 2});
+// Ground at 3 m with two square pits: an upper one (bed at 2, x 1 to 3) full to 2.9, a lower one (bed at 0, x 5 to 7).
+function pits(lowLevel) {
+  const soil = createSoil({origin: [0, -1], size: [160, 100], heightAt: x => x > 1 && x < 3 ? 2 : x > 5 && x < 7 ? 0 : 3});
   const section = createWaterSection();
-  const bedAt = x => soil.floorAt(x, 1.95);
-  const full = section.addBasin({id: 'full', x: [1, 3], bedAt, level: 1.9});
-  const empty = section.addBasin({id: 'empty', x: [5, 7], bedAt});
-  const drops = section.setSoil(soil);
-  return {soil, section, full, empty, drops};
+  const bedAt = x => soil.floorAt(x, 3.9);
+  const upper = section.addBasin({id: 'upper', x: [1, 3], bedAt, level: 2.9});
+  const lower = section.addBasin({id: 'lower', x: [5, 7], bedAt, level: lowLevel});
+  const flood = section.setSoil(soil);
+  return {soil, section, upper, lower, flood};
+}
+// Steps the section for `seconds`, checking the ledger and that the lower pit never gives water to the upper one.
+function run(section, lower, seconds) {
+  let most = lower.volume;
+  for (let step = 0; step < 120 * seconds; step++) {
+    section.step(STEP);
+    assert.ok(Math.abs(section.balance) < 1e-6, `balance ${section.balance}`);
+    assert.ok(lower.volume >= most - 1e-9, 'the lower pit never loses water');
+    most = lower.volume;
+  }
 }
 
 test('soil: digging opens the ground, and the floor under a point follows', () => {
-  const {soil} = pits();
+  const soil = createSoil({origin: [0, 0], size: [160, 60], heightAt: x => (x > 1 && x < 3) || (x > 5 && x < 7) ? 1 : 2});
   assert.ok(soil.isGround(4, 1.5) && !soil.isGround(4, 2.5));
   assert.ok(Math.abs(soil.floorAt(4, 2.9) - 2) < .03);
   assert.equal(soil.dig(4, 2.9, .2), false, 'digging the air changes nothing');
@@ -135,30 +145,50 @@ test('soil: digging opens the ground, and the floor under a point follows', () =
   assert.ok(stretches > 100);
 });
 
-test('a tunnel dug from a full pit to an empty one carries its water over, and none is lost', () => {
-  const {soil, section, full, empty, drops} = pits();
-  for (let step = 0; step < 240; step++) section.step(STEP);
-  assert.equal(drops.count, 0, 'no breach, no drops');
-  for (let x = 2.9; x <= 5.2; x += .1) soil.dig(x, 1.45 - (x - 2.9) * .06, .22);   // sloping down, to come out above the empty pit's bed
+test('a tunnel under both surfaces brings two pits to one level, and no further', () => {
+  const {soil, section, upper, lower, flood} = pits(1);
+  run(section, lower, 2);
+  assert.equal(flood.rate, 0, 'no way through, nothing moves');
+  for (let y = 2; y > .5; y -= .1) soil.dig(2.6, y, .36);        // a shaft down from the upper pit's bed
+  for (let x = 2.6; x <= 5.2; x += .1) soil.dig(x, .5, .36);     // and across, into the lower pit under its water
   section.dug();
-  let most = 0;
-  for (let step = 0; step < 120 * 60; step++) { section.step(STEP); most = Math.max(most, drops.count); assert.ok(Math.abs(section.balance) < 1e-6, `balance ${section.balance}`); }
-  assert.ok(most > 5, 'drops ran through the tunnel');
-  assert.ok(empty.volume > .4, `the empty pit took water: ${empty.volume}`);
-  assert.ok(empty.level <= full.level + .03, `the lower pit does not end above the other: ${empty.level} and ${full.level}`);
-  assert.ok(full.level < 1.5, `the full pit fell toward the tunnel's mouth: ${full.level}`);
+  run(section, lower, 60);
+  assert.ok(flood.joined(upper, lower));
+  assert.ok(Math.abs(upper.level - lower.level) < 1e-3, `levels ${upper.level} and ${lower.level}`);
+  assert.ok(lower.level > 1.2);
 });
 
-test('a dead end fills with drops that keep apart, then holds the water back', () => {
-  const {soil, section, full, drops} = pits();
-  soil.dig(3.3, 1.3, .35); soil.dig(3.7, .9, .35);   // a dead end beside the full pit, below it
+test('a hole dug into a pit from under empties it into the lower one', () => {
+  const {soil, section, upper, lower} = pits(.3);
+  for (let x = 5.2; x >= 2; x -= .1) soil.dig(x, .4 - Math.sin((5.2 - x) / 3.2 * Math.PI) * .9, .36);   // from the lower pit, sagging under the ground
+  for (let y = .4; y <= 2.1; y += .1) soil.dig(2, y, .36);                                              // then up, through the upper pit's bed
   section.dug();
-  for (let step = 0; step < 120 * 40; step++) section.step(STEP);
-  assert.ok(drops.count > 3 && drops.count < 100, `the hollow holds about its room in drops: ${drops.count}`);
-  assert.ok(Math.abs(section.balance) < 1e-6);
-  const before = full.volume;
-  for (let step = 0; step < 120 * 5; step++) section.step(STEP);
-  assert.ok(before - full.volume <= drops.volume, 'a full hollow takes no more');
+  run(section, lower, 60);
+  assert.ok(Math.abs(upper.level - lower.level) < 1e-3, `levels ${upper.level} and ${lower.level}`);
+  assert.ok(upper.level < 2, 'the upper pit stands empty above its bed');
+});
+
+test('a tunnel that opens in the air over a pit pours into it, down to its mouth', () => {
+  const {soil, section, upper, lower, flood} = pits(.3);
+  for (let x = 2.9; x <= 5.2; x += .1) soil.dig(x, 2.4 - (x - 2.9) * .2, .2);   // from the upper pit's side, down to the lower pit's wall
+  section.dug();
+  section.step(STEP);
+  const pour = flood.pours[0];
+  assert.equal(pour.to, lower);
+  assert.ok(pour.rate > 0 && pour.sill > lower.level && pour.fallSeconds > 0 && pour.impact.x > 5);
+  run(section, lower, 60);
+  assert.ok(upper.level < 2.35 && upper.level > 2.1, `the upper pit stands at the tunnel's mouth: ${upper.level}`);
+  assert.equal(flood.pours[0].rate, 0);
+});
+
+test('a dead end floods and takes nothing', () => {
+  const {soil, section, upper, lower, flood} = pits(.3);
+  soil.dig(3.3, 2.3, .35); soil.dig(3.7, 1.9, .35);
+  section.dug();
+  const before = upper.volume;
+  run(section, lower, 5);
+  assert.equal(upper.volume, before);
+  assert.ok(flood.wet.some(owner => owner === 1), 'its cells are flooded by the upper pit');
 });
 
 test('pour and drain are counted, and a drain takes no more than there is', () => {
