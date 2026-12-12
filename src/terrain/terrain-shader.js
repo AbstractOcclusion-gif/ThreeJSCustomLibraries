@@ -1,4 +1,5 @@
 import {SKY_GLSL} from '../core/sky.js';
+import {triplanarGLSL, triplanarNormalGLSL, triplanarAxesGLSL} from '../core/triplanar.js';
 import {WEATHER_STAGES, patchWeatherShader} from '../surface/weather-stages.js';
 import {TERRAIN_LAYERS, TERRAIN_PALETTE_ROLES} from './terrain-rules.js';
 
@@ -267,26 +268,7 @@ vec4 terrainSample(int layer, vec2 uv, vec2 dx, vec2 dy) {
  #endif
 }
 
-vec4 terrainTexture(int layer, vec2 uv, vec2 dx, vec2 dy) {
- vec4 primary = terrainSample(layer, uv, dx, dy);
- if (terrainAntiTiling <= 0.0) return primary;
- vec4 secondary = terrainSample(layer, uv * .731 + vec2(17.13, 23.71), dx * .731, dy * .731);
- float blend = (.25 + .5 * valueNoise(vec3(uv * .19, 5.7))) * terrainAntiTiling;
- return mix(primary, secondary, blend);
-}
-
-vec4 terrainProjection(int layer, vec2 uv, vec2 dx, vec2 dy, float handedness) {
- vec2 orientation = vec2(handedness, 1.0);
- return terrainTexture(layer, uv * orientation, dx * orientation, dy * orientation);
-}
-
-vec4 terrainTriplanar(int layer, vec3 p, vec3 dx, vec3 dy, vec3 signN, vec3 axes) {
- vec4 color = vec4(0.0);
- if (axes.x > 0.0) color += terrainProjection(layer, p.zy, dx.zy, dy.zy, -signN.x) * axes.x;
- if (axes.y > 0.0) color += terrainTexture(layer, p.xz * vec2(1.0, -signN.y), dx.xz * vec2(1.0, -signN.y), dy.xz * vec2(1.0, -signN.y)) * axes.y;
- if (axes.z > 0.0) color += terrainProjection(layer, p.xy, dx.xy, dy.xy, signN.z) * axes.z;
- return color;
-}
+${triplanarGLSL({prefix: 'terrain', sample: 'terrainSample', antiTiling: 'terrainAntiTiling'})}
 
 // Tangent normal (xyz) and roughness (w) of a detail sample: the shared detail is an RGB normal map without
 // roughness (w = 0), a layer surface sample packs normal xy and roughness.
@@ -302,23 +284,7 @@ vec4 terrainDetailTexel(int layer, vec4 texel) {
 
 // Triplanar detail of the shared normal map (TERRAIN_DETAIL) or of one layer (TERRAIN_LAYER_SURFACE + index):
 // xyz = offset to add to the world normal, w = roughness.
-vec4 terrainNormalDetail(int layer, vec3 p, vec3 dx, vec3 dy, vec3 signN, vec3 axes) {
- vec4 detail = vec4(0.0);
- if (axes.x > 0.0) {
-  vec4 n = terrainDetailTexel(layer, terrainProjection(layer, p.zy, dx.zy, dy.zy, -signN.x));
-  detail += vec4((n.z - 1.0) * signN.x, n.y, -n.x * signN.x, n.w) * axes.x;
- }
- if (axes.y > 0.0) {
-  vec2 orientation = vec2(1.0, -signN.y);
-  vec4 n = terrainDetailTexel(layer, terrainTexture(layer, p.xz * orientation, dx.xz * orientation, dy.xz * orientation));
-  detail += vec4(n.x, (n.z - 1.0) * signN.y, -n.y * signN.y, n.w) * axes.y;
- }
- if (axes.z > 0.0) {
-  vec4 n = terrainDetailTexel(layer, terrainProjection(layer, p.xy, dx.xy, dy.xy, signN.z));
-  detail += vec4(n.x * signN.z, n.y, (n.z - 1.0) * signN.z, n.w) * axes.z;
- }
- return detail;
-}
+${triplanarNormalGLSL({prefix: 'terrain', decode: 'terrainDetailTexel'})}
 `;
 
 const TERRAIN_FRAGMENT = /* glsl */ `
@@ -356,13 +322,7 @@ const TERRAIN_FRAGMENT = /* glsl */ `
  vec3 terrainDx = dFdx(terrainP), terrainDy = dFdy(terrainP);
  float aboveGround = vSurfaceWorld.y - terrainGround.y;
  if (!terrainProp || (terrainInside && terrainContactBand > 0.0 && aboveGround < terrainContactBand * 1.45)) {
- vec3 terrainAxes = pow(abs(terrainNormal), vec3(terrainSharpness));
- terrainAxes /= max(dot(terrainAxes, vec3(1.0)), .0001);
- // A projection that would add only a few percent is not sampled: most ground then reads its textures once, not thrice.
- const vec2 axisCut = vec2(.03, .08);
- terrainAxes *= smoothstep(vec3(axisCut.x), vec3(axisCut.y), terrainAxes);
- terrainAxes /= dot(terrainAxes, vec3(1.0));
- vec3 terrainSign = sign(terrainNormal + vec3(.00001));
+${triplanarAxesGLSL({normal: 'terrainNormal', sharpness: 'terrainSharpness', axes: 'terrainAxes', sign: 'terrainSign'})}
  vec2 terrainWeightUV = (terrainGrid + .5 + (terrainEdgeBreakup > 0.0 ? terrainEdgeWarp(terrainGround.xz) : vec2(0.0))) / terrainSize;
  const float mudScale = 1.4;   // mud texture repeats per repeat of the other layers
  #ifdef TERRAIN_PALETTE
