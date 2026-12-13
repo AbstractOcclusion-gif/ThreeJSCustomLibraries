@@ -2,7 +2,7 @@
 // plane, on the ground's own triangles; in the water it is the water module's Buoyancy that carries it and its
 // Interactable that makes its wake, through the section probes. A game's creature would take the same three hooks.
 import * as THREE from 'three';
-import {Body, Box, Sphere, Trimesh, Vec3, World} from 'cannon-es';
+import {Body, Box, Material, Sphere, Trimesh, Vec3, World} from 'cannon-es';
 import {Buoyancy} from '../../src/water/ocean/buoyancy.js';
 import {Interactable} from '../../src/water/ocean/interactable.js';
 import {cannonBody} from '../kit/cannon-body.js';
@@ -50,7 +50,7 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
     floor = new Body({mass: 0, shape: new Trimesh(Array.from(geometry.attributes.position.array), turned)});
     world.addBody(floor);
   }
-  const body = new Body({mass: settings.mass, shape: new Sphere(radius), linearDamping: AIR_DAMPING.linear, angularDamping: AIR_DAMPING.angular});
+  const body = new Body({...(iceSupport?.active?{material:new Material()}:{}),mass: settings.mass, shape: new Sphere(radius), linearDamping: AIR_DAMPING.linear, angularDamping: AIR_DAMPING.angular});
   body.linearFactor.set(1, 1, 0);    // it stays in the play plane
   body.angularFactor.set(0, 0, 1);   // and rolls about the axis across it
   world.addBody(body);
@@ -81,13 +81,14 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
     body.quaternion.set(0, 0, 0, 1);
     wet = false; grounded=false; terrainGrounded=false; activeSurface=null; jumpHeld=false; interactable.tracking = false;onTerrainContact?.(null,0,true);
   }
-  drop();iceSupport?.attach(world);
+  drop();iceSupport?.attach(world,body.material);
 
   return {
     mesh, settings, apply, drive, drop, setGround,
     position: body.position,
     get submerged() { return buoyancy.submergedFraction; },
     get contactSurface() { return activeSurface; },
+    get onIce(){return !!iceSupport?.active&&world.contacts.some(c=>(c.bi===body||c.bj===body)&&iceSupport.owns(c.bi===body?c.bj:c.bi)&&(c.bi===body?-c.ni.y>.5:c.ni.y>.5));},
     step(dt) {
       buoyancy.updateProbePoints();
       probes.update(dt);

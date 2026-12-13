@@ -18,7 +18,7 @@ export function createFrozenBasins({scene,runtime,doc}){
  }catch(e){bridge.clear();for(const e of entries)e.ice.dispose();map?.dispose();throw e;}
  function crack(entry,x,z,radius=SECTION_ICE.breachRadius){if(!entry||!entry.ice.crack(x,z,radius))return false;breaches++;sync();return true;}
  return {
-  sync,attach:world=>bridge.attach(world),detach:()=>bridge.attach(null),
+  sync,get active(){return entries.length>0;},attach(world,material){bridge.attach(world);if(material)for(const e of entries)e.ice.addContactMaterial(world,material);},detach:()=>bridge.attach(null),
   owns:body=>entries.some(e=>e.ice.owns(body)),
   impact(body,{x,z,mass,speed}){const e=entries.find(e=>e.ice.owns(body));return e&&impactEnergy(mass,speed)>=e.w.ice.breakEnergy?crack(e,x,z):false;},
   breakAt(x,z=0){return crack(entries.find(e=>e.ice.supportsAt(x,z)),x,z);},

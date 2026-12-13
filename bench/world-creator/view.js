@@ -95,7 +95,7 @@ export function createWorldView(host,appearance) {
     breakIce(x){return frozen?.breakAt(x,0)??false;},
     iceReading(){return frozen?.reading??'';},
     reshape(){current.reshape();frozen?.sync();follow?.setGround(current.ground.surface);refreshZones();},
-    surfaceReading(){if(!follow)return null;const s=follow.contactSurface;return s?s.label+' · friction '+s.friction.toFixed(2):null;},
+    surfaceReading(){if(!follow)return null;if(follow.onIce)return 'Frozen pond · ice support';const s=follow.contactSurface;return s?s.label+' · friction '+s.friction.toFixed(2):null;},
     splash(x){const v=current.water?.views.find(v=>v.contains(x));if(v)v.ripples.splash(x,0,.7);},
     render(dt){if(!current)return;if(follow){follow.update();const t=1-Math.exp(-dt*FOLLOW.response);followX+=(follow.position.x+follow.drive.x*FOLLOW.lookAhead-followX)*t;followY+=(follow.position.y-followY)*t;frame();}frozen?.sync();stage.update(camera);windCenter.set(follow?followX:current.doc.bounds.x[0]+pan*(current.doc.bounds.x[1]-current.doc.bounds.x[0]),follow?followY:(current.doc.bounds.y[0]+current.doc.bounds.y[1])/2,0);windStreaks.update(dt,stage.environment,windCenter);windDebris.update(dt,stage.environment,windCenter);current.update(dt,settings.rippleStrength);current.renderWater(settings);renderer.render(scene,camera);},
     dispose(){resize.disconnect();stopTraversal();disposeCurrent(current);frozen?.dispose();clearZones();windStreaks.dispose();windDebris.dispose();selectionBox.removeFromParent();selectionBox.geometry.dispose();selectionBox.material.dispose();gui.destroy();stage.dispose();assets.dispose();renderer.dispose();renderer.domElement.remove();}
