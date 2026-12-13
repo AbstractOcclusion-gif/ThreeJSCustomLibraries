@@ -6,16 +6,18 @@ import {createEditor} from './editor.js';
 import './style.css';
 const $=id=>document.getElementById(id),copy=d=>JSON.parse(JSON.stringify(d));
 const view=createWorldView($('canvas'),$('appearance')),fixed=createFixedStep(),history=[],future=[];
-const HISTORY_LIMIT=40;let doc=createWorldDocument(),runtime=null,playing=false,readAt=0;
+const HISTORY_LIMIT=40;let doc=createWorldDocument(),runtime=null,playing=false,traversing=false,readAt=0;
 function report(message=''){$('error').textContent=message;$('error').hidden=!message;}
+function setTraversing(value){if(value===traversing)return;if(value){view.startTraversal();traversing=true;$('workspace').classList.add('hide-inspector');setPlaying(true);}else{view.stopTraversal();traversing=false;$('workspace').classList.remove('hide-inspector');setPlaying(false);}$('traverse').textContent=traversing?'Exit explore':'Explore';$('traverse').classList.toggle('active',traversing);$('hint').textContent=traversing?'Arrows / stick: move and swim · E / Dig: carve · R: respawn':'Tap the cross-section to edit · pan and zoom with the controls.';}
 function setPlaying(value){playing=value;$('play').textContent=playing?'Pause':'Simulate';$('play').classList.toggle('active',playing);fixed.reset();}
-function rebuild(next){const candidate=createWorldRuntime(next);view.replace(candidate,next);runtime=candidate;doc=next;setPlaying(false);report();}
+function rebuild(next){const candidate=createWorldRuntime(next);view.replace(candidate,next);setTraversing(false);runtime=candidate;doc=next;setPlaying(false);report();}
 function updateButtons(){$('undo').disabled=!history.length;$('redo').disabled=!future.length;}
 function commit(next){const previous=doc;rebuild(next);history.push(previous);if(history.length>HISTORY_LIMIT)history.shift();future.length=0;editor.refresh();updateButtons();}
 const editor=createEditor({getDoc:()=>doc,commit,registry:view.library,report});
 function attempt(fn){try{fn();}catch(e){report(e.message);console.error(e);}}
 rebuild(doc);editor.refresh();updateButtons();
 $('play').onclick=()=>setPlaying(!playing);
+$('traverse').onclick=()=>attempt(()=>setTraversing(!traversing));
 $('reset').onclick=()=>attempt(()=>rebuild(doc));
 $('undo').onclick=()=>attempt(()=>{if(!history.length)return;const next=history.at(-1),previous=doc;rebuild(next);history.pop();future.push(previous);editor.refresh();updateButtons();});
 $('redo').onclick=()=>attempt(()=>{if(!future.length)return;const next=future.at(-1),previous=doc;rebuild(next);future.pop();history.push(previous);editor.refresh();updateButtons();});
@@ -30,13 +32,15 @@ view.renderer.domElement.addEventListener('pointerup',event=>attempt(()=>{
   if(!pointer||Math.hypot(event.clientX-pointer[0],event.clientY-pointer[1])>12){pointer=null;return;}pointer=null;
   const p=view.pick(event);if(!p)return;const [x,y]=p;
   if(x<doc.bounds.x[0]||x>doc.bounds.x[1]||y<doc.bounds.y[0]||y>doc.bounds.y[1])return;
+  if(traversing){view.splash(x);return;}
   if(playing){if(editor.tool()==='dig'){if(runtime.dig(x,y,editor.digRadius()))view.reshape();}else view.splash(x);return;}
   editor.place(x,y);
 }));
 startFrameLoop(view.renderer,(dt,now)=>{
-  if(playing)fixed.advance(dt,step=>runtime.step(step));
+  if(traversing)view.updateInput();
+  if(playing)fixed.advance(dt,step=>{runtime.step(step);if(traversing)view.stepTraversal(step);});
   view.render(dt);
-  if(now-readAt>200){readAt=now;const l=runtime.water.ledger;$('status').textContent=(playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³ · Cavities '+l.cavities.toFixed(3)+' m³ · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL';}
+  if(now-readAt>200){readAt=now;const l=runtime.water.ledger;$('status').textContent=(traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³ · Cavities '+l.cavities.toFixed(3)+' m³ · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL';}
 });
 document.body.dataset.ready='true';
 onLeave(()=>{view.renderer.setAnimationLoop(null);view.dispose();});

@@ -34,7 +34,7 @@ const AIR_DAMPING = Object.freeze({linear: .01, angular: .35});   // Cannon damp
 // ground: the BufferGeometry of the slab's ground. probes: createSectionProbes(). onSplash(view, x, z, strength,
 // radius): the page's splash. currentAt(x) -> m/s along x of the water at x (running water; 0 for still). Returns {mesh, settings, apply() (after a change of settings), drive: {x, y} (-1..1,
 // set by the page), drop(), setGround(geometry) (the ground changed), position, step(dt) (one fixed step), update() (once per frame), dispose()}.
-export function createCritter({scene, ground, probes, gravity, onSplash, currentAt = () => 0, ...overrides}) {
+export function createCritter({scene, ground, probes, gravity, onSplash, currentAt = () => 0, limits = LOST, ...overrides}) {
   const unknown = Object.keys(overrides).filter(key => !(key in CRITTER_DEFAULTS));
   if (unknown.length) throw new Error('Unknown critter setting: ' + unknown.join(', '));
   const settings = {...CRITTER_DEFAULTS, ...overrides}, {radius} = settings;
@@ -95,7 +95,7 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
       }
       wet = swimming;
       world.step(dt);
-      if (body.position.x < LOST.x[0] || body.position.x > LOST.x[1] || body.position.y < LOST.y) drop();
+      if (body.position.x < limits.x[0] || body.position.x > limits.x[1] || body.position.y < limits.y) drop();
     },
     update() {
       mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion);
@@ -104,6 +104,6 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
       if (view && settings.wake > 0 && surface - body.position.y < radius * WAKE.depth) interactable.update(wakeWindow, surface);
       else interactable.tracking = false;
     },
-    dispose() { buoyancy.dispose(); scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); },
+    dispose() { buoyancy.dispose(); if(floor)world.removeBody(floor);world.removeBody(body); scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); },
   };
 }
