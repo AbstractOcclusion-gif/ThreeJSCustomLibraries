@@ -57,8 +57,8 @@ export function createFall({scene, spill, z: [back, front], pool, spray, splash,
       const x = spill.impact.x, across = back + Math.random() * (front - back), level = pool.basin.level;
       if (!pool.contains(x)) return;
       pool.ripples.splash(x, across, flow * FOOT.rippleShare);
-      spray.mist(point.set(x, level + FOOT.mistHeight, across), flow, FOOT.mistRadius);
-      splash.emit(point.set(x, level, across), flow * FOOT.splashShare, FOOT.splashRadius, FOOT.splashAmount);
+      spray?.mist(point.set(x, level + FOOT.mistHeight, across), flow, FOOT.mistRadius);
+      splash?.emit(point.set(x, level, across), flow * FOOT.splashShare, FOOT.splashRadius, FOOT.splashAmount);
       pool.foamLayer.deposit(x, across, FOOT.foamRadius, flow * FOOT.foamShare);
     },
     dispose() { scene.remove(sheet); geometry.dispose(); material.dispose(); tile.dispose(); },

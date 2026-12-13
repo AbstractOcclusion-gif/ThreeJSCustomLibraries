@@ -14,6 +14,7 @@ const PEERS = /^(?:three(?:\/.*)?|cannon-es)$/;                           // the
 
 // Declared lower-module imports, as paths under src/. File-precise where a module may use only one file of the other.
 const LIBRARY_ALLOWED = {
+  worldkit: ['water-section'],
   terrain: ['surface'],
   destruction: ['cable/cable.js', 'cable/three.js', 'particles/chips.js', 'particles/puffs.js'],
   boundaries: ['trees'],
@@ -41,7 +42,7 @@ const PAGES = {
   character: ['character', 'camera'], vehicle: ['vehicle', 'camera'],
 };
 const EVERY_PAGE = ['core', 'stage', 'ui'];
-const MIXED_PAGES = ['demo-ocean', 'demo-all', 'demo-world', 'demo-craters', 'demo-blast', 'outdoor', 'demo-drive', 'demo-traversal', 'tomb', 'demo-meadow'];
+const MIXED_PAGES = ['demo-ocean', 'demo-all', 'demo-world', 'demo-craters', 'demo-blast', 'outdoor', 'demo-drive', 'demo-traversal', 'tomb', 'demo-meadow', 'world-creator'];
 
 const posix = file => file.split(path.sep).join('/');
 function jsFiles(dir) {

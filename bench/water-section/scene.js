@@ -1,7 +1,7 @@
 // The bench's cut through the ground: a slab of soil seen from its side, with an upper pond, a lip and a pool below.
 // Authored layout only: plain meshes, so the water is the one thing this page shows.
 import * as THREE from 'three';
-import {createSoil} from '../../src/water-section/index.js';
+import {createSoil, createBedProfile as makeBedProfile} from '../../src/water-section/index.js';
 
 // x: the span drawn (m). z: [back, front] of the slab the cut shows. bottom: where the cut faces end, deep enough to
 // fill an upright phone screen. far: how far the land runs on behind the slab. columns: samples along x.
@@ -49,26 +49,15 @@ export function createSectionSoil() {
 }
 
 // The ground seen from above, column by column of the soil, kept until refresh(): what a basin reads as its bed.
-export function createBedProfile(soil) {
-  const [left] = soil.origin, [columns] = soil.size, bed = new Float32Array(columns + 1);
-  const refresh = () => { for (let column = 0; column <= columns; column++) bed[column] = soil.floorAt(left + column * soil.cell, SOIL.y[1]); };
-  refresh();
-  return {
-    refresh,
-    bedAt(x) {
-      const at = Math.min(Math.max((x - left) / soil.cell, 0), columns), column = Math.min(Math.floor(at), columns - 1), share = at - column;
-      return bed[column] * (1 - share) + bed[column + 1] * share;
-    },
-  };
-}
+export function createBedProfile(soil) { return makeBedProfile(soil, SOIL.y[1]); }
 
 // A band of quads along x between two edges: edge(x) -> [y, z, colour].
-function band(near, far) {
-  const positions = [], colors = [], indices = [], [from, to] = SECTION.x;
-  for (let column = 0; column <= SECTION.columns; column++) {
-    const x = from + (to - from) * column / SECTION.columns;
+function band(near, far, section = SECTION) {
+  const positions = [], colors = [], indices = [], [from, to] = section.x;
+  for (let column = 0; column <= section.columns; column++) {
+    const x = from + (to - from) * column / section.columns;
     for (const [y, z, color] of [near(x), far(x)]) { positions.push(x, y, z); colors.push(...color); }
-    if (column < SECTION.columns) { const a = column * 2; indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    if (column < section.columns) { const a = column * 2; indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -79,13 +68,13 @@ function band(near, far) {
 }
 
 // The soil's outline carried across the slab: a quad per stretch, the ground's side down. Also the ground's collider.
-function outlineBand(soil) {
-  const [back, front] = SECTION.z, positions = [], normals = [], colors = [], indices = [], out = {x: 0, y: 0};
+function outlineBand(soil, section = SECTION, land = landAt) {
+  const [back, front] = section.z, positions = [], normals = [], colors = [], indices = [], out = {x: 0, y: 0};
   soil.outline((x0, y0, x1, y1) => {
     const a = positions.length / 3;
     for (const [x, y] of [[x0, y0], [x1, y1]]) {
       soil.outward(x, y, out);
-      const color = landAt(x) - y > HOLLOW_FROM ? COLORS.bed : COLORS.grass;
+      const color = land(x) - y > HOLLOW_FROM ? COLORS.bed : COLORS.grass;
       for (const z of [front, back]) { positions.push(x, y, z); normals.push(out.x, out.y, 0); colors.push(...color); }
     }
     indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
@@ -100,8 +89,8 @@ function outlineBand(soil) {
 
 // soil: createSectionSoil(). Returns {group, surface (the ground's triangles, for a collider), refresh() (after a
 // dig), dispose()}.
-export function createSectionGround(scene, soil) {
-  const [back, front] = SECTION.z, [columns, rows] = soil.size, {cell} = soil;
+export function createSectionGround(scene, soil, {section = SECTION, land = landAt} = {}) {
+  const [back, front] = section.z, [columns, rows] = soil.size, {cell} = soil;
   // The cut face over the soil: one quad, shown where the soil's field says ground (a texel per node).
   const texels = new Uint8Array((columns + 1) * (rows + 1) * 4), fieldMap = new THREE.DataTexture(texels, columns + 1, rows + 1);
   fieldMap.magFilter = fieldMap.minFilter = THREE.LinearFilter;
@@ -114,21 +103,21 @@ export function createSectionGround(scene, soil) {
   const face = new THREE.Mesh(new THREE.PlaneGeometry((columns + 1) * cell, (rows + 1) * cell), faceMaterial);
   face.position.set(soil.origin[0] + columns * cell / 2, soil.origin[1] + rows * cell / 2, front);
   const geometries = [
-    band(x => [SECTION.bottom, front, COLORS.deepSoil], x => [SOIL.y[0], front, COLORS.soil]),          // the cut face under the soil
-    band(x => [SECTION.bottom, back, COLORS.deepSoil], x => [landAt(x), back, COLORS.soil]),            // the wall behind
-    band(x => [landAt(x), back, COLORS.grass], x => [landAt(x), SECTION.far, COLORS.grass]),            // the land behind
+    band(x => [section.bottom, front, COLORS.deepSoil], x => [soil.origin[1], front, COLORS.soil], section),          // the cut face under the soil
+    band(x => [section.bottom, back, COLORS.deepSoil], x => [land(x), back, COLORS.soil], section),            // the wall behind
+    band(x => [land(x), back, COLORS.grass], x => [land(x), section.far, COLORS.grass], section),            // the land behind
   ];
   // Both faces: each band is seen from one side only, whichever way its triangles wind.
   const material = new THREE.MeshStandardMaterial({vertexColors: true, roughness: .95, side: THREE.DoubleSide});
   const group = new THREE.Group();
   for (const geometry of geometries) group.add(new THREE.Mesh(geometry, material));
-  const top = new THREE.Mesh(outlineBand(soil), material);
+  const top = new THREE.Mesh(outlineBand(soil, section, land), material);
   group.add(top, face);
   scene.add(group);
   return {
     group,
     get surface() { return top.geometry; },
-    refresh() { top.geometry.dispose(); top.geometry = outlineBand(soil); readField(); },
+    refresh() { top.geometry.dispose(); top.geometry = outlineBand(soil, section, land); readField(); },
     dispose() { scene.remove(group); for (const geometry of [...geometries, top.geometry, face.geometry]) geometry.dispose(); material.dispose(); faceMaterial.dispose(); fieldMap.dispose(); },
   };
 }

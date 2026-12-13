@@ -10,7 +10,7 @@ import {createSea} from './sea.js';
 import {createBoundary} from './boundary.js';
 
 export {BASIN_DEFAULTS} from './basin.js';
-export {createSoil, SOIL_DEFAULTS} from './soil.js';
+export {createSoil, createBedProfile, SOIL_DEFAULTS} from './soil.js';
 export {FLOOD_DEFAULTS} from './flood.js';
 export {REACH_DEFAULTS} from './reach.js';
 export {SEA_DEFAULTS} from './sea.js';

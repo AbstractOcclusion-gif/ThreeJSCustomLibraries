@@ -93,3 +93,18 @@ export function createSoil({origin, size, heightAt, cell = SOIL_DEFAULTS.cell}) 
     },
   };
 }
+
+// Cached sky-facing bed profile. Refresh after changing the soil.
+export function createBedProfile(soil, top = soil.origin[1] + soil.size[1] * soil.cell) {
+  const [left] = soil.origin, [columns] = soil.size, bed = new Float32Array(columns + 1);
+  const refresh = () => { for (let column = 0; column <= columns; column++) bed[column] = soil.floorAt(left + column * soil.cell, top); };
+  refresh();
+  return {
+    refresh,
+    bedAt(x) {
+      const at = Math.min(Math.max((x - left) / soil.cell, 0), columns), column = Math.min(Math.floor(at), columns - 1), share = at - column;
+      return bed[column] * (1 - share) + bed[column + 1] * share;
+    },
+  };
+}
+
