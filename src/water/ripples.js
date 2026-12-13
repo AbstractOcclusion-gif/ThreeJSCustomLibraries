@@ -103,7 +103,7 @@ export function createRipples({origin = [-36, -32], size = [192, 160], cell = 0.
         velocity[i] = (velocity[i] + waveCoefficient * laplacian) * damping;
         const candidate=(h + velocity[i]) * decay;
         next[i]=Math.max(-maxAmplitude,Math.min(maxAmplitude,candidate));
-        if(next[i]!==candidate)velocity[i]=0;
+        if(candidate>maxAmplitude||candidate< -maxAmplitude)velocity[i]=0;
       }
       for (let i = 0; i < heights.length; i++) heights[i] = wet[i] ? next[i] : 0;
       if (closed && wetCells > 0) keepVolume();
