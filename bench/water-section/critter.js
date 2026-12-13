@@ -35,7 +35,7 @@ const AIR_DAMPING = Object.freeze({linear: .01, angular: .35});   // Cannon damp
 // ground: the BufferGeometry of the slab's ground. probes: createSectionProbes(). onSplash(view, x, z, strength,
 // radius): the page's splash. currentAt(x) -> m/s along x of the water at x (running water; 0 for still). Returns {mesh, settings, apply() (after a change of settings), drive: {x, y} (-1..1,
 // set by the page), drop(), setGround(geometry) (the ground changed), position, step(dt) (one fixed step), update() (once per frame), dispose()}.
-export function createCritter({scene, ground, probes, gravity, onSplash, currentAt = () => 0, limits = LOST, platforms = [], jumpSpeed = 0, surfaceAt = null, ...overrides}) {
+export function createCritter({scene, ground, probes, gravity, onSplash, currentAt = () => 0, limits = LOST, platforms = [], jumpSpeed = 0, surfaceAt = null, onTerrainContact = null, ...overrides}) {
   const unknown = Object.keys(overrides).filter(key => !(key in CRITTER_DEFAULTS));
   if (unknown.length) throw new Error('Unknown critter setting: ' + unknown.join(', '));
   const settings = {...CRITTER_DEFAULTS, ...overrides}, {radius} = settings;
@@ -79,7 +79,7 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
     body.position.set(settings.start[0], settings.start[1], 0);
     body.velocity.setZero(); body.angularVelocity.setZero();
     body.quaternion.set(0, 0, 0, 1);
-    wet = false; grounded=false; terrainGrounded=false; activeSurface=null; jumpHeld=false; interactable.tracking = false;
+    wet = false; grounded=false; terrainGrounded=false; activeSurface=null; jumpHeld=false; interactable.tracking = false;onTerrainContact?.(null,0,true);
   }
   drop();
 
@@ -109,10 +109,17 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
         if (hit) onSplash(hit, body.position.x, body.position.z, THREE.MathUtils.clamp((speed - ENTRY.minSpeed) / (ENTRY.fullSpeed - ENTRY.minSpeed), ENTRY.weakest, 1), radius * ENTRY.radius);
       }
       wet = swimming;
+      const incoming=Math.max(0,-body.velocity.y),wasTerrainGrounded=terrainGrounded;
       world.step(dt);
       const supports=c=>c.bi===body?-c.ni.y>.5:c.bj===body?c.ni.y>.5:false;
       grounded=world.contacts.some(supports);
-      terrainGrounded=world.contacts.some(c=>(c.bi===floor||c.bj===floor)&&supports(c));
+      const groundContact=world.contacts.find(c=>(c.bi===floor||c.bj===floor)&&supports(c));
+      terrainGrounded=!!groundContact;
+      if(onTerrainContact){
+        if(groundContact&&!swimming){const offset=groundContact.bi===floor?groundContact.ri:groundContact.rj;
+          onTerrainContact({x:floor.position.x+offset.x,y:floor.position.y+offset.y,z:floor.position.z+offset.z,radius,dt,impactSpeed:wasTerrainGrounded?0:incoming});
+        }else onTerrainContact(null,dt);
+      }
       if (body.position.x < limits.x[0] || body.position.x > limits.x[1] || body.position.y < limits.y) drop();
     },
     update() {

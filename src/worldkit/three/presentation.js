@@ -6,6 +6,7 @@ import {createSectionGround} from './ground.js';
 import {createSectionView} from './section-view.js';
 import {createFloodView} from './flood-view.js';
 import {createFall} from './fall.js';
+import {WORLD_SURFACES} from '../environment.js';
 const LAYOUT=Object.freeze({underDepth:25,far:-45});
 export function createWorldPresentation({scene,renderer,camera,stage,sky,library,runtime,doc,textureUrl}){
   const group=new THREE.Group(),assets=[],falls=[];
@@ -21,7 +22,9 @@ export function createWorldPresentation({scene,renderer,camera,stage,sky,library
   scene.add(group);
   try{
     composition=createWorldComposition(group,stage,runtime,doc,{textureUrl});
-    ground=createSectionGround(group,runtime.soil,{section,land:runtime.heightAt,palette:composition.palette,maps:composition.groundMaps});
+    const showMaterials=doc.environment||doc.surfaceZones?.length,colors=Object.fromEntries(Object.entries(WORLD_SURFACES).map(([id,s])=>[id,new THREE.Color(s.color)]));
+    const surfaceColorAt=showMaterials?(x,y,normal)=>{if(normal.y<.35||Math.abs(y-runtime.bed.bedAt(x))>doc.settings.cell)return null;const local=runtime.materialAt(x,0);if(!local||local.material==='earth')return null;const c=colors[local.material],shade=1-Math.min(.28,(runtime.surfaceDepressionAt?.(x)??0)*1.5);return [c.r*shade,c.g*shade,c.b*shade];}:null;
+    ground=createSectionGround(group,runtime.soil,{section,land:runtime.heightAt,palette:composition.palette,maps:composition.groundMaps,surfaceColorAt});
     for(const asset of doc.objects){const a=library.instantiate(asset,{runtime,scene});assets.push(a);a.group.position.set(...asset.position);group.add(a.group);}
     // The optics capture needs the real THREE.Scene, not the presentation group.
     if(runtime.drawParts.length){

@@ -4,6 +4,7 @@ import {proceduralSky} from '../../src/water/sky-binding.js';
 import {createWorldLibrary,createWorldPresentation} from '../../src/worldkit/three/index.js';
 import {textureUrl} from './composition.js';
 import {WORLD_SURFACES} from '../../src/worldkit/index.js';
+import {createSurfaceContactTracker} from '../../src/worldkit/contact-tracker.js';
 import {createCritter,CRITTER_DEFAULTS} from '../water-section/critter.js';
 import {createSectionProbes} from '../water-section/probes.js';
 import {createCritterInput} from '../water-section/input.js';
@@ -61,7 +62,9 @@ export function createWorldView(host,appearance) {
       const views=water?.views??[],z=[-doc.settings.thickness/2,doc.settings.thickness/2];
       const probes=createSectionProbes({views,z,rippleStrength:()=>settings.rippleStrength,sampleEnvironment:runtime.sample});
       const platforms=current.assets.flatMap(asset=>(asset.platforms??[]).map(box=>({center:box.center.map((v,i)=>v+asset.group.position.getComponent(i)),half:box.half})));
+      const tracker=createSurfaceContactTracker(contact=>runtime.queueSurfaceContact(contact));
       try{follow=createCritter({scene,ground:ground.surface,probes,gravity:doc.settings.gravity,start:[startX,startY],limits:{x:[left,right],y:bottom},platforms,jumpSpeed:4.5,surfaceAt:doc.environment||(doc.surfaceZones?.length??0)>0?(x,z)=>runtime.surfaceAt(x,z):null,
+        onTerrainContact:(contact,dt,reset)=>tracker.update(contact,dt,reset),
         onSplash:(v,x,z,strength)=>v.ripples.splash(x,z,strength),currentAt:x=>{const p=runtime.sample(x,follow.position.y);return p.flow??0;}});
       followX=startX;followY=startY;playInput=createCritterInput(follow,{jump:true});playPanel=critterControls(gui,follow);playPanel.close();selectionBox.visible=false;frame();}catch(error){stopTraversal();throw error;}
     },
@@ -83,6 +86,7 @@ export function createWorldView(host,appearance) {
     pickAsset(event){if(!current)return null;rayFrom(event);const roots=new Map(current.assets.map((a,i)=>[a.group,current.doc.objects[i]]));for(const h of ray.intersectObjects([...roots.keys()],true)){let object=h.object;while(object&&!roots.has(object))object=object.parent;const asset=roots.get(object);if(asset)return {id:asset.id,position:[...asset.position]};}return null;},
     selectAsset,
     previewAsset(id,position){const asset=objectAt(id);if(!asset)return;asset.group.position.set(...position);asset.group.updateMatrixWorld(true);if(id===selected)selectionBox.setFromObject(asset.group);},
+    flushTerrainContacts(){if(current?.runtime.flushSurfaceContacts()>0){this.reshape();return true;}return false;},
     reshape(){current.reshape();follow?.setGround(current.ground.surface);refreshZones();},
     surfaceReading(){if(!follow)return null;const s=follow.contactSurface;return s?s.label+' · friction '+s.friction.toFixed(2):null;},
     splash(x){const v=current.water?.views.find(v=>v.contains(x));if(v)v.ripples.splash(x,0,.7);},

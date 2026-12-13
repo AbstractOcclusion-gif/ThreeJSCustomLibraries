@@ -42,5 +42,5 @@ export function createWorldRuntime(document) {
   };
   Object.assign(api,createEnvironmentQueries({document:doc,bed,soil,sample:api.sample}));
   const contacts=createSectionContacts({soil,bed,materialAt:api.materialAt,onChanged:()=>water.dug()});
-  return Object.assign(api,{queueSurfaceContact:contacts.queue,flushSurfaceContacts:contacts.flush,getSurfaceContactStats:()=>contacts.stats});
+  return Object.assign(api,{queueSurfaceContact:contacts.queue,flushSurfaceContacts:contacts.flush,surfaceDepressionAt:contacts.depressionAt,getSurfaceContactStats:()=>contacts.stats});
 }
