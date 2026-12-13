@@ -92,7 +92,7 @@ Register a standard or physical material with `view.addCloudShadowReceiver(mater
 
 | Module | Entry | Bench | Status |
 | --- | --- | --- | --- |
-| core (environment contract, lighting hook, sky, hash, value noise, fixed step, presets, validation) | `three-kit/core` | — | ✓ |
+| core (environment contract, lighting hook, sky, hash, value noise, triplanar GLSL, fixed step, presets, validation) | `three-kit/core` | — | ✓ |
 | stage (basic sky, sun, ambient, ground and environment for standalone use) | `three-kit/stage` | every module page | ✓ |
 | weather & sky (sim + Three adapter + dev panel; height fog banks, cloud shadows, sun rays through cloud, rainbow, wind streaks and debris) | `three-kit/weather`, `/weather/three`, `/weather/dev-panel` | `bench/weather/` | ✓ |
 | particles (puffs, chips, prefabs, wind streaks; water spray: sheets, sprites, droplets, impact splash, depth binding, precipitation) | `three-kit/particles`, `/particles/water` | `bench/particles/` | ✓ |

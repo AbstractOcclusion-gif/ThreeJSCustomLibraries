@@ -20,6 +20,7 @@ export {createSkyVisibility, bakeSkyMap, SKY_VISIBILITY_DEFAULTS, SKY_VISIBILITY
 export {createEnvironment, setEnvironmentWind} from './environment.js';
 export {createTrackMask} from './track-mask.js';
 export {createVegetationAtlas, FREE_ATLAS_RECTS} from './vegetation-atlas.js';
+export {triplanarGLSL, triplanarNormalGLSL, triplanarAxesGLSL} from './triplanar.js';
 export {SKY_GLSL, skyDefines, createSkyUniforms, createSkyDome, sunFromHdr} from './sky.js';
 export {hash2, seededRandom} from './hash.js';
 export {valueNoise, fbm} from './value-noise.js';
