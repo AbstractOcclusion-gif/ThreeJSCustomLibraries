@@ -23,7 +23,7 @@ jobs:
         run: npm run build:world-creator
       - name: Install browser harness
         run: npm install --no-save --package-lock=false playwright-core@1.55.0
-      - name: Actual offline browser validation — restored terrain and water optics, tracks, wind and ice
+      - name: Actual offline browser validation — enhanced ripple brush and full environment regression
         run: node scripts/test-world-creator-browser.mjs
       - uses: actions/upload-artifact@v4
         if: success()
