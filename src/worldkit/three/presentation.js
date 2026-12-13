@@ -1,0 +1,40 @@
+// One lifecycle for both the World Creator and the canonical Wormer application.
+// The host owns the renderer, scene, camera, stage, sky, library, simulation and fog policy.
+import * as THREE from 'three';
+import {createWorldComposition} from './composition.js';
+import {createSectionGround} from './ground.js';
+import {createSectionView} from './section-view.js';
+import {createFloodView} from './flood-view.js';
+import {createFall} from './fall.js';
+const LAYOUT=Object.freeze({underDepth:25,far:-45});
+export function createWorldPresentation({scene,renderer,camera,stage,sky,library,runtime,doc,textureUrl}){
+  const group=new THREE.Group(),assets=[],falls=[];
+  const z=[-doc.settings.thickness/2,doc.settings.thickness/2],section={x:doc.bounds.x,z,bottom:doc.bounds.y[0]-LAYOUT.underDepth,far:Math.min(LAYOUT.far,z[0]-1),columns:runtime.soil.size[0]};
+  let composition=null,ground=null,water=null,flood=null,disposed=false,time=0;
+  function dispose(){
+    if(disposed)return;disposed=true;
+    for(const f of falls)f.dispose();
+    flood?.dispose();water?.dispose();
+    for(const a of assets)a.dispose();
+    ground?.dispose();composition?.dispose();group.removeFromParent();
+  }
+  scene.add(group);
+  try{
+    composition=createWorldComposition(group,stage,runtime,doc,{textureUrl});
+    ground=createSectionGround(group,runtime.soil,{section,land:runtime.heightAt,palette:composition.palette,maps:composition.groundMaps});
+    for(const asset of doc.objects){const a=library.instantiate(asset,{runtime,scene});assets.push(a);a.group.position.set(...asset.position);group.add(a.group);}
+    // The optics capture needs the real THREE.Scene, not the presentation group.
+    if(runtime.drawParts.length){
+      water=createSectionView({renderer,scene,camera,sky,basins:runtime.drawParts,z,cell:doc.settings.cell});
+      const views=water.views,basins=[...runtime.water.basins,...runtime.water.seas];
+      flood=createFloodView({scene,flood:runtime.flood,soil:runtime.soil,basins,views,z,gravity:doc.settings.gravity});
+      for(const spill of runtime.water.spills)falls.push(createFall({scene,spill,z,pool:views.find(v=>v.basin===spill.to),gravity:doc.settings.gravity}));
+    }
+  }catch(error){dispose();throw error;}
+  return {doc,runtime,group,assets,ground,water,composition,z,
+    reshape(){ground.refresh();water?.reshape();},
+    update(dt,rippleStrength){if(disposed)return;time+=dt;composition.update(dt,camera);for(const asset of assets)asset.update?.(dt);flood?.update(dt);for(const f of falls)f.update(dt);water?.update(dt,rippleStrength);},
+    renderWater(settings){if(disposed)return;sky.setEnvironment(stage.environment);water?.render(time,{...settings,waveTime:time});},
+    dispose
+  };
+}

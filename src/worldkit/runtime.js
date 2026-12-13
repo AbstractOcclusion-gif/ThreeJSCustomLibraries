@@ -33,7 +33,7 @@ export function createWorldRuntime(document) {
       if(soil.isGround(x,y))return {medium:'ground',field:soil.valueAt(x,y)};
       const column=Math.floor((x-left)/s.cell),row=Math.floor((y-bottom)/s.cell),[nx,ny]=soil.size;
       const owner=column>=0&&column<nx&&row>=0&&row<ny?flood.wet[row*nx+column]:0;
-      if(owner){const b=wetParts[owner-1];return {medium:'water',id:b.id,depth:Math.max(0,b.level-y),flow:0};}
+      if(owner){const b=wetParts[owner-1];if(y<b.level)return {medium:'water',id:b.id,depth:b.level-y,flow:0};}
       for(const b of drawParts){if(x<b.x[0]||x>b.x[1]||y<bed.bedAt(x))continue;const level=b.surfaceAt?b.surfaceAt(x):b.level;if(y<level)return {medium:'water',id:b.id,depth:level-y,flow:(b.direction??0)*(b.speed??0)};}
       return {medium:'air'};
     }
