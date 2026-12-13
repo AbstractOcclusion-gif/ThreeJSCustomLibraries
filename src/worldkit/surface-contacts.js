@@ -44,6 +44,6 @@ export function createSectionContacts({soil,bed,materialAt,onChanged=()=>{}}){
   if(changed){totalStamps+=applied;totalBatches++;bed.refresh();onChanged();}
   return changed;
  }
- function depressionAt(x){const q=clamp((x-left)/cell,0,columns),i=Math.min(columns-1,Math.floor(q)),f=q-i;return Math.max(0,baseline[i]*(1-f)+baseline[i+1]*f-bed.bedAt(x));}
+ function depressionAt(x){const q=Math.max(0,Math.min(columns,(x-left)/cell)),i=Math.min(columns-1,Math.floor(q)),f=q-i;return Math.max(0,baseline[i]*(1-f)+baseline[i+1]*f-bed.bedAt(x));}
  return {queue,flush,depressionAt,readTracks:journal.read,clearTracks(){queued.length=0;journal.clear();},get stats(){return {stamps:totalStamps,batches:totalBatches,pending:queued.length};}};
 }

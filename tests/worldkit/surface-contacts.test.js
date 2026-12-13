@@ -34,3 +34,13 @@ test('thin cave roofs and water conservation',()=>{
  const w=createWorldRuntime(d),volume=w.water.volume;mark(w,0,true);w.flushSurfaceContacts();assert(Math.abs(w.water.volume-volume)<1e-9);assert(Math.abs(w.water.balance)<1e-9);for(let i=0;i<120;i++)w.step(1/120);assert(Math.abs(w.water.volume-volume)<1e-9);assert(Math.abs(w.water.balance)<1e-9);
  const c=make('mud');c.digs=[[0,-.45,.23]];const cave=createWorldRuntime(c),before=cave.bed.bedAt(0);mark(cave,0,true);cave.flushSurfaceContacts();assert.equal(cave.bed.bedAt(0),before);assert.equal(cave.soil.isGround(0,-.45),false);
 });
+
+test('render-facing depression query is finite on a fresh and pressed world',()=>{
+ const w=createWorldRuntime(make('mud'));
+ for(const x of [-99,-12,-.05,0,.05,12,99])assert(Math.abs(w.surfaceDepressionAt(x))<1e-6);
+ mark(w);assert(w.flushSurfaceContacts()>0);
+ assert(Math.abs(w.surfaceDepressionAt(0)-.0216)<1e-6);
+ assert(w.surfaceDepressionAt(.15)>0);assert(w.surfaceDepressionAt(2)<1e-6);
+ assert(Number.isFinite(w.surfaceDepressionAt(-99)));assert(Number.isFinite(w.surfaceDepressionAt(99)));
+ assert(createWorldRuntime(make('mud')).surfaceDepressionAt(0)<1e-6);
+});

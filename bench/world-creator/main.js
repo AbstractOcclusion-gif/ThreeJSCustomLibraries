@@ -35,7 +35,7 @@ $('redo').onclick=()=>attempt(()=>{if(!future.length)return;const next=future.at
 $('toggle').onclick=()=>$('workspace').classList.toggle('hide-inspector');
 $('save').onclick=()=>attempt(()=>{const url=URL.createObjectURL(new Blob([writeWorldDocument(doc)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=doc.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 $('load').onclick=()=>$('file').click();
-async function importTask(fn){if(loading)return;loading=true;const panel=$('inspector');panel.inert=true;try{await fn();}catch(e){report(e.message);}finally{loading=false;panel.inert=false;}}
+async function importTask(fn){if(loading)return;loading=true;const panel=$('inspector');panel.inert=true;try{await fn();}catch(e){report(e.message);console.error(e);}finally{loading=false;panel.inert=false;}}
 $('file').onchange=()=>importTask(async()=>{try{const file=$('file').files[0];if(!file)return;if(file.size>MODEL_LIMITS.bytes*2)throw Error('World file is too large');const next=readWorldDocument(await file.text());await view.prepareModels(next.models);commit(next);}finally{$('file').value='';}});
 $('add-model').onclick=()=>$('model-file').click();
 $('model-file').onchange=()=>importTask(async()=>{try{const file=$('model-file').files[0];if(!file)return;if(file.size>MODEL_LIMITS.bytes)throw Error('GLB is too large');const id='imported.'+Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''),model=encodeModel(await file.arrayBuffer(),file.name,id),next={...doc,models:[...(doc.models??[]),model]};validateEmbeddedModels(next.models);await view.prepareModels(next.models);commit(next);editor.selectAsset(id);}finally{$('model-file').value='';}});

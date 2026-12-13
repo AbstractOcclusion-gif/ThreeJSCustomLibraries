@@ -52,7 +52,8 @@ try{
  // A dry flat strip with the entire spawn region marked as mud.
  const environmentFixture={...fixture,objects:[],environment:{surface:'earth',windSpeed:4,windHeading:90},surfaceZones:[{id:'mud-test',kind:'surface',material:'mud',x:[-12,12]}]};
  await page.locator('#file').setInputFiles({name:'environment.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(environmentFixture))});
- await page.waitForFunction(()=>document.querySelector('#objects').options.length===1&&document.querySelector('#objects').options[0].value==='mud-test');
+ await page.waitForFunction(()=>!!document.querySelector('#error')?.textContent||document.querySelector('#objects').options.length===1&&document.querySelector('#objects').options[0].value==='mud-test');
+ assert.equal(await page.locator('#error').textContent(),'','physical environment import must not report an error');
  assert.deepEqual(await exportDoc(),environmentFixture);
  await page.locator('#objects').selectOption('mud-test');
  await page.locator('#properties [data-key=material]').selectOption('ice');
