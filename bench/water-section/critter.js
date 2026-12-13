@@ -2,7 +2,7 @@
 // plane, on the ground's own triangles; in the water it is the water module's Buoyancy that carries it and its
 // Interactable that makes its wake, through the section probes. A game's creature would take the same three hooks.
 import * as THREE from 'three';
-import {Body, Sphere, Trimesh, Vec3, World} from 'cannon-es';
+import {Body, Box, Sphere, Trimesh, Vec3, World} from 'cannon-es';
 import {Buoyancy, Interactable} from '../../src/water/index.js';
 import {cannonBody} from '../kit/cannon-body.js';
 import {SECTION} from './scene.js';
@@ -34,7 +34,7 @@ const AIR_DAMPING = Object.freeze({linear: .01, angular: .35});   // Cannon damp
 // ground: the BufferGeometry of the slab's ground. probes: createSectionProbes(). onSplash(view, x, z, strength,
 // radius): the page's splash. currentAt(x) -> m/s along x of the water at x (running water; 0 for still). Returns {mesh, settings, apply() (after a change of settings), drive: {x, y} (-1..1,
 // set by the page), drop(), setGround(geometry) (the ground changed), position, step(dt) (one fixed step), update() (once per frame), dispose()}.
-export function createCritter({scene, ground, probes, gravity, onSplash, currentAt = () => 0, limits = LOST, ...overrides}) {
+export function createCritter({scene, ground, probes, gravity, onSplash, currentAt = () => 0, limits = LOST, platforms = [], jumpSpeed = 0, ...overrides}) {
   const unknown = Object.keys(overrides).filter(key => !(key in CRITTER_DEFAULTS));
   if (unknown.length) throw new Error('Unknown critter setting: ' + unknown.join(', '));
   const settings = {...CRITTER_DEFAULTS, ...overrides}, {radius} = settings;
@@ -53,6 +53,12 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
   body.angularFactor.set(0, 0, 1);   // and rolls about the axis across it
   world.addBody(body);
   setGround(ground);
+  // Optional host-authored static boxes, separate from the dynamic soil collider.
+  const staticBodies=platforms.map(({center,half})=>{
+    if(!Array.isArray(center)||center.length!==3||!center.every(Number.isFinite)||!Array.isArray(half)||half.length!==3||!half.every(v=>Number.isFinite(v)&&v>0))throw Error('Invalid platform box');
+    const collider=new Body({mass:0,shape:new Box(new Vec3(...half)),position:new Vec3(...center)});
+    world.addBody(collider);return collider;
+  });
 
   const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(radius, 1), new THREE.MeshStandardMaterial({color: 0xf1a240, roughness: .6, flatShading: true}));
   scene.add(mesh);
@@ -62,8 +68,8 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
   apply();
   const interactable = new Interactable(mesh, new THREE.Vector3(), half, -radius,
     {rippleRadius: radius * WAKE.radius, horizontalEmitSpacing: radius * WAKE.along, verticalEmitSpacing: radius * WAKE.plunge});
-  const push = new Vec3(), drive = {x: 0, y: 0, dig: false};
-  let wet = false, view = null;
+  const push = new Vec3(), drive = {x: 0, y: 0, dig: false, jump: false};
+  let wet = false, view = null, jumpHeld=false, grounded=false;
   // The Interactable's sim window, on the ripple field of the basin the ball is in.
   const wakeWindow = {addDrop(x, z, dropRadius, height) { view.ripples.splash(x, z, -height * WAKE.splashPerMetre * settings.wake, dropRadius); }};
 
@@ -71,7 +77,7 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
     body.position.set(settings.start[0], settings.start[1], 0);
     body.velocity.setZero(); body.angularVelocity.setZero();
     body.quaternion.set(0, 0, 0, 1);
-    wet = false; interactable.tracking = false;
+    wet = false; grounded=false; jumpHeld=false; interactable.tracking = false;
   }
   drop();
 
@@ -84,6 +90,8 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
       probes.update(dt);
       buoyancy.step();
       const swimming = buoyancy.submergedFraction > 0;
+      if(jumpSpeed>0&&drive.jump&&!jumpHeld&&grounded&&!swimming)body.velocity.y=jumpSpeed;
+      jumpHeld=drive.jump;
       body.applyForce(push.set(drive.x, swimming ? drive.y : 0, 0).scale(settings.mass * settings.swim, push));
       // Running water takes it along.
       const current = swimming ? currentAt(body.position.x) : 0;
@@ -95,6 +103,7 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
       }
       wet = swimming;
       world.step(dt);
+      grounded=world.contacts.some(c=>c.bi===body?-c.ni.y>.5:c.bj===body?c.ni.y>.5:false);
       if (body.position.x < limits.x[0] || body.position.x > limits.x[1] || body.position.y < limits.y) drop();
     },
     update() {
@@ -104,6 +113,6 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
       if (view && settings.wake > 0 && surface - body.position.y < radius * WAKE.depth) interactable.update(wakeWindow, surface);
       else interactable.tracking = false;
     },
-    dispose() { buoyancy.dispose(); if(floor)world.removeBody(floor);world.removeBody(body); scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); },
+    dispose() { buoyancy.dispose(); if(floor)world.removeBody(floor);world.removeBody(body);for(const platform of staticBodies)world.removeBody(platform); scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); },
   };
 }
