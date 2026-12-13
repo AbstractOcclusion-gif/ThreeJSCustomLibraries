@@ -75,6 +75,13 @@ try{
  await page.locator('#reset').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Tracks 0'),{},{timeout:30000});
  assert.deepEqual(await exportDoc(),course);
  console.log('PASS actual terrain contact creates track, export remains authored, reset clears tracks');
+ await page.locator('#wind-speed').fill('12');await page.locator('#wind-heading').fill('0');
+ await page.locator('#apply-environment').click();
+ const windy=await exportDoc();assert.equal(windy.environment.windSpeed,12);assert.equal(windy.environment.windHeading,0);
+ await page.locator('#traverse').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('EXPLORING'),{},{timeout:30000});
+ await page.screenshot({path:resolve(out,'wind-and-tracks.png'),timeout:30000});
+ await page.locator('#traverse').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('EDIT'),{},{timeout:30000});
+ console.log('PASS authored wind controls and wind scene rendering');
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
  await page.screenshot({path:resolve(out,'world-creator.png'),timeout:30000});
  console.log('PASS actual offline World Creator browser gate');
