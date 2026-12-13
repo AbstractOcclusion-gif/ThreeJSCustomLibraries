@@ -1,0 +1,42 @@
+import {createWorldDocument,createWorldRuntime,readWorldDocument,writeWorldDocument} from '../../src/worldkit/index.js';
+import {createFixedStep} from '../../src/core/fixed-step.js';
+import {startFrameLoop,onLeave} from '../kit/page-lifecycle.js';
+import {createWorldView} from './view.js';
+import {createEditor} from './editor.js';
+import './style.css';
+const $=id=>document.getElementById(id),copy=d=>JSON.parse(JSON.stringify(d));
+const view=createWorldView($('canvas'),$('appearance')),fixed=createFixedStep(),history=[],future=[];
+const HISTORY_LIMIT=40;let doc=createWorldDocument(),runtime=null,playing=false,readAt=0;
+function report(message=''){$('error').textContent=message;$('error').hidden=!message;}
+function setPlaying(value){playing=value;$('play').textContent=playing?'Pause':'Simulate';$('play').classList.toggle('active',playing);fixed.reset();}
+function rebuild(next){const candidate=createWorldRuntime(next);view.replace(candidate,next);runtime=candidate;doc=next;setPlaying(false);report();}
+function updateButtons(){$('undo').disabled=!history.length;$('redo').disabled=!future.length;}
+function commit(next){const previous=doc;rebuild(next);history.push(previous);if(history.length>HISTORY_LIMIT)history.shift();future.length=0;editor.refresh();updateButtons();}
+const editor=createEditor({getDoc:()=>doc,commit,registry:view.library,report});
+function attempt(fn){try{fn();}catch(e){report(e.message);console.error(e);}}
+rebuild(doc);editor.refresh();updateButtons();
+$('play').onclick=()=>setPlaying(!playing);
+$('reset').onclick=()=>attempt(()=>rebuild(doc));
+$('undo').onclick=()=>attempt(()=>{if(!history.length)return;const next=history.at(-1),previous=doc;rebuild(next);history.pop();future.push(previous);editor.refresh();updateButtons();});
+$('redo').onclick=()=>attempt(()=>{if(!future.length)return;const next=future.at(-1),previous=doc;rebuild(next);future.pop();history.push(previous);editor.refresh();updateButtons();});
+$('toggle').onclick=()=>$('workspace').classList.toggle('hide-inspector');
+$('save').onclick=()=>attempt(()=>{const url=URL.createObjectURL(new Blob([writeWorldDocument(doc)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=doc.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async()=>{try{if($('file').files[0])commit(readWorldDocument(await $('file').files[0].text()));}catch(e){report(e.message);}finally{$('file').value='';}};
+function frame(){view.setCamera(Number($('pan').value),Number($('zoom').value));}
+$('pan').oninput=$('zoom').oninput=frame;
+let pointer=null;view.renderer.domElement.addEventListener('pointerdown',event=>{pointer=[event.clientX,event.clientY];});
+view.renderer.domElement.addEventListener('pointerup',event=>attempt(()=>{
+  if(!pointer||Math.hypot(event.clientX-pointer[0],event.clientY-pointer[1])>12){pointer=null;return;}pointer=null;
+  const p=view.pick(event);if(!p)return;const [x,y]=p;
+  if(x<doc.bounds.x[0]||x>doc.bounds.x[1]||y<doc.bounds.y[0]||y>doc.bounds.y[1])return;
+  if(playing){if(editor.tool()==='dig'){if(runtime.dig(x,y,editor.digRadius()))view.reshape();}else view.splash(x);return;}
+  editor.place(x,y);
+}));
+startFrameLoop(view.renderer,(dt,now)=>{
+  if(playing)fixed.advance(dt,step=>runtime.step(step));
+  view.render(dt);
+  if(now-readAt>200){readAt=now;const l=runtime.water.ledger;$('status').textContent=(playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³ · Cavities '+l.cavities.toFixed(3)+' m³ · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL';}
+});
+document.body.dataset.ready='true';
+onLeave(()=>{view.renderer.setAnimationLoop(null);view.dispose();});
