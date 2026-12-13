@@ -20,3 +20,10 @@ test('actual frozen basin slab and collision layer open a breach without changin
 test('frozen basin schema rejects sea ice and excessive grids',()=>{
  const d=createWorldDocument();d.water.find(w=>w.kind==='sea').ice={frozen:true,breakEnergy:40};assert.throws(()=>writeWorldDocument(d));
 });
+
+test('kinematic host shares ice height and fracture without attaching Cannon world',()=>{
+ const d=createWorldDocument();d.terrain=[[-12,-1],[12,-1]];d.objects=[];d.water=[{id:'pond',kind:'basin',x:[-3,3],level:1,ice:{frozen:true,breakEnergy:40}}];d.links=[];d.boundaries=[];
+ const runtime=createWorldRuntime(d),before=writeWorldDocument(d),volume=runtime.water.volume,scene=new THREE.Scene(),ice=createFrozenBasins({scene,runtime,doc:d});
+ try{assert(ice.heightAt(0,0)>1);assert.equal(ice.heightAt(5,0),null);assert.equal(ice.impactAt(0,0,{mass:8,speed:2}),false);assert(ice.impactAt(0,0,{mass:8,speed:4}));assert.equal(ice.heightAt(0,0),null);assert(ice.heightAt(2,0)>1);assert.equal(runtime.water.volume,volume);assert.equal(writeWorldDocument(d),before);}finally{ice.dispose();}
+ assert.equal(scene.children.length,0);
+});

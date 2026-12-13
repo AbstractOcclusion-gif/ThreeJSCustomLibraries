@@ -7,3 +7,4 @@ export * from './imported-library.js';
 export * from './composition.js';
 export {createBenchPondSettings} from '../../water/pond-settings.js';
 export {createWorldPresentation} from './presentation.js';
+export {createFrozenBasins} from './frozen-basins.js';
