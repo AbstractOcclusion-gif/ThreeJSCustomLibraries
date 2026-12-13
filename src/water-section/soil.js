@@ -65,6 +65,28 @@ export function createSoil({origin, size, heightAt, cell = SOIL_DEFAULTS.cell}) 
       if (changed) version++;
       return changed;
     },
+    // Lower the sky-facing surface at selected grid columns. A shallow press
+    // must not open a cave roof: require a solid cell below the target, and
+    // continuous solid material up to the old top. The field below this band
+    // remains untouched. Targets are absolute heights, never a new heightfield.
+    lowerSurfaceColumns(edits) {
+      let changed=0;
+      for(const {column,from,to} of edits){
+        if(!Number.isInteger(column)||column<0||column>columns||![from,to].every(Number.isFinite)||to>=from||to<bottom+cell||from>bottom+rows*cell)continue;
+        const lo=Math.max(0,Math.floor((to-bottom)/cell)-1),hi=Math.min(rows,Math.ceil((from-bottom)/cell)+1);
+        let supported=true;
+        for(let row=lo;row<=rows&&bottom+row*cell<from-cell*1e-6;row++)if(field[row*across+column]<=0){supported=false;break;}
+        if(!supported)continue;
+        let edited=false;
+        for(let row=lo;row<=hi;row++){
+          const at=row*across+column,cap=Math.fround(to-(bottom+row*cell));
+          if(cap<field[at]){field[at]=cap;edited=true;}
+        }
+        if(edited)changed++;
+      }
+      if(changed)version++;
+      return changed;
+    },
     // Add solid material with the same continuous field used by digging.
     fill(x, y, radius) {
       if (![x,y,radius].every(Number.isFinite) || radius <= 0) throw new RangeError('Soil fill needs a finite disc');

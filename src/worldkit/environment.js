@@ -27,17 +27,21 @@ export function validateSurfaceZones(zones=[],bounds,cell){
 export function createEnvironmentQueries({document,bed,soil,sample}){
  const options=resolveWorldEnvironment(document.environment),zones=(document.surfaceZones??[]).map(z=>({...z,x:[...z.x]})),[left,right]=document.bounds.x,half=document.settings.thickness/2;
  const heading=options.windHeading*Math.PI/180,wind=Object.freeze({x:Math.cos(heading)*options.windSpeed,z:Math.sin(heading)*options.windSpeed,speed:options.windSpeed,gust:0});
- function surfaceAt(x,z=0){
+ function materialAt(x,z=0){
   if(![x,z].every(Number.isFinite)||x<left||x>right||Math.abs(z)>half)return null;
   let zone=null;for(let i=zones.length-1;i>=0;i--)if(x>=zones[i].x[0]&&x<=zones[i].x[1]){zone=zones[i];break;}
-  const material=zone?.material??options.surface,height=bed.bedAt(x),normal={x:0,y:0};
+  return {material:zone?.material??options.surface,zoneId:zone?.id??null};
+ }
+ function surfaceAt(x,z=0){
+  const local=materialAt(x,z);if(!local)return null;
+  const {material,zoneId}=local,height=bed.bedAt(x),normal={x:0,y:0};
   soil.outward(x,height,normal);
-  return {material,zoneId:zone?.id??null,height,normal:[normal.x,normal.y,0],...WORLD_SURFACES[material]};
+  return {material,zoneId,height,normal:[normal.x,normal.y,0],...WORLD_SURFACES[material]};
  }
  function queryEnvironment(x,y,z=0){
   if(![x,y,z].every(Number.isFinite))throw Error('Invalid environment coordinates');
   const medium=sample(x,y,z),surface=surfaceAt(x,z);
   return {...medium,surface,gravity:[0,-document.settings.gravity,0],wind:medium.medium==='air'?wind:null,current:medium.medium==='water'?[medium.flow??0,0,0]:null};
  }
- return {surfaceAt,queryEnvironment,environment:options,wind};
+ return {materialAt,surfaceAt,queryEnvironment,environment:options,wind};
 }

@@ -1,6 +1,7 @@
 import {createSoil,createBedProfile,createWaterSection} from '../water-section/index.js';
 import {validateWorldDocument,createHeightProfile} from './document.js';
 import {createEnvironmentQueries} from './environment.js';
+import {createSectionContacts} from './surface-contacts.js';
 // The runtime owns derived simulation state; it never mutates the authored document.
 export function createWorldRuntime(document) {
   const doc=validateWorldDocument(document),s=doc.settings,[left,right]=doc.bounds.x,[bottom,top]=doc.bounds.y;
@@ -39,5 +40,7 @@ export function createWorldRuntime(document) {
       return {medium:'air'};
     }
   };
-  return Object.assign(api,createEnvironmentQueries({document:doc,bed,soil,sample:api.sample}));
+  Object.assign(api,createEnvironmentQueries({document:doc,bed,soil,sample:api.sample}));
+  const contacts=createSectionContacts({soil,bed,materialAt:api.materialAt,onChanged:()=>water.dug()});
+  return Object.assign(api,{queueSurfaceContact:contacts.queue,flushSurfaceContacts:contacts.flush,getSurfaceContactStats:()=>contacts.stats});
 }
