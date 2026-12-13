@@ -25,7 +25,7 @@ export function createEditor({getDoc,commit,registry,report}) {
     const root=$('tool-options'),doc=getDoc(),tool=$('tool').value;root.replaceChildren();
     if(tool==='dig'||tool==='fill')field(root,'Radius · m','radius',doc.settings.digRadius,{min:.05,max:3,step:.05});
     if(tool==='rock'){
-      const entries=registry.list();
+      const entries=registry.list().filter(a=>!a.id.startsWith('imported.')||(doc.models??[]).some(m=>m.id===a.id));
       const select=field(root,'Library','assetId',entries[0]?.id??'',{choices:entries.map(a=>[a.id,a.category+' · '+a.label])});
       const params=document.createElement('div');root.append(params);
       const sync=()=>{params.replaceChildren();const entry=entries.find(a=>a.id===select.value);if(entry)for(const f of entry.fields)field(params,f.label,f.key,entry.defaults[f.key],f);};
@@ -83,7 +83,7 @@ export function createEditor({getDoc,commit,registry,report}) {
     while(changed){changed=false;for(const w of doc.water)if(w.kind==='reach'&&removed.has(w.to)&&!removed.has(w.id)){removed.add(w.id);changed=true;}}
     doc.water=doc.water.filter(w=>!removed.has(w.id));doc.links=doc.links.filter(l=>!removed.has(l.id)&&!removed.has(l.from)&&!removed.has(l.to));doc.boundaries=doc.boundaries.filter(b=>!removed.has(b.id)&&!removed.has(b.target));doc.objects=doc.objects.filter(o=>!removed.has(o.id));selected='';
   });
-  return {refresh,tool:()=>$('tool').value,digRadius:()=>number($('tool-options'),'radius'),
+  return {refresh,selectAsset(id){$('tool').value='rock';toolOptions();const select=$('tool-options').querySelector('[data-key="assetId"]');select.value=id;select.dispatchEvent(new Event('change'));},tool:()=>$('tool').value,digRadius:()=>number($('tool-options'),'radius'),
     place(x,y){
       update(doc=>{
         const tool=$('tool').value,root=$('tool-options'),cell=doc.settings.cell,[left,right]=doc.bounds.x,[bottom,top]=doc.bounds.y;

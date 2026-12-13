@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorldDocument,readWorldDocument,writeWorldDocument,createWorldRuntime,createAssetRegistry,resolveWorldAppearance,scatterWorldSurface} from '../../src/worldkit/index.js';
+import {createWorldDocument,readWorldDocument,writeWorldDocument,createWorldRuntime,createAssetRegistry,resolveWorldAppearance,scatterWorldSurface,validateEmbeddedModels,inspectGLB} from '../../src/worldkit/index.js';
 test('world roundtrip, runtime never mutates document',()=>{
   const doc=createWorldDocument(),json=writeWorldDocument(doc),runtime=createWorldRuntime(readWorldDocument(json));
   for(let i=0;i<120;i++)runtime.step(1/120);
@@ -34,3 +34,5 @@ test('ordered sculpt stamps create floating land and carve it, with legacy docum
 });
 
 test('appearance is optional and scatter is deterministic and bounded',()=>{const d=createWorldDocument();delete d.appearance;assert.equal(resolveWorldAppearance(d.appearance).theme,'woodland');const options={seed:42,span:[-2,2],depth:[-1,1],count:20,heightAt:x=>x*x,accept:x=>x>0};const a=scatterWorldSurface(options);assert.deepEqual(a,scatterWorldSurface(options));assert.ok(a.length>0&&a.length<=20&&a.every(p=>p.x>0&&p.x<=2&&p.y===p.x*p.x));d.appearance={theme:'missing'};assert.throws(()=>writeWorldDocument(d));});
+
+test('embedded models are portable descriptors and missing references fail',()=>{const d=createWorldDocument();d.models=[{id:'imported.demo',label:'Model',base64:'AAAA'}];assert.ok(validateEmbeddedModels(d.models).has('imported.demo'));d.objects.push({id:'new',assetId:'imported.demo',position:[0,0,0],params:{size:1}});assert.equal(readWorldDocument(writeWorldDocument(d)).models[0].id,'imported.demo');delete d.models;assert.throws(()=>writeWorldDocument(d));assert.throws(()=>inspectGLB(new ArrayBuffer(20)));});

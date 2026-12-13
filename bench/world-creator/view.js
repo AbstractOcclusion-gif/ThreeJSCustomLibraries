@@ -61,7 +61,7 @@ export function createWorldView(host,appearance) {
     }catch(error){disposeCurrent(c);throw error;}
     stopTraversal();disposeCurrent(current);current=c;scene.fog=c.composition.fog;time=0;plane.constant=-z[1];frame();
   }
-  return {renderer,library,replace,
+  return {renderer,library,replace,prepareModels:assets.prepare,
     setCamera(p,z){pan=p;zoom=z;frame();},
     startTraversal(){
       if(follow)return;

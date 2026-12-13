@@ -18,3 +18,6 @@ WK02c: the bridge now exposes a static box collider via the asset adapter (not a
 
 ## WK03 — Scene composition
 Optional version-1 appearance data controls theme, density, depth, foreground and terrain textures. Reuses three-kit CC0 terrain textures, instanced grass and LeavedTrees with shared atlas; real-depth background silhouettes, fog and sparse foreground. Decoration is nonphysical; grass is generated at rebuild and does not follow live digging yet. Section bench retains its defaults. The look presets are aesthetic only, not snow/mud physical simulation. No browser build performed here.
+
+## WK04 — Portable library
+Added procedural mushroom clusters and curved roots, plus optional embedded static GLB models with size budgets and no external dependencies. Import GLB adds it to the current world library; place it using Library asset, then export the world JSON to keep model bytes. Undo/redo retains imported resources in a bounded session cache. Imported meshes, mushrooms and roots are decorative only. Animated/skinned and decoder-dependent compressed GLBs are rejected. No browser validation or production deployment performed.

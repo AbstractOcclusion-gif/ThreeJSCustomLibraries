@@ -1,5 +1,6 @@
 // WorldKit's authoritative authored data, independent of Three.js and simulation state.
 import {resolveWorldAppearance,WORLD_APPEARANCE} from './scenery.js';
+import {validateEmbeddedModels} from './models.js';
 export const WORLD_SCHEMA_VERSION = 1;
 export const WORLD_LIMITS = Object.freeze({cells: 500000, points: 256, objects: 256, parts: 64, digs: 2000});
 export const WORLD_DEFAULTS = Object.freeze({cell:.1, thickness:3, gravity:9.81, digRadius:.36});
@@ -24,6 +25,7 @@ export function validateWorldDocument(doc) {
   const [left,right]=pair(doc.bounds?.x,'X bounds'),[bottom,top]=pair(doc.bounds?.y,'Y bounds'),s=doc.settings;
   if(!s)fail('Missing settings');
   resolveWorldAppearance(doc.appearance);
+  const modelIds=validateEmbeddedModels(doc.models);
   range(s.cell,.05,1,'Cell');range(s.thickness,.1,20,'Thickness');range(s.gravity,.1,30,'Gravity');range(s.digRadius,.05,3,'Dig radius');
   const nx=Math.round((right-left)/s.cell),ny=Math.round((top-bottom)/s.cell);
   if(nx<2||ny<2||(nx+1)*(ny+1)>WORLD_LIMITS.cells||Math.abs(nx*s.cell-(right-left))>1e-6||Math.abs(ny*s.cell-(top-bottom))>1e-6)fail('World bounds must align with the cell size and fit the cell budget');
@@ -49,7 +51,7 @@ export function validateWorldDocument(doc) {
     else {range(l.at,left,right,'Spill x');range(l.sill,bottom,top,'Sill');if(![-1,1].includes(l.direction))fail('Invalid spill direction');}
   }
   for(const b of list(doc.boundaries,WORLD_LIMITS.parts,'boundaries')){claim(b);if(!['source','sink'].includes(b.kind)||!byId.has(b.target)||byId.get(b.target).kind==='sea')fail('Invalid source/sink target');range(b.rate,0,100,'Flow rate');range(b.open,0,1,'Opening');}
-  for(const o of list(doc.objects,WORLD_LIMITS.objects,'assets')){claim(o);if(typeof o.assetId!=='string'||!o.assetId||!Array.isArray(o.position)||o.position.length!==3||!o.position.every(Number.isFinite)||!o.params||typeof o.params!=='object'||Array.isArray(o.params))fail('Invalid asset');range(o.position[0],left,right,'Asset x');range(o.position[1],bottom,top,'Asset y');range(o.position[2],-100,100,'Asset z');}
+  for(const o of list(doc.objects,WORLD_LIMITS.objects,'assets')){claim(o);if(typeof o.assetId!=='string'||!o.assetId||!Array.isArray(o.position)||o.position.length!==3||!o.position.every(Number.isFinite)||!o.params||typeof o.params!=='object'||Array.isArray(o.params))fail('Invalid asset');if(o.assetId.startsWith('imported.')&&!modelIds.has(o.assetId))fail('Missing embedded model '+o.assetId);range(o.position[0],left,right,'Asset x');range(o.position[1],bottom,top,'Asset y');range(o.position[2],-100,100,'Asset z');}
   return doc;
 }
 export function readWorldDocument(json) {return validateWorldDocument(JSON.parse(json));}
