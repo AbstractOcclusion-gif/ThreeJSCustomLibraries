@@ -5,7 +5,11 @@
 // The surface knows one water level for its light: the highest basin's. Lower basins take their caustics as cast from
 // up there: the pattern is the right one, a little displaced and dimmer.
 import * as THREE from 'three';
-import {createRipples, createFoamLayer, createFlowBake, createChannelSurface, CHANNEL_OBSTACLE_COUNT} from '../../water/index.js';
+// Import only the inland-water features we use. The water barrel also evaluates the glass asset URLs, which require a bundler-aware asset base.
+import {createRipples} from '../../water/ripples.js';
+import {createFoamLayer} from '../../water/foam-layer.js';
+import {createFlowBake} from '../../water/flow-bake.js';
+import {createChannelSurface,CHANNEL_OBSTACLE_COUNT} from '../../water/surface.js';
 
 export const SECTION_VIEW_DEFAULTS = Object.freeze({
   cell: .1,          // m, a cell of the ripple field and a quad of the ribbons

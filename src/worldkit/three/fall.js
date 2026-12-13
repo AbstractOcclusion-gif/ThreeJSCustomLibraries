@@ -2,7 +2,7 @@
 // library's own effects (ripples, mist, impact splash, foam), sized by the water landing there.
 // The Pond bench has a richer sheet (icicles, discharge width) of its own; this one only shows where the water goes.
 import * as THREE from 'three';
-import {createLaceTexture} from '../../water/index.js';
+import {createLaceTexture} from '../../water/foam-texture.js';
 
 // segments along the arc. fullRate: m3/s per m of sill at which the sheet is at its thickest look. opacity at that
 // rate. tiles: lace tile repeats across and along (few along: the pattern is drawn out into streaks). scroll: tiles
