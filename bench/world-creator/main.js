@@ -30,12 +30,17 @@ $('load').onclick=()=>$('file').click();
 async function importTask(fn){if(loading)return;loading=true;const panel=$('inspector');panel.inert=true;try{await fn();}catch(e){report(e.message);}finally{loading=false;panel.inert=false;}}
 $('file').onchange=()=>importTask(async()=>{try{const file=$('file').files[0];if(!file)return;if(file.size>MODEL_LIMITS.bytes*2)throw Error('World file is too large');const next=readWorldDocument(await file.text());await view.prepareModels(next.models);commit(next);}finally{$('file').value='';}});
 $('add-model').onclick=()=>$('model-file').click();
-$('model-file').onchange=()=>importTask(async()=>{try{const file=$('model-file').files[0];if(!file)return;if(file.size>MODEL_LIMITS.bytes)throw Error('GLB is too large');const id='imported.'+crypto.randomUUID(),model=encodeModel(await file.arrayBuffer(),file.name,id),next={...doc,models:[...(doc.models??[]),model]};validateEmbeddedModels(next.models);await view.prepareModels(next.models);commit(next);editor.selectAsset(id);}finally{$('model-file').value='';}});
+$('model-file').onchange=()=>importTask(async()=>{try{const file=$('model-file').files[0];if(!file)return;if(file.size>MODEL_LIMITS.bytes)throw Error('GLB is too large');const id='imported.'+Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''),model=encodeModel(await file.arrayBuffer(),file.name,id),next={...doc,models:[...(doc.models??[]),model]};validateEmbeddedModels(next.models);await view.prepareModels(next.models);commit(next);editor.selectAsset(id);}finally{$('model-file').value='';}});
 function frame(){view.setCamera(Number($('pan').value),Number($('zoom').value));}
 $('pan').oninput=$('zoom').oninput=frame;
-let pointer=null;view.renderer.domElement.addEventListener('pointerdown',event=>{pointer=[event.clientX,event.clientY];});
+let pointer=null,stroke=null;
+const canvas=view.renderer.domElement;
+canvas.addEventListener('pointerdown',event=>{if(loading||pointer||!event.isPrimary)return;pointer=[event.clientX,event.clientY];if(!playing&&!traversing&&['dig','fill'].includes(editor.tool())){const p=view.pick(event);if(p){stroke=[p];canvas.setPointerCapture(event.pointerId);}}});
+canvas.addEventListener('pointermove',event=>{if(!stroke||!event.isPrimary)return;const p=view.pick(event);if(!p)return;const last=stroke.at(-1),distance=Math.hypot(p[0]-last[0],p[1]-last[1]),spacing=Math.max(doc.settings.cell,editor.digRadius()*.45);if(distance>=spacing){const count=Math.min(100,Math.floor(distance/spacing));for(let i=1;i<=count&&stroke.length<500;i++)stroke.push([last[0]+(p[0]-last[0])*i/count,last[1]+(p[1]-last[1])*i/count]);}});
+canvas.addEventListener('pointercancel',()=>{pointer=null;stroke=null;});
 view.renderer.domElement.addEventListener('pointerup',event=>attempt(()=>{
-  if(loading){pointer=null;return;}
+  if(loading){pointer=null;stroke=null;return;}
+  if(stroke){const points=stroke;stroke=null;pointer=null;editor.stroke(points);return;}
   if(!pointer||Math.hypot(event.clientX-pointer[0],event.clientY-pointer[1])>12){pointer=null;return;}pointer=null;
   const p=view.pick(event);if(!p)return;const [x,y]=p;
   if(x<doc.bounds.x[0]||x>doc.bounds.x[1]||y<doc.bounds.y[0]||y>doc.bounds.y[1])return;

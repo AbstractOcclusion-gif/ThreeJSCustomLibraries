@@ -21,3 +21,5 @@ Optional version-1 appearance data controls theme, density, depth, foreground an
 
 ## WK04 — Portable library
 Added procedural mushroom clusters and curved roots, plus optional embedded static GLB models with size budgets and no external dependencies. Import GLB adds it to the current world library; place it using Library asset, then export the world JSON to keep model bytes. Undo/redo retains imported resources in a bounded session cache. Imported meshes, mushrooms and roots are decorative only. Animated/skinned and decoder-dependent compressed GLBs are rejected. No browser validation or production deployment performed.
+
+WK04b: repeated asset placement retains chosen generator settings, duplicate creates a separate authored object, and the placement depth selector supports foreground/play/background. For physical bridges select Gameplay depth. Dragging a sculpt brush records a single undoable stroke (up to 500 stamps; no live preview during drag). Imported IDs use getRandomValues rather than randomUUID for LAN-served mobile browsers.

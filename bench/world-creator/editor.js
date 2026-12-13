@@ -4,7 +4,10 @@ const copy=doc=>JSON.parse(JSON.stringify(doc));
 const quantize=(v,step)=>Math.round(v/step)*step;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function createEditor({getDoc,commit,registry,report}) {
-  let selected='', serial=0;
+  let selected='', serial=0,lastTool='',lastAsset='';
+  const toolValues=new Map();
+  const remember=(root,key)=>{if(key)toolValues.set(key,Object.fromEntries([...root.querySelectorAll('[data-key]')].map(e=>[e.dataset.key,e.value])));};
+  const restore=(root,key)=>{const saved=toolValues.get(key)??{};for(const e of root.querySelectorAll('[data-key]'))if(saved[e.dataset.key]!==undefined&&(!e.options||[...e.options].some(o=>o.value===saved[e.dataset.key])))e.value=saved[e.dataset.key];};
   const field=(root,label,key,value,{choices,min,max,step=.1}={})=>{
     const row=document.createElement('label'),input=document.createElement(choices?'select':'input');row.append(document.createTextNode(label),input);
     input.dataset.key=key;
@@ -22,19 +25,21 @@ export function createEditor({getDoc,commit,registry,report}) {
   function assetFields(item){return registry.list().find(a=>a.id===item.assetId)?.fields??[];}
   function readParams(root,item){const entry=registry.list().find(a=>a.id===item.assetId);return {...item.params,...Object.fromEntries((entry?.fields??[]).map(f=>[f.key,f.choices?value(root,f.key):number(root,f.key)]))};}
   function toolOptions(){
-    const root=$('tool-options'),doc=getDoc(),tool=$('tool').value;root.replaceChildren();
+    const root=$('tool-options'),doc=getDoc(),tool=$('tool').value;remember(root,lastTool);root.replaceChildren();lastTool=tool;
     if(tool==='dig'||tool==='fill')field(root,'Radius · m','radius',doc.settings.digRadius,{min:.05,max:3,step:.05});
     if(tool==='rock'){
       const entries=registry.list().filter(a=>!a.id.startsWith('imported.')||(doc.models??[]).some(m=>m.id===a.id));
-      const select=field(root,'Library','assetId',entries[0]?.id??'',{choices:entries.map(a=>[a.id,a.category+' · '+a.label])});
+      const select=field(root,'Library','assetId',lastAsset||entries[0]?.id||'',{choices:entries.map(a=>[a.id,a.category+' · '+a.label])});
       const params=document.createElement('div');root.append(params);
       const sync=()=>{params.replaceChildren();const entry=entries.find(a=>a.id===select.value);if(entry)for(const f of entry.fields)field(params,f.label,f.key,entry.defaults[f.key],f);};
-      select.onchange=sync;sync();
+      restore(root,tool);select.onchange=()=>{lastAsset=select.value;sync();};sync();
+      field(root,'Placement depth','layer','back',{choices:[['front','Foreground'],['play','Gameplay'],['back','Background']]});
     }
     if(['basin','sea','reach'].includes(tool)){
       field(root,'Span · m','span',2,{min:doc.settings.cell*2,max:12,step:doc.settings.cell});
       if(tool==='reach'){field(root,'Destination','to',doc.water.find(w=>w.kind!=='reach')?.id??'',{choices:waterChoices(doc,w=>w.kind!=='reach')});field(root,'Direction','direction','1',{choices:[['1','Right'],['-1','Left']]});}
     }
+    restore(root,tool);
   }
   function connectionOptions(){
     const root=$('connection-options'),doc=getDoc(),kind=$('connection').value;root.replaceChildren();
@@ -49,7 +54,7 @@ export function createEditor({getDoc,commit,registry,report}) {
   }
   function showProperties(){
     const doc=getDoc(),root=$('properties'),item=all(doc).find(o=>o.id===selected);root.replaceChildren();
-    $('apply').disabled=$('delete').disabled=!item;
+    $('apply').disabled=$('delete').disabled=!item;$('duplicate').disabled=!item?.position;
     if(!item)return;
     const label=document.createElement('p');label.textContent=item.id+' · '+(item.kind??item.assetId);root.append(label);
     if(item.x){field(root,'Start x','x0',item.x[0],{step:doc.settings.cell});field(root,'End x','x1',item.x[1],{step:doc.settings.cell});if(item.level!==undefined)field(root,'Initial level','level',item.level);}
@@ -78,12 +83,13 @@ export function createEditor({getDoc,commit,registry,report}) {
     if(o.x)o.x=[number(root,'x0'),number(root,'x1')];if(o.rate!==undefined)o.rate=number(root,'rate')/1000;
     if(o.position){o.position=[0,1,2].map(i=>number(root,'p'+i));o.params=readParams(root,o);}
   });
+  $('duplicate').onclick=()=>update(doc=>{const source=doc.objects.find(o=>o.id===selected);if(!source)return;const asset=copy(source);asset.id=nextId(doc);asset.position[0]=clamp(asset.position[0]+doc.settings.cell*3,doc.bounds.x[0],doc.bounds.x[1]);doc.objects.push(asset);selected=asset.id;});
   $('delete').onclick=()=>update(doc=>{
     const removed=new Set([selected]);let changed=true;
     while(changed){changed=false;for(const w of doc.water)if(w.kind==='reach'&&removed.has(w.to)&&!removed.has(w.id)){removed.add(w.id);changed=true;}}
     doc.water=doc.water.filter(w=>!removed.has(w.id));doc.links=doc.links.filter(l=>!removed.has(l.id)&&!removed.has(l.from)&&!removed.has(l.to));doc.boundaries=doc.boundaries.filter(b=>!removed.has(b.id)&&!removed.has(b.target));doc.objects=doc.objects.filter(o=>!removed.has(o.id));selected='';
   });
-  return {refresh,selectAsset(id){$('tool').value='rock';toolOptions();const select=$('tool-options').querySelector('[data-key="assetId"]');select.value=id;select.dispatchEvent(new Event('change'));},tool:()=>$('tool').value,digRadius:()=>number($('tool-options'),'radius'),
+  return {refresh,selectAsset(id){$('tool').value='rock';toolOptions();const select=$('tool-options').querySelector('[data-key="assetId"]');select.value=id;select.dispatchEvent(new Event('change'));},stroke(points){update(doc=>{const tool=$('tool').value;if(tool!=='dig'&&tool!=='fill')return;const r=number($('tool-options'),'radius'),[left,right]=doc.bounds.x,[bottom,top]=doc.bounds.y;for(const [x,y] of points){if(x<left||x>right||y<bottom||y>top)continue;(doc.sculpt??=[]).push({kind:tool,disc:[x,y,r]});}});},tool:()=>$('tool').value,digRadius:()=>number($('tool-options'),'radius'),
     place(x,y){
       update(doc=>{
         const tool=$('tool').value,root=$('tool-options'),cell=doc.settings.cell,[left,right]=doc.bounds.x,[bottom,top]=doc.bounds.y;
@@ -91,7 +97,7 @@ export function createEditor({getDoc,commit,registry,report}) {
         if(tool==='terrain'){const index=doc.terrain.findIndex(p=>Math.abs(p[0]-x)<cell/2);if(index>=0)doc.terrain[index]=[doc.terrain[index][0],y];else{doc.terrain.push([x,y]);doc.terrain.sort((a,b)=>a[0]-b[0]);}return;}
         if(tool==='dig'||tool==='fill'){(doc.sculpt??=[]).push({kind:tool,disc:[x,y,number(root,'radius')]});return;}
         const id=nextId(doc);selected=id;
-        if(tool==='rock'){const asset={id,assetId:value(root,'assetId'),position:[x,y,-.6],params:{}};asset.params=readParams(root,asset);doc.objects.push(asset);return;}
+        if(tool==='rock'){const asset={id,assetId:value(root,'assetId'),position:[x,y,value(root,'layer')==='front'?doc.settings.thickness/2+1:value(root,'layer')==='play'?0:-doc.settings.thickness/2-.6],params:{}};asset.params=readParams(root,asset);doc.objects.push(asset);return;}
         const width=number(root,'span'),a=clamp(quantize(x-width/2,cell),left,right),b=clamp(quantize(x+width/2,cell),left,right);
         const w={id,kind:tool,x:[a,b]};
         if(tool==='reach')Object.assign(w,{to:value(root,'to'),direction:number(root,'direction')});else w.level=y;
