@@ -29,7 +29,7 @@ export function createWorldRuntime(document) {
   const drawParts=[...wetParts,...water.reaches];
   const api={soil,bed,water,flood,parts,drawParts,heightAt,
     step(dt){water.step(dt);},
-    dig(x,y,r=s.digRadius){if(!soil.dig(x,y,r))return false;bed.refresh();water.dug();return true;},
+    dig(x,y,r=s.digRadius){if(!soil.dig(x,y,r))return false;bed.refresh();water.dug();contacts.clearTracks();return true;},
     sample(x,y,z=0){
       if(x<left||x>right||y<bottom||y>top||Math.abs(z)>s.thickness/2)return {medium:'outside'};
       if(soil.isGround(x,y))return {medium:'ground',field:soil.valueAt(x,y)};
@@ -42,5 +42,5 @@ export function createWorldRuntime(document) {
   };
   Object.assign(api,createEnvironmentQueries({document:doc,bed,soil,sample:api.sample}));
   const contacts=createSectionContacts({soil,bed,materialAt:api.materialAt,onChanged:()=>water.dug()});
-  return Object.assign(api,{queueSurfaceContact:contacts.queue,flushSurfaceContacts:contacts.flush,surfaceDepressionAt:contacts.depressionAt,getSurfaceContactStats:()=>contacts.stats});
+  return Object.assign(api,{queueSurfaceContact:contacts.queue,flushSurfaceContacts:contacts.flush,surfaceDepressionAt:contacts.depressionAt,readSurfaceTracks:contacts.readTracks,getSurfaceContactStats:()=>contacts.stats});
 }

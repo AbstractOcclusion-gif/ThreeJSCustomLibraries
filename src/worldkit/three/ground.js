@@ -20,15 +20,15 @@ function band(near, far, section) {
 }
 
 // The soil's outline carried across the slab: a quad per stretch, the ground's side down. Also the ground's collider.
-function outlineBand(soil, section, land, palette = COLORS, surfaceColorAt=null) {
-  const [back, front] = section.z, positions = [], normals = [], colors = [], indices = [], out = {x: 0, y: 0};
+function outlineBand(soil, section, land, palette = COLORS, surfaceColorAt=null, trackSurfaceAt=null) {
+  const [back, front] = section.z, positions = [], normals = [], colors = [], indices = [], trackWeights=[], out = {x: 0, y: 0};
   soil.outline((x0, y0, x1, y1) => {
     const a = positions.length / 3;
     for (const [x, y] of [[x0, y0], [x1, y1]]) {
       soil.outward(x, y, out);
       const base = land(x) - y > HOLLOW_FROM ? palette.bed : palette.grass;
       const color = surfaceColorAt?.(x,y,out)??base;
-      for (const z of [front, back]) { positions.push(x, y, z); normals.push(out.x, out.y, 0); colors.push(...color); }
+      for (const z of [front, back]) { positions.push(x, y, z); normals.push(out.x, out.y, 0); colors.push(...color);if(trackSurfaceAt)trackWeights.push(trackSurfaceAt(x,y,out)?1:0); }
     }
     indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
   });
@@ -37,12 +37,13 @@ function outlineBand(soil, section, land, palette = COLORS, surfaceColorAt=null)
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
+  if(trackSurfaceAt)geometry.setAttribute('wkTrackSurface',new THREE.Float32BufferAttribute(trackWeights,1));
   return geometry;
 }
 
 // soil: createSectionSoil(). Returns {group, surface (the ground's triangles, for a collider), refresh() (after a
 // dig), dispose()}.
-export function createSectionGround(scene, soil, {section, land, palette = COLORS, maps = null, surfaceColorAt=null} = {}) {
+export function createSectionGround(scene, soil, {section, land, palette = COLORS, maps = null, surfaceColorAt=null, tracks=null, trackSurfaceAt=null} = {}) {
   if(!section||typeof land!=='function')throw Error('Section ground needs layout and land profile');
   const [back, front] = section.z, [columns, rows] = soil.size, {cell} = soil;
   // The cut face over the soil: one quad, shown where the soil's field says ground (a texel per node).
@@ -69,14 +70,15 @@ export function createSectionGround(scene, soil, {section, land, palette = COLOR
   if(maps?.top){material.map=maps.top.map;material.normalMap=maps.top.normalMap;material.roughnessMap=maps.top.roughnessMap;for(const geometry of geometries)applyUV(geometry);}
   const group = new THREE.Group();
   for (const geometry of geometries) group.add(new THREE.Mesh(geometry, material));
-  const makeTop=()=>{const g=outlineBand(soil, section, land, palette,surfaceColorAt);return maps?.top?applyUV(g):g;};
-  const top = new THREE.Mesh(makeTop(), material);
+  const makeTop=()=>{const g=outlineBand(soil, section, land, palette,surfaceColorAt,tracks?trackSurfaceAt:null);return maps?.top?applyUV(g):g;};
+  const topMaterial=tracks?material.clone():material;if(tracks)tracks.apply(topMaterial);
+  const top = new THREE.Mesh(makeTop(), topMaterial);
   group.add(top, face);
   scene.add(group);
   return {
     group,
     get surface() { return top.geometry; },
     refresh() { top.geometry.dispose(); top.geometry = makeTop(); readField(); },
-    dispose() { group.removeFromParent(); for (const geometry of [...geometries, top.geometry, face.geometry]) geometry.dispose(); material.dispose(); faceMaterial.dispose(); fieldMap.dispose(); },
+    dispose() { group.removeFromParent(); for (const geometry of [...geometries, top.geometry, face.geometry]) geometry.dispose(); material.dispose(); if(topMaterial!==material)topMaterial.dispose(); faceMaterial.dispose(); fieldMap.dispose(); },
   };
 }

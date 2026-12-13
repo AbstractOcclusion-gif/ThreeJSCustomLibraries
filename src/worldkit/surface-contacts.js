@@ -3,11 +3,12 @@
 // The original authored/sculpted top is the reference for bounded deformation;
 // snow zones designate an existing pack of that depth, not extra snow geometry.
 import {CONTACT_SURFACES,SNOW_DEFAULTS,TERRAIN_CONTACT,contactFalloff,packedSnowHeight} from '../core/contact-deformation.js';
+import {createTrackJournal} from './track-journal.js';
 export const SECTION_CONTACT=Object.freeze({maxQueued:64,maxSink:.35,minRadius:.05,maxRadius:1.5,minDepth:1e-5,heightTolerance:.18});
 export function createSectionContacts({soil,bed,materialAt,onChanged=()=>{}}){
  const [left]=soil.origin,[columns]=soil.size,cell=soil.cell;
  const baseline=Float32Array.from({length:columns+1},(_,i)=>bed.bedAt(left+i*cell));
- const queued=[],targets=new Map();let totalStamps=0,totalBatches=0;
+ const queued=[],targets=new Map(),journal=createTrackJournal();let totalStamps=0,totalBatches=0;
  function queue({x,y,z=0,radius,load=1,impact=false}){
   if(![x,y,z,radius,load].every(Number.isFinite)||radius<SECTION_CONTACT.minRadius||radius>SECTION_CONTACT.maxRadius||load<0||load>1)throw Error('Invalid section contact');
   const material=materialAt(x,z)?.material;
@@ -36,11 +37,13 @@ export function createSectionContacts({soil,bed,materialAt,onChanged=()=>{}}){
     if(prior-to>SECTION_CONTACT.minDepth){targets.set(column,{column,from,to});touched=true;}
    }
    if(touched)applied++;
+   // A footprint can remain visible even after the underlying pack reaches its limit.
+   journal.append({...stamp,strength:stamp.load*(stamp.impact?1:.8)});
   }
   queued.length=0;const changed=soil.lowerSurfaceColumns(targets.values());targets.clear();
   if(changed){totalStamps+=applied;totalBatches++;bed.refresh();onChanged();}
   return changed;
  }
  function depressionAt(x){const q=clamp((x-left)/cell,0,columns),i=Math.min(columns-1,Math.floor(q)),f=q-i;return Math.max(0,baseline[i]*(1-f)+baseline[i+1]*f-bed.bedAt(x));}
- return {queue,flush,depressionAt,get stats(){return {stamps:totalStamps,batches:totalBatches,pending:queued.length};}};
+ return {queue,flush,depressionAt,readTracks:journal.read,clearTracks(){queued.length=0;journal.clear();},get stats(){return {stamps:totalStamps,batches:totalBatches,pending:queued.length};}};
 }
