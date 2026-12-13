@@ -4,18 +4,19 @@ import {startFrameLoop,onLeave} from '../kit/page-lifecycle.js';
 import {createWorldView} from './view.js';
 import {createEditor} from './editor.js';
 import {encodeModel} from './imported-library.js';
+import {mountWorldInteraction} from './interaction.js';
 import './style.css';
 const $=id=>document.getElementById(id),copy=d=>JSON.parse(JSON.stringify(d));
 const view=createWorldView($('canvas'),$('appearance')),fixed=createFixedStep(),history=[],future=[];
-const HISTORY_LIMIT=40;let doc=createWorldDocument(),runtime=null,playing=false,traversing=false,readAt=0,loading=false;
+const HISTORY_LIMIT=40;let doc=createWorldDocument(),runtime=null,playing=false,traversing=false,readAt=0,loading=false,interaction=null;
 function report(message=''){$('error').textContent=message;$('error').hidden=!message;}
 function setTraversing(value){if(value===traversing)return;if(value){view.startTraversal();traversing=true;$('workspace').classList.add('hide-inspector');setPlaying(true);}else{view.stopTraversal();traversing=false;$('workspace').classList.remove('hide-inspector');setPlaying(false);}$('traverse').textContent=traversing?'Exit explore':'Explore';$('traverse').classList.toggle('active',traversing);$('hint').textContent=traversing?'Arrows / stick: move and swim · Space / Jump · E / Dig: carve · R: respawn':'Tap the cross-section to edit · pan and zoom with the controls.';}
-function setPlaying(value){playing=value;$('play').textContent=playing?'Pause':'Simulate';$('play').classList.toggle('active',playing);fixed.reset();}
-function rebuild(next){const candidate=createWorldRuntime(next);view.replace(candidate,next);setTraversing(false);runtime=candidate;doc=next;setPlaying(false);report();}
+function setPlaying(value){interaction?.cancel();playing=value;$('play').textContent=playing?'Pause':'Simulate';$('play').classList.toggle('active',playing);fixed.reset();}
+function rebuild(next){interaction?.cancel();const candidate=createWorldRuntime(next);view.replace(candidate,next);setTraversing(false);runtime=candidate;doc=next;setPlaying(false);report();}
 function syncLook(){const a=resolveWorldAppearance(doc.appearance);for(const key of ['theme','density','depth'])$(key).value=a[key];for(const key of ['foreground','textures'])$(key).checked=a[key];}
 function updateButtons(){syncLook();$('undo').disabled=!history.length;$('redo').disabled=!future.length;}
 function commit(next){const previous=doc;rebuild(next);history.push(previous);if(history.length>HISTORY_LIMIT)history.shift();future.length=0;editor.refresh();updateButtons();}
-const editor=createEditor({getDoc:()=>doc,commit,registry:view.library,report});
+const editor=createEditor({getDoc:()=>doc,commit,registry:view.library,report,onSelection:view.selectAsset});
 function attempt(fn){try{fn();}catch(e){report(e.message);console.error(e);}}
 rebuild(doc);editor.refresh();updateButtons();
 $('play').onclick=()=>setPlaying(!playing);
@@ -31,23 +32,16 @@ async function importTask(fn){if(loading)return;loading=true;const panel=$('insp
 $('file').onchange=()=>importTask(async()=>{try{const file=$('file').files[0];if(!file)return;if(file.size>MODEL_LIMITS.bytes*2)throw Error('World file is too large');const next=readWorldDocument(await file.text());await view.prepareModels(next.models);commit(next);}finally{$('file').value='';}});
 $('add-model').onclick=()=>$('model-file').click();
 $('model-file').onchange=()=>importTask(async()=>{try{const file=$('model-file').files[0];if(!file)return;if(file.size>MODEL_LIMITS.bytes)throw Error('GLB is too large');const id='imported.'+Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''),model=encodeModel(await file.arrayBuffer(),file.name,id),next={...doc,models:[...(doc.models??[]),model]};validateEmbeddedModels(next.models);await view.prepareModels(next.models);commit(next);editor.selectAsset(id);}finally{$('model-file').value='';}});
-function frame(){view.setCamera(Number($('pan').value),Number($('zoom').value));}
-$('pan').oninput=$('zoom').oninput=frame;
-let pointer=null,stroke=null;
-const canvas=view.renderer.domElement;
-canvas.addEventListener('pointerdown',event=>{if(loading||pointer||!event.isPrimary)return;pointer=[event.clientX,event.clientY];if(!playing&&!traversing&&['dig','fill'].includes(editor.tool())){const p=view.pick(event);if(p){stroke=[p];canvas.setPointerCapture(event.pointerId);}}});
-canvas.addEventListener('pointermove',event=>{if(!stroke||!event.isPrimary)return;const p=view.pick(event);if(!p)return;const last=stroke.at(-1),distance=Math.hypot(p[0]-last[0],p[1]-last[1]),spacing=Math.max(doc.settings.cell,editor.digRadius()*.45);if(distance>=spacing){const count=Math.min(100,Math.floor(distance/spacing));for(let i=1;i<=count&&stroke.length<500;i++)stroke.push([last[0]+(p[0]-last[0])*i/count,last[1]+(p[1]-last[1])*i/count]);}});
-canvas.addEventListener('pointercancel',()=>{pointer=null;stroke=null;});
-view.renderer.domElement.addEventListener('pointerup',event=>attempt(()=>{
-  if(loading){pointer=null;stroke=null;return;}
-  if(stroke){const points=stroke;stroke=null;pointer=null;editor.stroke(points);return;}
-  if(!pointer||Math.hypot(event.clientX-pointer[0],event.clientY-pointer[1])>12){pointer=null;return;}pointer=null;
-  const p=view.pick(event);if(!p)return;const [x,y]=p;
-  if(x<doc.bounds.x[0]||x>doc.bounds.x[1]||y<doc.bounds.y[0]||y>doc.bounds.y[1])return;
-  if(traversing){view.splash(x);return;}
-  if(playing){if(editor.tool()==='dig'){if(runtime.dig(x,y,editor.digRadius()))view.reshape();}else view.splash(x);return;}
-  editor.place(x,y);
-}));
+const camera={pan:()=>Number($('pan').value),zoom:()=>Number($('zoom').value),set(p,z){$('pan').value=p;$('zoom').value=z;view.setCamera(this.pan(),this.zoom());}};
+$('pan').oninput=$('zoom').oninput=()=>camera.set(camera.pan(),camera.zoom());
+$('zoom-in').onclick=()=>camera.set(camera.pan(),Math.min(4,camera.zoom()+.25));
+$('zoom-out').onclick=()=>camera.set(camera.pan(),Math.max(1,camera.zoom()-.25));
+$('camera-home').onclick=()=>camera.set(.5,1);
+const toolHints={select:'Tap an object to select · drag to move at its existing depth.',navigate:'Drag to pan · use zoom buttons, slider or mouse wheel.',terrain:'Tap to add or change a terrain control point.',dig:'Drag to carve soil · one undo per stroke.',fill:'Drag to add soil · one undo per stroke.',rock:'Tap to place the chosen library asset.'};
+$('tool').addEventListener('change',()=>{interaction?.cancel();if(!playing&&!traversing)$('hint').textContent=toolHints[editor.tool()]??'Tap the cross-section to edit.';});
+interaction=mountWorldInteraction({canvas:view.renderer.domElement,view,editor,getDoc:()=>doc,mode:()=>traversing?'explore':playing?'simulate':'edit',loading:()=>loading,camera,report,
+ simulate(x,y,mode){if(mode==='explore'){view.splash(x);return;}if(editor.tool()==='dig'){if(runtime.dig(x,y,editor.digRadius()))view.reshape();}else view.splash(x);}
+});
 startFrameLoop(view.renderer,(dt,now)=>{
   if(traversing)view.updateInput();
   if(playing)fixed.advance(dt,step=>{runtime.step(step);if(traversing)view.stepTraversal(step);});
@@ -55,4 +49,4 @@ startFrameLoop(view.renderer,(dt,now)=>{
   if(now-readAt>200){readAt=now;const l=runtime.water.ledger;$('status').textContent=(traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³ · Cavities '+l.cavities.toFixed(3)+' m³ · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL';}
 });
 document.body.dataset.ready='true';
-onLeave(()=>{view.renderer.setAnimationLoop(null);view.dispose();});
+onLeave(()=>{interaction.dispose();view.renderer.setAnimationLoop(null);view.dispose();});

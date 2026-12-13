@@ -3,7 +3,8 @@
 // Interactable that makes its wake, through the section probes. A game's creature would take the same three hooks.
 import * as THREE from 'three';
 import {Body, Box, Sphere, Trimesh, Vec3, World} from 'cannon-es';
-import {Buoyancy, Interactable} from '../../src/water/index.js';
+import {Buoyancy} from '../../src/water/ocean/buoyancy.js';
+import {Interactable} from '../../src/water/ocean/interactable.js';
 import {cannonBody} from '../kit/cannon-body.js';
 import {SECTION} from './scene.js';
 
