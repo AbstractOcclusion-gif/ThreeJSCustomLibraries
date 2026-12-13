@@ -56,7 +56,8 @@
     "./camera": "./src/camera/index.js",
     "./camera/panel.css": "./src/camera/panel.css",
     "./presets/*": "./presets/*",
-    "./src/*": "./src/*"
+    "./src/*": "./src/*",
+    "./worldkit/three": "./src/worldkit/three/index.js"
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
