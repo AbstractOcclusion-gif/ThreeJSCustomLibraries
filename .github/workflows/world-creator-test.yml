@@ -1,0 +1,40 @@
+name: World Creator offline test build
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/worldkit-creator]
+    paths: ['.github/workflows/world-creator-test.yml']
+permissions:
+  contents: read
+jobs:
+  editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Targeted WorldKit and water source regression
+        run: node --test tests/worldkit/*.test.js tests/water-section/water-section.test.js
+      - name: Build only the standalone World Creator
+        run: npm run build:world-creator
+      - name: Install browser harness
+        run: npm install --no-save --package-lock=false playwright-core@1.55.0
+      - name: Actual offline browser validation
+        run: node scripts/test-world-creator-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: World-Creator-offline
+          path: dist/world-creator-offline/World-Creator.html
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: world-creator-browser
+          path: dist/world-creator-browser/*.png
+          if-no-files-found: ignore
