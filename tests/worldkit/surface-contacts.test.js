@@ -31,6 +31,6 @@ test('firm materials, noncontact height and neighboring zones refuse pressure',(
 });
 test('thin cave roofs and water conservation',()=>{
  const d=make('mud');d.water=[{id:'pond',kind:'basin',x:[-2,2],level:1}];
- const w=createWorldRuntime(d),volume=w.water.volume;mark(w,0,true);w.flushSurfaceContacts();assert(Math.abs(w.water.volume-volume)<1e-9);assert(Math.abs(w.water.balance)<1e-9);
+ const w=createWorldRuntime(d),volume=w.water.volume;mark(w,0,true);w.flushSurfaceContacts();assert(Math.abs(w.water.volume-volume)<1e-9);assert(Math.abs(w.water.balance)<1e-9);for(let i=0;i<120;i++)w.step(1/120);assert(Math.abs(w.water.volume-volume)<1e-9);assert(Math.abs(w.water.balance)<1e-9);
  const c=make('mud');c.digs=[[0,-.45,.23]];const cave=createWorldRuntime(c),before=cave.bed.bedAt(0);mark(cave,0,true);cave.flushSurfaceContacts();assert.equal(cave.bed.bedAt(0),before);assert.equal(cave.soil.isGround(0,-.45),false);
 });

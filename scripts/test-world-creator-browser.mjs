@@ -64,6 +64,17 @@ try{
  await page.locator('#traverse').click();
  await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('EDIT'),{},{timeout:30000});
  console.log('PASS authored physical surface, undo and actual terrain-contact material');
+ await page.locator('#soft-ground-course').click();
+ const course=await exportDoc();assert.equal(course.id,'soft-ground-course');assert.equal(course.surfaceZones.length,5);
+ await page.locator('#traverse').click();
+ await page.waitForFunction(()=>Number((document.querySelector('#status')?.textContent??'').match(/Tracks (\d+)/)?.[1])>0,{},{timeout:45000});
+ await page.locator('#traverse').click();
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('EDIT'),{},{timeout:30000});
+ assert.deepEqual(await exportDoc(),course,'runtime tracks must never mutate authored data');
+ await page.screenshot({path:resolve(out,'soft-ground-tracks.png'),timeout:30000});
+ await page.locator('#reset').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Tracks 0'),{},{timeout:30000});
+ assert.deepEqual(await exportDoc(),course);
+ console.log('PASS actual terrain contact creates track, export remains authored, reset clears tracks');
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
  await page.screenshot({path:resolve(out,'world-creator.png'),timeout:30000});
  console.log('PASS actual offline World Creator browser gate');
