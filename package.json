@@ -84,7 +84,8 @@
     "test:terrain": "node --test tests/terrain/terrain.test.js",
     "test:surface": "node --test tests/surface/surface.test.js",
     "test:flocking": "node --test tests/flocking/flocking.test.js",
-    "build:catalogue": "node scripts/build-catalogue.mjs"
+    "build:catalogue": "node scripts/build-catalogue.mjs",
+    "build:world-creator": "node scripts/build-world-creator.mjs"
   },
   "peerDependencies": {
     "three": "^0.180.0",
