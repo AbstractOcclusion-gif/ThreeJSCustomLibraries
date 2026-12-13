@@ -1,5 +1,6 @@
 import {WORLD_LIMITS,validateWorldDocument,WORLD_SURFACES} from '../../src/worldkit/index.js';
 import {moveWorldAsset} from './edit-commands.js';
+import {SECTION_ICE} from '../../src/worldkit/ice-policy.js';
 const $=id=>document.getElementById(id);
 const copy=doc=>JSON.parse(JSON.stringify(doc));
 const quantize=(v,step)=>Math.round(v/step)*step;
@@ -61,6 +62,7 @@ export function createEditor({getDoc,commit,registry,report,onSelection=()=>{}})
     const label=document.createElement('p');label.textContent=item.id+' · '+(item.kind??item.assetId);root.append(label);
     if(item.x){field(root,'Start x','x0',item.x[0],{step:doc.settings.cell});field(root,'End x','x1',item.x[1],{step:doc.settings.cell});if(item.level!==undefined)field(root,'Initial level','level',item.level);}
     if(item.kind==='surface')field(root,'Material','material',item.material,{choices:Object.entries(WORLD_SURFACES).map(([id,s])=>[id,s.label])});
+    if(item.kind==='basin'){field(root,'Frozen pond','frozen',item.ice?.frozen?'yes':'no',{choices:[['no','No'],['yes','Yes']]});field(root,'Break energy · J','breakEnergy',item.ice?.breakEnergy??SECTION_ICE.breakEnergy,{min:SECTION_ICE.minEnergy,max:SECTION_ICE.maxEnergy,step:1});}
     if(item.kind==='sea')field(root,'Swell · m','swell',item.swell??.12,{min:0,max:1});
     if(item.rate!==undefined)field(root,'Flow · L/s','rate',item.rate*1000,{min:0,step:5});
     if(item.open!==undefined)field(root,'Opening','open',item.open,{min:0,max:1,step:.05});
@@ -83,7 +85,7 @@ export function createEditor({getDoc,commit,registry,report,onSelection=()=>{}})
   });
   $('apply').onclick=()=>update(doc=>{const o=all(doc).find(o=>o.id===selected),root=$('properties');if(!o)return;
     for(const key of ['level','swell','open','height','bore','at','sill'])if(value(root,key)!==undefined)o[key]=number(root,key);
-    if(o.x)o.x=[number(root,'x0'),number(root,'x1')];if(o.kind==='surface')o.material=value(root,'material');if(o.rate!==undefined)o.rate=number(root,'rate')/1000;
+    if(o.x)o.x=[number(root,'x0'),number(root,'x1')];if(o.kind==='surface')o.material=value(root,'material');if(o.kind==='basin'){if(value(root,'frozen')==='yes')o.ice={frozen:true,breakEnergy:number(root,'breakEnergy')};else delete o.ice;}if(o.rate!==undefined)o.rate=number(root,'rate')/1000;
     if(o.position){o.position=[0,1,2].map(i=>number(root,'p'+i));o.params=readParams(root,o);}
   });
   $('duplicate').onclick=()=>update(doc=>{const source=doc.objects.find(o=>o.id===selected);if(!source)return;const asset=copy(source);asset.id=nextId(doc);asset.position[0]=clamp(asset.position[0]+doc.settings.cell*3,doc.bounds.x[0],doc.bounds.x[1]);doc.objects.push(asset);selected=asset.id;});
@@ -97,7 +99,7 @@ export function createEditor({getDoc,commit,registry,report,onSelection=()=>{}})
       update(doc=>{
         const tool=$('tool').value,root=$('tool-options'),cell=doc.settings.cell,[left,right]=doc.bounds.x,[bottom,top]=doc.bounds.y;
         x=clamp(quantize(x,cell),left,right);y=clamp(quantize(y,cell),bottom+cell,top-cell);
-        if(tool==='select'||tool==='navigate')return;
+        if(tool==='select'||tool==='navigate'||tool==='break-ice')return;
         if(tool==='terrain'){const index=doc.terrain.findIndex(p=>Math.abs(p[0]-x)<cell/2);if(index>=0)doc.terrain[index]=[doc.terrain[index][0],y];else{doc.terrain.push([x,y]);doc.terrain.sort((a,b)=>a[0]-b[0]);}return;}
         if(tool==='dig'||tool==='fill'){(doc.sculpt??=[]).push({kind:tool,disc:[x,y,number(root,'radius')]});return;}
         const id=nextId(doc);selected=id;

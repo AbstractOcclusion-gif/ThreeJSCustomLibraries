@@ -6,6 +6,7 @@ import {createEditor} from './editor.js';
 import {encodeModel} from './imported-library.js';
 import {mountWorldInteraction} from './interaction.js';
 import {createSoftGroundCourse} from './soft-ground-course.js';
+import {createFrozenPondCourse} from './frozen-pond-course.js';
 import './style.css';
 const $=id=>document.getElementById(id),copy=d=>JSON.parse(JSON.stringify(d));
 const view=createWorldView($('canvas'),$('appearance')),fixed=createFixedStep(),history=[],future=[];
@@ -25,6 +26,7 @@ rebuild(doc);editor.refresh();updateButtons();
 $('play').onclick=()=>setPlaying(!playing);
 $('traverse').onclick=()=>attempt(()=>setTraversing(!traversing));
 $('reset').onclick=()=>attempt(()=>rebuild(doc));
+$('ice-course').onclick=()=>attempt(()=>{commit(createFrozenPondCourse());$('hint').textContent='Frozen pond · Explore, jump onto ice, or choose Break ice and Simulate.';});
 $('soft-ground-course').onclick=()=>attempt(()=>{commit(createSoftGroundCourse());$('hint').textContent='Soft-ground course · Explore to leave ruts in mud, snow and sand · Reset clears the simulation.';});
 $('apply-look').onclick=()=>attempt(()=>commit({...doc,appearance:{theme:$('theme').value,density:Number($('density').value),depth:Number($('depth').value),foreground:$('foreground').checked,textures:$('textures').checked}}));
 $('apply-environment').onclick=()=>attempt(()=>commit({...doc,environment:{surface:$('physical-surface').value,windSpeed:Number($('wind-speed').value),windHeading:Number($('wind-heading').value)}}));
@@ -42,17 +44,17 @@ $('pan').oninput=$('zoom').oninput=()=>camera.set(camera.pan(),camera.zoom());
 $('zoom-in').onclick=()=>camera.set(camera.pan(),Math.min(4,camera.zoom()+.25));
 $('zoom-out').onclick=()=>camera.set(camera.pan(),Math.max(1,camera.zoom()-.25));
 $('camera-home').onclick=()=>camera.set(.5,1);
-const toolHints={select:'Tap an object to select · drag to move at its existing depth.',navigate:'Drag to pan · use zoom buttons, slider or mouse wheel.',terrain:'Tap to add or change a terrain control point.',dig:'Drag to carve soil · one undo per stroke.',fill:'Drag to add soil · one undo per stroke.',rock:'Tap to place the chosen library asset.',surface:'Tap to paint a physical surface interval.'};
+const toolHints={select:'Tap an object to select · drag to move at its existing depth.',navigate:'Drag to pan · use zoom buttons, slider or mouse wheel.',terrain:'Tap to add or change a terrain control point.',dig:'Drag to carve soil · one undo per stroke.',fill:'Drag to add soil · one undo per stroke.',rock:'Tap to place the chosen library asset.',surface:'Tap to paint a physical surface interval.', 'break-ice':'Simulate, then tap a frozen pond to open a breach.'};
 $('tool').addEventListener('change',()=>{interaction?.cancel();if(!playing&&!traversing)$('hint').textContent=toolHints[editor.tool()]??'Tap the cross-section to edit.';});
 interaction=mountWorldInteraction({canvas:view.renderer.domElement,view,editor,getDoc:()=>doc,mode:()=>traversing?'explore':playing?'simulate':'edit',loading:()=>loading,camera,report,
- simulate(x,y,mode){if(mode==='explore'){view.splash(x);return;}if(editor.tool()==='dig'){if(runtime.dig(x,y,editor.digRadius()))view.reshape();}else view.splash(x);}
+ simulate(x,y,mode){if(mode==='explore'){view.splash(x);return;}if(editor.tool()==='break-ice'){view.breakIce(x);return;}if(editor.tool()==='dig'){if(runtime.dig(x,y,editor.digRadius()))view.reshape();}else view.splash(x);}
 });
 startFrameLoop(view.renderer,(dt,now)=>{
   if(traversing)view.updateInput();
   if(playing)fixed.advance(dt,step=>{runtime.step(step);if(traversing)view.stepTraversal(step);});
   if(traversing)view.flushTerrainContacts();
   view.render(dt);
-  if(now-readAt>200){readAt=now;const l=runtime.water.ledger;$('status').textContent=(traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³ · Cavities '+l.cavities.toFixed(3)+' m³ · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL'+(traversing?' · '+(view.surfaceReading()??''):'')+' · Tracks '+runtime.getSurfaceContactStats().stamps;}
+  if(now-readAt>200){readAt=now;const l=runtime.water.ledger;$('status').textContent=(traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³ · Cavities '+l.cavities.toFixed(3)+' m³ · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL'+(traversing?' · '+(view.surfaceReading()??''):'')+' · Tracks '+runtime.getSurfaceContactStats().stamps+(view.iceReading()?' · '+view.iceReading():'');}
 });
 document.body.dataset.ready='true';
 onLeave(()=>{interaction.dispose();view.renderer.setAnimationLoop(null);view.dispose();});

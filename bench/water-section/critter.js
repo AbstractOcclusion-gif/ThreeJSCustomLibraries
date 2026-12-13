@@ -35,7 +35,7 @@ const AIR_DAMPING = Object.freeze({linear: .01, angular: .35});   // Cannon damp
 // ground: the BufferGeometry of the slab's ground. probes: createSectionProbes(). onSplash(view, x, z, strength,
 // radius): the page's splash. currentAt(x) -> m/s along x of the water at x (running water; 0 for still). Returns {mesh, settings, apply() (after a change of settings), drive: {x, y} (-1..1,
 // set by the page), drop(), setGround(geometry) (the ground changed), position, step(dt) (one fixed step), update() (once per frame), dispose()}.
-export function createCritter({scene, ground, probes, gravity, onSplash, currentAt = () => 0, limits = LOST, platforms = [], jumpSpeed = 0, surfaceAt = null, onTerrainContact = null, airForce = null, ...overrides}) {
+export function createCritter({scene, ground, probes, gravity, onSplash, currentAt = () => 0, limits = LOST, platforms = [], jumpSpeed = 0, surfaceAt = null, onTerrainContact = null, airForce = null, iceSupport = null, ...overrides}) {
   const unknown = Object.keys(overrides).filter(key => !(key in CRITTER_DEFAULTS));
   if (unknown.length) throw new Error('Unknown critter setting: ' + unknown.join(', '));
   const settings = {...CRITTER_DEFAULTS, ...overrides}, {radius} = settings;
@@ -81,7 +81,7 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
     body.quaternion.set(0, 0, 0, 1);
     wet = false; grounded=false; terrainGrounded=false; activeSurface=null; jumpHeld=false; interactable.tracking = false;onTerrainContact?.(null,0,true);
   }
-  drop();
+  drop();iceSupport?.attach(world);
 
   return {
     mesh, settings, apply, drive, drop, setGround,
@@ -117,6 +117,7 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
       grounded=world.contacts.some(supports);
       const groundContact=world.contacts.find(c=>(c.bi===floor||c.bj===floor)&&supports(c));
       terrainGrounded=!!groundContact;
+      if(iceSupport&&incoming>0){const hit=world.contacts.find(c=>supports(c)&&iceSupport.owns(c.bi===body?c.bj:c.bi));if(hit){const other=hit.bi===body?hit.bj:hit.bi,offset=hit.bi===other?hit.ri:hit.rj;iceSupport.impact(other,{x:other.position.x+offset.x,z:other.position.z+offset.z,mass:settings.mass,speed:incoming});}}
       if(onTerrainContact){
         if(groundContact&&!swimming){const offset=groundContact.bi===floor?groundContact.ri:groundContact.rj;
           onTerrainContact({x:floor.position.x+offset.x,y:floor.position.y+offset.y,z:floor.position.z+offset.z,radius,dt,impactSpeed:wasTerrainGrounded?0:incoming});
@@ -131,6 +132,6 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
       if (view && settings.wake > 0 && surface - body.position.y < radius * WAKE.depth) interactable.update(wakeWindow, surface);
       else interactable.tracking = false;
     },
-    dispose() { buoyancy.dispose(); if(floor)world.removeBody(floor);world.removeBody(body);for(const platform of staticBodies)world.removeBody(platform); scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); },
+    dispose() { iceSupport?.detach();buoyancy.dispose(); if(floor)world.removeBody(floor);world.removeBody(body);for(const platform of staticBodies)world.removeBody(platform); scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); },
   };
 }

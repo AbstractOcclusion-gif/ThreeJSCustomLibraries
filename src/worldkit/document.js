@@ -1,6 +1,7 @@
 // WorldKit's authoritative authored data, independent of Three.js and simulation state.
 import {resolveWorldAppearance,WORLD_APPEARANCE} from './scenery.js';
 import {validateEmbeddedModels} from './models.js';
+import {SECTION_ICE,validateBasinIce} from './ice-policy.js';
 import {resolveWorldEnvironment,validateSurfaceZones} from './environment.js';
 export const WORLD_SCHEMA_VERSION = 1;
 export const WORLD_LIMITS = Object.freeze({cells: 500000, points: 256, objects: 256, parts: 64, digs: 2000});
@@ -41,10 +42,13 @@ export function validateWorldDocument(doc) {
   for(const w of waters){claim(w);if(!['basin','sea','reach'].includes(w.kind))fail('Unknown water kind');
     const [a,b]=pair(w.x,'Water span');range(a,left,right,'Water x');range(b,left,right,'Water x');if(b-a<s.cell*2)fail('Water body too narrow');
     if(w.kind!=='reach')range(w.level,bottom,top,'Water level');
+    if(w.ice!==undefined){if(w.kind!=='basin')fail('Only finite basins support authored ice');validateBasinIce(w.ice);}
     if(w.kind==='sea'&&w.swell!==undefined)range(w.swell,0,1,'Swell');
     if(w.kind==='reach'&&w.direction!==undefined&&![-1,1].includes(w.direction))fail('Invalid reach direction');
     byId.set(w.id,w);
   }
+  const frozen=waters.filter(w=>w.ice?.frozen);
+  if(frozen.length>SECTION_ICE.maxFrozenBasins||frozen.reduce((n,w)=>n+Math.ceil((w.x[1]-w.x[0])/.5)*Math.ceil(s.thickness/.5),0)>SECTION_ICE.maxCells)fail('Frozen basin cell budget exceeded');
   for(const w of waters)if(w.kind==='reach'&&(!byId.has(w.to)||byId.get(w.to).kind==='reach'))fail('Reach needs a basin or sea destination');
   for(let i=0;i<waters.length;i++)for(let j=i+1;j<waters.length;j++)if(Math.min(waters[i].x[1],waters[j].x[1])-Math.max(waters[i].x[0],waters[j].x[0])>1e-7)fail('Water spans must not overlap');
   for(const l of list(doc.links,WORLD_LIMITS.parts,'links')){claim(l);if(!['pipe','spill'].includes(l.kind)||l.from===l.to||![l.from,l.to].every(id=>byId.has(id)&&byId.get(id).kind!=='reach'))fail('Invalid water link');
