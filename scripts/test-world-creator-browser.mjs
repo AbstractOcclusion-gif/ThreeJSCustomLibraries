@@ -23,6 +23,11 @@ try{
  await page.goto(pathToFileURL(html).href,{waitUntil:'domcontentloaded',timeout:60000});
  await page.waitForFunction(()=>document.body.dataset.ready==='true'&&!document.querySelector('#error')?.textContent&&document.querySelector('#status')?.textContent.startsWith('EDIT'),{},{timeout:60000});
  const original=await exportDoc();assert.equal(original.id,'living-garden');assert(original.water.length>0);
+ assert.equal(await page.locator('#water-quality').inputValue(),'per-basin');
+ await page.screenshot({path:resolve(out,'restored-water-optics.png'),timeout:45000});
+ await page.locator('#water-quality').selectOption('shared');assert.deepEqual(await exportDoc(),original);
+ await page.locator('#water-quality').selectOption('per-basin');assert.deepEqual(await exportDoc(),original);
+ console.log('PASS detailed and mobile water quality switching without authored changes');
  await page.locator('#play').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('SIMULATING'),{},{timeout:30000});
  await page.locator('#play').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('EDIT'));
  assert.deepEqual(await exportDoc(),original,'simulation must not mutate authored JSON');

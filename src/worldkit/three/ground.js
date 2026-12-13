@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {sectionGroundTint} from './section-look.js';
 const FIELD_TEXEL = Object.freeze({ground: 128, perCell: 64});   // the soil field as bytes: the outline's value, and a cell's worth of depth
 const COLORS = Object.freeze({grass: [.2, .3, .11], bed: [.36, .3, .2], soil: [.2, .14, .09], deepSoil: [.1, .07, .05]});
 const HOLLOW_FROM = .05;   // m under the land from which the ground is a bed, not grass
@@ -54,7 +55,7 @@ export function createSectionGround(scene, soil, {section, land, palette = COLOR
     fieldMap.needsUpdate = true;
   }
   readField();
-  const faceMaterial = new THREE.MeshStandardMaterial({color: new THREE.Color(...palette.soil), roughness: .95, alphaMap: fieldMap, alphaTest: FIELD_TEXEL.ground / 255});
+  const faceMaterial = new THREE.MeshStandardMaterial({color: new THREE.Color(...sectionGroundTint(palette.soil,!!maps?.soil?.map)), roughness: .95, alphaMap: fieldMap, alphaTest: FIELD_TEXEL.ground / 255});
   if(maps?.soil){faceMaterial.map=maps.soil.map;faceMaterial.normalMap=maps.soil.normalMap;faceMaterial.roughnessMap=maps.soil.roughnessMap;}
   const face = new THREE.Mesh(new THREE.PlaneGeometry((columns + 1) * cell, (rows + 1) * cell), faceMaterial);
   face.position.set(soil.origin[0] + columns * cell / 2, soil.origin[1] + rows * cell / 2, front);
@@ -70,7 +71,10 @@ export function createSectionGround(scene, soil, {section, land, palette = COLOR
   if(maps?.top){material.map=maps.top.map;material.normalMap=maps.top.normalMap;material.roughnessMap=maps.top.roughnessMap;for(const geometry of geometries)applyUV(geometry);}
   const group = new THREE.Group();
   for (const geometry of geometries) group.add(new THREE.Mesh(geometry, material));
-  const makeTop=()=>{const g=outlineBand(soil, section, land, palette,surfaceColorAt,tracks?trackSurfaceAt:null);return maps?.top?applyUV(g):g;};
+  // Keep the original palette for geometry classification, then calibrate the actual vertex tint.
+  const brighten=geometry=>{const attr=geometry.getAttribute('color');for(let i=0;i<attr.count;i++){const c=sectionGroundTint([attr.getX(i),attr.getY(i),attr.getZ(i)],!!maps?.top?.map);attr.setXYZ(i,...c);}return geometry;};
+  for(const geometry of geometries)brighten(geometry);
+  const makeTop=()=>{const g=brighten(outlineBand(soil, section, land, palette,surfaceColorAt,tracks?trackSurfaceAt:null));return maps?.top?applyUV(g):g;};
   const topMaterial=tracks?material.clone():material;if(tracks)tracks.apply(topMaterial);
   const top = new THREE.Mesh(makeTop(), topMaterial);
   group.add(top, face);

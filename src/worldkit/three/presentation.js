@@ -8,8 +8,9 @@ import {createFloodView} from './flood-view.js';
 import {createFall} from './fall.js';
 import {WORLD_SURFACES} from '../environment.js';
 import {createSectionTrackView} from './track-view.js';
+import {groupSectionWater} from './section-look.js';
 const LAYOUT=Object.freeze({underDepth:25,far:-45});
-export function createWorldPresentation({scene,renderer,camera,stage,sky,library,runtime,doc,textureUrl}){
+export function createWorldPresentation({scene,renderer,camera,stage,sky,library,runtime,doc,textureUrl,waterOptics='shared'}){
   const group=new THREE.Group(),assets=[],falls=[];
   const z=[-doc.settings.thickness/2,doc.settings.thickness/2],section={x:doc.bounds.x,z,bottom:doc.bounds.y[0]-LAYOUT.underDepth,far:Math.min(LAYOUT.far,z[0]-1),columns:runtime.soil.size[0]};
   let composition=null,ground=null,water=null,flood=null,tracks=null,disposed=false,time=0;
@@ -31,7 +32,10 @@ export function createWorldPresentation({scene,renderer,camera,stage,sky,library
     for(const asset of doc.objects){const a=library.instantiate(asset,{runtime,scene});assets.push(a);a.group.position.set(...asset.position);group.add(a.group);}
     // The optics capture needs the real THREE.Scene, not the presentation group.
     if(runtime.drawParts.length){
-      water=createSectionView({renderer,scene,camera,sky,basins:runtime.drawParts,z,cell:doc.settings.cell});
+      const sections=[];
+      try{for(const basins of groupSectionWater(runtime.drawParts,waterOptics))sections.push(createSectionView({renderer,scene,camera,sky,basins,z,cell:doc.settings.cell}));}catch(e){for(const section of sections)section.dispose();throw e;}
+      // Same view contract for floods, falls, probes and existing host callers.
+      water=sections.length===1?sections[0]:{views:sections.flatMap(v=>v.views),reshape(){for(const v of sections)v.reshape();},update(dt,strength){for(const v of sections)v.update(dt,strength);},render(seconds,settings){for(const v of sections)v.render(seconds,settings);},dispose(){for(const v of sections)v.dispose();}};
       const views=water.views,basins=[...runtime.water.basins,...runtime.water.seas];
       flood=createFloodView({scene,flood:runtime.flood,soil:runtime.soil,basins,views,z,gravity:doc.settings.gravity});
       for(const spill of runtime.water.spills)falls.push(createFall({scene,spill,z,pool:views.find(v=>v.basin===spill.to),gravity:doc.settings.gravity}));

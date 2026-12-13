@@ -22,7 +22,9 @@ export function createWorldView(host,appearance) {
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(LOOK.fov,1,.1,500);
   const stage=createBasicStage({scene,ground:false}),sky=proceduralSky();
   const windStreaks=createWindStreaks({THREE,group:scene}),windDebris=createWindDebris({THREE,group:scene}),windCenter=new THREE.Vector3();
-  const settings={...createBenchPondSettings(),godRays:0,bankFoam:.12,planarReflection:{...createBenchPondSettings().planarReflection,on:false}};
+  const pondPreset=createBenchPondSettings();
+  const settings={...pondPreset,bankFoam:.12,planarReflection:{...pondPreset.planarReflection,on:false}};
+  let waterOptics='per-basin';
   const gui=createBenchPanel('Appearance');appearance.append(gui.domElement);gui.domElement.classList.remove('autoPlace');
   stageControls(gui,stage,{wind:false,onChange:()=>sky.setEnvironment(stage.environment)}).apply();
   waterMaterialControls(gui.addFolder('Water'),settings);pondWindControls(gui.addFolder('Wind ripples'),settings.windWaves);gui.close();
@@ -53,11 +55,13 @@ export function createWorldView(host,appearance) {
   function disposeCurrent(c) {c?.dispose();}
   function stopTraversal(){frozen?.detach();playInput?.dispose();playInput=null;playPanel?.destroy();playPanel=null;follow?.dispose();follow=null;followX=followY=null;digClock=0;selectAsset(selected);frame();}
   function replace(runtime,doc) {
-    const c=createWorldPresentation({scene,renderer,camera,stage,sky,library,runtime,doc,textureUrl});
+    const c=createWorldPresentation({scene,renderer,camera,stage,sky,library,runtime,doc,textureUrl,waterOptics});
     let nextIce;try{nextIce=createFrozenBasins({scene,runtime,doc});}catch(e){c.dispose();throw e;}
     stopTraversal();selectionBox.visible=false;disposeCurrent(current);frozen?.dispose();frozen=nextIce;current=c;stage.setWind(runtime.environment.windSpeed,runtime.environment.windHeading,0);scene.fog=c.composition.fog;plane.constant=-c.z[1];selectAsset(selected);refreshZones();frame();
   }
   return {renderer,library,replace,prepareModels:assets.prepare,
+    setWaterQuality(mode){if(!['per-basin','shared'].includes(mode))throw Error('Invalid water quality');waterOptics=mode;settings.godRays=mode==='per-basin'?pondPreset.godRays:0;settings.caustics=pondPreset.caustics;settings.godHalf=true;gui.controllersRecursive().forEach(c=>c.updateDisplay());},
+    get waterQuality(){return waterOptics;},
     setCamera(p,z){pan=p;zoom=z;frame();},
     startTraversal(){
       if(follow)return;
