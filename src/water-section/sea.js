@@ -21,13 +21,15 @@ export function createSea({id, x, bedAt, level, thickness, ...overrides}) {
   const unknown = Object.keys(overrides).filter(key => !(key in SEA_DEFAULTS));
   if (unknown.length) throw new Error(`Sea ${id}: unknown setting: ${unknown.join(', ')}`);
   const settings = {...SEA_DEFAULTS, ...overrides}, toShore = bedAt(x[0]) > bedAt(x[1]) ? -1 : 1;
-  let time = 0, taken = 0;
+  let time = 0, taken = 0, given = 0, received = 0;
   const wave = (at, length, period) => Math.sin(2 * Math.PI * (toShore * at / length - time / period));
   return {
     id, x: Object.freeze([...x]), bedAt, settings,
     get level() { return level; },
     set level(height) { if (!Number.isFinite(height)) throw new RangeError(`Sea ${id}: level is finite`); level = height; },
     get taken() { return taken; },
+    get given() { return given; },
+    get received() { return received; },
     get moving() { return settings.swell > 0; },
     surfaceWidth: WIDE,
     surfaceAt(at) {
@@ -37,7 +39,7 @@ export function createSea({id, x, bedAt, level, thickness, ...overrides}) {
       return level + settings.swell * shoaling * (wave(at, settings.length, settings.period) + CHOP.height * wave(at, settings.length * CHOP.length, settings.period * CHOP.period)) / (1 + CHOP.height);
     },
     volumeAbove: height => Math.max(level - height, 0) * WIDE * thickness,
-    add(amount) { taken += amount; return amount; },
+    add(amount) { if (!Number.isFinite(amount)) throw new RangeError('Sea transfer must be finite'); taken += amount; if (amount < 0) given -= amount; else received += amount; return amount; },
     step(dt) { time += dt; },
   };
 }

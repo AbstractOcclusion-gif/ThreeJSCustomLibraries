@@ -2,12 +2,13 @@
 // without rising above its level is flooded. Where that space meets another basin's water, the two are communicating
 // vessels and come to one level; where it opens into the air over a basin, the water pours down into it. Water moves
 // from basin to basin only, at the speed its head gives it (Torricelli) through `bore`: nothing is carried in between.
-// shortcut: the flooded space holds no volume of its own, so a dead end takes nothing from its basin; count its
-// cells into the basin's level if that is ever needed.
+// Optional single-reservoir cavity storage uses cell capacities. Shared tunnels remain zero-storage conduits.
 import {evening} from './basin.js';
+import {assignCavityCapacity} from './cavity-capacity.js';
 
 export const FLOOD_DEFAULTS = Object.freeze({
   bore: .15,   // m2 of opening a way through the ground is counted for
+  storeCavities: false, // opt-in until shared and trapped cavity hydraulics are modeled
   reach: 1,    // m: how far past a basin's ends water falling out of the ground still lands in it
 });
 const GROUND = 0, SKY = 1, DUG = 2;   // a cell of the soil: ground, open to the sky above it, or open under ground
@@ -99,6 +100,7 @@ export function createFlood({basins, soil, thickness, gravity, ...overrides}) {
       if (soil.version !== soilSeen) {
         soilSeen = soil.version; key = '';
         for (let column = 0; column < columns; column++) skyline[column] = soil.floorAt(xOf(column), top);
+        if (settings.storeCavities) assignCavityCapacity({basins, soil, thickness, kind, DUG, SKY});
       }
       // Looked for again when the soil changed or a level passed a row of cells.
       const now = basins.map(basin => Math.floor(basin.level / cell)).join(':');

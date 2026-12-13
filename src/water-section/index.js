@@ -7,6 +7,7 @@ import {createPipe} from './pipe.js';
 import {createFlood} from './flood.js';
 import {createReach} from './reach.js';
 import {createSea} from './sea.js';
+import {createBoundary} from './boundary.js';
 
 export {BASIN_DEFAULTS} from './basin.js';
 export {createSoil, SOIL_DEFAULTS} from './soil.js';
@@ -35,7 +36,7 @@ export function createWaterSection(overrides = {}) {
   if (unknown.length) throw new Error('Unknown water section setting: ' + unknown.join(', '));
   const settings = Object.freeze({...WATER_SECTION_DEFAULTS, ...overrides});
   validateWaterSection(settings);
-  const basins = [], spills = [], pipes = [], reaches = [], seas = [], ids = new Set();
+  const basins = [], spills = [], pipes = [], reaches = [], seas = [], sources = [], sinks = [], ids = new Set();
   let flood = null;
   let started = 0, poured = 0, drained = 0;
   function claim(id) {
@@ -48,7 +49,15 @@ export function createWaterSection(overrides = {}) {
   const amount = volume => { if (!(volume >= 0)) throw new RangeError('A poured or drained volume is 0 or more'); return volume; };
 
   return {
-    settings, basins, spills, pipes, reaches, seas,
+    settings, basins, spills, pipes, reaches, seas, sources, sinks,
+    addSource({id, to, ...options}) {
+      const target = holds(to), endpoint = createBoundary({id, ...options, transfer: volume => { const added = target.add(volume); poured += added; return added; }});
+      claim(id); sources.push(endpoint); return endpoint;
+    },
+    addSink({id, from, ...options}) {
+      const target = holds(from), endpoint = createBoundary({id, ...options, transfer: volume => { const taken = -target.add(-volume); drained += taken; return taken; }});
+      claim(id); sinks.push(endpoint); return endpoint;
+    },
     get flood() { return flood; },
     // The soil the basins lie in (createSoil), once they are all added: from then on their water goes through
     // the ground where it is dug (flood.js); options: FLOOD_DEFAULTS. Call dug() after every dig that changed the soil.
@@ -99,15 +108,21 @@ export function createWaterSection(overrides = {}) {
     drain(part, volume) { const taken = -holds(part).add(-amount(volume)); drained += taken; return taken; },
     // One fixed step (drive it with core's createFixedStep).
     step(dt) {
-      if (!(dt > 0)) throw new RangeError('Water section step needs a dt above 0');
+      if (!Number.isFinite(dt) || !(dt > 0)) throw new RangeError('Water section step needs a dt above 0');
+      for (const source of sources) source.step(dt);
       for (const sea of seas) sea.step(dt);
       for (const reach of reaches) reach.step(dt);
       for (const spill of spills) spill.step(dt);
       for (const pipe of pipes) pipe.step(dt);
       flood?.step(dt);
+      for (const sink of sinks) sink.step(dt);
     },
     // m3 in the basins and in the air.
     get volume() { return basins.reduce((sum, basin) => sum + basin.volume, 0) + spills.reduce((sum, spill) => sum + spill.inFlight, 0) + reaches.reduce((sum, reach) => sum + reach.volume, 0); },
+    get ledger() {
+      const seaIn = seas.reduce((sum, sea) => sum + sea.given, 0), seaOut = seas.reduce((sum, sea) => sum + sea.received, 0);
+      return {initial: started, stored: this.volume, input: poured + seaIn, output: drained + seaOut, seaIn, seaOut, cavities: basins.reduce((sum, basin) => sum + basin.cavityVolume, 0), balance: this.balance};
+    },
     get poured() { return poured; },
     get drained() { return drained + seas.reduce((sum, sea) => sum + sea.taken, 0); },
     // m3 made (+) or lost (-) since the start: 0 as long as the section keeps its water.

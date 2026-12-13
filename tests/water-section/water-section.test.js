@@ -255,3 +255,29 @@ test('settings and parts are checked by name', () => {
   assert.throws(() => section.addSpill({id: 'side', from: upper, to: lower, at: 0, sill: 0, direction: 0}), /direction/);
   assert.throws(() => section.step(0), /dt above 0/);
 });
+
+test('explicit source and void are metered and a void cannot remove absent water', () => {
+  const section=createWaterSection();
+  const pool=section.addBasin({id:'pool',x:[0,2],bedAt:()=>0});
+  const source=section.addSource({id:'tap',to:pool,rate:2});
+  const sink=section.addSink({id:'void',from:pool,rate:1});
+  section.step(.5);
+  assert.equal(pool.volume,.5);
+  assert.equal(source.total,1); assert.equal(sink.total,.5);
+  source.open=0; sink.rate=10; section.step(.5);
+  assert.equal(pool.volume,0); assert.equal(sink.total,1);
+  assert.equal(section.ledger.input,1); assert.equal(section.ledger.output,1);
+  assert.equal(section.balance,0);
+  assert.throws(()=>{source.rate=Infinity;}); assert.throws(()=>{sink.open=2;});
+});
+test('opt-in dead end capacity lowers a finite basin without losing water', () => {
+  const soil=createSoil({origin:[0,-1],size:[160,100],heightAt:x=>x>1&&x<3?2:3});
+  const section=createWaterSection();
+  const basin=section.addBasin({id:'pond',x:[1,3],bedAt:x=>soil.floorAt(x,3.9),level:2.9});
+  section.setSoil(soil,{storeCavities:true});
+  const initial=basin.volume, level=basin.level;
+  soil.dig(3.05,2.4,.36); soil.dig(3.45,2.4,.36); soil.dig(3.8,2.4,.36);
+  section.dug(); section.step(STEP);
+  assert.ok(basin.cavityVolume>0); assert.ok(basin.level<level);
+  assert.equal(basin.volume,initial); assert.ok(Math.abs(section.balance)<1e-9);
+});

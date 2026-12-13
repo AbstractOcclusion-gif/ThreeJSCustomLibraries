@@ -19,6 +19,8 @@ export function createBasin({id, x, bedAt, thickness, columns = BASIN_DEFAULTS.c
   const [from, to] = x, width = (to - from) / columns;
   const bed = new Float64Array(columns);
   let floor;
+  let cavity = [];
+  const cavityAt = height => cavity.reduce((sum, band) => sum + band.volume * Math.max(0, Math.min(1, (height - band.bottom) / band.height)), 0);
   function sample() {
     for (let column = 0; column < columns; column++) bed[column] = bedAt(from + (column + .5) * width);
     if (!bed.every(Number.isFinite)) throw new RangeError(`Basin ${id}: bedAt gave a height that is not finite`);
@@ -30,11 +32,11 @@ export function createBasin({id, x, bedAt, thickness, columns = BASIN_DEFAULTS.c
   function held(surface, above = -Infinity) {
     let area = 0;
     for (let column = 0; column < columns; column++) area += Math.max(0, surface - Math.max(bed[column], above));
-    return area * width * thickness;
+    return area * width * thickness + Math.max(0, cavityAt(surface) - cavityAt(above));
   }
   function levelOf(amount) {
-    if (!(amount > 0)) return floor;
-    let low = floor, high = floor + amount / (width * thickness);   // all of it over one column: the highest it can stand
+    if (!(amount > 0)) return Math.min(floor, ...cavity.map(band => band.bottom));
+    let low = Math.min(floor, ...cavity.map(band => band.bottom)), high = floor + amount / (width * thickness);   // all of it over one column: the highest it can stand
     for (let pass = 0; pass < LEVEL_SEARCH_STEPS; pass++) {
       const middle = (low + high) / 2;
       if (held(middle) < amount) low = middle; else high = middle;
@@ -56,6 +58,9 @@ export function createBasin({id, x, bedAt, thickness, columns = BASIN_DEFAULTS.c
     get floor() { return floor; },
     // The bed changed shape (the soil was dug): read again; the basin keeps its water, on its new level.
     reshape() { sample(); stale = true; },
+    // Capacity is part of stored volume, never a second ledger entry.
+    setCavityCapacity(bands) { cavity = bands; stale = true; },
+    get cavityVolume() { return cavityAt(this.level); },
     get volume() { return stored; },
     get level() {
       if (stale) { surface = levelOf(stored); stale = false; }
@@ -75,7 +80,7 @@ export function createBasin({id, x, bedAt, thickness, columns = BASIN_DEFAULTS.c
       const top = this.level;
       let wet = 0;
       for (let column = 0; column < columns; column++) if (bed[column] < top) wet++;
-      return wet * width;
+      return wet * width + cavity.reduce((sum, band) => sum + (top > band.bottom && top < band.bottom + band.height ? band.volume / (band.height * thickness) : 0), 0);
     },
   };
 }
