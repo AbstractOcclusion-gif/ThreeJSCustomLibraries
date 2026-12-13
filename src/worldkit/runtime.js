@@ -1,5 +1,6 @@
 import {createSoil,createBedProfile,createWaterSection} from '../water-section/index.js';
 import {validateWorldDocument,createHeightProfile} from './document.js';
+import {createEnvironmentQueries} from './environment.js';
 // The runtime owns derived simulation state; it never mutates the authored document.
 export function createWorldRuntime(document) {
   const doc=validateWorldDocument(document),s=doc.settings,[left,right]=doc.bounds.x,[bottom,top]=doc.bounds.y;
@@ -25,7 +26,7 @@ export function createWorldRuntime(document) {
   const flood=water.setSoil(soil,{storeCavities:true});
   const wetParts=[...water.basins,...water.seas];
   const drawParts=[...wetParts,...water.reaches];
-  return {soil,bed,water,flood,parts,drawParts,heightAt,
+  const api={soil,bed,water,flood,parts,drawParts,heightAt,
     step(dt){water.step(dt);},
     dig(x,y,r=s.digRadius){if(!soil.dig(x,y,r))return false;bed.refresh();water.dug();return true;},
     sample(x,y,z=0){
@@ -38,4 +39,5 @@ export function createWorldRuntime(document) {
       return {medium:'air'};
     }
   };
+  return Object.assign(api,createEnvironmentQueries({document:doc,bed,soil,sample:api.sample}));
 }

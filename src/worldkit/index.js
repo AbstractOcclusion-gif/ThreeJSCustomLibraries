@@ -3,3 +3,4 @@ export * from './runtime.js';
 export * from './registry.js';
 export * from './scenery.js';
 export * from './models.js';
+export * from './environment.js';

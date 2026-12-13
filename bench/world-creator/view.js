@@ -3,6 +3,7 @@ import {createBasicStage} from '../../src/stage/index.js';
 import {proceduralSky} from '../../src/water/sky-binding.js';
 import {createWorldLibrary,createWorldPresentation} from '../../src/worldkit/three/index.js';
 import {textureUrl} from './composition.js';
+import {WORLD_SURFACES} from '../../src/worldkit/index.js';
 import {createCritter,CRITTER_DEFAULTS} from '../water-section/critter.js';
 import {createSectionProbes} from '../water-section/probes.js';
 import {createCritterInput} from '../water-section/input.js';
@@ -27,7 +28,9 @@ export function createWorldView(host,appearance) {
   let digClock=0,lastWidth=0,lastHeight=0;
   const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,0,1),0),hit=new THREE.Vector3();
   const selectionBox=new THREE.BoxHelper(new THREE.Group(),0xffde87);selectionBox.visible=false;selectionBox.material.depthTest=false;selectionBox.renderOrder=100;scene.add(selectionBox);
-  let selected='';
+  let selected='',zoneMarkers=null;
+  function clearZones(){if(!zoneMarkers)return;zoneMarkers.removeFromParent();for(const line of zoneMarkers.children){line.geometry.dispose();line.material.dispose();}zoneMarkers=null;}
+  function refreshZones(){clearZones();if(!current)return;zoneMarkers=new THREE.Group();const {doc,runtime,z}=current;for(const zone of doc.surfaceZones??[]){const points=[],count=Math.max(2,Math.ceil((zone.x[1]-zone.x[0])/doc.settings.cell));for(let i=0;i<=count;i++){const x=zone.x[0]+(zone.x[1]-zone.x[0])*i/count;points.push(new THREE.Vector3(x,runtime.bed.bedAt(x)+.035,z[1]+.025));}const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:WORLD_SURFACES[zone.material].color,depthTest:false}));line.renderOrder=99;zoneMarkers.add(line);}scene.add(zoneMarkers);}
   function objectAt(id){const i=current?.doc.objects.findIndex(o=>o.id===id)??-1;return i>=0?current.assets[i]:null;}
   function selectAsset(id){const asset=objectAt(id);selected=asset?id:'';selectionBox.visible=!!asset&&!follow;if(asset)selectionBox.setFromObject(asset.group);renderer.domElement.dataset.selectedAsset=selected;}
   function rayFrom(event){const r=renderer.domElement.getBoundingClientRect();ray.setFromCamera({x:2*(event.clientX-r.left)/r.width-1,y:1-2*(event.clientY-r.top)/r.height},camera);}
@@ -47,7 +50,7 @@ export function createWorldView(host,appearance) {
   function stopTraversal(){playInput?.dispose();playInput=null;playPanel?.destroy();playPanel=null;follow?.dispose();follow=null;followX=followY=null;digClock=0;selectAsset(selected);frame();}
   function replace(runtime,doc) {
     const c=createWorldPresentation({scene,renderer,camera,stage,sky,library,runtime,doc,textureUrl});
-    stopTraversal();selectionBox.visible=false;disposeCurrent(current);current=c;scene.fog=c.composition.fog;plane.constant=-c.z[1];selectAsset(selected);frame();
+    stopTraversal();selectionBox.visible=false;disposeCurrent(current);current=c;scene.fog=c.composition.fog;plane.constant=-c.z[1];selectAsset(selected);refreshZones();frame();
   }
   return {renderer,library,replace,prepareModels:assets.prepare,
     setCamera(p,z){pan=p;zoom=z;frame();},
@@ -58,7 +61,7 @@ export function createWorldView(host,appearance) {
       const views=water?.views??[],z=[-doc.settings.thickness/2,doc.settings.thickness/2];
       const probes=createSectionProbes({views,z,rippleStrength:()=>settings.rippleStrength,sampleEnvironment:runtime.sample});
       const platforms=current.assets.flatMap(asset=>(asset.platforms??[]).map(box=>({center:box.center.map((v,i)=>v+asset.group.position.getComponent(i)),half:box.half})));
-      try{follow=createCritter({scene,ground:ground.surface,probes,gravity:doc.settings.gravity,start:[startX,startY],limits:{x:[left,right],y:bottom},platforms,jumpSpeed:4.5,
+      try{follow=createCritter({scene,ground:ground.surface,probes,gravity:doc.settings.gravity,start:[startX,startY],limits:{x:[left,right],y:bottom},platforms,jumpSpeed:4.5,surfaceAt:(x,z)=>runtime.surfaceAt(x,z),
         onSplash:(v,x,z,strength)=>v.ripples.splash(x,z,strength),currentAt:x=>{const p=runtime.sample(x,follow.position.y);return p.flow??0;}});
       followX=startX;followY=startY;playInput=createCritterInput(follow,{jump:true});playPanel=critterControls(gui,follow);playPanel.close();selectionBox.visible=false;frame();}catch(error){stopTraversal();throw error;}
     },
@@ -80,9 +83,10 @@ export function createWorldView(host,appearance) {
     pickAsset(event){if(!current)return null;rayFrom(event);const roots=new Map(current.assets.map((a,i)=>[a.group,current.doc.objects[i]]));for(const h of ray.intersectObjects([...roots.keys()],true)){let object=h.object;while(object&&!roots.has(object))object=object.parent;const asset=roots.get(object);if(asset)return {id:asset.id,position:[...asset.position]};}return null;},
     selectAsset,
     previewAsset(id,position){const asset=objectAt(id);if(!asset)return;asset.group.position.set(...position);asset.group.updateMatrixWorld(true);if(id===selected)selectionBox.setFromObject(asset.group);},
-    reshape(){current.reshape();follow?.setGround(current.ground.surface);},
+    reshape(){current.reshape();follow?.setGround(current.ground.surface);refreshZones();},
+    surfaceReading(){if(!follow||!current)return null;const p=follow.position,s=current.runtime.surfaceAt(p.x,p.z);return s?s.label+' · friction '+s.friction.toFixed(2):null;},
     splash(x){const v=current.water?.views.find(v=>v.contains(x));if(v)v.ripples.splash(x,0,.7);},
     render(dt){if(!current)return;if(follow){follow.update();const t=1-Math.exp(-dt*FOLLOW.response);followX+=(follow.position.x+follow.drive.x*FOLLOW.lookAhead-followX)*t;followY+=(follow.position.y-followY)*t;frame();}stage.update(camera);current.update(dt,settings.rippleStrength);current.renderWater(settings);renderer.render(scene,camera);},
-    dispose(){resize.disconnect();stopTraversal();disposeCurrent(current);selectionBox.removeFromParent();selectionBox.geometry.dispose();selectionBox.material.dispose();gui.destroy();stage.dispose();assets.dispose();renderer.dispose();renderer.domElement.remove();}
+    dispose(){resize.disconnect();stopTraversal();disposeCurrent(current);clearZones();selectionBox.removeFromParent();selectionBox.geometry.dispose();selectionBox.material.dispose();gui.destroy();stage.dispose();assets.dispose();renderer.dispose();renderer.domElement.remove();}
   };
 }

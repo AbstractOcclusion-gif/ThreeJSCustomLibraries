@@ -1,4 +1,4 @@
-import {WORLD_LIMITS,validateWorldDocument} from '../../src/worldkit/index.js';
+import {WORLD_LIMITS,validateWorldDocument,WORLD_SURFACES} from '../../src/worldkit/index.js';
 import {moveWorldAsset} from './edit-commands.js';
 const $=id=>document.getElementById(id);
 const copy=doc=>JSON.parse(JSON.stringify(doc));
@@ -18,7 +18,7 @@ export function createEditor({getDoc,commit,registry,report,onSelection=()=>{}})
   };
   const value=(root,key)=>root.querySelector('[data-key="'+key+'"]')?.value;
   const number=(root,key)=>{const v=value(root,key);if(v===undefined||v.trim()==='')throw Error('Missing '+key);return Number(v);};
-  const all=doc=>[...doc.water,...doc.links,...doc.boundaries,...doc.objects];
+  const all=doc=>[...doc.water,...doc.links,...doc.boundaries,...doc.objects,...(doc.surfaceZones??[])];
   const nextId=doc=>{let id;do{id='item-'+(++serial);}while(all(doc).some(o=>o.id===id));return id;};
   const waterChoices=(doc,filter=()=>true)=>doc.water.filter(filter).map(w=>[w.id,w.id+' · '+w.kind]);
   const attempt=fn=>{try{return fn();}catch(e){report(e.message);return false;}};
@@ -36,6 +36,7 @@ export function createEditor({getDoc,commit,registry,report,onSelection=()=>{}})
       restore(root,tool);select.onchange=()=>{lastAsset=select.value;sync();};sync();
       field(root,'Placement depth','layer','back',{choices:[['front','Foreground'],['play','Gameplay'],['back','Background']]});
     }
+    if(tool==='surface'){field(root,'Material','material','mud',{choices:Object.entries(WORLD_SURFACES).map(([id,s])=>[id,s.label])});field(root,'Span · m','span',2,{min:doc.settings.cell,max:12,step:doc.settings.cell});}
     if(['basin','sea','reach'].includes(tool)){
       field(root,'Span · m','span',2,{min:doc.settings.cell*2,max:12,step:doc.settings.cell});
       if(tool==='reach'){field(root,'Destination','to',doc.water.find(w=>w.kind!=='reach')?.id??'',{choices:waterChoices(doc,w=>w.kind!=='reach')});field(root,'Direction','direction','1',{choices:[['1','Right'],['-1','Left']]});}
@@ -59,6 +60,7 @@ export function createEditor({getDoc,commit,registry,report,onSelection=()=>{}})
     onSelection(item?.position?item.id:'');if(!item)return;
     const label=document.createElement('p');label.textContent=item.id+' · '+(item.kind??item.assetId);root.append(label);
     if(item.x){field(root,'Start x','x0',item.x[0],{step:doc.settings.cell});field(root,'End x','x1',item.x[1],{step:doc.settings.cell});if(item.level!==undefined)field(root,'Initial level','level',item.level);}
+    if(item.kind==='surface')field(root,'Material','material',item.material,{choices:Object.entries(WORLD_SURFACES).map(([id,s])=>[id,s.label])});
     if(item.kind==='sea')field(root,'Swell · m','swell',item.swell??.12,{min:0,max:1});
     if(item.rate!==undefined)field(root,'Flow · L/s','rate',item.rate*1000,{min:0,step:5});
     if(item.open!==undefined)field(root,'Opening','open',item.open,{min:0,max:1,step:.05});
@@ -81,14 +83,14 @@ export function createEditor({getDoc,commit,registry,report,onSelection=()=>{}})
   });
   $('apply').onclick=()=>update(doc=>{const o=all(doc).find(o=>o.id===selected),root=$('properties');if(!o)return;
     for(const key of ['level','swell','open','height','bore','at','sill'])if(value(root,key)!==undefined)o[key]=number(root,key);
-    if(o.x)o.x=[number(root,'x0'),number(root,'x1')];if(o.rate!==undefined)o.rate=number(root,'rate')/1000;
+    if(o.x)o.x=[number(root,'x0'),number(root,'x1')];if(o.kind==='surface')o.material=value(root,'material');if(o.rate!==undefined)o.rate=number(root,'rate')/1000;
     if(o.position){o.position=[0,1,2].map(i=>number(root,'p'+i));o.params=readParams(root,o);}
   });
   $('duplicate').onclick=()=>update(doc=>{const source=doc.objects.find(o=>o.id===selected);if(!source)return;const asset=copy(source);asset.id=nextId(doc);asset.position[0]=clamp(asset.position[0]+doc.settings.cell*3,doc.bounds.x[0],doc.bounds.x[1]);doc.objects.push(asset);selected=asset.id;});
   $('delete').onclick=()=>update(doc=>{
     const removed=new Set([selected]);let changed=true;
     while(changed){changed=false;for(const w of doc.water)if(w.kind==='reach'&&removed.has(w.to)&&!removed.has(w.id)){removed.add(w.id);changed=true;}}
-    doc.water=doc.water.filter(w=>!removed.has(w.id));doc.links=doc.links.filter(l=>!removed.has(l.id)&&!removed.has(l.from)&&!removed.has(l.to));doc.boundaries=doc.boundaries.filter(b=>!removed.has(b.id)&&!removed.has(b.target));doc.objects=doc.objects.filter(o=>!removed.has(o.id));selected='';
+    doc.water=doc.water.filter(w=>!removed.has(w.id));doc.links=doc.links.filter(l=>!removed.has(l.id)&&!removed.has(l.from)&&!removed.has(l.to));doc.boundaries=doc.boundaries.filter(b=>!removed.has(b.id)&&!removed.has(b.target));doc.objects=doc.objects.filter(o=>!removed.has(o.id));if(doc.surfaceZones)doc.surfaceZones=doc.surfaceZones.filter(o=>!removed.has(o.id));selected='';
   });
   return {refresh,selectObject(id){selected=all(getDoc()).some(o=>o.id===id)?id:'';$('objects').value=selected;showProperties();},moveAsset(id,x,y){return update(doc=>{moveWorldAsset(doc,id,x,y);selected=id;});},selectAsset(id){$('tool').value='rock';toolOptions();const select=$('tool-options').querySelector('[data-key="assetId"]');select.value=id;select.dispatchEvent(new Event('change'));},stroke(points){update(doc=>{const tool=$('tool').value;if(tool!=='dig'&&tool!=='fill')return;const r=number($('tool-options'),'radius'),[left,right]=doc.bounds.x,[bottom,top]=doc.bounds.y;for(const [x,y] of points){if(x<left||x>right||y<bottom||y>top)continue;(doc.sculpt??=[]).push({kind:tool,disc:[x,y,r]});}});},tool:()=>$('tool').value,digRadius:()=>number($('tool-options'),'radius'),
     place(x,y){
@@ -101,6 +103,7 @@ export function createEditor({getDoc,commit,registry,report,onSelection=()=>{}})
         const id=nextId(doc);selected=id;
         if(tool==='rock'){const asset={id,assetId:value(root,'assetId'),position:[x,y,value(root,'layer')==='front'?doc.settings.thickness/2+1:value(root,'layer')==='play'?0:-doc.settings.thickness/2-.6],params:{}};asset.params=readParams(root,asset);doc.objects.push(asset);return;}
         const width=number(root,'span'),a=clamp(quantize(x-width/2,cell),left,right),b=clamp(quantize(x+width/2,cell),left,right);
+        if(tool==='surface'){(doc.surfaceZones??=[]).push({id,kind:'surface',x:[a,b],material:value(root,'material')});return;}
         const w={id,kind:tool,x:[a,b]};
         if(tool==='reach')Object.assign(w,{to:value(root,'to'),direction:number(root,'direction')});else w.level=y;
         doc.water.push(w);

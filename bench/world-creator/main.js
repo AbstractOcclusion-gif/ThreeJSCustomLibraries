@@ -1,4 +1,4 @@
-import {createWorldDocument,createWorldRuntime,readWorldDocument,writeWorldDocument,resolveWorldAppearance,MODEL_LIMITS,validateEmbeddedModels} from '../../src/worldkit/index.js';
+import {createWorldDocument,createWorldRuntime,readWorldDocument,writeWorldDocument,resolveWorldAppearance,MODEL_LIMITS,validateEmbeddedModels,WORLD_SURFACES,resolveWorldEnvironment} from '../../src/worldkit/index.js';
 import {createFixedStep} from '../../src/core/fixed-step.js';
 import {startFrameLoop,onLeave} from '../kit/page-lifecycle.js';
 import {createWorldView} from './view.js';
@@ -14,7 +14,9 @@ function setTraversing(value){if(value===traversing)return;if(value){view.startT
 function setPlaying(value){interaction?.cancel();playing=value;$('play').textContent=playing?'Pause':'Simulate';$('play').classList.toggle('active',playing);fixed.reset();}
 function rebuild(next){interaction?.cancel();const candidate=createWorldRuntime(next);view.replace(candidate,next);setTraversing(false);runtime=candidate;doc=next;setPlaying(false);report();}
 function syncLook(){const a=resolveWorldAppearance(doc.appearance);for(const key of ['theme','density','depth'])$(key).value=a[key];for(const key of ['foreground','textures'])$(key).checked=a[key];}
-function updateButtons(){syncLook();$('undo').disabled=!history.length;$('redo').disabled=!future.length;}
+function syncEnvironment(){const a=resolveWorldEnvironment(doc.environment);$('physical-surface').value=a.surface;$('wind-speed').value=a.windSpeed;$('wind-heading').value=a.windHeading;}
+for(const [id,s] of Object.entries(WORLD_SURFACES))$('physical-surface').add(new Option(s.label,id));
+function updateButtons(){syncLook();syncEnvironment();$('undo').disabled=!history.length;$('redo').disabled=!future.length;}
 function commit(next){const previous=doc;rebuild(next);history.push(previous);if(history.length>HISTORY_LIMIT)history.shift();future.length=0;editor.refresh();updateButtons();}
 const editor=createEditor({getDoc:()=>doc,commit,registry:view.library,report,onSelection:view.selectAsset});
 function attempt(fn){try{fn();}catch(e){report(e.message);console.error(e);}}
@@ -23,6 +25,7 @@ $('play').onclick=()=>setPlaying(!playing);
 $('traverse').onclick=()=>attempt(()=>setTraversing(!traversing));
 $('reset').onclick=()=>attempt(()=>rebuild(doc));
 $('apply-look').onclick=()=>attempt(()=>commit({...doc,appearance:{theme:$('theme').value,density:Number($('density').value),depth:Number($('depth').value),foreground:$('foreground').checked,textures:$('textures').checked}}));
+$('apply-environment').onclick=()=>attempt(()=>commit({...doc,environment:{surface:$('physical-surface').value,windSpeed:Number($('wind-speed').value),windHeading:Number($('wind-heading').value)}}));
 $('undo').onclick=()=>attempt(()=>{if(!history.length)return;const next=history.at(-1),previous=doc;rebuild(next);history.pop();future.push(previous);editor.refresh();updateButtons();});
 $('redo').onclick=()=>attempt(()=>{if(!future.length)return;const next=future.at(-1),previous=doc;rebuild(next);future.pop();history.push(previous);editor.refresh();updateButtons();});
 $('toggle').onclick=()=>$('workspace').classList.toggle('hide-inspector');
@@ -37,7 +40,7 @@ $('pan').oninput=$('zoom').oninput=()=>camera.set(camera.pan(),camera.zoom());
 $('zoom-in').onclick=()=>camera.set(camera.pan(),Math.min(4,camera.zoom()+.25));
 $('zoom-out').onclick=()=>camera.set(camera.pan(),Math.max(1,camera.zoom()-.25));
 $('camera-home').onclick=()=>camera.set(.5,1);
-const toolHints={select:'Tap an object to select · drag to move at its existing depth.',navigate:'Drag to pan · use zoom buttons, slider or mouse wheel.',terrain:'Tap to add or change a terrain control point.',dig:'Drag to carve soil · one undo per stroke.',fill:'Drag to add soil · one undo per stroke.',rock:'Tap to place the chosen library asset.'};
+const toolHints={select:'Tap an object to select · drag to move at its existing depth.',navigate:'Drag to pan · use zoom buttons, slider or mouse wheel.',terrain:'Tap to add or change a terrain control point.',dig:'Drag to carve soil · one undo per stroke.',fill:'Drag to add soil · one undo per stroke.',rock:'Tap to place the chosen library asset.',surface:'Tap to paint a physical surface interval.'};
 $('tool').addEventListener('change',()=>{interaction?.cancel();if(!playing&&!traversing)$('hint').textContent=toolHints[editor.tool()]??'Tap the cross-section to edit.';});
 interaction=mountWorldInteraction({canvas:view.renderer.domElement,view,editor,getDoc:()=>doc,mode:()=>traversing?'explore':playing?'simulate':'edit',loading:()=>loading,camera,report,
  simulate(x,y,mode){if(mode==='explore'){view.splash(x);return;}if(editor.tool()==='dig'){if(runtime.dig(x,y,editor.digRadius()))view.reshape();}else view.splash(x);}
@@ -46,7 +49,7 @@ startFrameLoop(view.renderer,(dt,now)=>{
   if(traversing)view.updateInput();
   if(playing)fixed.advance(dt,step=>{runtime.step(step);if(traversing)view.stepTraversal(step);});
   view.render(dt);
-  if(now-readAt>200){readAt=now;const l=runtime.water.ledger;$('status').textContent=(traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³ · Cavities '+l.cavities.toFixed(3)+' m³ · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL';}
+  if(now-readAt>200){readAt=now;const l=runtime.water.ledger;$('status').textContent=(traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³ · Cavities '+l.cavities.toFixed(3)+' m³ · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL'+(traversing?' · '+(view.surfaceReading()??''):'');}
 });
 document.body.dataset.ready='true';
 onLeave(()=>{interaction.dispose();view.renderer.setAnimationLoop(null);view.dispose();});

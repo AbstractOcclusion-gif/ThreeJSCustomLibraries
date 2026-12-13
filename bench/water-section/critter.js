@@ -35,11 +35,12 @@ const AIR_DAMPING = Object.freeze({linear: .01, angular: .35});   // Cannon damp
 // ground: the BufferGeometry of the slab's ground. probes: createSectionProbes(). onSplash(view, x, z, strength,
 // radius): the page's splash. currentAt(x) -> m/s along x of the water at x (running water; 0 for still). Returns {mesh, settings, apply() (after a change of settings), drive: {x, y} (-1..1,
 // set by the page), drop(), setGround(geometry) (the ground changed), position, step(dt) (one fixed step), update() (once per frame), dispose()}.
-export function createCritter({scene, ground, probes, gravity, onSplash, currentAt = () => 0, limits = LOST, platforms = [], jumpSpeed = 0, ...overrides}) {
+export function createCritter({scene, ground, probes, gravity, onSplash, currentAt = () => 0, limits = LOST, platforms = [], jumpSpeed = 0, surfaceAt = null, ...overrides}) {
   const unknown = Object.keys(overrides).filter(key => !(key in CRITTER_DEFAULTS));
   if (unknown.length) throw new Error('Unknown critter setting: ' + unknown.join(', '));
   const settings = {...CRITTER_DEFAULTS, ...overrides}, {radius} = settings;
   const world = new World({gravity: new Vec3(0, -gravity, 0)});
+  const defaultFriction=world.defaultContactMaterial.friction;
   let floor = null;
   // The ground's triangles, turned over: Cannon pushes a ball out along a triangle's own side, and the ground's face up.
   function setGround(geometry) {
@@ -93,7 +94,10 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
       const swimming = buoyancy.submergedFraction > 0;
       if(jumpSpeed>0&&drive.jump&&!jumpHeld&&grounded&&!swimming)body.velocity.y=jumpSpeed;
       jumpHeld=drive.jump;
-      body.applyForce(push.set(drive.x, swimming ? drive.y : 0, 0).scale(settings.mass * settings.swim, push));
+      const surface=!swimming&&grounded?surfaceAt?.(body.position.x,body.position.z):null;
+      if(surfaceAt)world.defaultContactMaterial.friction=surface?.friction??defaultFriction;
+      body.applyForce(push.set(drive.x*(surface?.traction??1), swimming ? drive.y : 0, 0).scale(settings.mass * settings.swim, push));
+      if(surface?.drag>0)body.applyForce(push.set(-body.velocity.x*settings.mass*surface.drag,0,0));
       // Running water takes it along.
       const current = swimming ? currentAt(body.position.x) : 0;
       if (current) body.applyForce(push.set((current - body.velocity.x) * settings.mass * settings.currentDrag * Math.min(1, buoyancy.submergedFraction * settings.currentGrip), 0, 0));

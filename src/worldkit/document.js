@@ -1,6 +1,7 @@
 // WorldKit's authoritative authored data, independent of Three.js and simulation state.
 import {resolveWorldAppearance,WORLD_APPEARANCE} from './scenery.js';
 import {validateEmbeddedModels} from './models.js';
+import {resolveWorldEnvironment,validateSurfaceZones} from './environment.js';
 export const WORLD_SCHEMA_VERSION = 1;
 export const WORLD_LIMITS = Object.freeze({cells: 500000, points: 256, objects: 256, parts: 64, digs: 2000});
 export const WORLD_DEFAULTS = Object.freeze({cell:.1, thickness:3, gravity:9.81, digRadius:.36});
@@ -24,7 +25,7 @@ export function validateWorldDocument(doc) {
   if(typeof doc.id!=='string'||!doc.id||!Number.isSafeInteger(doc.seed))fail('Invalid world id or seed');
   const [left,right]=pair(doc.bounds?.x,'X bounds'),[bottom,top]=pair(doc.bounds?.y,'Y bounds'),s=doc.settings;
   if(!s)fail('Missing settings');
-  resolveWorldAppearance(doc.appearance);
+  resolveWorldAppearance(doc.appearance);resolveWorldEnvironment(doc.environment);validateSurfaceZones(doc.surfaceZones,[left,right],s.cell);
   const modelIds=validateEmbeddedModels(doc.models);
   range(s.cell,.05,1,'Cell');range(s.thickness,.1,20,'Thickness');range(s.gravity,.1,30,'Gravity');range(s.digRadius,.05,3,'Dig radius');
   const nx=Math.round((right-left)/s.cell),ny=Math.round((top-bottom)/s.cell);
@@ -35,6 +36,7 @@ export function validateWorldDocument(doc) {
   for(const d of list(doc.digs,WORLD_LIMITS.digs,'dig stamps')){if(!Array.isArray(d)||d.length!==3)fail('Invalid dig');range(d[0],left,right,'Dig x');range(d[1],bottom,top,'Dig y');range(d[2],.05,3,'Dig radius');}
   for(const stamp of list(doc.sculpt??[],WORLD_LIMITS.digs,'sculpt stamps')){if(!stamp||!['dig','fill'].includes(stamp.kind)||!Array.isArray(stamp.disc)||stamp.disc.length!==3)fail('Invalid sculpt stamp');const [x,y,r]=stamp.disc;range(x,left,right,'Sculpt x');range(y,bottom,top,'Sculpt y');range(r,.05,3,'Sculpt radius');}
   const ids=new Set(),claim=o=>{if(typeof o.id!=='string'||!o.id||ids.has(o.id))fail('Missing or duplicate id: '+o.id);ids.add(o.id);};
+  for(const zone of doc.surfaceZones??[])claim(zone);
   const waters=list(doc.water,WORLD_LIMITS.parts,'water bodies'), byId=new Map();
   for(const w of waters){claim(w);if(!['basin','sea','reach'].includes(w.kind))fail('Unknown water kind');
     const [a,b]=pair(w.x,'Water span');range(a,left,right,'Water x');range(b,left,right,'Water x');if(b-a<s.cell*2)fail('Water body too narrow');
