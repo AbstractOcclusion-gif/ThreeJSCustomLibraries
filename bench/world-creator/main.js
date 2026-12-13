@@ -33,6 +33,7 @@ $('apply-environment').onclick=()=>attempt(()=>commit({...doc,environment:{surfa
 $('undo').onclick=()=>attempt(()=>{if(!history.length)return;const next=history.at(-1),previous=doc;rebuild(next);history.pop();future.push(previous);editor.refresh();updateButtons();});
 $('redo').onclick=()=>attempt(()=>{if(!future.length)return;const next=future.at(-1),previous=doc;rebuild(next);future.pop();history.push(previous);editor.refresh();updateButtons();});
 $('toggle').onclick=()=>$('workspace').classList.toggle('hide-inspector');
+$('ripple-mode').onchange=()=>attempt(()=>{const previous=view.rippleMode;view.setRippleMode($('ripple-mode').value);try{rebuild(doc);}catch(e){view.setRippleMode(previous);$('ripple-mode').value=previous;throw e;}});
 $('water-quality').onchange=()=>attempt(()=>{const previous=view.waterQuality;view.setWaterQuality($('water-quality').value);try{rebuild(doc);}catch(e){view.setWaterQuality(previous);$('water-quality').value=previous;throw e;}});
 $('save').onclick=()=>attempt(()=>{const url=URL.createObjectURL(new Blob([writeWorldDocument(doc)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=doc.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 $('load').onclick=()=>$('file').click();

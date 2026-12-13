@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 // Import only the inland-water features we use. The water barrel also evaluates the glass asset URLs, which require a bundler-aware asset base.
 import {createRipples} from '../../water/ripples.js';
+import {sectionRippleOptions} from './ripple-profile.js';
 import {createFoamLayer} from '../../water/foam-layer.js';
 import {createFlowBake} from '../../water/flow-bake.js';
 import {createChannelSurface,CHANNEL_OBSTACLE_COUNT} from '../../water/surface.js';
@@ -34,7 +35,7 @@ export function createSectionView({renderer, scene, camera, sky, basins, z: [bac
   const rows = Math.max(1,Math.ceil((front - back) / cell)), dz=(front-back)/rows;
   const field = {origin: [from - RIPPLE_MARGIN * cell, back - RIPPLE_MARGIN * cell],
     size: [Math.round((to - from) / cell) + 2 * RIPPLE_MARGIN, rows + RIPPLE_MARGIN + Math.max(RIPPLE_MARGIN, Math.round(frontReach / cell))]};
-  const ripples = createRipples({...field, cell});
+  const ripples = createRipples({...field,cell,...sectionRippleOptions(cell,overrides.rippleMode??'legacy')});
   const foamLayer = createFoamLayer({origin: field.origin, size: field.size.map(count => count * foamDetail), cell: cell / foamDetail});
   // The surface asks for a flow bake and its rocks; still water has neither, so the bake is never run.
   const flow = createFlowBake({origin: field.origin, size: [4, 4], cell});

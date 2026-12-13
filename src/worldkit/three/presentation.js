@@ -10,7 +10,7 @@ import {WORLD_SURFACES} from '../environment.js';
 import {createSectionTrackView} from './track-view.js';
 import {groupSectionWater} from './section-look.js';
 const LAYOUT=Object.freeze({underDepth:25,far:-45});
-export function createWorldPresentation({scene,renderer,camera,stage,sky,library,runtime,doc,textureUrl,waterOptics='shared'}){
+export function createWorldPresentation({scene,renderer,camera,stage,sky,library,runtime,doc,textureUrl,waterOptics='shared',rippleMode='legacy'}){
   const group=new THREE.Group(),assets=[],falls=[];
   const z=[-doc.settings.thickness/2,doc.settings.thickness/2],section={x:doc.bounds.x,z,bottom:doc.bounds.y[0]-LAYOUT.underDepth,far:Math.min(LAYOUT.far,z[0]-1),columns:runtime.soil.size[0]};
   let composition=null,ground=null,water=null,flood=null,tracks=null,disposed=false,time=0;
@@ -33,7 +33,7 @@ export function createWorldPresentation({scene,renderer,camera,stage,sky,library
     // The optics capture needs the real THREE.Scene, not the presentation group.
     if(runtime.drawParts.length){
       const sections=[];
-      try{for(const basins of groupSectionWater(runtime.drawParts,waterOptics))sections.push(createSectionView({renderer,scene,camera,sky,basins,z,cell:doc.settings.cell}));}catch(e){for(const section of sections)section.dispose();throw e;}
+      try{for(const basins of groupSectionWater(runtime.drawParts,waterOptics))sections.push(createSectionView({renderer,scene,camera,sky,basins,z,cell:doc.settings.cell,rippleMode}));}catch(e){for(const section of sections)section.dispose();throw e;}
       // Same view contract for floods, falls, probes and existing host callers.
       water=sections.length===1?sections[0]:{views:sections.flatMap(v=>v.views),reshape(){for(const v of sections)v.reshape();},update(dt,strength){for(const v of sections)v.update(dt,strength);},render(seconds,settings){for(const v of sections)v.render(seconds,settings);},dispose(){for(const v of sections)v.dispose();}};
       const views=water.views,basins=[...runtime.water.basins,...runtime.water.seas];

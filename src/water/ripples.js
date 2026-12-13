@@ -15,11 +15,13 @@ const ACTIVE_SECONDS = 6; // the field runs this long after the last splash, the
 // closed: the water of a closed container (a glass, a bottle) keeps its volume: a splash that pushes the surface down
 // here raises it elsewhere, and the level comes back by itself (open water, the default, lets a dip fade out slowly).
 export function createRipples({origin = [-36, -32], size = [192, 160], cell = 0.4, substeps = 1,
-  velocityRetention = WAVE.damping, closed = false} = {}) {
+  velocityRetention = WAVE.damping, closed = false, waveCoefficient = WAVE.waveSpeed, heightRetention = WAVE.decay,
+  activeSeconds = ACTIVE_SECONDS, splashRadius = null, maxAmplitude = Infinity} = {}) {
   if (!Number.isInteger(substeps) || substeps < 1) throw new RangeError('Ripple substeps must be a positive integer');
   if (!(velocityRetention > 0 && velocityRetention <= 1)) throw new RangeError('Ripple velocity retention must be in (0, 1]');
+  if(!Number.isFinite(waveCoefficient)||waveCoefficient<=0||waveCoefficient>.5||!Number.isFinite(heightRetention)||heightRetention<=0||heightRetention>1||!Number.isFinite(activeSeconds)||activeSeconds<=0||!(maxAmplitude>0)||(splashRadius!==null&&(!Number.isFinite(splashRadius)||splashRadius<=0)))throw new RangeError('Invalid ripple profile');
   const step = REFERENCE_STEP / substeps;
-  const damping = velocityRetention ** (1 / substeps), decay = WAVE.decay ** (1 / substeps);
+  const damping = velocityRetention ** (1 / substeps), decay = heightRetention ** (1 / substeps);
   const [columns, rows] = size,
     [xMin, zMin] = origin;
   const heights = new Float32Array(columns * rows);
@@ -57,8 +59,10 @@ export function createRipples({origin = [-36, -32], size = [192, 160], cell = 0.
   function splash(x, z, strength, radius) {
     if (radius !== undefined && (!Number.isFinite(radius) || radius <= 0))
       throw new RangeError('Ripple stamp radius must be positive and finite');
-    const reach = radius === undefined ? SPLASH.reach : Math.ceil(radius / cell);
-    const stampRadius = radius ?? SPLASH.radius;
+    const stampRadius = radius ?? splashRadius ?? SPLASH.radius;
+    // Legacy callers retain the original three-cell default. Metric profiles
+    // cover their complete cosine disc at every grid resolution.
+    const reach = radius===undefined&&splashRadius===null ? SPLASH.reach : Math.ceil(stampRadius/cell);
     const depth = strength * SPLASH.depth / substeps;
     const cx = Math.floor((x - xMin) / cell),
       cz = Math.floor((z - zMin) / cell);
@@ -70,7 +74,7 @@ export function createRipples({origin = [-36, -32], size = [192, 160], cell = 0.
           velocity[i] -= depth * (0.5 + 0.5 * Math.cos((Math.PI * distance) / stampRadius));
       }
     }
-    active = ACTIVE_SECONDS;
+    active = activeSeconds;
   }
 
   function clear() {
@@ -96,8 +100,10 @@ export function createRipples({origin = [-36, -32], size = [192, 160], cell = 0.
           (wet[i - columns] ? heights[i - columns] : h) +
           (wet[i + columns] ? heights[i + columns] : h) -
           4 * h;
-        velocity[i] = (velocity[i] + WAVE.waveSpeed * laplacian) * damping;
-        next[i] = (h + velocity[i]) * decay;
+        velocity[i] = (velocity[i] + waveCoefficient * laplacian) * damping;
+        const candidate=(h + velocity[i]) * decay;
+        next[i]=Math.max(-maxAmplitude,Math.min(maxAmplitude,candidate));
+        if(next[i]!==candidate)velocity[i]=0;
       }
       for (let i = 0; i < heights.length; i++) heights[i] = wet[i] ? next[i] : 0;
       if (closed && wetCells > 0) keepVolume();
