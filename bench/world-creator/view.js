@@ -5,6 +5,7 @@ import {createWorldLibrary,createWorldPresentation} from '../../src/worldkit/thr
 import {textureUrl} from './composition.js';
 import {WORLD_SURFACES} from '../../src/worldkit/index.js';
 import {createSurfaceContactTracker} from '../../src/worldkit/contact-tracker.js';
+import {createWindStreaks,createWindDebris} from '../../src/particles/wind.js';
 import {createCritter,CRITTER_DEFAULTS} from '../water-section/critter.js';
 import {createSectionProbes} from '../water-section/probes.js';
 import {createCritterInput} from '../water-section/input.js';
@@ -19,6 +20,7 @@ export function createWorldView(host,appearance) {
   host.append(renderer.domElement);
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(LOOK.fov,1,.1,500);
   const stage=createBasicStage({scene,ground:false}),sky=proceduralSky();
+  const windStreaks=createWindStreaks({THREE,group:scene}),windDebris=createWindDebris({THREE,group:scene}),windCenter=new THREE.Vector3();
   const settings={...createBenchPondSettings(),godRays:0,bankFoam:.12,planarReflection:{...createBenchPondSettings().planarReflection,on:false}};
   const gui=createBenchPanel('Appearance');appearance.append(gui.domElement);gui.domElement.classList.remove('autoPlace');
   stageControls(gui,stage,{wind:false,onChange:()=>sky.setEnvironment(stage.environment)}).apply();
@@ -51,7 +53,7 @@ export function createWorldView(host,appearance) {
   function stopTraversal(){playInput?.dispose();playInput=null;playPanel?.destroy();playPanel=null;follow?.dispose();follow=null;followX=followY=null;digClock=0;selectAsset(selected);frame();}
   function replace(runtime,doc) {
     const c=createWorldPresentation({scene,renderer,camera,stage,sky,library,runtime,doc,textureUrl});
-    stopTraversal();selectionBox.visible=false;disposeCurrent(current);current=c;scene.fog=c.composition.fog;plane.constant=-c.z[1];selectAsset(selected);refreshZones();frame();
+    stopTraversal();selectionBox.visible=false;disposeCurrent(current);current=c;stage.setWind(runtime.environment.windSpeed,runtime.environment.windHeading,0);scene.fog=c.composition.fog;plane.constant=-c.z[1];selectAsset(selected);refreshZones();frame();
   }
   return {renderer,library,replace,prepareModels:assets.prepare,
     setCamera(p,z){pan=p;zoom=z;frame();},
@@ -65,6 +67,7 @@ export function createWorldView(host,appearance) {
       const tracker=createSurfaceContactTracker(contact=>runtime.queueSurfaceContact(contact));
       try{follow=createCritter({scene,ground:ground.surface,probes,gravity:doc.settings.gravity,start:[startX,startY],limits:{x:[left,right],y:bottom},platforms,jumpSpeed:4.5,surfaceAt:doc.environment||(doc.surfaceZones?.length??0)>0?(x,z)=>runtime.surfaceAt(x,z):null,
         onTerrainContact:(contact,dt,reset)=>tracker.update(contact,dt,reset),
+        airForce:doc.environment?({x,y,z,velocity,mass,area})=>runtime.queryEnvironment(x,y,z).medium==='air'?runtime.airDragForce({velocity,mass,area}):null:null,
         onSplash:(v,x,z,strength)=>v.ripples.splash(x,z,strength),currentAt:x=>{const p=runtime.sample(x,follow.position.y);return p.flow??0;}});
       followX=startX;followY=startY;playInput=createCritterInput(follow,{jump:true});playPanel=critterControls(gui,follow);playPanel.close();selectionBox.visible=false;frame();}catch(error){stopTraversal();throw error;}
     },
@@ -90,7 +93,7 @@ export function createWorldView(host,appearance) {
     reshape(){current.reshape();follow?.setGround(current.ground.surface);refreshZones();},
     surfaceReading(){if(!follow)return null;const s=follow.contactSurface;return s?s.label+' · friction '+s.friction.toFixed(2):null;},
     splash(x){const v=current.water?.views.find(v=>v.contains(x));if(v)v.ripples.splash(x,0,.7);},
-    render(dt){if(!current)return;if(follow){follow.update();const t=1-Math.exp(-dt*FOLLOW.response);followX+=(follow.position.x+follow.drive.x*FOLLOW.lookAhead-followX)*t;followY+=(follow.position.y-followY)*t;frame();}stage.update(camera);current.update(dt,settings.rippleStrength);current.renderWater(settings);renderer.render(scene,camera);},
-    dispose(){resize.disconnect();stopTraversal();disposeCurrent(current);clearZones();selectionBox.removeFromParent();selectionBox.geometry.dispose();selectionBox.material.dispose();gui.destroy();stage.dispose();assets.dispose();renderer.dispose();renderer.domElement.remove();}
+    render(dt){if(!current)return;if(follow){follow.update();const t=1-Math.exp(-dt*FOLLOW.response);followX+=(follow.position.x+follow.drive.x*FOLLOW.lookAhead-followX)*t;followY+=(follow.position.y-followY)*t;frame();}stage.update(camera);windCenter.set(follow?followX:current.doc.bounds.x[0]+pan*(current.doc.bounds.x[1]-current.doc.bounds.x[0]),follow?followY:(current.doc.bounds.y[0]+current.doc.bounds.y[1])/2,0);windStreaks.update(dt,stage.environment,windCenter);windDebris.update(dt,stage.environment,windCenter);current.update(dt,settings.rippleStrength);current.renderWater(settings);renderer.render(scene,camera);},
+    dispose(){resize.disconnect();stopTraversal();disposeCurrent(current);clearZones();windStreaks.dispose();windDebris.dispose();selectionBox.removeFromParent();selectionBox.geometry.dispose();selectionBox.material.dispose();gui.destroy();stage.dispose();assets.dispose();renderer.dispose();renderer.domElement.remove();}
   };
 }

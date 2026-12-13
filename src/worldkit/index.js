@@ -6,3 +6,4 @@ export * from './models.js';
 export * from './environment.js';
 export * from './surface-contacts.js';
 export * from './contact-tracker.js';
+export * from './air-forces.js';
