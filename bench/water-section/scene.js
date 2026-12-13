@@ -68,13 +68,13 @@ function band(near, far, section = SECTION) {
 }
 
 // The soil's outline carried across the slab: a quad per stretch, the ground's side down. Also the ground's collider.
-function outlineBand(soil, section = SECTION, land = landAt) {
+function outlineBand(soil, section = SECTION, land = landAt, palette = COLORS) {
   const [back, front] = section.z, positions = [], normals = [], colors = [], indices = [], out = {x: 0, y: 0};
   soil.outline((x0, y0, x1, y1) => {
     const a = positions.length / 3;
     for (const [x, y] of [[x0, y0], [x1, y1]]) {
       soil.outward(x, y, out);
-      const color = land(x) - y > HOLLOW_FROM ? COLORS.bed : COLORS.grass;
+      const color = land(x) - y > HOLLOW_FROM ? palette.bed : palette.grass;
       for (const z of [front, back]) { positions.push(x, y, z); normals.push(out.x, out.y, 0); colors.push(...color); }
     }
     indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
@@ -89,7 +89,7 @@ function outlineBand(soil, section = SECTION, land = landAt) {
 
 // soil: createSectionSoil(). Returns {group, surface (the ground's triangles, for a collider), refresh() (after a
 // dig), dispose()}.
-export function createSectionGround(scene, soil, {section = SECTION, land = landAt} = {}) {
+export function createSectionGround(scene, soil, {section = SECTION, land = landAt, palette = COLORS, maps = null} = {}) {
   const [back, front] = section.z, [columns, rows] = soil.size, {cell} = soil;
   // The cut face over the soil: one quad, shown where the soil's field says ground (a texel per node).
   const texels = new Uint8Array((columns + 1) * (rows + 1) * 4), fieldMap = new THREE.DataTexture(texels, columns + 1, rows + 1);
@@ -99,25 +99,30 @@ export function createSectionGround(scene, soil, {section = SECTION, land = land
     fieldMap.needsUpdate = true;
   }
   readField();
-  const faceMaterial = new THREE.MeshStandardMaterial({color: new THREE.Color(...COLORS.soil), roughness: .95, alphaMap: fieldMap, alphaTest: FIELD_TEXEL.ground / 255});
+  const faceMaterial = new THREE.MeshStandardMaterial({color: new THREE.Color(...palette.soil), roughness: .95, alphaMap: fieldMap, alphaTest: FIELD_TEXEL.ground / 255});
+  if(maps?.soil){faceMaterial.map=maps.soil.map;faceMaterial.normalMap=maps.soil.normalMap;faceMaterial.roughnessMap=maps.soil.roughnessMap;}
   const face = new THREE.Mesh(new THREE.PlaneGeometry((columns + 1) * cell, (rows + 1) * cell), faceMaterial);
   face.position.set(soil.origin[0] + columns * cell / 2, soil.origin[1] + rows * cell / 2, front);
   const geometries = [
-    band(x => [section.bottom, front, COLORS.deepSoil], x => [soil.origin[1], front, COLORS.soil], section),          // the cut face under the soil
-    band(x => [section.bottom, back, COLORS.deepSoil], x => [land(x), back, COLORS.soil], section),            // the wall behind
-    band(x => [land(x), back, COLORS.grass], x => [land(x), section.far, COLORS.grass], section),            // the land behind
+    band(x => [section.bottom, front, palette.deepSoil], x => [soil.origin[1], front, palette.soil], section),          // the cut face under the soil
+    band(x => [section.bottom, back, palette.deepSoil], x => [land(x), back, palette.soil], section),            // the wall behind
+    band(x => [land(x), back, palette.grass], x => [land(x), section.far, palette.grass], section),            // the land behind
   ];
   // Both faces: each band is seen from one side only, whichever way its triangles wind.
   const material = new THREE.MeshStandardMaterial({vertexColors: true, roughness: .95, side: THREE.DoubleSide});
+  // Metric UVs are derived from geometry, never from collider coordinates or field texture UVs.
+  const applyUV = geometry => {const p=geometry.attributes.position,uv=[];for(let i=0;i<p.count;i++)uv.push(p.getX(i),p.getZ(i)+p.getY(i));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));return geometry;};
+  if(maps?.top){material.map=maps.top.map;material.normalMap=maps.top.normalMap;material.roughnessMap=maps.top.roughnessMap;for(const geometry of geometries)applyUV(geometry);}
   const group = new THREE.Group();
   for (const geometry of geometries) group.add(new THREE.Mesh(geometry, material));
-  const top = new THREE.Mesh(outlineBand(soil, section, land), material);
+  const makeTop=()=>{const g=outlineBand(soil, section, land, palette);return maps?.top?applyUV(g):g;};
+  const top = new THREE.Mesh(makeTop(), material);
   group.add(top, face);
   scene.add(group);
   return {
     group,
     get surface() { return top.geometry; },
-    refresh() { top.geometry.dispose(); top.geometry = outlineBand(soil, section, land); readField(); },
+    refresh() { top.geometry.dispose(); top.geometry = makeTop(); readField(); },
     dispose() { scene.remove(group); for (const geometry of [...geometries, top.geometry, face.geometry]) geometry.dispose(); material.dispose(); faceMaterial.dispose(); fieldMap.dispose(); },
   };
 }

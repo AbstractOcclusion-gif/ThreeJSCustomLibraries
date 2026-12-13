@@ -1,4 +1,4 @@
-import {createWorldDocument,createWorldRuntime,readWorldDocument,writeWorldDocument} from '../../src/worldkit/index.js';
+import {createWorldDocument,createWorldRuntime,readWorldDocument,writeWorldDocument,resolveWorldAppearance} from '../../src/worldkit/index.js';
 import {createFixedStep} from '../../src/core/fixed-step.js';
 import {startFrameLoop,onLeave} from '../kit/page-lifecycle.js';
 import {createWorldView} from './view.js';
@@ -11,7 +11,8 @@ function report(message=''){$('error').textContent=message;$('error').hidden=!me
 function setTraversing(value){if(value===traversing)return;if(value){view.startTraversal();traversing=true;$('workspace').classList.add('hide-inspector');setPlaying(true);}else{view.stopTraversal();traversing=false;$('workspace').classList.remove('hide-inspector');setPlaying(false);}$('traverse').textContent=traversing?'Exit explore':'Explore';$('traverse').classList.toggle('active',traversing);$('hint').textContent=traversing?'Arrows / stick: move and swim · Space / Jump · E / Dig: carve · R: respawn':'Tap the cross-section to edit · pan and zoom with the controls.';}
 function setPlaying(value){playing=value;$('play').textContent=playing?'Pause':'Simulate';$('play').classList.toggle('active',playing);fixed.reset();}
 function rebuild(next){const candidate=createWorldRuntime(next);view.replace(candidate,next);setTraversing(false);runtime=candidate;doc=next;setPlaying(false);report();}
-function updateButtons(){$('undo').disabled=!history.length;$('redo').disabled=!future.length;}
+function syncLook(){const a=resolveWorldAppearance(doc.appearance);for(const key of ['theme','density','depth'])$(key).value=a[key];for(const key of ['foreground','textures'])$(key).checked=a[key];}
+function updateButtons(){syncLook();$('undo').disabled=!history.length;$('redo').disabled=!future.length;}
 function commit(next){const previous=doc;rebuild(next);history.push(previous);if(history.length>HISTORY_LIMIT)history.shift();future.length=0;editor.refresh();updateButtons();}
 const editor=createEditor({getDoc:()=>doc,commit,registry:view.library,report});
 function attempt(fn){try{fn();}catch(e){report(e.message);console.error(e);}}
@@ -19,6 +20,7 @@ rebuild(doc);editor.refresh();updateButtons();
 $('play').onclick=()=>setPlaying(!playing);
 $('traverse').onclick=()=>attempt(()=>setTraversing(!traversing));
 $('reset').onclick=()=>attempt(()=>rebuild(doc));
+$('apply-look').onclick=()=>attempt(()=>commit({...doc,appearance:{theme:$('theme').value,density:Number($('density').value),depth:Number($('depth').value),foreground:$('foreground').checked,textures:$('textures').checked}}));
 $('undo').onclick=()=>attempt(()=>{if(!history.length)return;const next=history.at(-1),previous=doc;rebuild(next);history.pop();future.push(previous);editor.refresh();updateButtons();});
 $('redo').onclick=()=>attempt(()=>{if(!future.length)return;const next=future.at(-1),previous=doc;rebuild(next);future.pop();history.push(previous);editor.refresh();updateButtons();});
 $('toggle').onclick=()=>$('workspace').classList.toggle('hide-inspector');

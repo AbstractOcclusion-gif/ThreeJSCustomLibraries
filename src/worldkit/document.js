@@ -1,4 +1,5 @@
 // WorldKit's authoritative authored data, independent of Three.js and simulation state.
+import {resolveWorldAppearance,WORLD_APPEARANCE} from './scenery.js';
 export const WORLD_SCHEMA_VERSION = 1;
 export const WORLD_LIMITS = Object.freeze({cells: 500000, points: 256, objects: 256, parts: 64, digs: 2000});
 export const WORLD_DEFAULTS = Object.freeze({cell:.1, thickness:3, gravity:9.81, digRadius:.36});
@@ -6,7 +7,7 @@ export function createWorldDocument() {
   return {schemaVersion:WORLD_SCHEMA_VERSION,id:'living-garden',seed:42,
     bounds:{x:[-12,12],y:[-4,5]},settings:{...WORLD_DEFAULTS},
     terrain:[[-12,2],[-9,2.4],[-7,2],[-5,.3],[-3,.25],[-1,1.9],[1,1.8],[3,.1],[5,-.4],[7,1],[9,.4],[12,-1.7]],
-    digs:[],sculpt:[],
+    digs:[],sculpt:[],appearance:{...WORLD_APPEARANCE},
     water:[{id:'pond',kind:'basin',x:[-7,-1],level:1.55},{id:'pool',kind:'basin',x:[1,7],level:.45},{id:'sea',kind:'sea',x:[9,12],level:0}],
     links:[{id:'pipe',kind:'pipe',from:'pond',to:'pool',height:.5,bore:.06,open:.3}],
     boundaries:[{id:'spring',kind:'source',target:'pond',rate:.05,open:1},{id:'drain',kind:'sink',target:'pool',rate:.025,open:1}],
@@ -22,6 +23,7 @@ export function validateWorldDocument(doc) {
   if(typeof doc.id!=='string'||!doc.id||!Number.isSafeInteger(doc.seed))fail('Invalid world id or seed');
   const [left,right]=pair(doc.bounds?.x,'X bounds'),[bottom,top]=pair(doc.bounds?.y,'Y bounds'),s=doc.settings;
   if(!s)fail('Missing settings');
+  resolveWorldAppearance(doc.appearance);
   range(s.cell,.05,1,'Cell');range(s.thickness,.1,20,'Thickness');range(s.gravity,.1,30,'Gravity');range(s.digRadius,.05,3,'Dig radius');
   const nx=Math.round((right-left)/s.cell),ny=Math.round((top-bottom)/s.cell);
   if(nx<2||ny<2||(nx+1)*(ny+1)>WORLD_LIMITS.cells||Math.abs(nx*s.cell-(right-left))>1e-6||Math.abs(ny*s.cell-(top-bottom))>1e-6)fail('World bounds must align with the cell size and fit the cell budget');
