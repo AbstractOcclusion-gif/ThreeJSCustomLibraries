@@ -20,6 +20,7 @@ export function createFrozenBasins({scene,runtime,doc}){
  return {
   sync,get active(){return entries.length>0;},attach(world,material){bridge.attach(world);if(material)for(const e of entries)e.ice.addContactMaterial(world,material);},detach:()=>bridge.attach(null),
   owns:body=>entries.some(e=>e.ice.owns(body)),
+  supportsAt:(x,z)=>entries.some(e=>e.ice.supportsAt(x,z)),
   impact(body,{x,z,mass,speed}){const e=entries.find(e=>e.ice.owns(body));return e&&impactEnergy(mass,speed)>=e.w.ice.breakEnergy?crack(e,x,z):false;},
   breakAt(x,z=0){return crack(entries.find(e=>e.ice.supportsAt(x,z)),x,z);},
   get reading(){return entries.length?'Ice breaches '+breaches:'';},

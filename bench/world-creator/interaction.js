@@ -9,7 +9,7 @@ export function mountWorldInteraction({canvas,view,editor,getDoc,mode,loading,ca
  function restore(a){if(a?.asset)view.previewAsset(a.asset.id,a.asset.position);}
  function cancel(){const a=active;active=null;restore(a);if(a&&canvas.hasPointerCapture(a.id))canvas.releasePointerCapture(a.id);}
  function down(e){
-  if(loading()||active||!e.isPrimary||e.button!==0)return;
+  if(loading()||active||!e.isPrimary||e.button!==0||editor.tool()==='ripple'&&!['explore'].includes(mode()))return;
   const tool=editor.tool(),a={id:e.pointerId,x:e.clientX,y:e.clientY,tool,mode:mode(),moved:false};active=a;
   try{
    canvas.setPointerCapture(e.pointerId);

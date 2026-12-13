@@ -99,7 +99,7 @@ export function createEditor({getDoc,commit,registry,report,onSelection=()=>{}})
       update(doc=>{
         const tool=$('tool').value,root=$('tool-options'),cell=doc.settings.cell,[left,right]=doc.bounds.x,[bottom,top]=doc.bounds.y;
         x=clamp(quantize(x,cell),left,right);y=clamp(quantize(y,cell),bottom+cell,top-cell);
-        if(tool==='select'||tool==='navigate'||tool==='break-ice')return;
+        if(tool==='select'||tool==='navigate'||tool==='break-ice'||tool==='ripple')return;
         if(tool==='terrain'){const index=doc.terrain.findIndex(p=>Math.abs(p[0]-x)<cell/2);if(index>=0)doc.terrain[index]=[doc.terrain[index][0],y];else{doc.terrain.push([x,y]);doc.terrain.sort((a,b)=>a[0]-b[0]);}return;}
         if(tool==='dig'||tool==='fill'){(doc.sculpt??=[]).push({kind:tool,disc:[x,y,number(root,'radius')]});return;}
         const id=nextId(doc);selected=id;

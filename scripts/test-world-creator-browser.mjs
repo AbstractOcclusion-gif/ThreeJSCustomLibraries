@@ -28,6 +28,20 @@ try{
  await page.locator('#water-quality').selectOption('shared');assert.deepEqual(await exportDoc(),original);
  await page.locator('#water-quality').selectOption('per-basin');assert.deepEqual(await exportDoc(),original);
  console.log('PASS detailed and mobile water quality switching without authored changes');
+ assert.equal(await page.locator('#ripple-mode').inputValue(),'enhanced');
+ await page.locator('#ripple-mode').selectOption('legacy');assert.deepEqual(await exportDoc(),original);
+ await page.locator('#ripple-mode').selectOption('enhanced');assert.deepEqual(await exportDoc(),original);
+ // Isolate a flat basin at the camera centre so the brush test cannot hit a bank.
+ const rippleDoc={...original,id:'ripple-browser-fixture',terrain:[[-12,-1.5],[12,-1.5]],water:[{id:'ripple-pond',kind:'basin',x:[-8,8],level:1}],links:[],boundaries:[],objects:[],digs:[],sculpt:[],appearance:{theme:'woodland',density:0,depth:1,foreground:false,textures:false}};
+ await page.locator('#file').setInputFiles({name:'ripple.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(rippleDoc))});
+ await page.waitForFunction(()=>document.querySelector('#objects').options.length===1&&document.querySelector('#objects').options[0].value==='ripple-pond');
+ await page.locator('#tool').selectOption('ripple');const rc=await page.locator('#canvas canvas').boundingBox();assert(rc);
+ await page.mouse.click(rc.x+rc.width/2,rc.y+rc.height/2);
+ await page.waitForFunction(()=>/Ripples [1-9]/.test(document.querySelector('#status').textContent),{},{timeout:30000});
+ await page.screenshot({path:resolve(out,'enhanced-ripples.png'),timeout:30000});assert.deepEqual(await exportDoc(),rippleDoc);
+ await page.locator('#file').setInputFiles({name:'original.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(original))});
+ await page.waitForFunction(()=>document.querySelector('#objects').options.length>1);assert.deepEqual(await exportDoc(),original);
+ console.log('PASS enhanced ripple brush, active field and unchanged authored world');
  await page.locator('#play').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('SIMULATING'),{},{timeout:30000});
  await page.locator('#play').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('EDIT'));
  assert.deepEqual(await exportDoc(),original,'simulation must not mutate authored JSON');

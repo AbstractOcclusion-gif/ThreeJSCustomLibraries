@@ -5,16 +5,17 @@ import {createWorldView} from './view.js';
 import {createEditor} from './editor.js';
 import {encodeModel} from './imported-library.js';
 import {mountWorldInteraction} from './interaction.js';
+import {bindRippleGesture} from '../ripple-gesture.js';
 import {createSoftGroundCourse} from './soft-ground-course.js';
 import {createFrozenPondCourse} from './frozen-pond-course.js';
 import './style.css';
 const $=id=>document.getElementById(id),copy=d=>JSON.parse(JSON.stringify(d));
 const view=createWorldView($('canvas'),$('appearance')),fixed=createFixedStep(),history=[],future=[];
-const HISTORY_LIMIT=40;let doc=createWorldDocument(),runtime=null,playing=false,traversing=false,readAt=0,loading=false,interaction=null;
+const HISTORY_LIMIT=40;let doc=createWorldDocument(),runtime=null,playing=false,traversing=false,readAt=0,loading=false,interaction=null,rippleGesture=null;
 function report(message=''){$('error').textContent=message;$('error').hidden=!message;}
 function setTraversing(value){if(value===traversing)return;if(value){view.startTraversal();traversing=true;$('workspace').classList.add('hide-inspector');setPlaying(true);}else{view.stopTraversal();traversing=false;$('workspace').classList.remove('hide-inspector');setPlaying(false);}$('traverse').textContent=traversing?'Exit explore':'Explore';$('traverse').classList.toggle('active',traversing);$('hint').textContent=traversing?'Arrows / stick: move and swim · Space / Jump · E / Dig: carve · R: respawn':'Tap the cross-section to edit · pan and zoom with the controls.';}
-function setPlaying(value){interaction?.cancel();playing=value;$('play').textContent=playing?'Pause':'Simulate';$('play').classList.toggle('active',playing);fixed.reset();}
-function rebuild(next){interaction?.cancel();const candidate=createWorldRuntime(next);view.replace(candidate,next);setTraversing(false);runtime=candidate;doc=next;setPlaying(false);report();}
+function setPlaying(value){rippleGesture?.cancel();interaction?.cancel();playing=value;$('play').textContent=playing?'Pause':'Simulate';$('play').classList.toggle('active',playing);fixed.reset();}
+function rebuild(next){rippleGesture?.cancel();interaction?.cancel();const candidate=createWorldRuntime(next);view.replace(candidate,next);setTraversing(false);runtime=candidate;doc=next;setPlaying(false);report();}
 function syncLook(){const a=resolveWorldAppearance(doc.appearance);for(const key of ['theme','density','depth'])$(key).value=a[key];for(const key of ['foreground','textures'])$(key).checked=a[key];}
 function syncEnvironment(){const a=resolveWorldEnvironment(doc.environment);$('physical-surface').value=a.surface;$('wind-speed').value=a.windSpeed;$('wind-heading').value=a.windHeading;}
 for(const [id,s] of Object.entries(WORLD_SURFACES))$('physical-surface').add(new Option(s.label,id));
@@ -46,17 +47,21 @@ $('pan').oninput=$('zoom').oninput=()=>camera.set(camera.pan(),camera.zoom());
 $('zoom-in').onclick=()=>camera.set(camera.pan(),Math.min(4,camera.zoom()+.25));
 $('zoom-out').onclick=()=>camera.set(camera.pan(),Math.max(1,camera.zoom()-.25));
 $('camera-home').onclick=()=>camera.set(.5,1);
-const toolHints={select:'Tap an object to select · drag to move at its existing depth.',navigate:'Drag to pan · use zoom buttons, slider or mouse wheel.',terrain:'Tap to add or change a terrain control point.',dig:'Drag to carve soil · one undo per stroke.',fill:'Drag to add soil · one undo per stroke.',rock:'Tap to place the chosen library asset.',surface:'Tap to paint a physical surface interval.', 'break-ice':'Simulate, then tap a frozen pond to open a breach.'};
-$('tool').addEventListener('change',()=>{interaction?.cancel();if(!playing&&!traversing)$('hint').textContent=toolHints[editor.tool()]??'Tap the cross-section to edit.';});
+const toolHints={select:'Tap an object to select · drag to move at its existing depth.',navigate:'Drag to pan · use zoom buttons, slider or mouse wheel.',terrain:'Tap to add or change a terrain control point.',dig:'Drag to carve soil · one undo per stroke.',fill:'Drag to add soil · one undo per stroke.',rock:'Tap to place the chosen library asset.',surface:'Tap to paint a physical surface interval.', 'break-ice':'Simulate, then tap a frozen pond to open a breach.',ripple:'Touch, drag or hold on water to create ripples. Does not edit the world.'};
+$('tool').addEventListener('change',()=>{rippleGesture?.cancel();interaction?.cancel();if(!playing&&!traversing)$('hint').textContent=toolHints[editor.tool()]??'Tap the cross-section to edit.';});
 interaction=mountWorldInteraction({canvas:view.renderer.domElement,view,editor,getDoc:()=>doc,mode:()=>traversing?'explore':playing?'simulate':'edit',loading:()=>loading,camera,report,
  simulate(x,y,mode){if(mode==='explore'){view.splash(x);return;}if(editor.tool()==='break-ice'){view.breakIce(x);return;}if(editor.tool()==='dig'){if(runtime.dig(x,y,editor.digRadius()))view.reshape();}else view.splash(x);}
 });
+// Existing distance/hold gesture owns the pointer in capture phase, before editor tools.
+const rippleControls={enabled:true};
+rippleGesture=bindRippleGesture(view.renderer.domElement,rippleControls,event=>!loading&&!traversing&&editor.tool()==='ripple'?view.pickWater(event):null,(p,strength)=>view.splash(p.x,p.z,strength));
 startFrameLoop(view.renderer,(dt,now)=>{
+  rippleGesture.update(dt);
   if(traversing)view.updateInput();
   if(playing)fixed.advance(dt,step=>{runtime.step(step);if(traversing)view.stepTraversal(step);});
   if(traversing)view.flushTerrainContacts();
   view.render(dt);
-  if(now-readAt>200){readAt=now;const l=runtime.water.ledger;$('status').textContent=(traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³ · Cavities '+l.cavities.toFixed(3)+' m³ · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL'+(traversing?' · '+(view.surfaceReading()??''):'')+' · Tracks '+runtime.getSurfaceContactStats().stamps+(view.iceReading()?' · '+view.iceReading():'');}
+  if(now-readAt>200){readAt=now;const l=runtime.water.ledger;$('status').textContent=(traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³ · Cavities '+l.cavities.toFixed(3)+' m³ · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL'+(traversing?' · '+(view.surfaceReading()??''):'')+' · Ripples '+view.activeRipples+' · Tracks '+runtime.getSurfaceContactStats().stamps+(view.iceReading()?' · '+view.iceReading():'');}
 });
 document.body.dataset.ready='true';
-onLeave(()=>{interaction.dispose();view.renderer.setAnimationLoop(null);view.dispose();});
+onLeave(()=>{rippleGesture.dispose();interaction.dispose();view.renderer.setAnimationLoop(null);view.dispose();});
