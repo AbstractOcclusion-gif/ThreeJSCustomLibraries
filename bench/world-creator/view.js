@@ -61,7 +61,7 @@ export function createWorldView(host,appearance) {
       const views=water?.views??[],z=[-doc.settings.thickness/2,doc.settings.thickness/2];
       const probes=createSectionProbes({views,z,rippleStrength:()=>settings.rippleStrength,sampleEnvironment:runtime.sample});
       const platforms=current.assets.flatMap(asset=>(asset.platforms??[]).map(box=>({center:box.center.map((v,i)=>v+asset.group.position.getComponent(i)),half:box.half})));
-      try{follow=createCritter({scene,ground:ground.surface,probes,gravity:doc.settings.gravity,start:[startX,startY],limits:{x:[left,right],y:bottom},platforms,jumpSpeed:4.5,surfaceAt:(x,z)=>runtime.surfaceAt(x,z),
+      try{follow=createCritter({scene,ground:ground.surface,probes,gravity:doc.settings.gravity,start:[startX,startY],limits:{x:[left,right],y:bottom},platforms,jumpSpeed:4.5,surfaceAt:doc.environment||(doc.surfaceZones?.length??0)>0?(x,z)=>runtime.surfaceAt(x,z):null,
         onSplash:(v,x,z,strength)=>v.ripples.splash(x,z,strength),currentAt:x=>{const p=runtime.sample(x,follow.position.y);return p.flow??0;}});
       followX=startX;followY=startY;playInput=createCritterInput(follow,{jump:true});playPanel=critterControls(gui,follow);playPanel.close();selectionBox.visible=false;frame();}catch(error){stopTraversal();throw error;}
     },
@@ -84,7 +84,7 @@ export function createWorldView(host,appearance) {
     selectAsset,
     previewAsset(id,position){const asset=objectAt(id);if(!asset)return;asset.group.position.set(...position);asset.group.updateMatrixWorld(true);if(id===selected)selectionBox.setFromObject(asset.group);},
     reshape(){current.reshape();follow?.setGround(current.ground.surface);refreshZones();},
-    surfaceReading(){if(!follow||!current)return null;const p=follow.position,s=current.runtime.surfaceAt(p.x,p.z);return s?s.label+' · friction '+s.friction.toFixed(2):null;},
+    surfaceReading(){if(!follow)return null;const s=follow.contactSurface;return s?s.label+' · friction '+s.friction.toFixed(2):null;},
     splash(x){const v=current.water?.views.find(v=>v.contains(x));if(v)v.ripples.splash(x,0,.7);},
     render(dt){if(!current)return;if(follow){follow.update();const t=1-Math.exp(-dt*FOLLOW.response);followX+=(follow.position.x+follow.drive.x*FOLLOW.lookAhead-followX)*t;followY+=(follow.position.y-followY)*t;frame();}stage.update(camera);current.update(dt,settings.rippleStrength);current.renderWater(settings);renderer.render(scene,camera);},
     dispose(){resize.disconnect();stopTraversal();disposeCurrent(current);clearZones();selectionBox.removeFromParent();selectionBox.geometry.dispose();selectionBox.material.dispose();gui.destroy();stage.dispose();assets.dispose();renderer.dispose();renderer.domElement.remove();}

@@ -49,6 +49,21 @@ try{
  await page.locator('#traverse').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('EXPLORING'),{},{timeout:30000});
  await page.locator('#traverse').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('EDIT'),{},{timeout:30000});
  console.log('PASS camera controls and Explore lifecycle');
+ // A dry flat strip with the entire spawn region marked as mud.
+ const environmentFixture={...fixture,objects:[],environment:{surface:'earth',windSpeed:4,windHeading:90},surfaceZones:[{id:'mud-test',kind:'surface',material:'mud',x:[-12,12]}]};
+ await page.locator('#file').setInputFiles({name:'environment.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(environmentFixture))});
+ await page.waitForFunction(()=>document.querySelector('#objects').options.length===1&&document.querySelector('#objects').options[0].value==='mud-test');
+ assert.deepEqual(await exportDoc(),environmentFixture);
+ await page.locator('#objects').selectOption('mud-test');
+ await page.locator('#properties [data-key=material]').selectOption('ice');
+ await page.locator('#apply').click();
+ const ice=await exportDoc();assert.equal(ice.surfaceZones[0].material,'ice');
+ await page.locator('#undo').click();assert.deepEqual(await exportDoc(),environmentFixture);
+ await page.locator('#traverse').click();
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Mud · friction 0.65'),{},{timeout:45000});
+ await page.locator('#traverse').click();
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('EDIT'),{},{timeout:30000});
+ console.log('PASS authored physical surface, undo and actual terrain-contact material');
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
  await page.screenshot({path:resolve(out,'world-creator.png'),timeout:30000});
  console.log('PASS actual offline World Creator browser gate');

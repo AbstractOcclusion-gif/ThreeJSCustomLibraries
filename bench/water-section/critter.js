@@ -71,7 +71,7 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
   const interactable = new Interactable(mesh, new THREE.Vector3(), half, -radius,
     {rippleRadius: radius * WAKE.radius, horizontalEmitSpacing: radius * WAKE.along, verticalEmitSpacing: radius * WAKE.plunge});
   const push = new Vec3(), drive = {x: 0, y: 0, dig: false, jump: false};
-  let wet = false, view = null, jumpHeld=false, grounded=false;
+  let wet = false, view = null, jumpHeld=false, grounded=false, terrainGrounded=false, activeSurface=null;
   // The Interactable's sim window, on the ripple field of the basin the ball is in.
   const wakeWindow = {addDrop(x, z, dropRadius, height) { view.ripples.splash(x, z, -height * WAKE.splashPerMetre * settings.wake, dropRadius); }};
 
@@ -79,7 +79,7 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
     body.position.set(settings.start[0], settings.start[1], 0);
     body.velocity.setZero(); body.angularVelocity.setZero();
     body.quaternion.set(0, 0, 0, 1);
-    wet = false; grounded=false; jumpHeld=false; interactable.tracking = false;
+    wet = false; grounded=false; terrainGrounded=false; activeSurface=null; jumpHeld=false; interactable.tracking = false;
   }
   drop();
 
@@ -87,6 +87,7 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
     mesh, settings, apply, drive, drop, setGround,
     position: body.position,
     get submerged() { return buoyancy.submergedFraction; },
+    get contactSurface() { return activeSurface; },
     step(dt) {
       buoyancy.updateProbePoints();
       probes.update(dt);
@@ -94,7 +95,8 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
       const swimming = buoyancy.submergedFraction > 0;
       if(jumpSpeed>0&&drive.jump&&!jumpHeld&&grounded&&!swimming)body.velocity.y=jumpSpeed;
       jumpHeld=drive.jump;
-      const surface=!swimming&&grounded?surfaceAt?.(body.position.x,body.position.z):null;
+      const surface=!swimming&&terrainGrounded?surfaceAt?.(body.position.x,body.position.z):null;
+      activeSurface=surface;
       if(surfaceAt)world.defaultContactMaterial.friction=surface?.friction??defaultFriction;
       body.applyForce(push.set(drive.x*(surface?.traction??1), swimming ? drive.y : 0, 0).scale(settings.mass * settings.swim, push));
       if(surface?.drag>0)body.applyForce(push.set(-body.velocity.x*settings.mass*surface.drag,0,0));
@@ -108,7 +110,9 @@ export function createCritter({scene, ground, probes, gravity, onSplash, current
       }
       wet = swimming;
       world.step(dt);
-      grounded=world.contacts.some(c=>c.bi===body?-c.ni.y>.5:c.bj===body?c.ni.y>.5:false);
+      const supports=c=>c.bi===body?-c.ni.y>.5:c.bj===body?c.ni.y>.5:false;
+      grounded=world.contacts.some(supports);
+      terrainGrounded=world.contacts.some(c=>(c.bi===floor||c.bj===floor)&&supports(c));
       if (body.position.x < limits.x[0] || body.position.x > limits.x[1] || body.position.y < limits.y) drop();
     },
     update() {
