@@ -6,6 +6,7 @@ export function createWorldRuntime(document) {
   const heightAt=createHeightProfile(doc.terrain);
   const soil=createSoil({origin:[left,bottom],size:[Math.round((right-left)/s.cell),Math.round((top-bottom)/s.cell)],cell:s.cell,heightAt});
   for(const [x,y,r] of doc.digs)soil.dig(x,y,r);
+  for(const stamp of doc.sculpt??[])soil[stamp.kind](...stamp.disc);
   const bed=createBedProfile(soil,top),water=createWaterSection({thickness:s.thickness,gravity:s.gravity}),parts=new Map();
   for(const w of doc.water.filter(w=>w.kind!=='reach')){
     const options={id:w.id,x:w.x,level:w.level,bedAt:bed.bedAt};

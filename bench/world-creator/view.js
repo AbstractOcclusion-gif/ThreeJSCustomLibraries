@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import {createBasicStage} from '../../src/stage/index.js';
 import {proceduralSky} from '../../src/water/index.js';
-import {createRocks,ROCK_DEFAULTS} from '../../src/rocks/index.js';
-import {createAssetRegistry} from '../../src/worldkit/index.js';
+import {createWorldLibrary} from './library.js';
 import {createSectionGround} from '../water-section/scene.js';
 import {createSectionView} from '../water-section/section-view.js';
 import {createFloodView} from '../water-section/flood-view.js';
@@ -21,8 +20,7 @@ export function createWorldView(host,appearance) {
   const gui=createBenchPanel('Appearance');appearance.append(gui.domElement);gui.domElement.classList.remove('autoPlace');
   stageControls(gui,stage,{wind:false,onChange:()=>sky.setEnvironment(stage.environment)}).apply();
   waterMaterialControls(gui.addFolder('Water'),settings);pondWindControls(gui.addFolder('Wind ripples'),settings.windWaves);gui.close();
-  const library=createAssetRegistry(),rockMaterial=new THREE.MeshStandardMaterial({color:LOOK.rockColor,roughness:.9});
-  library.register({id:'nature.rock',label:'Procedural rock',category:'Nature',defaults:{...ROCK_DEFAULTS,environment:'woodland',mode:'boulder'},create:(params)=>createRocks({...params,material:rockMaterial})});
+  const assets=createWorldLibrary(stage),library=assets.registry;
   let current=null,pan=.5,zoom=1,time=0;
   const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,0,1),0),hit=new THREE.Vector3();
   function frame() {
@@ -59,7 +57,7 @@ export function createWorldView(host,appearance) {
     pick(event){const r=renderer.domElement.getBoundingClientRect();ray.setFromCamera({x:2*(event.clientX-r.left)/r.width-1,y:1-2*(event.clientY-r.top)/r.height},camera);return ray.ray.intersectPlane(plane,hit)?[hit.x,hit.y]:null;},
     reshape(){current.ground.refresh();current.water?.reshape();},
     splash(x){const v=current.water?.views.find(v=>v.contains(x));if(v)v.ripples.splash(x,0,.7);},
-    render(dt){if(!current)return;time+=dt;stage.update(camera);current.flood?.update(dt);for(const f of current.falls)f.update(dt);current.water?.update(dt,settings.rippleStrength);current.water?.render(time,{...settings,waveTime:time});renderer.render(scene,camera);},
-    dispose(){resize.disconnect();disposeCurrent(current);gui.destroy();stage.dispose();rockMaterial.dispose();renderer.dispose();renderer.domElement.remove();}
+    render(dt){if(!current)return;time+=dt;stage.update(camera);for(const asset of current.assets)asset.update?.(dt);current.flood?.update(dt);for(const f of current.falls)f.update(dt);current.water?.update(dt,settings.rippleStrength);current.water?.render(time,{...settings,waveTime:time});renderer.render(scene,camera);},
+    dispose(){resize.disconnect();disposeCurrent(current);gui.destroy();stage.dispose();assets.dispose();renderer.dispose();renderer.domElement.remove();}
   };
 }

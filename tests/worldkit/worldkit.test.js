@@ -25,3 +25,10 @@ test('asset registry resolves versionable ids and defaults without Three',()=>{
   assert.deepEqual(r.instantiate({assetId:'nature.rock',params:{seed:3}}),{seed:3,size:2});
   assert.throws(()=>r.instantiate({assetId:'missing',params:{}}));assert.equal(r.list()[0].id,'nature.rock');
 });
+
+test('ordered sculpt stamps create floating land and carve it, with legacy document compatibility',()=>{
+  const d=createWorldDocument();d.sculpt=[{kind:'fill',disc:[0,3.8,.65]},{kind:'dig',disc:[0,3.8,.25]}];
+  const w=createWorldRuntime(readWorldDocument(writeWorldDocument(d)));
+  assert.equal(w.soil.isGround(0,3.8),false);assert.equal(w.soil.isGround(.45,3.8),true);
+  delete d.sculpt;assert.equal(createWorldRuntime(d).soil.isGround(.45,3.8),false);
+});

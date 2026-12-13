@@ -6,11 +6,11 @@ export function createWorldDocument() {
   return {schemaVersion:WORLD_SCHEMA_VERSION,id:'living-garden',seed:42,
     bounds:{x:[-12,12],y:[-4,5]},settings:{...WORLD_DEFAULTS},
     terrain:[[-12,2],[-9,2.4],[-7,2],[-5,.3],[-3,.25],[-1,1.9],[1,1.8],[3,.1],[5,-.4],[7,1],[9,.4],[12,-1.7]],
-    digs:[],
+    digs:[],sculpt:[],
     water:[{id:'pond',kind:'basin',x:[-7,-1],level:1.55},{id:'pool',kind:'basin',x:[1,7],level:.45},{id:'sea',kind:'sea',x:[9,12],level:0}],
     links:[{id:'pipe',kind:'pipe',from:'pond',to:'pool',height:.5,bore:.06,open:.3}],
     boundaries:[{id:'spring',kind:'source',target:'pond',rate:.05,open:1},{id:'drain',kind:'sink',target:'pool',rate:.025,open:1}],
-    objects:[{id:'rock-1',assetId:'nature.rock',position:[-9,2.4,-.6],params:{seed:5,size:.7,environment:'woodland',mode:'boulder'}},{id:'rock-2',assetId:'nature.rock',position:[7,1,-.8],params:{seed:11,size:.6,environment:'coast',mode:'boulder'}}]};
+    objects:[{id:'rock-1',assetId:'nature.rock',position:[-9,2.4,-.6],params:{seed:5,size:.7,environment:'woodland',mode:'boulder'}},{id:'rock-2',assetId:'nature.rock',position:[7,1,-.8],params:{seed:11,size:.6,environment:'coast',mode:'boulder'}},{id:'tree-1',assetId:'nature.tree',position:[-10,2.2,-4],params:{seed:3,size:1.6}},{id:'tree-2',assetId:'nature.tree',position:[1,1.8,-5],params:{seed:7,size:1.8}},{id:'bush-1',assetId:'nature.bush',position:[7,1,-2],params:{seed:2,size:.8}},{id:'bridge-1',assetId:'structure.wood-bridge',position:[-4,2.1,0],params:{size:2,seed:1}}]};
 }
 const fail = message => {throw new RangeError(message);};
 const finite=(v,label)=>{if(!Number.isFinite(v))fail(label+' must be finite');return v;};
@@ -29,6 +29,7 @@ export function validateWorldDocument(doc) {
   if(points.length<2||points[0][0]!==left||points.at(-1)[0]!==right)fail('Terrain must cover the world');
   points.forEach((p,i)=>{if(!Array.isArray(p)||p.length!==2)fail('Invalid terrain point');range(p[0],left,right,'Terrain x');range(p[1],bottom+s.cell,top-s.cell,'Terrain y');if(i&&p[0]<=points[i-1][0])fail('Terrain points must be ordered');});
   for(const d of list(doc.digs,WORLD_LIMITS.digs,'dig stamps')){if(!Array.isArray(d)||d.length!==3)fail('Invalid dig');range(d[0],left,right,'Dig x');range(d[1],bottom,top,'Dig y');range(d[2],.05,3,'Dig radius');}
+  for(const stamp of list(doc.sculpt??[],WORLD_LIMITS.digs,'sculpt stamps')){if(!stamp||!['dig','fill'].includes(stamp.kind)||!Array.isArray(stamp.disc)||stamp.disc.length!==3)fail('Invalid sculpt stamp');const [x,y,r]=stamp.disc;range(x,left,right,'Sculpt x');range(y,bottom,top,'Sculpt y');range(r,.05,3,'Sculpt radius');}
   const ids=new Set(),claim=o=>{if(typeof o.id!=='string'||!o.id||ids.has(o.id))fail('Missing or duplicate id: '+o.id);ids.add(o.id);};
   const waters=list(doc.water,WORLD_LIMITS.parts,'water bodies'), byId=new Map();
   for(const w of waters){claim(w);if(!['basin','sea','reach'].includes(w.kind))fail('Unknown water kind');

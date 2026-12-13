@@ -65,6 +65,19 @@ export function createSoil({origin, size, heightAt, cell = SOIL_DEFAULTS.cell}) 
       if (changed) version++;
       return changed;
     },
+    // Add solid material with the same continuous field used by digging.
+    fill(x, y, radius) {
+      if (![x,y,radius].every(Number.isFinite) || radius <= 0) throw new RangeError('Soil fill needs a finite disc');
+      const reach=radius+cell; let changed=false;
+      for(let row=Math.max(0,Math.floor((y-reach-bottom)/cell));row<=Math.min(rows,Math.ceil((y+reach-bottom)/cell));row++) {
+        for(let column=Math.max(0,Math.floor((x-reach-left)/cell));column<=Math.min(columns,Math.ceil((x+reach-left)/cell));column++){
+          const at=row*across+column, added=radius-Math.hypot(left+column*cell-x,bottom+row*cell-y);
+          if(added>field[at] && (added>0 || field[at]>-cell)){field[at]=added;changed=true;}
+        }
+      }
+      if(changed)version++;
+      return changed;
+    },
     // The ground's outline, cell by cell: visit(x0, y0, x1, y1) for each stretch of it, the ground on the right of
     // the way from the first point to the second.
     outline(visit) {
