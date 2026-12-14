@@ -148,3 +148,60 @@ test('W03 derived pools: a channel dug through the rim lowers the pass, and the 
   assert.ok(pond.level < rim.sill + .05 && pond.level >= rim.sill - LEVEL, `pond ${pond.level}, pass ${rim.sill}`);
   assert.equal(runtime.sample(5, -.95).medium, 'water');
 });
+
+test('W03b derived pools: a wall filled across a pond parts it, and each side keeps its own level', () => {
+  const WALL = Object.freeze({x: -5, from: -.2, to: 2.4, spacing: .2, radius: .5}), POURED = 3;
+  const runtime = derived([{...POND, level: 1}]), pond = runtime.parts.get('pond'), started = runtime.water.volume, pools = runtime.water.basins.length, drawn = runtime.topology;
+  for (let y = WALL.from; y <= WALL.to; y += WALL.spacing) runtime.fill(WALL.x, y, WALL.radius);
+  assert.equal(runtime.water.basins.length, pools + 1);
+  assert.ok(runtime.topology > drawn, 'the host is told to draw the pools again');
+  assert.ok(Math.abs(runtime.water.volume - started) < RESIDUAL, 'the wall pushed the water up, it lost none');
+  const other = runtime.water.basins.at(-1), level = other.level;
+  assert.ok(pond.level > 1 && Math.abs(pond.level - level) < .05, `both sides rose: ${pond.level} and ${level}`);
+  runtime.water.pour(pond, POURED);
+  assert.ok(run(runtime, 60, 5) < RESIDUAL);
+  assert.ok(pond.level > level + .2 && Math.abs(other.level - level) < LEVEL, `poured side ${pond.level}, other side ${other.level}`);
+});
+
+test('W03b derived pools: a pit dug under the level behind a bank stays dry', () => {
+  const runtime = derived([{...POND, level: 1.8}]), pond = runtime.parts.get('pond'), level = pond.level;
+  for (let y = 1.8; y >= .2; y -= .2) runtime.dig(.2, y, .3);
+  assert.ok(run(runtime, 60, 2) < RESIDUAL);
+  assert.equal(runtime.sample(.2, .5).medium, 'air');
+  assert.ok(Math.abs(pond.level - level) < .01, `the pond kept its level: ${pond.level}`);
+});
+
+test('W04 streams: overflow runs down the ground as water with depth and speed, counted on the way', () => {
+  const SPRING = .3, SECONDS = 40;
+  const runtime = derived([{...POND, level: 1.95}], [{id: 'spring', kind: 'source', target: 'pond', rate: SPRING, open: 1}]);
+  assert.ok(run(runtime, 60, SECONDS) < RESIDUAL);
+  const stream = runtime.water.reaches.find(reach => reach.volume > 0);
+  assert.ok(stream && stream.depth > .01 && stream.speed > .3, `depth ${stream?.depth}, speed ${stream?.speed}`);
+  const there = runtime.sample(2, runtime.bed.bedAt(2) + .005);
+  assert.ok(there.medium === 'water' && there.flow > 0, 'a body on the slope stands in running water');
+  assert.equal(runtime.water.spills.reduce((sum, spill) => sum + spill.inFlight, 0), 0, 'none of it is thrown through the air');
+});
+
+test('W05 displacement: a body under water raises its basin by its volume over the free surface, and frees it on leaving', () => {
+  const BODY = .9;   // m3 under the surface
+  const runtime = derived([{...POND, level: 1}]), pond = runtime.parts.get('pond');
+  runtime.step(1 / 60);
+  const level = pond.level, held = pond.volume;
+  runtime.displace('body', -5, BODY); runtime.step(1 / 60);
+  assert.ok(Math.abs(pond.level - level - BODY / (pond.surfaceWidth * runtime.water.settings.thickness)) < 1e-3, `rise ${pond.level - level}`);
+  assert.equal(pond.volume, held, 'it holds the same water');
+  runtime.displace('body', -5, 0); runtime.step(1 / 60);
+  assert.ok(Math.abs(pond.level - level) < LEVEL && Math.abs(runtime.water.balance) < RESIDUAL);
+});
+
+test('W06 boundaries: rain, evaporation and a finite spring are all in the ledger', () => {
+  const RAIN = 1e-5, EVAPORATION = 1e-4, SUPPLY = 1, SECONDS = 60;   // m/s of depth; m3 the spring holds
+  const runtime = derived([{...POND, level: 1}], [{id: 'spring', kind: 'source', target: 'pond', rate: .5, open: 1, supply: SUPPLY}]);
+  const [left, right] = [HOLLOWS[0][0], HOLLOWS.at(-1)[0]];
+  runtime.weather.rain = RAIN;
+  assert.ok(run(runtime, 60, SECONDS) < RESIDUAL);
+  assert.ok(Math.abs(runtime.water.ledger.input - SUPPLY - RAIN * (right - left) * runtime.water.settings.thickness * SECONDS) < VOLUME, `input ${runtime.water.ledger.input}`);
+  assert.equal(runtime.parts.get('spring').supply, 0);
+  runtime.weather.rain = 0; runtime.weather.evaporation = EVAPORATION;
+  assert.ok(run(runtime, 60, SECONDS) < RESIDUAL && runtime.water.ledger.output > 0);
+});

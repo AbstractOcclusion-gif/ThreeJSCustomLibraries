@@ -56,7 +56,7 @@ export function validateWorldDocument(doc) {
     if(l.kind==='pipe'){range(l.height,bottom,top,'Pipe height');range(l.bore,.0001,20,'Bore');}
     else {range(l.at,left,right,'Spill x');range(l.sill,bottom,top,'Sill');if(![-1,1].includes(l.direction))fail('Invalid spill direction');}
   }
-  for(const b of list(doc.boundaries,WORLD_LIMITS.parts,'boundaries')){claim(b);if(!['source','sink'].includes(b.kind)||!byId.has(b.target)||byId.get(b.target).kind==='sea')fail('Invalid source/sink target');range(b.rate,0,100,'Flow rate');range(b.open,0,1,'Opening');}
+  for(const b of list(doc.boundaries,WORLD_LIMITS.parts,'boundaries')){claim(b);if(!['source','sink'].includes(b.kind)||!byId.has(b.target)||byId.get(b.target).kind==='sea')fail('Invalid source/sink target');range(b.rate,0,100,'Flow rate');range(b.open,0,1,'Opening');if(b.supply!==undefined){if(b.kind!=='source')fail('Only a source has a supply');range(b.supply,0,1e6,'Supply');}}
   for(const o of list(doc.objects,WORLD_LIMITS.objects,'assets')){claim(o);if(typeof o.assetId!=='string'||!o.assetId||!Array.isArray(o.position)||o.position.length!==3||!o.position.every(Number.isFinite)||!o.params||typeof o.params!=='object'||Array.isArray(o.params))fail('Invalid asset');if(o.assetId.startsWith('imported.')&&!modelIds.has(o.assetId))fail('Missing embedded model '+o.assetId);range(o.position[0],left,right,'Asset x');range(o.position[1],bottom,top,'Asset y');range(o.position[2],-100,100,'Asset z');}
   return doc;
 }

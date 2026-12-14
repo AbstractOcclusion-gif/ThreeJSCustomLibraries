@@ -15,6 +15,7 @@ import {critterControls} from '../water-section/controls.js';
 import {createBenchPondSettings,waterMaterialControls,pondWindControls} from '../water/controls.js';
 import {stageControls} from '../kit/controls.js';
 import {createBenchPanel} from '../panel.js';
+const BALL_VOLUME=4/3*Math.PI*CRITTER_DEFAULTS.radius**3;   // m3 of the Explore creature's ball
 const LOOK=Object.freeze({fov:33,elevation:.12,frameHeight:8,margin:1.12,pixelRatio:1.25,rockColor:0x858573});
 export function createWorldView(host,appearance) {
   const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -55,7 +56,7 @@ export function createWorldView(host,appearance) {
   }
   const resize=new ResizeObserver(frame);resize.observe(host);
   function disposeCurrent(c) {c?.dispose();}
-  function stopTraversal(){frozen?.detach();playInput?.dispose();playInput=null;playPanel?.destroy();playPanel=null;follow?.dispose();follow=null;followX=followY=null;digClock=0;selectAsset(selected);frame();}
+  function stopTraversal(){current?.runtime.displace('explore',0,0);frozen?.detach();playInput?.dispose();playInput=null;playPanel?.destroy();playPanel=null;follow?.dispose();follow=null;followX=followY=null;digClock=0;selectAsset(selected);frame();}
   function replace(runtime,doc) {
     const c=createWorldPresentation({scene,renderer,camera,stage,sky,library,runtime,doc,textureUrl,waterOptics,rippleMode});
     let nextIce;try{nextIce=createFrozenBasins({scene,runtime,doc});}catch(e){c.dispose();throw e;}
@@ -73,7 +74,7 @@ export function createWorldView(host,appearance) {
       const {runtime,doc,ground,water}=current,[left,right]=doc.bounds.x,[bottom,top]=doc.bounds.y;
       const startX=left+(right-left)*.13,startY=Math.min(top-.4,runtime.bed.bedAt(startX)+CRITTER_DEFAULTS.radius+.4);
       const views=water?.views??[],z=[-doc.settings.thickness/2,doc.settings.thickness/2];
-      const probes=createSectionProbes({views,z,rippleStrength:()=>settings.rippleStrength,sampleEnvironment:runtime.sample});
+      const probes=createSectionProbes({views:{find:test=>current.water.views.find(test)},z,rippleStrength:()=>settings.rippleStrength,sampleEnvironment:runtime.sample});
       const platforms=current.assets.flatMap(asset=>(asset.platforms??[]).map(box=>({center:box.center.map((v,i)=>v+asset.group.position.getComponent(i)),half:box.half})));
       const tracker=createSurfaceContactTracker(contact=>runtime.queueSurfaceContact(contact));
       try{follow=createCritter({scene,ground:ground.surface,probes,gravity:doc.settings.gravity,start:[startX,startY],limits:{x:[left,right],y:bottom},platforms,jumpSpeed:4.5,surfaceAt:doc.environment||(doc.surfaceZones?.length??0)>0?(x,z)=>runtime.surfaceAt(x,z):null,
@@ -95,7 +96,7 @@ export function createWorldView(host,appearance) {
         if(atX-r>left&&atX+r<right&&atY-r>bottom&&atY+r<top&&runtime.dig(atX,atY,r)){this.reshape();}
         digClock=FOLLOW.digInterval;
       }
-      frozen?.sync();follow.step(dt);
+      frozen?.sync();follow.step(dt);current.runtime.displace('explore',follow.position.x,follow.submerged*BALL_VOLUME);
     },
     pick(event,z=current?.z[1]??0){rayFrom(event);plane.constant=-z;return ray.ray.intersectPlane(plane,hit)?[hit.x,hit.y]:null;},
     pickAsset(event){if(!current)return null;rayFrom(event);const roots=new Map(current.assets.map((a,i)=>[a.group,current.doc.objects[i]]));for(const h of ray.intersectObjects([...roots.keys()],true)){let object=h.object;while(object&&!roots.has(object))object=object.parent;const asset=roots.get(object);if(asset)return {id:asset.id,position:[...asset.position]};}return null;},

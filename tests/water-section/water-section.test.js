@@ -360,3 +360,49 @@ test('a spill follows its lip when the ground under it moves', () => {
   for (let step = 0; step < 120 * 30; step++) section.step(STEP);
   assert.ok(Math.abs(upper.level - 4) < .02 && lower.volume > 0 && Math.abs(section.balance) < 1e-9);
 });
+
+// W03b–W06 — the pieces derived pools are built from.
+test('a basin keeps its water when its span changes, and stands higher by what is put in it', () => {
+  const section = createWaterSection(), basin = section.addBasin({id: 'b', x: [0, 4], bedAt: () => 0, level: 1});
+  const held = basin.volume;
+  basin.respan([0, 2]);
+  assert.ok(Math.abs(basin.level - 2) < 1e-6 && basin.volume === held && basin.x[1] === 2);
+  basin.setDisplaced(1);
+  assert.ok(Math.abs(basin.level - 2.5) < 1e-6 && basin.volume === held, `level ${basin.level}`);
+  basin.setDisplaced(0);
+  assert.ok(Math.abs(basin.level - 2) < 1e-6);
+  assert.throws(() => basin.respan([2, 2]));
+  assert.throws(() => basin.setDisplaced(-1));
+});
+
+test('a spill with a reach under it sends its water down the reach, which can follow the lip', () => {
+  const section = createWaterSection(), bedAt = x => x < 2 ? 4 : x < 6 ? 4 - (x - 2) : 0;
+  const upper = section.addBasin({id: 'upper', x: [0, 2], bedAt: () => 3, level: 4.5}), lower = section.addBasin({id: 'lower', x: [6, 10], bedAt});
+  const run = section.addReach({id: 'run', x: [0, 10], bedAt, to: lower});
+  const spill = section.addSpill({id: 'rim', from: upper, to: lower, via: run, at: 2, sill: 4, direction: 1});
+  run.moveTo(2, 6);
+  for (let step = 0; step < 60; step++) section.step(STEP);
+  assert.ok(run.volume > 0 && run.speed > 0 && spill.inFlight === 0 && lower.volume > 0, 'the water is on the slope and arriving');
+  assert.ok(run.surfaceAt(4) > bedAt(4) && run.surfaceAt(8) === bedAt(8), 'drawn between its ends only');
+  assert.ok(Math.abs(section.balance) < 1e-9);
+  assert.throws(() => run.moveTo(6, 2), 'a reach does not turn round');
+  assert.throws(() => section.remove(run), 'not while it holds water');
+  for (let step = 0; step < 120 * 120; step++) section.step(STEP);
+  section.remove(spill);
+  assert.ok(!section.spills.includes(spill) && Math.abs(section.balance) < 1e-9);
+});
+
+test('a source with a supply stops when it has given it', () => {
+  const section = createWaterSection(), basin = section.addBasin({id: 'b', x: [0, 4], bedAt: () => 0});
+  const spring = section.addSource({id: 'spring', to: basin, rate: 1, supply: .25});
+  for (let step = 0; step < 120; step++) section.step(STEP);
+  assert.ok(Math.abs(basin.volume - .25) < 1e-12 && spring.supply === 0 && spring.actualRate === 0 && Math.abs(section.balance) < 1e-12);
+});
+
+test('a basin added after the soil is flooded with the others', () => {
+  const {soil, section} = pits(1, {storePassages: true}), before = section.flood;
+  const late = section.addBasin({id: 'late', x: [7, 7.9], bedAt: x => soil.floorAt(x, 3.9)});
+  assert.ok(section.flood !== before && section.basins.includes(late));
+  section.step(STEP);
+  assert.ok(Math.abs(section.balance) < 1e-9);
+});
