@@ -14,6 +14,7 @@ export {createSoil, createBedProfile, SOIL_DEFAULTS} from './soil.js';
 export {FLOOD_DEFAULTS} from './flood.js';
 export {REACH_DEFAULTS} from './reach.js';
 export {SEA_DEFAULTS} from './sea.js';
+export {findHollows, findPass, HOLLOW_DEFAULTS} from './hollows.js';
 
 const number = (label, min, max, step) => Object.freeze({label, min, max, step});
 export const WATER_SECTION_DEFAULTS = Object.freeze({

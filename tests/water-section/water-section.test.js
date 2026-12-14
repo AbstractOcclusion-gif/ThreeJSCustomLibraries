@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWaterSection, createSoil, WATER_SECTION_DEFAULTS, WATER_SECTION_FIELDS, validateWaterSection} from '../../src/water-section/index.js';
+import {createWaterSection, createSoil, findHollows, findPass, WATER_SECTION_DEFAULTS, WATER_SECTION_FIELDS, validateWaterSection} from '../../src/water-section/index.js';
 
 const STEP = 1 / 120;
 // A V-shaped hollow 4 m wide and 2 m deep, its bottom at `floor`.
@@ -332,4 +332,31 @@ test('passage storage: a tunnel open to the air fills from its pit, and gives th
   run(section, lower, 60);
   assert.ok(upper.cavityVolume < row && drawnInGround(flood, soil, thickness) < row, 'drained down to the tunnel floor');
   assert.ok(Math.abs(section.balance) < 1e-9);
+});
+
+// W03 — hollows of a bed.
+test('hollows: a bed is cut at its crests, small bumps apart, and its ends are walls', () => {
+  const bedAt = x => x < 2 ? 3 - x : x < 4 ? 1 + (x - 2) : x < 7 ? 3 - (x - 4) : x < 7.5 ? (x - 7) * .1 : .05 - (x - 7.5) * .1;   // two hollows, and a 5 cm bump in the second
+  const hollows = findHollows({bedAt, x: [0, 9], step: .1});
+  assert.equal(hollows.length, 2);
+  assert.ok(Math.abs(hollows[0].x[1] - 4) < 1e-9 && hollows[0].x[1] === hollows[1].x[0], 'they meet at the crest');
+  assert.ok(Math.abs(hollows[0].low - 2) < 1e-9 && Math.abs(hollows[0].floor - 1) < 1e-9);
+  assert.ok(hollows[1].low >= 8.9 && hollows[1].x[1] === 9, 'the bump is part of the second hollow, down to the end wall');
+  assert.equal(findHollows({bedAt, x: [0, 9], step: .1, prominence: 0}).length, 3, 'every crest counts without a prominence');
+  assert.deepEqual(findHollows({bedAt: () => 1, x: [0, 4], step: .1}).map(hollow => hollow.x), [[0, 4]], 'flat ground is one hollow');
+  const pass = findPass({bedAt, from: 2, to: 7, step: .1});
+  assert.ok(Math.abs(pass.at - 4) < 1e-9 && Math.abs(pass.sill - 3) < 1e-9);
+  assert.throws(() => findHollows({bedAt, x: [3, 3], step: .1}));
+});
+
+test('a spill follows its lip when the ground under it moves', () => {
+  const {section, upper, lower, spill} = cascade();
+  section.step(STEP);
+  assert.equal(spill.rate, 0, 'full to the sill, nothing over it');
+  spill.moveTo(3.5, 4);
+  section.step(STEP);
+  assert.ok(spill.rate > 0 && spill.at === 3.5 && spill.sill === 4 && Math.abs(spill.head - .5) < .01);
+  assert.throws(() => spill.moveTo(NaN, 4));
+  for (let step = 0; step < 120 * 30; step++) section.step(STEP);
+  assert.ok(Math.abs(upper.level - 4) < .02 && lower.volume > 0 && Math.abs(section.balance) < 1e-9);
 });

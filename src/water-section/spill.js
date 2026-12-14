@@ -21,7 +21,14 @@ export function createSpill({id, from, to, at, sill, direction = 1, width, thick
   let cursor = 0, inFlight = 0, rate = 0, landing = 0, head = 0, lipSpeed = 0, fallSeconds = 0, open = 1;
 
   return {
-    id, from, to, at, sill, direction, width, impact,
+    id, from, to, direction, width, impact,
+    get at() { return at; },
+    get sill() { return sill; },
+    // The lip moved (the ground under it was dug or filled): where it stands now.
+    moveTo(x, height) {
+      if (![x, height].every(Number.isFinite)) throw new RangeError(`Spill ${id}: at and sill are finite`);
+      at = x; sill = height;
+    },
     // Its gate: the share of the sill left open, 0 to 1.
     get open() { return open; },
     set open(share) { if (!(share >= 0 && share <= 1)) throw new RangeError(`Spill ${id}: open is 0 to 1`); open = share; },

@@ -105,3 +105,46 @@ test('W02 passage storage, opt-in: the flooded passage holds the pond\'s water; 
   const drawn = drawnInGround(runtime), stored = runtime.water.ledger.cavities;
   assert.ok(stored > 3 * row && Math.abs(drawn - stored) < row, `drawn ${drawn}, stored ${stored}`);
 });
+
+// W03 derived pools, opt-in: the three gaps above, with the basins taken from the hollows of the bed.
+const derived = (water, boundaries = []) => createWorldRuntime({...createWorldDocument(), id: 'w03-hollows', terrain: HOLLOWS.map(point => [...point]),
+  water: water.map(part => ({...part, x: [...part.x]})), links: [], boundaries, objects: [], digs: [], sculpt: []}, {derivePools: true});
+
+test('W03 derived pools: the default world starts and runs as its authored basins do', () => {
+  const SECONDS = 60, START = 1e-3, AFTER = 1e-3;   // m3 between the two starts (a wider span, the same 64 bed samples); m between levels afterwards
+  const legacy = createWorldRuntime(createWorldDocument()), pools = createWorldRuntime(createWorldDocument(), {derivePools: true});
+  assert.ok(Math.abs(legacy.water.volume - pools.water.volume) < START, `stored ${legacy.water.volume} and ${pools.water.volume}`);
+  assert.ok(run(legacy, 60, SECONDS) < RESIDUAL && run(pools, 60, SECONDS) < RESIDUAL);
+  for (const id of ['pond', 'pool']) assert.ok(Math.abs(legacy.parts.get(id).level - pools.parts.get(id).level) < AFTER, `${id}: ${legacy.parts.get(id).level} and ${pools.parts.get(id).level}`);
+  assert.ok(pools.water.basins.length > legacy.water.basins.length, 'the dry hollows are basins too');
+});
+
+test('W03 derived pools: water dug toward a dry hollow fills it', () => {
+  const SECONDS = 60;
+  const runtime = derived([POND]), pond = runtime.parts.get('pond'), started = runtime.water.volume;
+  digTunnel(runtime);
+  assert.ok(run(runtime, 60, SECONDS) < RESIDUAL);
+  assert.ok(Math.abs(pond.level - TUNNEL_FLOOR) < LEVEL, `the pond stands on the passage floor: ${pond.level}`);
+  assert.equal(runtime.sample(5, -.95).medium, 'water', 'the hollow holds water');
+  assert.ok(Math.abs(runtime.water.volume - started) < RESIDUAL, 'and it is the pond\'s');
+});
+
+test('W03 derived pools: a pond overflows its bank into the next hollow, and no further than the weir needs', () => {
+  const SPRING = .2, SECONDS = 120, HEAD = .15;   // m3/s into the pond; m of water a 3 m wide crest needs at most to pass it
+  const runtime = derived([POND], [{id: 'spring', kind: 'source', target: 'pond', rate: SPRING, open: 1}]), pond = runtime.parts.get('pond');
+  let highest = 0;
+  for (let step = 0; step < 60 * SECONDS; step++) { runtime.step(1 / 60); highest = Math.max(highest, pond.level); assert.ok(Math.abs(runtime.water.balance) < RESIDUAL); }
+  assert.ok(highest > BANK && highest < BANK + HEAD, `highest level ${highest}`);
+  assert.equal(runtime.sample(5, -.95).medium, 'water', 'the overflow gathered in the next hollow');
+});
+
+test('W03 derived pools: a channel dug through the rim lowers the pass, and the pond follows it down', () => {
+  const CHANNEL = Object.freeze({from: -1.6, to: 1.6, top: 2.2, floor: 1.2, spacing: .2, radius: .3}), SECONDS = 120;
+  const runtime = derived([POND]), pond = runtime.parts.get('pond'), rim = runtime.water.spills[0];
+  assert.ok(Math.abs(rim.sill - BANK) < .05, `the pass starts on the bank: ${rim.sill}`);
+  for (let x = CHANNEL.from; x <= CHANNEL.to; x += CHANNEL.spacing) for (let y = CHANNEL.top; y >= CHANNEL.floor; y -= CHANNEL.spacing) runtime.dig(x, y, CHANNEL.radius);
+  assert.ok(rim.sill < POND.level, `the pass is under the pond's level now: ${rim.sill}`);
+  assert.ok(run(runtime, 60, SECONDS) < RESIDUAL);
+  assert.ok(pond.level < rim.sill + .05 && pond.level >= rim.sill - LEVEL, `pond ${pond.level}, pass ${rim.sill}`);
+  assert.equal(runtime.sample(5, -.95).medium, 'water');
+});

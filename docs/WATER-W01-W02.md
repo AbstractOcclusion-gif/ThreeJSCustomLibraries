@@ -111,7 +111,7 @@ No browser or device run in this batch. Timings are from the build server. The 3
 
 ## Batch 2 — passage storage (2026-12-14)
 
-Opt-in, beside the legacy path: `setSoil(soil, {storePassages: true})` in the water section, `createWorldRuntime(document, {storePassages: true})` in WorldKit (a host policy, never written to the document), and "Water in dug ground" in World Creator. Off by default everywhere.
+Opt-in, beside the legacy path: `setSoil(soil, {storePassages: true})` in the water section, `createWorldRuntime(document, {storePassages: true})` in WorldKit (a host policy, never written to the document), and the "Water solver" selector in World Creator. Off by default everywhere.
 
 - **What it does.** Every dug cell a basin's water can reach is part of a basin's capacity, from the level that first reaches it: dead ends, tunnels open to the air and tunnels between basins alike. It reuses the bucketed minimax flood of `cavity-capacity.js`, run from each basin's own mouths. A cell several basins reach belongs to one of them at a time, the one that fills it most; when it passes to another, the water in it passes with it, so the cell is counted once and no level moves (`createPassageCapacity`).
 - **Edit journal.** `soil.changedSince(version)` gives the columns the last edits touched. The flood keeps its cell kinds and reads only those columns again. This part is on in the legacy path too.
@@ -135,3 +135,31 @@ Limits that remain:
 - A pocket behind a sill fills while the level crosses the one row of the sill, and is drawn full from the middle of that row. In a heavily dug world this put drawn and stored water up to 5.5 m³ apart for a moment; the "one cell row" target is met only outside that case.
 - Water still stops at a mouth that opens over ground with no authored basin (gap 1), and basins still do not overflow, merge or split (gaps 3, 4).
 - Phone cost is not measured.
+
+## Batch 3a — pools from the terrain (2026-12-14)
+
+Opt-in, with passage storage: `createWorldRuntime(document, {derivePools: true})`, and "Pools from the terrain" in World Creator's "Water solver". A host policy, never written to the document.
+
+- **What it does.** The bed between the seas is cut at its crests into hollows (`findHollows`; a crest lower than 0.1 m above the hollows it parts is unevenness, not a rim). Every hollow is a basin, empty or filled to the level of the authored basin that wets it, and keeps the authored id. Each pair of neighbours gets a spill either way over the pass between them (`findPass`), and the passes follow the bed as it is dug (`spill.moveTo`). All of it is the section's own basins and spills (`src/worldkit/pools.js`).
+- **What follows from it.** Water dug or spilled toward dry ground gathers in the hollow under it (gap 1). A basin leaves over its real rim by the weir law (gap 3). Two hollows standing above their pass are evened by the spill between them, and part again when the level falls under it.
+- **Not done here (3b).** The hollows are found once, when the runtime is made. A wall filled across a pond, or a pit dug into a slope, does not yet become a pool of its own (gap 4): that needs basins that change span and a water view that is rebuilt when the set of pools changes.
+
+Measured:
+
+| Check | Result |
+|---|---|
+| Default world, legacy against derived, 60 s | start 19.6674 and 19.6672 m³; pond and pool levels within 1e-3 m afterwards; residual 1.4e-12 m³ |
+| Pond dug through to a dry hollow | pond ends on the passage floor (0.600 m), the hollow holds 16.39 m³ at 0.085 m; residual 1.4e-13 |
+| Spring of 0.2 m³/s into a pond with 2 m banks | overflows; the level stays under 2.15 m; the next hollow fills |
+| Channel dug through the rim | the pass drops from 2.0 to 1.12 m and the pond follows it down to 1.13 m |
+| 600 random digs, derived | residual 3.1e-12 m³, no non-finite level |
+| Legacy path against `3b254f5` | still bit-identical |
+| Cost, build server | 0.10 ms a steady step (four hollows, eight rim spills), 0.73 ms a step after a dig |
+| Offline World Creator, headless Chrome | a channel dug across the ridge lowers the pond and raises the pool in derived mode, not in the original; no console error |
+
+Limits:
+
+- Water crossing a pass is thrown from it as a fall sheet and lands after its fall time; it is not yet a stream on the ground (batch 4).
+- A dug-out rim releases the pond at the weir rate of its whole head: a dam break.
+- With more than three bodies of water the Creator draws them through one shared light projection (`SECTION_OPTICS.maxSeparate`), so derived worlds use the shared look.
+- Frozen basins, Explore buoyancy and Wormer were not tried in derived mode.

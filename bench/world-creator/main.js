@@ -11,11 +11,11 @@ import {createFrozenPondCourse} from './frozen-pond-course.js';
 import './style.css';
 const $=id=>document.getElementById(id),copy=d=>JSON.parse(JSON.stringify(d));
 const view=createWorldView($('canvas'),$('appearance')),fixed=createFixedStep(),history=[],future=[];
-const HISTORY_LIMIT=40;let doc=createWorldDocument(),runtime=null,storePassages=false,playing=false,traversing=false,readAt=0,loading=false,interaction=null,rippleGesture=null;
+const HISTORY_LIMIT=40;let doc=createWorldDocument(),runtime=null,waterSolver='legacy',playing=false,traversing=false,readAt=0,loading=false,interaction=null,rippleGesture=null;
 function report(message=''){$('error').textContent=message;$('error').hidden=!message;}
 function setTraversing(value){if(value===traversing)return;if(value){view.startTraversal();traversing=true;$('workspace').classList.add('hide-inspector');setPlaying(true);}else{view.stopTraversal();traversing=false;$('workspace').classList.remove('hide-inspector');setPlaying(false);}$('traverse').textContent=traversing?'Exit explore':'Explore';$('traverse').classList.toggle('active',traversing);$('hint').textContent=traversing?'Arrows / stick: move and swim · Space / Jump · E / Dig: carve · R: respawn':'Tap the cross-section to edit · pan and zoom with the controls.';}
 function setPlaying(value){rippleGesture?.cancel();interaction?.cancel();playing=value;$('play').textContent=playing?'Pause':'Simulate';$('play').classList.toggle('active',playing);fixed.reset();}
-function rebuild(next){rippleGesture?.cancel();interaction?.cancel();const candidate=createWorldRuntime(next,{storePassages});view.replace(candidate,next);setTraversing(false);runtime=candidate;doc=next;setPlaying(false);report();}
+function rebuild(next){rippleGesture?.cancel();interaction?.cancel();const candidate=createWorldRuntime(next,{storePassages:waterSolver!=='legacy',derivePools:waterSolver==='pools'});view.replace(candidate,next);setTraversing(false);runtime=candidate;doc=next;setPlaying(false);report();}
 function syncLook(){const a=resolveWorldAppearance(doc.appearance);for(const key of ['theme','density','depth'])$(key).value=a[key];for(const key of ['foreground','textures'])$(key).checked=a[key];}
 function syncEnvironment(){const a=resolveWorldEnvironment(doc.environment);$('physical-surface').value=a.surface;$('wind-speed').value=a.windSpeed;$('wind-heading').value=a.windHeading;}
 for(const [id,s] of Object.entries(WORLD_SURFACES))$('physical-surface').add(new Option(s.label,id));
@@ -36,7 +36,7 @@ $('redo').onclick=()=>attempt(()=>{if(!future.length)return;const next=future.at
 $('toggle').onclick=()=>$('workspace').classList.toggle('hide-inspector');
 $('ripple-mode').onchange=()=>attempt(()=>{const previous=view.rippleMode;view.setRippleMode($('ripple-mode').value);try{rebuild(doc);}catch(e){view.setRippleMode(previous);$('ripple-mode').value=previous;throw e;}});
 // A session policy of the running simulation, never written to the document.
-$('water-storage').onchange=()=>attempt(()=>{const previous=storePassages;storePassages=$('water-storage').value==='passages';try{rebuild(doc);}catch(e){storePassages=previous;$('water-storage').value=previous?'passages':'legacy';throw e;}});
+$('water-solver').onchange=()=>attempt(()=>{const previous=waterSolver;waterSolver=$('water-solver').value;try{rebuild(doc);}catch(e){waterSolver=previous;$('water-solver').value=previous;throw e;}});
 $('water-quality').onchange=()=>attempt(()=>{const previous=view.waterQuality;view.setWaterQuality($('water-quality').value);try{rebuild(doc);}catch(e){view.setWaterQuality(previous);$('water-quality').value=previous;throw e;}});
 $('save').onclick=()=>attempt(()=>{const url=URL.createObjectURL(new Blob([writeWorldDocument(doc)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=doc.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 $('load').onclick=()=>$('file').click();
