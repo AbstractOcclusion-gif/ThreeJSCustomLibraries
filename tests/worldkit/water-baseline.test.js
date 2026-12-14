@@ -1,0 +1,94 @@
+// W01 baseline: what the shared water runtime does today, recorded before the conservation work changes anything.
+// Each fixture is a document, a fixed step and a step count, so a later solver can be compared one variable at a time.
+// Fixtures named KNOWN GAP record behaviour the W series is meant to change behind an opt-in: they pin the legacy
+// path, they are not a statement that the behaviour is right. See docs/WATER-W01-W02.md.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createWorldDocument, createWorldRuntime} from '../../src/worldkit/index.js';
+
+const RATES = Object.freeze([30, 60, 120]);   // Hz: the fixed steps a host may run the section at
+const RESIDUAL = 1e-9;                        // m3: the most a ledger may drift (W acceptance target; today about 1e-12)
+const VOLUME = 1e-6;                          // m3: recorded volumes are compared this closely
+const LEVEL = 1e-6;                           // m: and recorded levels
+const BANK = 2;                               // m: the land between and around the two hollows
+// Two hollows 4 m wide, the left one a pond, the right one lower, with a ridge between them.
+const HOLLOWS = Object.freeze([[-12, BANK], [-9, BANK], [-7, 0], [-3, 0], [-1, BANK], [1, BANK], [3, -1], [7, -1], [9, BANK], [12, BANK]]);
+const POND = Object.freeze({id: 'pond', kind: 'basin', x: [-9, -1], level: 1.5});
+const EMPTY_POOL = Object.freeze({id: 'pool', kind: 'basin', x: [1, 9], level: -1});
+// A passage dug through the ridge, under the pond's level, opening over the right hollow.
+const TUNNEL = Object.freeze({from: -2.6, to: 2.6, spacing: .2, height: 1, radius: .4});
+const TUNNEL_FLOOR = TUNNEL.height - TUNNEL.radius;
+
+const hollows = (water, boundaries = []) => createWorldRuntime({...createWorldDocument(), id: 'w01-hollows', terrain: HOLLOWS.map(point => [...point]),
+  water: water.map(part => ({...part, x: [...part.x]})), links: [], boundaries, objects: [], digs: [], sculpt: []});
+const digTunnel = runtime => { for (let x = TUNNEL.from; x <= TUNNEL.to; x += TUNNEL.spacing) runtime.dig(x, TUNNEL.height, TUNNEL.radius); };
+// Steps `seconds` at `rate` Hz; returns the largest ledger residual seen on the way.
+function run(runtime, rate, seconds) {
+  let worst = 0;
+  for (let step = 0; step < rate * seconds; step++) { runtime.step(1 / rate); worst = Math.max(worst, Math.abs(runtime.water.balance)); }
+  return worst;
+}
+// m3 of water the flood view draws in dug ground: one soil cell, across the section, per wet cell.
+const drawnInGround = runtime => runtime.flood.wet.reduce((cells, owner) => cells + (owner ? 1 : 0), 0) * runtime.soil.cell ** 2 * runtime.water.settings.thickness;
+
+test('baseline: the default world keeps its ledger at 30, 60 and 120 Hz', () => {
+  const STORED = 21.167425817366, POURED = 3, DRAINED = 1.5, SECONDS = 60;
+  for (const rate of RATES) {
+    const runtime = createWorldRuntime(createWorldDocument());
+    assert.ok(run(runtime, rate, SECONDS) < RESIDUAL, `residual at ${rate} Hz`);
+    const {stored, input, output} = runtime.water.ledger;
+    assert.ok(Math.abs(stored - STORED) < VOLUME, `stored at ${rate} Hz: ${stored}`);
+    assert.ok(Math.abs(input - POURED) < VOLUME && Math.abs(output - DRAINED) < VOLUME, `source and sink totals at ${rate} Hz`);
+  }
+});
+
+test('baseline: a dug passage empties a pond into an authored basin down to the passage floor, the same at every rate', () => {
+  const POOL_LEVEL = .08656386, SECONDS = 60, EARLY = 5, CONVERGENCE = 1e-3;   // m between the 60 and 120 Hz pond levels after EARLY s
+  const early = {};
+  for (const rate of RATES) {
+    const runtime = hollows([POND, EMPTY_POOL]), pond = runtime.parts.get('pond'), pool = runtime.parts.get('pool'), started = runtime.water.volume;
+    digTunnel(runtime);
+    let worst = run(runtime, rate, EARLY);
+    early[rate] = pond.level;
+    worst = Math.max(worst, run(runtime, rate, SECONDS - EARLY));
+    assert.ok(worst < RESIDUAL, `residual at ${rate} Hz`);
+    assert.ok(Math.abs(runtime.water.volume - started) < RESIDUAL, 'a closed section keeps its volume');
+    assert.ok(Math.abs(pond.level - TUNNEL_FLOOR) < LEVEL, `pond at ${rate} Hz: ${pond.level}`);
+    assert.ok(Math.abs(pool.level - POOL_LEVEL) < LEVEL, `pool at ${rate} Hz: ${pool.level}`);
+  }
+  assert.ok(Math.abs(early[60] - early[120]) < CONVERGENCE, `pond after ${EARLY} s: ${early[60]} at 60 Hz, ${early[120]} at 120 Hz`);
+});
+
+test('baseline, KNOWN GAP: water dug toward a hollow with no authored basin does not move, and the flooded passage is not stored', () => {
+  const DRAWN = 7.68, SECONDS = 20;   // m3 the flood view shows in the passage
+  const runtime = hollows([POND]), pond = runtime.parts.get('pond'), before = pond.volume;
+  digTunnel(runtime);
+  assert.ok(run(runtime, 60, SECONDS) < RESIDUAL);
+  assert.equal(pond.volume, before, 'nothing left the pond');
+  assert.equal(runtime.flood.pours[0].to, null, 'the passage mouth has nowhere to pour');
+  assert.equal(runtime.sample(5, -.9).medium, 'air', 'the hollow stays dry');
+  assert.ok(Math.abs(drawnInGround(runtime) - DRAWN) < VOLUME, `drawn in the ground: ${drawnInGround(runtime)}`);
+  assert.equal(runtime.water.ledger.cavities, 0, 'none of it is in the ledger');
+});
+
+test('baseline, KNOWN GAP: a basin does not overflow its banks', () => {
+  const SPRING = 2, SECONDS = 30, LEVEL_REACHED = 4.052294922;   // m3/s into the pond; m it stands at afterwards
+  const runtime = hollows([POND], [{id: 'spring', kind: 'source', target: 'pond', rate: SPRING, open: 1}]), pond = runtime.parts.get('pond');
+  assert.ok(run(runtime, 60, SECONDS) < RESIDUAL);
+  assert.ok(Math.abs(pond.level - LEVEL_REACHED) < LEVEL, `level: ${pond.level}`);
+  assert.ok(pond.level > BANK, 'the water stands above the land around it');
+});
+
+test('baseline, KNOWN GAP: a wall filled across a basin leaves one level on both sides', () => {
+  const WALL = Object.freeze({x: -5, from: -.2, to: 2.4, spacing: .2, radius: .5}), POURED = 3;
+  const runtime = hollows([{...POND, level: 1}]), pond = runtime.parts.get('pond');
+  for (let y = WALL.from; y <= WALL.to; y += WALL.spacing) runtime.soil.fill(WALL.x, y, WALL.radius);
+  runtime.bed.refresh(); runtime.water.dug();
+  const before = pond.level;
+  assert.ok(runtime.bed.bedAt(WALL.x) > before, 'the wall stands out of the water');
+  runtime.water.pour(pond, POURED);
+  assert.ok(pond.level > before);
+  assert.equal(runtime.sample(WALL.x - 2, .5).medium, 'water');
+  assert.equal(runtime.sample(WALL.x + 2, .5).medium, 'water', 'the far side rose with it');
+  assert.ok(Math.abs(runtime.water.balance) < RESIDUAL);
+});
