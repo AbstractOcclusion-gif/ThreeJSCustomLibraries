@@ -4,6 +4,7 @@
 // inside a disc. Pure data: a host draws it and builds its colliders from outline().
 export const SOIL_DEFAULTS = Object.freeze({cell: .05});   // m between two nodes
 const SCAN_SHARE = .5;   // step of a scan down a column, as a share of a cell
+const JOURNAL = 32;      // edits remembered for changedSince(): a reader further behind is given the whole width
 
 // origin: [x, y] of the lowest left node (m). size: [columns, rows] of cells. heightAt(x) -> the ground's height at
 // the start (m). Outside the grid everything is ground.
@@ -19,6 +20,8 @@ export function createSoil({origin, size, heightAt, cell = SOIL_DEFAULTS.cell}) 
     for (let row = 0; row <= rows; row++) field[row * across + column] = height - (bottom + row * cell);
   }
   let version = 0;
+  const journal = [];   // {version, from, to}: the node columns each of the last edits changed
+  const changed = (from, to) => { version++; journal.push({version, from, to}); if (journal.length > JOURNAL) journal.shift(); };
 
   // The field between its nodes; ground (a large value) outside the grid.
   function valueAt(x, y) {
@@ -31,6 +34,15 @@ export function createSoil({origin, size, heightAt, cell = SOIL_DEFAULTS.cell}) 
   return {
     origin: Object.freeze([left, bottom]), size: Object.freeze([columns, rows]), cell, field,
     get version() { return version; },   // grows with every dig that changed something
+    // The node columns [from, to] changed since `seen` (a version read earlier): null when nothing did. What stands
+    // on the field (a flood, a collider) reads only those again.
+    changedSince(seen) {
+      if (seen >= version) return null;
+      if (!journal.length || journal[0].version > seen + 1) return [0, columns];
+      let from = columns, to = 0;
+      for (const edit of journal) if (edit.version > seen) { from = Math.min(from, edit.from); to = Math.max(to, edit.to); }
+      return [from, to];
+    },
     valueAt,
     isGround: (x, y) => valueAt(x, y) > 0,
     // The way out of the ground at a point: the unit direction in which the field falls fastest, written to `out`.
@@ -54,23 +66,23 @@ export function createSoil({origin, size, heightAt, cell = SOIL_DEFAULTS.cell}) 
     // Opens a disc of `radius` m around (x, y). Returns whether it changed anything.
     dig(x, y, radius) {
       if (![x, y].every(Number.isFinite) || !(radius > 0)) throw new RangeError('Soil dig needs a finite point and a radius above 0');
-      const reach = radius + cell;
-      let changed = false;
+      const reach = radius + cell, first = Math.max(0, Math.floor((x - reach - left) / cell)), last = Math.min(columns, Math.ceil((x + reach - left) / cell));
+      let edited = false;
       for (let row = Math.max(0, Math.floor((y - reach - bottom) / cell)); row <= Math.min(rows, Math.ceil((y + reach - bottom) / cell)); row++) {
-        for (let column = Math.max(0, Math.floor((x - reach - left) / cell)); column <= Math.min(columns, Math.ceil((x + reach - left) / cell)); column++) {
+        for (let column = first; column <= last; column++) {
           const at = row * across + column, carved = Math.hypot(left + column * cell - x, bottom + row * cell - y) - radius;
-          if (carved < field[at]) { field[at] = carved; changed = changed || carved < 0 || field[at] > 0; }
+          if (carved < field[at]) { field[at] = carved; edited = edited || carved < 0 || field[at] > 0; }
         }
       }
-      if (changed) version++;
-      return changed;
+      if (edited) changed(first, last);
+      return edited;
     },
     // Lower the sky-facing surface at selected grid columns. A shallow press
     // must not open a cave roof: require a solid cell below the target, and
     // continuous solid material up to the old top. The field below this band
     // remains untouched. Targets are absolute heights, never a new heightfield.
     lowerSurfaceColumns(edits) {
-      let changed=0;
+      let count=0,first=columns,last=0;
       for(const {column,from,to} of edits){
         if(!Number.isInteger(column)||column<0||column>columns||![from,to].every(Number.isFinite)||to>=from||to<bottom+cell||from>bottom+rows*cell)continue;
         const lo=Math.max(0,Math.floor((to-bottom)/cell)-1),hi=Math.min(rows,Math.ceil((from-bottom)/cell)+1);
@@ -82,23 +94,23 @@ export function createSoil({origin, size, heightAt, cell = SOIL_DEFAULTS.cell}) 
           const at=row*across+column,cap=Math.fround(to-(bottom+row*cell));
           if(cap<field[at]){field[at]=cap;edited=true;}
         }
-        if(edited)changed++;
+        if(edited){count++;first=Math.min(first,column);last=Math.max(last,column);}
       }
-      if(changed)version++;
-      return changed;
+      if(count)changed(first,last);
+      return count;
     },
     // Add solid material with the same continuous field used by digging.
     fill(x, y, radius) {
       if (![x,y,radius].every(Number.isFinite) || radius <= 0) throw new RangeError('Soil fill needs a finite disc');
-      const reach=radius+cell; let changed=false;
+      const reach=radius+cell,first=Math.max(0,Math.floor((x-reach-left)/cell)),last=Math.min(columns,Math.ceil((x+reach-left)/cell)); let edited=false;
       for(let row=Math.max(0,Math.floor((y-reach-bottom)/cell));row<=Math.min(rows,Math.ceil((y+reach-bottom)/cell));row++) {
-        for(let column=Math.max(0,Math.floor((x-reach-left)/cell));column<=Math.min(columns,Math.ceil((x+reach-left)/cell));column++){
+        for(let column=first;column<=last;column++){
           const at=row*across+column, added=radius-Math.hypot(left+column*cell-x,bottom+row*cell-y);
-          if(added>field[at] && (added>0 || field[at]>-cell)){field[at]=added;changed=true;}
+          if(added>field[at] && (added>0 || field[at]>-cell)){field[at]=added;edited=true;}
         }
       }
-      if(changed)version++;
-      return changed;
+      if(edited)changed(first,last);
+      return edited;
     },
     // The ground's outline, cell by cell: visit(x0, y0, x1, y1) for each stretch of it, the ground on the right of
     // the way from the first point to the second.

@@ -92,3 +92,16 @@ test('baseline, KNOWN GAP: a wall filled across a basin leaves one level on both
   assert.equal(runtime.sample(WALL.x + 2, .5).medium, 'water', 'the far side rose with it');
   assert.ok(Math.abs(runtime.water.balance) < RESIDUAL);
 });
+
+test('W02 passage storage, opt-in: the flooded passage holds the pond\'s water; off, the baseline above stands', () => {
+  const SECONDS = 20;
+  const runtime = createWorldRuntime({...createWorldDocument(), id: 'w02-hollows', terrain: HOLLOWS.map(point => [...point]), water: [{...POND, x: [...POND.x]}],
+    links: [], boundaries: [], objects: [], digs: [], sculpt: []}, {storePassages: true}), pond = runtime.parts.get('pond'), before = pond.volume, level = pond.level;
+  digTunnel(runtime);
+  assert.ok(run(runtime, 60, SECONDS) < RESIDUAL);
+  assert.ok(Math.abs(pond.volume - before) < RESIDUAL, 'the water is still the pond\'s');
+  assert.ok(pond.level < level - .2, `the pond gave the passage its water: ${level} to ${pond.level}`);
+  const row = (TUNNEL.to - TUNNEL.from) * runtime.soil.cell * runtime.water.settings.thickness;   // m3 in one row of cells along the passage
+  const drawn = drawnInGround(runtime), stored = runtime.water.ledger.cavities;
+  assert.ok(stored > 3 * row && Math.abs(drawn - stored) < row, `drawn ${drawn}, stored ${stored}`);
+});

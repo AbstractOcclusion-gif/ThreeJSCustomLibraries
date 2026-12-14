@@ -4,7 +4,9 @@ import {createEnvironmentQueries} from './environment.js';
 import {createSectionContacts} from './surface-contacts.js';
 import {airDragForce} from './air-forces.js';
 // The runtime owns derived simulation state; it never mutates the authored document.
-export function createWorldRuntime(document) {
+// storePassages: opt-in host policy (never part of the document): all the dug ground a basin floods holds its water,
+// instead of only the dead ends one basin owns.
+export function createWorldRuntime(document, {storePassages = false} = {}) {
   const doc=validateWorldDocument(document),s=doc.settings,[left,right]=doc.bounds.x,[bottom,top]=doc.bounds.y;
   const heightAt=createHeightProfile(doc.terrain);
   const soil=createSoil({origin:[left,bottom],size:[Math.round((right-left)/s.cell),Math.round((top-bottom)/s.cell)],cell:s.cell,heightAt});
@@ -25,7 +27,7 @@ export function createWorldRuntime(document) {
   for(const b of doc.boundaries){const options={id:b.id,rate:b.rate,open:b.open};
     parts.set(b.id,b.kind==='source'?water.addSource({...options,to:parts.get(b.target)}):water.addSink({...options,from:parts.get(b.target)}));
   }
-  const flood=water.setSoil(soil,{storeCavities:true});
+  const flood=water.setSoil(soil,storePassages?{storePassages:true}:{storeCavities:true});
   const wetParts=[...water.basins,...water.seas];
   const drawParts=[...wetParts,...water.reaches];
   const api={soil,bed,water,flood,parts,drawParts,heightAt,

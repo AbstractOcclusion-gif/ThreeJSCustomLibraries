@@ -108,3 +108,30 @@ Each batch is opt-in beside the legacy path and tested before the next.
 ## Validation gaps
 
 No browser or device run in this batch. Timings are from the build server. The 3D terrain field, the weather module, the Creator editor and Wormer's controller were not audited (see "What was read").
+
+## Batch 2 — passage storage (2026-12-14)
+
+Opt-in, beside the legacy path: `setSoil(soil, {storePassages: true})` in the water section, `createWorldRuntime(document, {storePassages: true})` in WorldKit (a host policy, never written to the document), and "Water in dug ground" in World Creator. Off by default everywhere.
+
+- **What it does.** Every dug cell a basin's water can reach is part of a basin's capacity, from the level that first reaches it: dead ends, tunnels open to the air and tunnels between basins alike. It reuses the bucketed minimax flood of `cavity-capacity.js`, run from each basin's own mouths. A cell several basins reach belongs to one of them at a time, the one that fills it most; when it passes to another, the water in it passes with it, so the cell is counted once and no level moves (`createPassageCapacity`).
+- **Edit journal.** `soil.changedSince(version)` gives the columns the last edits touched. The flood keeps its cell kinds and reads only those columns again. This part is on in the legacy path too.
+- **Not done here.** The basin's own water is still measured on its 64 bed samples, the passages on whole cells: one cut-cell measure for both belongs with the derived pools of batch 3, where the bed profile goes away.
+
+Measured (scratch runs on the real modules, and `tests/water-section` + `tests/worldkit/water-baseline`):
+
+| Check | Result |
+|---|---|
+| Legacy path, 3600 steps with 600 digs and 80 fills, against `3b254f5` | every level, volume and flood version bit-identical |
+| Dry-hollow fixture, passages on | 5.59 m³ stored for 5.76 m³ drawn; the pond drops from 1.50 to 1.18 m; residual 0 |
+| Pond to empty basin, passages on | same end levels as legacy (0.600 / 0.0866 m); pond after 5 s agrees to 4e-4 m between 30 and 120 Hz |
+| 600 random digs in the default world, passages on | residual 5.4e-12 m³; drawn cells and stored cells are the same set |
+| Level continuity between digs | at most 0.09 m/s, the same at 30, 60 and 120 Hz |
+| Step that follows a dig, build server | 0.36 ms with passages, 1.08 ms legacy (1.13 ms before this batch) |
+| Offline World Creator in headless Chrome | existing browser gate passes; a tunnel dug between the two ponds shows Cavities 0 in the original mode, 7.1 m³ with passages, ledger error 0.000 mL in both |
+
+Limits that remain:
+
+- A tunnel is filled the moment it is dug: its water leaves the basin in one step. Transit time comes with the runs of batch 4.
+- A pocket behind a sill fills while the level crosses the one row of the sill, and is drawn full from the middle of that row. In a heavily dug world this put drawn and stored water up to 5.5 m³ apart for a moment; the "one cell row" target is met only outside that case.
+- Water still stops at a mouth that opens over ground with no authored basin (gap 1), and basins still do not overflow, merge or split (gaps 3, 4).
+- Phone cost is not measured.

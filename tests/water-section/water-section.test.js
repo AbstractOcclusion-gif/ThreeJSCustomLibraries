@@ -111,13 +111,13 @@ test('a spill half open lets half the flow over', () => {
 });
 
 // Ground at 3 m with two square pits: an upper one (bed at 2, x 1 to 3) full to 2.9, a lower one (bed at 0, x 5 to 7).
-function pits(lowLevel) {
+function pits(lowLevel, floodOptions) {
   const soil = createSoil({origin: [0, -1], size: [160, 100], heightAt: x => x > 1 && x < 3 ? 2 : x > 5 && x < 7 ? 0 : 3});
   const section = createWaterSection();
   const bedAt = x => soil.floorAt(x, 3.9);
   const upper = section.addBasin({id: 'upper', x: [1, 3], bedAt, level: 2.9});
   const lower = section.addBasin({id: 'lower', x: [5, 7], bedAt, level: lowLevel});
-  const flood = section.setSoil(soil);
+  const flood = section.setSoil(soil, floodOptions);
   return {soil, section, upper, lower, flood};
 }
 // Steps the section for `seconds`, checking the ledger and that the lower pit never gives water to the upper one.
@@ -280,4 +280,56 @@ test('opt-in dead end capacity lowers a finite basin without losing water', () =
   section.dug(); section.step(STEP);
   assert.ok(basin.cavityVolume>0); assert.ok(basin.level<level);
   assert.equal(basin.volume,initial); assert.ok(Math.abs(section.balance)<1e-9);
+});
+
+// W02 — passage storage (opt-in). m3 of water the flood draws in dug ground: a soil cell across the section, per wet cell.
+const drawnInGround = (flood, soil, thickness) => flood.wet.reduce((cells, owner) => cells + (owner ? 1 : 0), 0) * soil.cell ** 2 * thickness;
+const ROW_SPEED = 1;   // m/s: a level moving faster than this between two steps has jumped, not flowed
+
+test('soil: a reader is told which columns changed since it last looked', () => {
+  const soil = createSoil({origin: [0, 0], size: [160, 60], heightAt: () => 2});
+  assert.deepEqual(soil.changedSince(-1), [0, 160], 'a first reader takes the whole width');
+  assert.equal(soil.changedSince(soil.version), null);
+  const seen = soil.version;
+  soil.dig(4, 2, .4);
+  const [from, to] = soil.changedSince(seen);
+  assert.ok(from <= (4 - .4) / soil.cell && to >= (4 + .4) / soil.cell && to - from < 30, `columns ${from} to ${to}`);
+  soil.dig(6, 2, .2);
+  assert.ok(soil.changedSince(seen)[1] >= (6 + .2) / soil.cell, 'both digs since then');
+  assert.ok(soil.changedSince(seen + 1)[0] > to - 30 && soil.changedSince(seen + 1)[0] >= (6 - .2) / soil.cell - 2, 'only the second since the first');
+  for (let dig = 0; dig < 40; dig++) soil.dig(1 + dig * .1, 2, .2);
+  assert.deepEqual(soil.changedSince(seen), [0, 160], 'too far behind: the whole width');
+});
+
+test('passage storage: a tunnel under both pits holds its water once, and the pits come to one level', () => {
+  const {soil, section, upper, lower} = pits(1, {storePassages: true}), flood = section.flood, {thickness} = section.settings, started = section.volume;
+  for (let y = 2; y > .5; y -= .1) soil.dig(2.6, y, .36);
+  for (let x = 2.6; x <= 5.2; x += .1) soil.dig(x, .5, .36);
+  section.dug(); section.step(STEP);
+  let before = [upper.level, lower.level];
+  for (let step = 0; step < 120 * 60; step++) {
+    section.step(STEP);
+    assert.ok(Math.abs(section.balance) < 1e-9, `balance ${section.balance}`);
+    const now = [upper.level, lower.level];
+    assert.ok(now.every((level, index) => Math.abs(level - before[index]) < ROW_SPEED * STEP), `levels moved from ${before} to ${now} in one step`);
+    before = now;
+  }
+  assert.ok(flood.joined(upper, lower) && Math.abs(upper.level - lower.level) < 1e-3, `levels ${upper.level} and ${lower.level}`);
+  assert.ok(Math.abs(section.volume - started) < 1e-9);
+  const drawn = drawnInGround(flood, soil, thickness), stored = section.ledger.cavities;
+  assert.ok(stored > 1 && Math.abs(drawn - stored) < .05 * stored, `drawn ${drawn}, stored ${stored}`);
+});
+
+test('passage storage: a tunnel open to the air fills from its pit, and gives the water back as the pit empties', () => {
+  const {soil, section, upper, lower} = pits(.2, {storePassages: true}), flood = section.flood, {thickness} = section.settings;
+  const level = upper.level, held = upper.volume;
+  for (let x = 2.9; x <= 4.9; x += .1) soil.dig(x, 2.3, .25);   // through the wall, opening over the lower pit
+  section.dug(); section.step(STEP);
+  assert.ok(upper.level < level, 'the tunnel took its water from the pit');
+  assert.ok(Math.abs(upper.volume - held) < .01, 'and it is still the pit\'s water');
+  const drawn = drawnInGround(flood, soil, thickness), row = 2 * soil.cell * thickness;   // m3 in one row of cells along the 2 m tunnel
+  assert.ok(upper.cavityVolume > 0 && Math.abs(drawn - upper.cavityVolume) < row, `drawn ${drawn}, stored ${upper.cavityVolume}`);
+  run(section, lower, 60);
+  assert.ok(upper.cavityVolume < row && drawnInGround(flood, soil, thickness) < row, 'drained down to the tunnel floor');
+  assert.ok(Math.abs(section.balance) < 1e-9);
 });
