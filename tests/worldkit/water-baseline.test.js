@@ -205,3 +205,11 @@ test('W06 boundaries: rain, evaporation and a finite spring are all in the ledge
   runtime.weather.rain = 0; runtime.weather.evaporation = EVAPORATION;
   assert.ok(run(runtime, 60, SECONDS) < RESIDUAL && runtime.water.ledger.output > 0);
 });
+
+test('W12 water experiments: every one is a valid document that keeps its ledger in all three solvers', async () => {
+  const {WATER_EXPERIMENTS} = await import('../../bench/world-creator/water-experiments.js');
+  for (const [id, experiment] of Object.entries(WATER_EXPERIMENTS)) for (const policy of [{}, {storePassages: true}, {derivePools: true}]) {
+    const runtime = createWorldRuntime(experiment.create(), policy);
+    assert.ok(run(runtime, 60, 30) < RESIDUAL, `${id} ${JSON.stringify(policy)}: balance ${runtime.water.balance}`);
+  }
+});

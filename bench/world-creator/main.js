@@ -8,9 +8,12 @@ import {mountWorldInteraction} from './interaction.js';
 import {bindRippleGesture} from '../ripple-gesture.js';
 import {createSoftGroundCourse} from './soft-ground-course.js';
 import {createFrozenPondCourse} from './frozen-pond-course.js';
+import {WATER_EXPERIMENTS} from './water-experiments.js';
 import './style.css';
 const $=id=>document.getElementById(id),copy=d=>JSON.parse(JSON.stringify(d));
 const view=createWorldView($('canvas'),$('appearance')),fixed=createFixedStep(),history=[],future=[];
+const MM_PER_HOUR=3.6e6;   // mm/h in one m/s
+const rainRate=()=>Math.max(0,Number($('rain').value)||0)/MM_PER_HOUR;
 const HISTORY_LIMIT=40;let doc=createWorldDocument(),runtime=null,waterSolver='legacy',playing=false,traversing=false,readAt=0,loading=false,interaction=null,rippleGesture=null;
 function report(message=''){$('error').textContent=message;$('error').hidden=!message;}
 function setTraversing(value){if(value===traversing)return;if(value){view.startTraversal();traversing=true;$('workspace').classList.add('hide-inspector');setPlaying(true);}else{view.stopTraversal();traversing=false;$('workspace').classList.remove('hide-inspector');setPlaying(false);}$('traverse').textContent=traversing?'Exit explore':'Explore';$('traverse').classList.toggle('active',traversing);$('hint').textContent=traversing?'Arrows / stick: move and swim · Space / Jump · E / Dig: carve · R: respawn':'Tap the cross-section to edit · pan and zoom with the controls.';}
@@ -27,6 +30,8 @@ rebuild(doc);editor.refresh();updateButtons();
 $('play').onclick=()=>setPlaying(!playing);
 $('traverse').onclick=()=>attempt(()=>setTraversing(!traversing));
 $('reset').onclick=()=>attempt(()=>rebuild(doc));
+for(const [id,{label}] of Object.entries(WATER_EXPERIMENTS))$('water-experiment').add(new Option(label,id));
+$('water-experiment').onchange=()=>attempt(()=>{const experiment=WATER_EXPERIMENTS[$('water-experiment').value];if(!experiment)return;commit(experiment.create());$('hint').textContent=experiment.hint;});
 $('ice-course').onclick=()=>attempt(()=>{commit(createFrozenPondCourse());$('hint').textContent='Frozen pond · Explore, jump onto ice, or choose Break ice and Simulate.';});
 $('soft-ground-course').onclick=()=>attempt(()=>{commit(createSoftGroundCourse());$('hint').textContent='Soft-ground course · Explore to leave ruts in mud, snow and sand · Reset clears the simulation.';});
 $('apply-look').onclick=()=>attempt(()=>commit({...doc,appearance:{theme:$('theme').value,density:Number($('density').value),depth:Number($('depth').value),foreground:$('foreground').checked,textures:$('textures').checked}}));
@@ -36,8 +41,6 @@ $('redo').onclick=()=>attempt(()=>{if(!future.length)return;const next=future.at
 $('toggle').onclick=()=>$('workspace').classList.toggle('hide-inspector');
 $('ripple-mode').onchange=()=>attempt(()=>{const previous=view.rippleMode;view.setRippleMode($('ripple-mode').value);try{rebuild(doc);}catch(e){view.setRippleMode(previous);$('ripple-mode').value=previous;throw e;}});
 // Session policies of the running simulation, never written to the document.
-const MM_PER_HOUR=3.6e6;   // mm/h in one m/s
-const rainRate=()=>Math.max(0,Number($('rain').value)||0)/MM_PER_HOUR;
 $('rain').oninput=()=>attempt(()=>{runtime.weather.rain=rainRate();});
 $('water-solver').onchange=()=>attempt(()=>{const previous=waterSolver;waterSolver=$('water-solver').value;try{rebuild(doc);}catch(e){waterSolver=previous;$('water-solver').value=previous;throw e;}});
 $('water-quality').onchange=()=>attempt(()=>{const previous=view.waterQuality;view.setWaterQuality($('water-quality').value);try{rebuild(doc);}catch(e){view.setWaterQuality(previous);$('water-quality').value=previous;throw e;}});

@@ -74,7 +74,7 @@ export function createWorldView(host,appearance) {
       const {runtime,doc,ground,water}=current,[left,right]=doc.bounds.x,[bottom,top]=doc.bounds.y;
       const startX=left+(right-left)*.13,startY=Math.min(top-.4,runtime.bed.bedAt(startX)+CRITTER_DEFAULTS.radius+.4);
       const views=water?.views??[],z=[-doc.settings.thickness/2,doc.settings.thickness/2];
-      const probes=createSectionProbes({views:{find:test=>current.water.views.find(test)},z,rippleStrength:()=>settings.rippleStrength,sampleEnvironment:runtime.sample});
+      const probes=createSectionProbes({views:{find:test=>current.water?.views.find(test)},z,rippleStrength:()=>settings.rippleStrength,sampleEnvironment:runtime.sample});
       const platforms=current.assets.flatMap(asset=>(asset.platforms??[]).map(box=>({center:box.center.map((v,i)=>v+asset.group.position.getComponent(i)),half:box.half})));
       const tracker=createSurfaceContactTracker(contact=>runtime.queueSurfaceContact(contact));
       try{follow=createCritter({scene,ground:ground.surface,probes,gravity:doc.settings.gravity,start:[startX,startY],limits:{x:[left,right],y:bottom},platforms,jumpSpeed:4.5,surfaceAt:doc.environment||(doc.surfaceZones?.length??0)>0?(x,z)=>runtime.surfaceAt(x,z):null,

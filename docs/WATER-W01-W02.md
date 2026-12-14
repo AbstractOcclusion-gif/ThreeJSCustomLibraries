@@ -163,3 +163,39 @@ Limits:
 - A dug-out rim releases the pond at the weir rate of its whole head: a dam break.
 - With more than three bodies of water the Creator draws them through one shared light projection (`SECTION_OPTICS.maxSeparate`), so derived worlds use the shared look.
 - Frozen basins, Explore buoyancy and Wormer were not tried in derived mode.
+
+## Batches 3b to 6 — pools that part, streams, displacement, boundaries, experiments (2026-12-14)
+
+All still opt-in through `derivePools` (pools, streams) or plain runtime calls that do nothing until used.
+
+- **3b, pools that part.** A derived basin whose water a crest parts becomes one basin a side: a wall filled across it, a pit dug under its level behind a bank, or a level fallen under a bump. Each side keeps the water that stood there before the edit; ground dry above the level stays with a neighbour. Built on `basin.respan`, `section.remove`, and a flood rebuilt when a basin is added late. `runtime.topology` counts these changes and the shared presentation builds its water again when it moves. `runtime.fill` is the live counterpart of `runtime.dig`.
+- **4, streams.** Each rim spill hands what leaves over the pass to a reach laid from the pass down to the neighbour (`spill via`, `reach.moveTo`). The water on the slope has a depth, a Chezy speed and a place in the ledger, is drawn by the existing reach ribbon, and `runtime.sample` there answers water with a flow.
+- **5, displacement.** `runtime.displace(key, x, volume)`: the basin there stands higher by the submerged volume and holds the same water (`basin.setDisplaced`). World Creator's Explore ball reports its submerged share.
+- **6, boundaries.** A source may have a finite `supply` (document field, optional). `runtime.weather.rain` and `.evaporation` (m/s of depth) pour onto every basin's span and drain its free surface through the ledger.
+- **Experiments.** World Creator has a "Water experiment" selector (closed pond, inflow and outflow, two reservoirs, dig a channel, U-vessels, overflow down a drop), each an ordinary document; a test runs all of them in the three solvers.
+
+Measured:
+
+| Check | Result |
+|---|---|
+| Wall filled across a pond | two basins; 15.7417 m³ before and after; both sides rise from 1.00 to about 1.18 m; 3 m³ poured on one side raises that side only |
+| Pit dug under the level behind a bank | stays air; the pond keeps its level |
+| Spring of 0.3 m³/s overflowing | 0.9 m³ on the slope, 7.6 cm deep at 1.1 m/s; nothing in the air; residual 5.7e-12 m³ |
+| 0.9 m³ body in a pond | level up 5.09 cm, as computed from the free surface; back on leaving; same stored volume |
+| Rain, evaporation, 1 m³ spring | input and output match the rates to 1e-6 m³; the spring stops at 0 |
+| 600 random digs and fills, derived | residual 5.4e-12 m³; 29 pools at the end |
+| Legacy path against `3b254f5` | still bit-identical |
+| Cost, build server, default world with a tunnel | steady step 0.056 ms legacy, 0.061 passages, 0.063 derived; a dig with its step 1.38 / 0.41 / 0.97 ms |
+| Offline World Creator, headless Chrome | the kit's browser gate passes; in derived mode a dug channel shows a stream, a wall tapped across the pond leaves two levels, no console error |
+
+Open, not started or only partly done:
+
+- **W06.** A stream has one depth along its length: no wet front, no backwater in the channel. Water through a tunnel still has no transit time, and a tunnel mouth over open ground pours straight into the hollow under it.
+- **W07.** No inertia in submerged passages (no U-tube swing), no trapped air, openings of dug passages still a fixed bore.
+- **W03.** Basin capacity is still 64 bed samples, passages whole cells; no cut-cell measure.
+- **W05.** No pump; gates are the existing `open` of spills and pipes.
+- **W08–W09.** No buoyancy change: the kit `Buoyancy` and Wormer's `aquatic-model` are untouched, and only the Creator ball displaces water. Wormer is not wired and its pin is not moved.
+- **W10.** Snow, melt, freezing, mud and absorption are not coupled; ice still leaves the volume alone.
+- **W11.** No velocity, connectivity or soil debug views.
+- **W12.** The experiments live in World Creator; dam, digging under water, floating balls, a worm in a current and freeze/melt have no preset. No in-page timing, and nothing was run on a phone.
+- A heavily edited world costs more: 0.87 ms a steady step with 29 pools. Frozen basins and Explore were not tried with pools parting under them.
