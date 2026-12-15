@@ -70,6 +70,7 @@ export function createWorldView(host,appearance) {
     setCamera(p,z){pan=p;zoom=z;frame();},
     startTraversal(){
       if(follow)return;
+      if(current?.experimental)throw Error('Explore is not yet supported by the experimental fluid backend');
       const {runtime,doc,ground,water}=current,[left,right]=doc.bounds.x,[bottom,top]=doc.bounds.y;
       const startX=left+(right-left)*.13,startY=Math.min(top-.4,runtime.bed.bedAt(startX)+CRITTER_DEFAULTS.radius+.4);
       const views=water?.views??[],z=[-doc.settings.thickness/2,doc.settings.thickness/2];
@@ -108,11 +109,11 @@ export function createWorldView(host,appearance) {
     surfaceReading(){if(!follow)return null;if(follow.onIce)return 'Frozen pond · ice support';const s=follow.contactSurface;return s?s.label+' · friction '+s.friction.toFixed(2):null;},
     // Pick the visible top first, or the cut face (mapped just inside the slab).
     // Reaches use their local level at the hit X; no new renderer or scene.
-    pickWater(event){if(!current?.water)return null;rayFrom(event);const half=current.doc.settings.thickness/2,margin=Math.min(.05,half*.1);let best=null;
+    pickWater(event){if(current?.experimental){rayFrom(event);const h=ray.intersectObjects([current.experimental.shell,current.experimental.cut],false)[0];return h?{x:h.point.x,y:h.point.y,z:h.point.z,distance:h.distance}:null;}if(!current?.water)return null;rayFrom(event);const half=current.doc.settings.thickness/2,margin=Math.min(.05,half*.1);let best=null;
       for(const v of current.water.views){waterPlane.constant=-v.basin.level;if(!ray.ray.intersectPlane(waterPlane,waterHit))continue;const x=waterHit.x,z=waterHit.z;if(Math.abs(z)>half||!v.contains(x))continue;if(Math.abs(waterHit.y-v.surfaceAt(x))>current.doc.settings.cell*2)continue;if(frozen?.supportsAt(x,z))continue;const distance=ray.ray.origin.distanceTo(waterHit);if(!best||distance<best.distance)best={x,z,distance};}
       plane.constant=-half;if(ray.ray.intersectPlane(plane,hit)){const v=current.water.views.find(v=>v.contains(hit.x)&&hit.y>=v.basin.bedAt(hit.x)&&hit.y<=v.surfaceAt(hit.x));const z=half-margin;if(v&&!frozen?.supportsAt(hit.x,z)){const distance=ray.ray.origin.distanceTo(hit);if(!best||distance<best.distance)best={x:hit.x,z,distance};}}
       return best;},
-    splash(x,z=0,strength=1){const v=current.water?.views.find(v=>v.contains(x));if(!v||frozen?.supportsAt(x,z))return false;if(rippleMode==='enhanced')v.ripples.splash(x,z,SECTION_RIPPLES.tapStrength*strength,SECTION_RIPPLES.splashRadius);else v.ripples.splash(x,z,.7*strength);return true;},
+    splash(x,z=0,strength=1,y){if(current?.experimental)return Number.isFinite(y)&&current.runtime.splash(x,y,strength);const v=current.water?.views.find(v=>v.contains(x));if(!v||frozen?.supportsAt(x,z))return false;if(rippleMode==='enhanced')v.ripples.splash(x,z,SECTION_RIPPLES.tapStrength*strength,SECTION_RIPPLES.splashRadius);else v.ripples.splash(x,z,.7*strength);return true;},
     render(dt){if(!current)return;if(follow){follow.update();const t=1-Math.exp(-dt*FOLLOW.response);followX+=(follow.position.x+follow.drive.x*FOLLOW.lookAhead-followX)*t;followY+=(follow.position.y-followY)*t;frame();}frozen?.sync();stage.update(camera);windCenter.set(follow?followX:current.doc.bounds.x[0]+pan*(current.doc.bounds.x[1]-current.doc.bounds.x[0]),follow?followY:(current.doc.bounds.y[0]+current.doc.bounds.y[1])/2,0);windStreaks.update(dt,stage.environment,windCenter);windDebris.update(dt,stage.environment,windCenter);current.update(dt,settings.rippleStrength);current.renderWater(settings);renderer.render(scene,camera);},
     dispose(){resize.disconnect();stopTraversal();disposeCurrent(current);frozen?.dispose();clearZones();windStreaks.dispose();windDebris.dispose();selectionBox.removeFromParent();selectionBox.geometry.dispose();selectionBox.material.dispose();gui.destroy();stage.dispose();assets.dispose();renderer.dispose();renderer.domElement.remove();}
   };

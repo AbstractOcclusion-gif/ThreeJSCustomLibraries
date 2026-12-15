@@ -9,15 +9,16 @@ import {createFall} from './fall.js';
 import {WORLD_SURFACES} from '../environment.js';
 import {createSectionTrackView} from './track-view.js';
 import {groupSectionWater} from './section-look.js';
+import {createExperimentalFluidView} from './experimental-fluid-view.js';
 const LAYOUT=Object.freeze({underDepth:25,far:-45});
 export function createWorldPresentation({scene,renderer,camera,stage,sky,library,runtime,doc,textureUrl,waterOptics='shared',rippleMode='legacy'}){
   const group=new THREE.Group(),assets=[],falls=[];
   const z=[-doc.settings.thickness/2,doc.settings.thickness/2],section={x:doc.bounds.x,z,bottom:doc.bounds.y[0]-LAYOUT.underDepth,far:Math.min(LAYOUT.far,z[0]-1),columns:runtime.soil.size[0]};
-  let composition=null,ground=null,water=null,flood=null,tracks=null,disposed=false,time=0;
+  let composition=null,ground=null,water=null,experimental=null,flood=null,tracks=null,disposed=false,time=0;
   function dispose(){
     if(disposed)return;disposed=true;
     for(const f of falls)f.dispose();
-    flood?.dispose();water?.dispose();
+    flood?.dispose();water?.dispose();experimental?.dispose();
     for(const a of assets)a.dispose();
     ground?.dispose();tracks?.dispose();composition?.dispose();group.removeFromParent();
   }
@@ -31,7 +32,10 @@ export function createWorldPresentation({scene,renderer,camera,stage,sky,library
     ground=createSectionGround(group,runtime.soil,{section,land:runtime.heightAt,palette:composition.palette,maps:composition.groundMaps,surfaceColorAt,tracks,trackSurfaceAt});
     for(const asset of doc.objects){const a=library.instantiate(asset,{runtime,scene});assets.push(a);a.group.position.set(...asset.position);group.add(a.group);}
     // The optics capture needs the real THREE.Scene, not the presentation group.
-    if(runtime.drawParts.length){
+    if(runtime.experimentalFluid){
+      const fluid=runtime.experimentalFluid;
+      experimental=createExperimentalFluidView({scene,domain:fluid.domain,effects:fluid.effects,settings:{refreshHz:12}});
+    }else if(runtime.drawParts.length){
       const sections=[];
       try{for(const basins of groupSectionWater(runtime.drawParts,waterOptics))sections.push(createSectionView({renderer,scene,camera,sky,basins,z,cell:doc.settings.cell,rippleMode}));}catch(e){for(const section of sections)section.dispose();throw e;}
       // Same view contract for floods, falls, probes and existing host callers.
@@ -41,10 +45,14 @@ export function createWorldPresentation({scene,renderer,camera,stage,sky,library
       for(const spill of runtime.water.spills)falls.push(createFall({scene,spill,z,pool:views.find(v=>v.basin===spill.to),gravity:doc.settings.gravity}));
     }
   }catch(error){dispose();throw error;}
-  return {doc,runtime,group,assets,ground,water,composition,z,
-    reshape(){ground.refresh();water?.reshape();},
-    update(dt,rippleStrength){if(disposed)return;time+=dt;tracks?.sync();composition.update(dt,camera);for(const asset of assets)asset.update?.(dt);flood?.update(dt);for(const f of falls)f.update(dt);water?.update(dt,rippleStrength);},
-    renderWater(settings){if(disposed)return;sky.setEnvironment(stage.environment);water?.render(time,{...settings,waveTime:time});},
+  return {doc,runtime,group,assets,ground,water,experimental,composition,z,
+    reshape(){ground.refresh();water?.reshape();experimental?.refresh();},
+    update(dt,rippleStrength){if(disposed)return;time+=dt;tracks?.sync();composition.update(dt,camera);for(const asset of assets)asset.update?.(dt);flood?.update(dt);for(const f of falls)f.update(dt);water?.update(dt,rippleStrength);experimental?.update(dt);},
+    renderWater(settings){if(disposed)return;sky.setEnvironment(stage.environment);water?.render(time,{...settings,waveTime:time});if(experimental){
+      const sun=stage.environment.sun.direction,q=v=>Math.round(v*50)/50;
+      const next={foam:settings.foam,refraction:settings.refraction,clarity:settings.clarity,pondColor:settings.pondColor,caustics:sun.y>.025?settings.caustics*q(stage.environment.light):0,causticFalloff:settings.causticFalloff,lightX:q(sun.x),lightY:-Math.max(.02,q(sun.y))};
+      const patch=Object.fromEntries(Object.entries(next).filter(([k,v])=>v!==undefined&&v!==experimental.settings[k]));if(Object.keys(patch).length)experimental.setSettings(patch);
+    }},
     dispose
   };
 }

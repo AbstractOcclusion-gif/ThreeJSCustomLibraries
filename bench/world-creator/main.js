@@ -8,6 +8,7 @@ import {mountWorldInteraction} from './interaction.js';
 import {bindRippleGesture} from '../ripple-gesture.js';
 import {createSoftGroundCourse} from './soft-ground-course.js';
 import {createFrozenPondCourse} from './frozen-pond-course.js';
+import {createFluidCaveCourse,FLUID_CAVE_STAMPS} from './fluid-cave-course.js';
 import './style.css';
 const $=id=>document.getElementById(id),copy=d=>JSON.parse(JSON.stringify(d));
 const view=createWorldView($('canvas'),$('appearance')),fixed=createFixedStep(),history=[],future=[];
@@ -19,15 +20,20 @@ function rebuild(next){rippleGesture?.cancel();interaction?.cancel();const candi
 function syncLook(){const a=resolveWorldAppearance(doc.appearance);for(const key of ['theme','density','depth'])$(key).value=a[key];for(const key of ['foreground','textures'])$(key).checked=a[key];}
 function syncEnvironment(){const a=resolveWorldEnvironment(doc.environment);$('physical-surface').value=a.surface;$('wind-speed').value=a.windSpeed;$('wind-heading').value=a.windHeading;}
 for(const [id,s] of Object.entries(WORLD_SURFACES))$('physical-surface').add(new Option(s.label,id));
-function updateButtons(){syncLook();syncEnvironment();$('undo').disabled=!history.length;$('redo').disabled=!future.length;}
+function updateButtons(){syncLook();syncEnvironment();$('undo').disabled=!history.length;$('redo').disabled=!future.length;const exp=!!runtime?.experimentalFluid;$('fluid-tools').hidden=!exp;$('traverse').disabled=exp;$('water-quality').disabled=exp;$('ripple-mode').disabled=exp;syncFluidButtons();}
+function syncFluidButtons(){for(const [id,b] of [['fluid-source','spring'],['fluid-drain','drain']]){const v=runtime?.experimentalFluid?.domain.boundaries.get(b);$(id).disabled=!v;$(id).textContent=(b==='spring'?'Spring':'Drain')+' '+(v?.enabled?'on':'off');}const course=doc.id==='fluid-cave-course'&&!!runtime?.experimentalFluid;$('fluid-open').disabled=!course;$('fluid-skylight').disabled=!course;}
 function commit(next){const previous=doc;rebuild(next);history.push(previous);if(history.length>HISTORY_LIMIT)history.shift();future.length=0;editor.refresh();updateButtons();}
 const editor=createEditor({getDoc:()=>doc,commit,registry:view.library,report,onSelection:view.selectAsset});
 function attempt(fn){try{fn();}catch(e){report(e.message);console.error(e);}}
 rebuild(doc);editor.refresh();updateButtons();
 $('play').onclick=()=>setPlaying(!playing);
 $('traverse').onclick=()=>attempt(()=>setTraversing(!traversing));
-$('reset').onclick=()=>attempt(()=>rebuild(doc));
+$('reset').onclick=()=>attempt(()=>{rebuild(doc);updateButtons();});
 $('ice-course').onclick=()=>attempt(()=>{commit(createFrozenPondCourse());$('hint').textContent='Frozen pond · Explore, jump onto ice, or choose Break ice and Simulate.';});
+$('fluid-course').onclick=()=>attempt(()=>{commit(createFluidCaveCourse());$('tool').value='dig';$('tool').dispatchEvent(new Event('change'));setPlaying(true);$('hint').textContent='Fluid cave · open the tunnel or drag Dig brush; open skylight to illuminate the new pool.';});
+function fluidStroke(points,kind='dig',radius=doc.settings.digRadius){if(!runtime?.experimentalFluid)return;let changed=false;for(const [x,y] of points){const [l,r]=doc.bounds.x,[b,t]=doc.bounds.y;if(x<l||x>r||y<b||y>t)continue;changed=runtime[kind](x,y,radius)||changed;}if(changed)view.reshape();else if(kind==='fill')report('No fill applied (occupied by water or already solid).');}
+for(const [id,key] of [['fluid-open','tunnel'],['fluid-skylight','skylight']])$(id).onclick=()=>attempt(()=>{if(!runtime?.experimentalFluid||doc.id!=='fluid-cave-course')return;fluidStroke(FLUID_CAVE_STAMPS[key].map(p=>p.slice(0,2)),'dig',FLUID_CAVE_STAMPS[key][0][2]);setPlaying(true);});
+for(const [id,key] of [['fluid-source','spring'],['fluid-drain','drain']])$(id).onclick=()=>attempt(()=>{const b=runtime?.experimentalFluid?.domain.boundaries.get(key);if(!b)return;runtime.setBoundaryOpen(key,!b.enabled);syncFluidButtons();setPlaying(true);});
 $('soft-ground-course').onclick=()=>attempt(()=>{commit(createSoftGroundCourse());$('hint').textContent='Soft-ground course · Explore to leave ruts in mud, snow and sand · Reset clears the simulation.';});
 $('apply-look').onclick=()=>attempt(()=>commit({...doc,appearance:{theme:$('theme').value,density:Number($('density').value),depth:Number($('depth').value),foreground:$('foreground').checked,textures:$('textures').checked}}));
 $('apply-environment').onclick=()=>attempt(()=>commit({...doc,environment:{surface:$('physical-surface').value,windSpeed:Number($('wind-speed').value),windHeading:Number($('wind-heading').value)}}));
@@ -50,18 +56,20 @@ $('camera-home').onclick=()=>camera.set(.5,1);
 const toolHints={select:'Tap an object to select · drag to move at its existing depth.',navigate:'Drag to pan · use zoom buttons, slider or mouse wheel.',terrain:'Tap to add or change a terrain control point.',dig:'Drag to carve soil · one undo per stroke.',fill:'Drag to add soil · one undo per stroke.',rock:'Tap to place the chosen library asset.',surface:'Tap to paint a physical surface interval.', 'break-ice':'Simulate, then tap a frozen pond to open a breach.',ripple:'Touch, drag or hold on water to create ripples. Does not edit the world.'};
 $('tool').addEventListener('change',()=>{rippleGesture?.cancel();interaction?.cancel();if(!playing&&!traversing)$('hint').textContent=toolHints[editor.tool()]??'Tap the cross-section to edit.';});
 interaction=mountWorldInteraction({canvas:view.renderer.domElement,view,editor,getDoc:()=>doc,mode:()=>traversing?'explore':playing?'simulate':'edit',loading:()=>loading,camera,report,
- simulate(x,y,mode){if(mode==='explore'){view.splash(x);return;}if(editor.tool()==='break-ice'){view.breakIce(x);return;}if(editor.tool()==='dig'){if(runtime.dig(x,y,editor.digRadius()))view.reshape();}else view.splash(x);}
+ liveBrush:()=>!!runtime?.experimentalFluid&&playing&&['dig','fill'].includes(editor.tool()),
+ simulateStroke(points){fluidStroke(points,editor.tool(),editor.digRadius());},
+ simulate(x,y,mode){if(mode==='explore'){view.splash(x);return;}if(editor.tool()==='break-ice'){view.breakIce(x);return;}if(editor.tool()==='dig'){if(runtime.dig(x,y,editor.digRadius()))view.reshape();}else if(runtime.experimentalFluid&&editor.tool()==='fill')fluidStroke([[x,y]],'fill',editor.digRadius());else view.splash(x,0,1,y);}
 });
 // Existing distance/hold gesture owns the pointer in capture phase, before editor tools.
 const rippleControls={enabled:true};
-rippleGesture=bindRippleGesture(view.renderer.domElement,rippleControls,event=>!loading&&!traversing&&editor.tool()==='ripple'?view.pickWater(event):null,(p,strength)=>view.splash(p.x,p.z,strength));
+rippleGesture=bindRippleGesture(view.renderer.domElement,rippleControls,event=>!loading&&!traversing&&editor.tool()==='ripple'?view.pickWater(event):null,(p,strength)=>view.splash(p.x,p.z,strength,p.y));
 startFrameLoop(view.renderer,(dt,now)=>{
   rippleGesture.update(dt);
   if(traversing)view.updateInput();
   if(playing)fixed.advance(dt,step=>{runtime.step(step);if(traversing)view.stepTraversal(step);});
   if(traversing)view.flushTerrainContacts();
   view.render(dt);
-  if(now-readAt>200){readAt=now;const l=runtime.water.ledger;$('status').textContent=(traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³ · Cavities '+l.cavities.toFixed(3)+' m³ · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL'+(traversing?' · '+(view.surfaceReading()??''):'')+' · Ripples '+view.activeRipples+' · Tracks '+runtime.getSurfaceContactStats().stamps+(view.iceReading()?' · '+view.iceReading():'');}
+  if(now-readAt>200){readAt=now;const l=runtime.water.ledger;$('status').textContent=(traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³'+(runtime.experimentalFluid?' · FLUID · '+runtime.experimentalFluid.fluid.particles.length+' particles':' · Cavities '+l.cavities.toFixed(3)+' m³')+' · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL'+(traversing?' · '+(view.surfaceReading()??''):'')+' · Ripples '+view.activeRipples+' · Tracks '+runtime.getSurfaceContactStats().stamps+(view.iceReading()?' · '+view.iceReading():'');}
 });
 document.body.dataset.ready='true';
 onLeave(()=>{rippleGesture.dispose();interaction.dispose();view.renderer.setAnimationLoop(null);view.dispose();});

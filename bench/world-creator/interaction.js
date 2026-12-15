@@ -3,7 +3,7 @@
 import {assetDragPosition,extendBrushStroke} from './edit-commands.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const DRAG=Object.freeze({threshold:5,brushShare:.45,wheelZoom:.0015});
-export function mountWorldInteraction({canvas,view,editor,getDoc,mode,loading,camera,simulate,report}){
+export function mountWorldInteraction({canvas,view,editor,getDoc,mode,loading,camera,simulate,report,liveBrush=()=>false,simulateStroke=()=>{}}){
  let active=null;
  const edit=()=>mode()==='edit';
  function restore(a){if(a?.asset)view.previewAsset(a.asset.id,a.asset.position);}
@@ -18,6 +18,7 @@ export function mountWorldInteraction({canvas,view,editor,getDoc,mode,loading,ca
     const asset=view.pickAsset(e);editor.selectObject(asset?.id??'');
     if(asset){const p=view.pick(e,asset.position[2]);if(p)a.asset={...asset,offset:[asset.position[0]-p[0],asset.position[1]-p[1]]};}
    }else if(edit()&&['dig','fill'].includes(tool)){const p=view.pick(e);if(p)a.stroke=[p];}
+   else if(a.mode==='simulate'&&liveBrush()){const p=view.pick(e);if(p){a.liveStroke=[p];simulateStroke([p]);}}
   }catch(error){cancel();report(error.message);}
  }
  function move(e){
@@ -28,6 +29,7 @@ export function mountWorldInteraction({canvas,view,editor,getDoc,mode,loading,ca
    if(a.pan!==undefined){const w=Math.max(1,canvas.clientWidth);camera.set(clamp(a.pan-(e.clientX-a.x)/w/camera.zoom(),0,1),camera.zoom());}
    else if(a.asset&&a.moved){const p=view.pick(e,a.asset.position[2]);if(p){a.destination=assetDragPosition(getDoc(),a.asset.position,p[0]+a.asset.offset[0],p[1]+a.asset.offset[1]);view.previewAsset(a.asset.id,a.destination);}}
    else if(a.stroke){const p=view.pick(e);if(p)extendBrushStroke(a.stroke,p,Math.max(getDoc().settings.cell,editor.digRadius()*DRAG.brushShare));}
+   else if(a.liveStroke){const p=view.pick(e);if(p){const n=a.liveStroke.length;extendBrushStroke(a.liveStroke,p,Math.max(getDoc().settings.cell,editor.digRadius()*DRAG.brushShare));if(a.liveStroke.length>n){simulateStroke(a.liveStroke.slice(n));a.liveStroke=[a.liveStroke.at(-1)];}}}
   }catch(error){cancel();report(error.message);}
  }
  function up(e){
@@ -36,6 +38,7 @@ export function mountWorldInteraction({canvas,view,editor,getDoc,mode,loading,ca
   try{
    if(a.asset){restore(a);if(a.destination&&a.destination.some((v,i)=>v!==a.asset.position[i]))editor.moveAsset(a.asset.id,a.destination[0],a.destination[1]);return;}
    if(a.mode==='edit'&&['select','navigate'].includes(a.tool))return;
+   if(a.liveStroke)return;
    if(a.stroke){const p=view.pick(e);if(p)extendBrushStroke(a.stroke,p,Math.max(getDoc().settings.cell,editor.digRadius()*DRAG.brushShare),{end:true});editor.stroke(a.stroke);return;}
    if(a.moved)return;
    const p=view.pick(e);if(!p)return;const [x,y]=p,doc=getDoc();
