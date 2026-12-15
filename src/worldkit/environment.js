@@ -41,7 +41,7 @@ export function createEnvironmentQueries({document,bed,soil,sample}){
  function queryEnvironment(x,y,z=0){
   if(![x,y,z].every(Number.isFinite))throw Error('Invalid environment coordinates');
   const medium=sample(x,y,z),surface=surfaceAt(x,z);
-  return {...medium,surface,gravity:[0,-document.settings.gravity,0],wind:medium.medium==='air'?wind:null,current:medium.medium==='water'?[medium.flow??0,0,0]:null};
+  return {...medium,surface,gravity:[0,-document.settings.gravity,0],wind:medium.medium==='air'?wind:null,current:medium.medium==='water'?(medium.current??[medium.flow??0,0,0]):null};
  }
  return {materialAt,surfaceAt,queryEnvironment,environment:options,wind};
 }

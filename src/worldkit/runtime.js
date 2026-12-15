@@ -3,6 +3,7 @@ import {validateWorldDocument,createHeightProfile} from './document.js';
 import {createEnvironmentQueries} from './environment.js';
 import {createSectionContacts} from './surface-contacts.js';
 import {airDragForce} from './air-forces.js';
+import {createExperimentalWorldFluid} from './experimental-fluid-runtime.js';
 // The runtime owns derived simulation state; it never mutates the authored document.
 export function createWorldRuntime(document) {
   const doc=validateWorldDocument(document),s=doc.settings,[left,right]=doc.bounds.x,[bottom,top]=doc.bounds.y;
@@ -10,7 +11,19 @@ export function createWorldRuntime(document) {
   const soil=createSoil({origin:[left,bottom],size:[Math.round((right-left)/s.cell),Math.round((top-bottom)/s.cell)],cell:s.cell,heightAt});
   for(const [x,y,r] of doc.digs)soil.dig(x,y,r);
   for(const stamp of doc.sculpt??[])soil[stamp.kind](...stamp.disc);
-  const bed=createBedProfile(soil,top),water=createWaterSection({thickness:s.thickness,gravity:s.gravity}),parts=new Map();
+  const bed=createBedProfile(soil,top);
+  if(doc.waterBackend==='experimental-fluid'){
+    const water=createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors:doc.fluidAnchors??{}});
+    const api={soil,bed,water,experimentalFluid:water,parts:new Map(),drawParts:[],heightAt,
+      step:water.step,dig:water.dig,fill:water.fill,sample:water.sample,
+      setBoundaryOpen(id,open){const authored=doc.boundaries.find(b=>b.id===id),b=water.domain.boundaries.get(id);if(!authored||!b)throw Error('Unknown fluid boundary '+id);b.rate=authored.rate;b.enabled=!!open;b.carry=0;return b.enabled;},
+      splash(x,y,strength=1){if(![x,y,strength].every(Number.isFinite)||strength<=0)return false;const d=water.domain,f=water.fluid,[gx,gy]=d.toGrid(x,y),radius=2.2,kick=1.6/f.cell;let touched=false;for(const p of f.particles){const dx=p.x-gx,dy=p.y-gy,r=Math.hypot(dx,dy);if(r>=radius)continue;const w=(1-r/radius)*Math.min(strength,3);p.vx+=dx/Math.max(r,.35)*kick*w;p.vy-=kick*w;touched=true;}if(touched){water.effects.rebuild();water.effects.deposit(gx,gy,radius,Math.min(strength,1));}return touched;},
+      // Soft-ground contact editing and legacy height-only buoyancy are not enabled here.
+      queueSurfaceContact:()=>false,flushSurfaceContacts:()=>0,surfaceDepressionAt:()=>0,getSurfaceContactStats:()=>({stamps:0,batches:0,pending:0})};
+    Object.assign(api,createEnvironmentQueries({document:doc,bed,soil,sample:api.sample}));
+    return Object.assign(api,{airDragForce:options=>airDragForce({...options,wind:api.wind})});
+  }
+  const water=createWaterSection({thickness:s.thickness,gravity:s.gravity}),parts=new Map();
   for(const w of doc.water.filter(w=>w.kind!=='reach')){
     const options={id:w.id,x:w.x,level:w.level,bedAt:bed.bedAt};
     if(w.kind==='sea'&&w.swell!==undefined)options.swell=w.swell;

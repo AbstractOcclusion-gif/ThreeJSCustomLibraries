@@ -23,6 +23,7 @@ const pair=(v,label)=>{if(!Array.isArray(v)||v.length!==2||!v.every(Number.isFin
 const list=(v,max,label)=>{if(!Array.isArray(v)||v.length>max)fail('Invalid '+label);return v;};
 export function validateWorldDocument(doc) {
   if(!doc||doc.schemaVersion!==WORLD_SCHEMA_VERSION)fail('Unsupported world schema');
+  if(doc.waterBackend!==undefined&&!['legacy','experimental-fluid'].includes(doc.waterBackend))fail('Unknown water backend');
   if(typeof doc.id!=='string'||!doc.id||!Number.isSafeInteger(doc.seed))fail('Invalid world id or seed');
   const [left,right]=pair(doc.bounds?.x,'X bounds'),[bottom,top]=pair(doc.bounds?.y,'Y bounds'),s=doc.settings;
   if(!s)fail('Missing settings');
@@ -57,6 +58,11 @@ export function validateWorldDocument(doc) {
     else {range(l.at,left,right,'Spill x');range(l.sill,bottom,top,'Sill');if(![-1,1].includes(l.direction))fail('Invalid spill direction');}
   }
   for(const b of list(doc.boundaries,WORLD_LIMITS.parts,'boundaries')){claim(b);if(!['source','sink'].includes(b.kind)||!byId.has(b.target)||byId.get(b.target).kind==='sea')fail('Invalid source/sink target');range(b.rate,0,100,'Flow rate');range(b.open,0,1,'Opening');}
+  if(doc.waterBackend==='experimental-fluid'){
+    if(doc.water.some(w=>w.kind!=='basin'||w.ice?.frozen)||doc.links.length)fail('Experimental fluid currently supports finite ponds only');
+    const anchors=doc.fluidAnchors??{};if(!anchors||typeof anchors!=='object'||Array.isArray(anchors))fail('Invalid fluid anchors');
+    for(const b of doc.boundaries){const a=Object.hasOwn(anchors,b.id)?anchors[b.id]:null;if(!a)fail('Explicit fluid source/drain coordinates required: '+b.id);range(a.x,left,right,'Fluid anchor x');range(a.y,bottom,top,'Fluid anchor y');range(a.radius,s.cell/2,3,'Fluid anchor radius');}
+  }
   for(const o of list(doc.objects,WORLD_LIMITS.objects,'assets')){claim(o);if(typeof o.assetId!=='string'||!o.assetId||!Array.isArray(o.position)||o.position.length!==3||!o.position.every(Number.isFinite)||!o.params||typeof o.params!=='object'||Array.isArray(o.params))fail('Invalid asset');if(o.assetId.startsWith('imported.')&&!modelIds.has(o.assetId))fail('Missing embedded model '+o.assetId);range(o.position[0],left,right,'Asset x');range(o.position[1],bottom,top,'Asset y');range(o.position[2],-100,100,'Asset z');}
   return doc;
 }
