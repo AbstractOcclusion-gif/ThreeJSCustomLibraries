@@ -15,8 +15,8 @@ export function view(canvas){
   const {f,soil,domain,fx}=e,h=f.cell,z=mode==='perspective'?depth:0
   const w=canvas.clientWidth,H=canvas.clientHeight,dpr=Math.min(devicePixelRatio,preset==='eco'?1:preset==='mobile'?1.25:2)
   const id=[w,H,dpr,z,mode,wire,domain.terrainVersion].join()
-  if(key!==id||prev!==e){
-   prev=e;key=id;canvas.width=w*dpr;canvas.height=H*dpr;ctx.scale(dpr,dpr)
+  if(key!==id||prev!==e.domain){
+   prev=e.domain;key=id;canvas.width=w*dpr;canvas.height=H*dpr;ctx.scale(dpr,dpr)
    scale=Math.min(w/13.25,H/9.3);cx=w/2-z*.12*scale;cy=H/2+z*.2*scale
    mesh=contour(soil)
    const face=new Path2D(),wall=new Path2D(),rim=new Path2D()
