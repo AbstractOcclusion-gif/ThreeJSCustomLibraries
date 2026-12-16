@@ -1,3 +1,4 @@
+import {pacing} from './pacing.mjs'
 import {comparison} from './gate-view.mjs'
 import {volumeView} from './ray.mjs'
 import {readings} from './measure.mjs'
@@ -5,6 +6,19 @@ import {diffuse} from './viscosity.mjs'
 import {experiment} from './experiment.mjs'
 import {view} from './view.mjs'
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),classic=view(canvas),volume=volumeView(canvas)
+const meter=pacing($('profile'),$('test'),$('hud'),$('report'))
+$('profile').onchange=()=>{meter.reset();dirty=true}
+$('test').onclick=()=>{
+ if(meter.testing){meter.reset();return}
+ run(true)
+ const name=$('scene').value==='creature'?$('species').value:$('scene').value
+ meter.start([name,$('cell').value+' m',$('camera').value,canvas.clientWidth+'×'+canvas.clientHeight].join(' · '))
+}
+document.addEventListener('visibilitychange',()=>{
+ meter.reset();lastFrame=performance.now();owed=0;dirty=true
+ if(document.hidden&&e?.rig?.free)e.rig.grip=null
+})
+document.addEventListener('input',()=>{if(meter.testing)meter.reset()})
 let display=classic,renderInfo=null
 let openedAt=0,e,running=false,cursor=null,last=null,owed=0,ms=0,fps=0,dirty=true,lastFrame=performance.now(),stats=0
 let pulling=null,charging=false,previousScene=null
@@ -33,7 +47,7 @@ for(const id of layers)$(id).onchange=()=>dirty=true
 function setRate(value){
  for(const id of ['spring','drain']){$(id).value=value;$(id).oninput()}
 }
-function run(on){running=on;$('play').textContent=on?'Ⅱ Pause':'▶ Run';owed=0;dirty=true}
+function run(on){meter.reset();lastFrame=performance.now();running=on;$('play').textContent=on?'Ⅱ Pause':'▶ Run';owed=0;dirty=true}
 function reset(){
  pulling=null;charging=false;run(false);openedAt=0;cursor=last=null;ms=0
  if(isGate()){gates.reset();return}
@@ -151,7 +165,7 @@ canvas.onpointerdown=ev=>{if(isGate())return;canvas.setPointerCapture(ev.pointer
 canvas.onpointermove=stroke
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{if(e?.rig?.free)e.rig.grip=null;if(pulling)pulling.target=null;pulling=null;last=cursor=null;dirty=true}
 canvas.onpointerleave=()=>{cursor=null;dirty=true}
-window.onresize=()=>dirty=true
+window.onresize=()=>{meter.reset();dirty=true}
 function metrics(saddles){
  const f=e.f,left=f.particles.filter(p=>p.x*f.cell<6).length*f.unit
  let speed=0,pressure=0
@@ -176,6 +190,7 @@ function metrics(saddles){
  'Bubbles':e.fx.air.length,'Spray':e.fx.spray.length,'Bursts':e.fx.impacts,...($('scene').value==='cave'?{'Low basin m³':fmt(f.particles.filter(e.inBasin).length*f.unit)}:{}),'Particles':f.particles.length,'Saddles':saddles,'Step':fmt(ms)+' ms','FPS':running?Math.round(fps):'Paused'}).map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')
 }
 function frame(now){
+ if(document.hidden){requestAnimationFrame(frame);return}
  const dt=Math.max(.001,(now-lastFrame)/1000);lastFrame=now;fps=.92*fps+.08/dt
  if(isGate()){
   if(running){
@@ -193,17 +208,20 @@ function frame(now){
   requestAnimationFrame(frame);return
  }
  e.spring.rate=cfg.spring;e.drain.rate=cfg.drain
+ const started=performance.now(),before=e.time
  if(running){
   owed=Math.min(owed+dt*cfg.speed,6*e.f.dt)
   while(owed>=e.f.dt){tick();owed-=e.f.dt}
  }
  if(running||dirty){
+  const drawing=performance.now(),preset=meter.tier()
   const camera=$('camera').value,aim=e.job?{xy:[e.job.x,e.job.y],r:e.job.r}:cursor
   if(e.rig?.free)e.rig.overlay=$('hulls').checked
   display=camera==='volume'?volume:classic
-  renderInfo=display===volume?display.paint(e,{ ...cfg,air:$('air').checked,wetness:$('wetness').checked,streaks:$('streaks').checked,foamStrength:$('froth').checked?cfg.foamStrength:0,quality:+$('quality').value},$('wire').checked,aim):null
-  const count=renderInfo?renderInfo.saddles:display.paint(e,camera,$('wire').checked,aim)
-  if(dirty||now-stats>160){metrics(count);stats=now}
+  renderInfo=display===volume?display.paint(e,{ ...cfg,preset,air:$('air').checked,wetness:$('wetness').checked,streaks:$('streaks').checked,foamStrength:$('froth').checked?cfg.foamStrength:0,quality:+$('quality').value},$('wire').checked,aim):null
+  const count=renderInfo?renderInfo.saddles:display.paint(e,camera,$('wire').checked,aim,preset)
+  if(running)meter.sample(dt,e.time-before,drawing-started,performance.now()-drawing,cfg.speed,display===volume)
+  if(now-stats>350||!running){metrics(count);stats=now}
   dirty=false
  }
  requestAnimationFrame(frame)
