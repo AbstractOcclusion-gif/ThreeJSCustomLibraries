@@ -1,14 +1,16 @@
+import {shadeWater,paintTracers} from './water-look.mjs'
 // Orthographic cutaway. Cache the first solid hit per ray. Each water sample
 // behind that hit is occluded, including at a newly excavated ceiling.
 import {liquidField} from './volume.mjs'
 import {contour} from './contour.mjs'
 export function volumeView(canvas){
  const ctx=canvas.getContext('2d'),buffer=document.createElement('canvas'),b=buffer.getContext('2d')
- let cutX=0,cutY=0,lastSoil,version,key,previous,paths,base,frame,cx,cy,scale,saddles,rendered=-1,field,lastWire
+ let wall,cutX=0,cutY=0,lastSoil,version,key,previous,paths,base,frame,cx,cy,scale,saddles,rendered=-1,field,lastWire
  const pick=event=>{const box=canvas.getBoundingClientRect();return [6-cutX+(event.clientX-box.left-cx)/scale,4-cutY-(event.clientY-box.top-cy)/scale]}
  const screen=(x,y)=>[cx+scale*(x+cutX-6),cy+scale*(4-y-cutY)]
  function paint(e,opts,wire,cursor){
   const start=performance.now(),{f,soil}=e,W=canvas.clientWidth,H=canvas.clientHeight
+  const look={air:true,streaks:true,wetness:true,foamStrength:1,clarity:1,...opts}
   const yaw=opts.yaw,pitch=opts.pitch,D=f.thickness,near=opts.slice*D
   cutX=yaw*near;cutY=pitch*near
   const id=[W,H,yaw,pitch,near,opts.quality].join('/')
@@ -29,6 +31,7 @@ export function volumeView(canvas){
    buffer.width=Math.round(W*ratio);buffer.height=Math.round(H*ratio)
    frame=b.createImageData(buffer.width,buffer.height)
    base=new Uint8ClampedArray(frame.data.length)
+   wall=new Int32Array(buffer.width*buffer.height).fill(-1)
    paths=new Uint8Array(buffer.width*buffer.height*2)
    lastSoil=soil.field.slice()
   }
@@ -50,13 +53,14 @@ export function volumeView(canvas){
    for(let j=0,n=0;j<buffer.height;j++)for(let i=0;i<buffer.width;i++,n++){
     const X=6+(i*W/buffer.width-cx)/scale,Y=4-(j*H/buffer.height-cy)/scale
     if(X<x1||X>x2||Y<y1||Y>y2)continue
+    wall[n]=-1
     let r=10,g=26,blue=38,from=steps,to=steps
     for(let z=Math.floor(near/D*steps);z<steps;z++){
      const d=(z+.5)*D/steps,x=X-yaw*d,y=Y-pitch*d
      if(x<=0||x>=12||y<=0||y>=8)continue
      if(from===steps)from=z
      if(soil.isGround(x,y)){
-      to=z
+      to=z;wall[n]=e.fx.index(x/f.cell,(8-y)/f.cell)
       const edge=soil.valueAt(x,y)<.043
       const strata=4*Math.sin(16*y+2*Math.sin(x*2))+2*Math.sin(33*y+x)
       const light=(z===from?0:26)*(1-d/D)+strata+7*y
@@ -72,6 +76,12 @@ export function volumeView(canvas){
   }
   const out=frame.data
   out.set(base)
+  if(look.wetness)for(let n=0;n<wall.length;n++){
+   const k=wall[n]
+   if(k<0||!e.fx.wet[k])continue
+   const wet=e.fx.wet[k],i=n*4
+   out[i]*=1-.46*wet;out[i+1]*=1-.23*wet;out[i+2]+=wet*8
+  }
   const dz=D/steps,ds=dz*Math.hypot(1,yaw,pitch)
   // Only march the projected bounding rectangle of supported liquid.
   let left=w,right=0,top=h,bottom=0
@@ -79,15 +89,15 @@ export function volumeView(canvas){
    left=Math.min(left,p.x*2);right=Math.max(right,p.x*2)
    top=Math.min(top,p.y*2);bottom=Math.max(bottom,p.y*2)
   }
-  const i0=Math.max(0,Math.floor((cx+scale*((left-4)*step-6+Math.min(0,yaw*D)))*buffer.width/W))
-  const i1=Math.min(buffer.width,Math.ceil((cx+scale*((right+4)*step-6+Math.max(0,yaw*D)))*buffer.width/W))
-  const j0=Math.max(0,Math.floor((cy+scale*((top-4)*step-4-pitch*D))*buffer.height/H))
-  const j1=Math.min(buffer.height,Math.ceil((cy+scale*((bottom+4)*step-4))*buffer.height/H))
+  const i0=Math.max(0,Math.floor((cx+scale*((left-7)*step-6+Math.min(0,yaw*D)))*buffer.width/W))
+  const i1=Math.min(buffer.width,Math.ceil((cx+scale*((right+7)*step-6+Math.max(0,yaw*D)))*buffer.width/W))
+  const j0=Math.max(0,Math.floor((cy+scale*((top-7)*step-4-pitch*D))*buffer.height/H))
+  const j1=Math.min(buffer.height,Math.ceil((cy+scale*((bottom+7)*step-4))*buffer.height/H))
   for(let j=j0;j<j1;j++)for(let i=i0,n=j*buffer.width+i;i<i1;i++,n++){
    const end=paths[2*n+1],first=paths[2*n]
    if(first>=end)continue
    const x0=(6+(i*W/buffer.width-cx)/scale)/step,y0=(4+(j*H/buffer.height-cy)/scale)/step
-   let length=0,light=0,rim=0,grid=0,foam=0
+   let length=0,light=0,rim=0,grid=0,foam=0,fall=0,sediment=0,bend=0,jet=0
    for(let z=first;z<end;z++){
     const x=x0-yaw*(z+.5)*dz/step,y=y0+pitch*(z+.5)*dz/step
     if(x<0||y<0||x>=w-1||y>=h-1)continue
@@ -103,28 +113,41 @@ export function volumeView(canvas){
      light=Math.max(0,(.35*gx+.92*gy+.15*gz)/norm)*Math.max(0,Math.min(1,(norm-.08)*5))
      rim=Math.min(1,norm*2)*.55
      const cell=(iy>>1)*f.nx+(ix>>1)
-     foam=Math.min(1,e.fx.foam[cell])*Math.min(1,norm*3)
+     const foamField=e.fx.foam,fx=e.fx
+     // Interpolate at cell centres to avoid a checkerboard of bright cells.
+     const X=x*.5-.5,Y=y*.5-.5,I=Math.floor(X),J=Math.floor(Y),U=X-I,V=Y-J,K=J*f.nx+I
+     const F=(foamField[K]*(1-U)+foamField[K+1]*U)*(1-V)+(foamField[K+f.nx]*(1-U)+foamField[K+f.nx+1]*U)*V
+     foam=look.foamStrength*F*Math.min(1,norm*2.8+.32)
+     const down=(fx.vy[K]*(1-U)+fx.vy[K+1]*U)*(1-V)+(fx.vy[K+f.nx]*(1-U)+fx.vy[K+f.nx+1]*U)*V
+     fall=look.streaks?Math.min(1,Math.max(0,(down*f.cell-1.2)/2.8)):0
+     light*=1-.7*fall
+     sediment=fx.sediment[cell]
+     const wave=Math.min(1,fx.ripple[cell])
+     light=Math.min(1,light+wave*.4)
+     bend=gx/norm+.4*wave
      if(wire&&(u<.12||v<.12))grid=34
     }
+    if(look.streaks)jet+=alpha*Math.max(0,Math.min(1,(e.fx.vy[(iy>>1)*f.nx+(ix>>1)]*f.cell-1.6)/2.6))
     length+=alpha*ds
    }
    if(!length)continue
-   const k=n*4,t=Math.exp(-1.5*length),glint=light**7*61+rim*40+grid+foam*102
-   out[k]=base[k]*t+5+light*25+glint
-   out[k+1]=base[k+1]*t+108*(1-t)+light*92+glint
-   out[k+2]=base[k+2]*t+167*(1-t)+light*54+glint
+   // Fast sheets span several rays. Blend their shading over the
+   // full occupied distance to suppress slice-to-slice brightness jumps.
+   const flowing=Math.min(1,jet*ds/length)
+   light=light*(1-flowing)+.19*flowing
+   rim*=1-.8*flowing
+   fall=flowing*.85+.15*fall
+   shadeWater(out,base,paths,n,buffer.width,length,light,rim,foam,fall,sediment,grid,bend,look.clarity)
   }
   b.putImageData(frame,0,0);ctx.drawImage(buffer,0,0,W,H)
-  ctx.fillStyle='#ddffffbb'
-  for(const p of e.fx.spray){
-   const z=p.z+D/2
-   if(z<near)continue
-   const x=p.x*f.cell,y=8-p.y*f.cell
-   if(soil.isGround(x,y))continue
-   const [sx,sy]=screen(x+yaw*z-cutX,y+pitch*z-cutY)
-   const ix=Math.floor(sx*buffer.width/W),iy=Math.floor(sy*buffer.height/H)
-   if(ix>=0&&iy>=0&&ix<buffer.width&&iy<buffer.height&&paths[2*(iy*buffer.width+ix)+1]*dz>=z)ctx.fillRect(sx,sy,1.6,1.6)
+  function project(x,y,z){
+   if(z<near||f.blocked(x,y))return null
+   const pos=screen(x*f.cell+yaw*z-cutX,8-y*f.cell+pitch*z-cutY)
+   const ix=Math.floor(pos[0]*buffer.width/W),iy=Math.floor(pos[1]*buffer.height/H)
+   if(ix<0||iy<0||ix>=buffer.width||iy>=buffer.height||paths[2*(iy*buffer.width+ix)+1]*dz<z)return null
+   return pos
   }
+  paintTracers(ctx,e,look,project,scale)
   for(const entry of [e.spring,e.drain,cursor]){
    if(!entry)continue
    const brush=entry===cursor
