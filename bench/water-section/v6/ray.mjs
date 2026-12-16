@@ -1,3 +1,4 @@
+import {paintBodies} from './body-view.mjs'
 import {shadeWater,paintTracers} from './water-look.mjs'
 // Orthographic cutaway. Cache the first solid hit per ray. Each water sample
 // behind that hit is occluded, including at a newly excavated ceiling.
@@ -148,6 +149,7 @@ export function volumeView(canvas){
    return pos
   }
   paintTracers(ctx,e,look,project,scale)
+  paintBodies(ctx,e.rig,screen,scale)
   for(const entry of [e.spring,e.drain,cursor]){
    if(!entry)continue
    const brush=entry===cursor
