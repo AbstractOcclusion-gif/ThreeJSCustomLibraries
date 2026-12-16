@@ -1,3 +1,4 @@
+import {threadedView} from './worker-view.mjs'
 import {pacing} from './pacing.mjs'
 import {comparison} from './gate-view.mjs'
 import {volumeView} from './ray.mjs'
@@ -25,6 +26,7 @@ document.addEventListener('visibilitychange',()=>{
 })
 document.addEventListener('input',()=>{if(meter.testing)meter.reset()})
 let display=classic,renderInfo=null
+let thread=null,workerCost=0,lastPaint=0,lastSimPaint=0,manualSteps=0,workerFailed=false
 let tabletDam=false
 let openedAt=0,e,running=false,cursor=null,last=null,owed=0,ms=0,fps=0,dirty=true,lastFrame=performance.now(),stats=0
 let pulling=null,charging=false,previousScene=null
@@ -53,8 +55,9 @@ for(const id of layers)$(id).onchange=()=>dirty=true
 function setRate(value){
  for(const id of ['spring','drain']){$(id).value=value;$(id).oninput()}
 }
-function run(on){meter.reset();lastFrame=performance.now();running=on;$('play').textContent=on?'Ⅱ Pause':'▶ Run';owed=0;dirty=true}
+function run(on){lastPaint=performance.now();lastSimPaint=e?.time||0;meter.reset();lastFrame=performance.now();running=on;$('play').textContent=on?'Ⅱ Pause':'▶ Run';owed=0;dirty=true}
 function reset(){
+ thread?.close();thread=null;workerCost=manualSteps=lastSimPaint=0;lastPaint=performance.now()
  pulling=null;charging=false;run(false);openedAt=0;cursor=last=null;ms=0
  volume.hide()
  if(isGate()){gates.reset();return}
@@ -66,6 +69,22 @@ function reset(){
  const model=animal?{...Wormer.factory(family),family}:null
  e=experiment(scene,+$('cell').value,model)
  if(tabletDam&&scene==='dam')e.f.dt=1/96
+ const code=$('solverCode')?.textContent
+ $('thread').disabled=!!e.rig||!code
+ $('sleep').disabled=!!e.rig
+ if(!e.rig&&code&&$('thread').checked){
+  try{
+   thread=threadedView(code,scene,e,(cost,steps)=>{
+    dirty=true;workerCost+=cost
+    if(steps)ms=cost/steps
+    $('msg').textContent=e.status
+   },()=>{
+    workerFailed=true;$('thread').checked=false;reset()
+    $('msg').textContent='Worker unavailable. Scene reset on main thread.'
+   })
+   e=thread.view
+  }catch{workerFailed=true;$('thread').checked=false}
+ }
  if(animal)e.rig.creator=Wormer.mountWormer(family)
  const falls=scene==='falls',rig=e.rig
  if(rig||previousScene==='snail'||previousScene==='bodies')setRate(0)
@@ -121,10 +140,12 @@ function damTrial(tablet){
   $(id).value=value;$(id).oninput()
  }
  run(true)
- meter.start(()=>[tablet?'Tablet':'Reference',rendererName(),e.f.nx+'×'+e.f.ny,
+ meter.start(()=>[tablet?'Tablet':'Reference',thread?'Worker':'Main',rendererName(),e.f.nx+'×'+e.f.ny,
   Math.round(1/e.f.dt)+' Hz',canvas.clientWidth+'×'+canvas.clientHeight].join(' · '),
   ()=>{openedAt=e.time;e.breach();dirty=true})
 }
+$('thread').onchange=()=>{workerFailed=false;reset()}
+$('sleep').onchange=()=>{dirty=true}
 $('tablet').onclick=()=>damTrial(true)
 $('reference').onclick=()=>damTrial(false)
 $('play').onclick=()=>run(!running)
@@ -148,7 +169,7 @@ $('drill').onclick=()=>{
  else e.drill(cfg.radius)
  run(true)
 }
-$('step').onclick=()=>{run(false);tick()}
+$('step').onclick=()=>{run(false);if(thread)manualSteps++;else tick()}
 $('waterGL').onchange=$('gpu').onchange=$('temporal').onchange=()=>{volume.hide();dirty=true;meter.reset()}
 $('quality').onchange=$('camera').onchange=$('wire').onchange=()=>dirty=true
 function tick(){
@@ -221,7 +242,7 @@ function metrics(saddles){
 }
 function frame(now){
  if(document.hidden){requestAnimationFrame(frame);return}
- const dt=Math.max(.001,(now-lastFrame)/1000);lastFrame=now;fps=.92*fps+.08/dt
+ const dt=Math.max(.001,(now-lastFrame)/1000);lastFrame=now;if(!thread)fps=.92*fps+.08/dt
  if(isGate()){
   if(running){
    owed=Math.min(owed+dt,6*gates.dt)
@@ -238,12 +259,20 @@ function frame(now){
   requestAnimationFrame(frame);return
  }
  e.spring.rate=cfg.spring;e.drain.rate=cfg.drain
+ cfg.sleep=$('sleep').checked&&!e.rig
  const started=performance.now(),before=e.time
  if(running){
   owed=Math.min(owed+dt*cfg.speed,6*e.f.dt)
-  while(owed>=e.f.dt){tick();owed-=e.f.dt}
+  if(!thread)while(owed>=e.f.dt){tick();owed-=e.f.dt}
  }
- if(running||dirty){
+ if(thread){
+  const steps=running?Math.floor(owed/e.f.dt):manualSteps
+  if(thread.submit(steps,cfg)){
+   if(running)owed-=steps*e.f.dt
+   else manualSteps=0
+  }
+ }
+ if((running&&!thread)||dirty){
   const drawing=performance.now(),preset=meter.tier()
   const camera=$('camera').value,aim=e.job?{xy:[e.job.x,e.job.y],r:e.job.r}:cursor
   if(e.rig?.free)e.rig.overlay=$('hulls').checked
@@ -253,13 +282,21 @@ function frame(now){
   const count=renderInfo?renderInfo.saddles:display.paint(e,camera,$('wire').checked,aim,preset)
   const label=rendererName()+' · '+Math.round(1/e.f.dt)+' Hz'
   if($('backend').textContent!==label)$('backend').textContent=label
-  if(running)meter.sample(dt,e.time-before,drawing-started,performance.now()-drawing,cfg.speed,display===volume)
+  const {resting,regions,sleeping}=e.rest.stats
+  const mode=thread?'Worker':workerFailed?'Main fallback':'Main'
+  const note=mode+(e.rig?' · coupled body':cfg.sleep?' · '+sleeping+'/'+regions+' pools asleep · '+resting+' particles':' · sleep off')
+  if($('sleepInfo').textContent!==note)$('sleepInfo').textContent=note
+  const span=Math.max(.001,(now-lastPaint)/1000)
+  if(thread)fps=.92*fps+.08/span
+  if(running)meter.sample(thread?span:dt,thread?e.time-lastSimPaint:e.time-before,thread?workerCost:drawing-started,performance.now()-drawing,cfg.speed,display===volume)
+  lastPaint=now;lastSimPaint=e.time;workerCost=0
+  $('startup').hidden=true
   if(now-stats>350||!running){metrics(count);stats=now}
   dirty=false
  }
  requestAnimationFrame(frame)
 }
 if(typeof Wormer==='undefined'){
- const entry=$('scene').querySelector('[value=creature]');entry.disabled=true;entry.textContent='Creature pool · build with Wormer';$('scene').value='beam'
+ const entry=$('scene').querySelector('[value=creature]');entry.disabled=true;entry.textContent='Creature pool · build with Wormer';if($('scene').value==='creature')$('scene').value='dam'
 }
 reset();requestAnimationFrame(frame)
