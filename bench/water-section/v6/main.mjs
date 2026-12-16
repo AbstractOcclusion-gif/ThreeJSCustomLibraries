@@ -17,7 +17,7 @@ $('test').onclick=()=>{
  if(meter.testing){meter.reset();return}
  run(true)
  const name=$('scene').value==='creature'?$('species').value:$('scene').value
- meter.start([name,rendererName(),$('cell').value+' m',$('camera').value,canvas.clientWidth+'×'+canvas.clientHeight].join(' · '))
+ meter.start([name,rendererName(),Math.round(1/e.f.dt)+' Hz',$('cell').value+' m',$('camera').value,canvas.clientWidth+'×'+canvas.clientHeight].join(' · '))
 }
 document.addEventListener('visibilitychange',()=>{
  volume.hide();meter.reset();lastFrame=performance.now();owed=0;dirty=true
@@ -25,6 +25,7 @@ document.addEventListener('visibilitychange',()=>{
 })
 document.addEventListener('input',()=>{if(meter.testing)meter.reset()})
 let display=classic,renderInfo=null
+let tabletDam=false
 let openedAt=0,e,running=false,cursor=null,last=null,owed=0,ms=0,fps=0,dirty=true,lastFrame=performance.now(),stats=0
 let pulling=null,charging=false,previousScene=null
 const cfg={},gates=comparison(canvas)
@@ -64,6 +65,7 @@ function reset(){
  $('species').hidden=!animal
  const model=animal?{...Wormer.factory(family),family}:null
  e=experiment(scene,+$('cell').value,model)
+ if(tabletDam&&scene==='dam')e.f.dt=1/96
  if(animal)e.rig.creator=Wormer.mountWormer(family)
  const falls=scene==='falls',rig=e.rig
  if(rig||previousScene==='snail'||previousScene==='bodies')setRate(0)
@@ -103,7 +105,28 @@ function reset(){
  $('msg').textContent=''
 }
 $('hulls').onchange=()=>dirty=true
-$('species').onchange=$('reset').onclick=$('scene').onchange=$('cell').onchange=reset
+$('species').onchange=$('reset').onclick=reset
+$('scene').onchange=$('cell').onchange=()=>{tabletDam=false;reset()}
+// Match the speed ceiling of the reference grid (0.45 cells per tick).
+// The burst begins after shader warmup, so it is included in both measurements.
+function damTrial(tablet){
+ tabletDam=tablet
+ $('scene').value='dam'
+ $('cell').value=tablet?'.2':'.16'
+ $('camera').value='volume'
+ $('profile').value='mobile'
+ reset()
+ setRate(0)
+ for(const [id,value] of [['speed',.7],['gravity',9.8],['nu',0]]){
+  $(id).value=value;$(id).oninput()
+ }
+ run(true)
+ meter.start(()=>[tablet?'Tablet':'Reference',rendererName(),e.f.nx+'×'+e.f.ny,
+  Math.round(1/e.f.dt)+' Hz',canvas.clientWidth+'×'+canvas.clientHeight].join(' · '),
+  ()=>{openedAt=e.time;e.breach();dirty=true})
+}
+$('tablet').onclick=()=>damTrial(true)
+$('reference').onclick=()=>damTrial(false)
 $('play').onclick=()=>run(!running)
 $('open').onclick=()=>{
  if(e.rig?.free){for(const p of e.rig.bodies)p.vy=-4;run(true);return}
@@ -228,7 +251,7 @@ function frame(now){
   if(display!==volume&&renderInfo)volume.hide()
   renderInfo=display===volume?display.paint(e,{ ...cfg,preset,gpu:$('gpu').checked,temporal:$('temporal').checked,air:$('air').checked,wetness:$('wetness').checked,streaks:$('streaks').checked,foamStrength:$('froth').checked?cfg.foamStrength:0,quality:+$('quality').value},$('wire').checked,aim):null
   const count=renderInfo?renderInfo.saddles:display.paint(e,camera,$('wire').checked,aim,preset)
-  const label=rendererName()
+  const label=rendererName()+' · '+Math.round(1/e.f.dt)+' Hz'
   if($('backend').textContent!==label)$('backend').textContent=label
   if(running)meter.sample(dt,e.time-before,drawing-started,performance.now()-drawing,cfg.speed,display===volume)
   if(now-stats>350||!running){metrics(count);stats=now}
