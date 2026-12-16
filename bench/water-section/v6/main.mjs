@@ -20,6 +20,7 @@ function reset(){
  const scene=$('scene').value
  $('drag').value=scene==='vessels'?.45:0;$('drag').oninput()
  e=experiment(scene,+$('cell').value)
+ $('drill').textContent=scene==='tank'?'Raise floor':'Drill'
  $('open').disabled=scene==='tank'
  $('open').textContent={cave:'Open tunnel',dam:'Breach dam',vessels:'Connect bases',tank:'Sealed'}[scene]
  $('hint').textContent={cave:'Cut from the left pool to the empty shaft. Watch for the first drop beyond x = 7 m.',dam:'Break the wall near the floor. Arrival is measured at x = 6.5 m.',vessels:'Open a low passage and compare the two levels.',tank:'Watch for drift or add a spring and a drain.'}[scene]
@@ -28,11 +29,21 @@ function reset(){
 $('reset').onclick=$('scene').onchange=$('cell').onchange=reset
 $('play').onclick=()=>run(!running)
 $('open').onclick=()=>{if(!e.first)openedAt=e.time;e.breach();run(true)}
+$('drill').onclick=()=>{
+ if(!e.first)openedAt=e.time
+ if($('scene').value==='tank')e.plug(6,.6,cfg.radius)
+ else e.drill(cfg.radius)
+ run(true)
+}
 $('step').onclick=()=>{run(false);tick()}
 $('camera').onchange=$('wire').onchange=()=>dirty=true
 function tick(){
  const start=performance.now()
- diffuse(e.domain,cfg.nu);e.step(cfg);ms=ms ? .9*ms+.1*(performance.now()-start):performance.now()-start
+ diffuse(e.domain,cfg.nu)
+ const before=e.status
+ e.step(cfg)
+ if(before!==e.status||e.job)$('msg').textContent=e.status
+ ms=ms ? .9*ms+.1*(performance.now()-start):performance.now()-start
 }
 function stroke(event){
  const xy=display.pick(event),r=cfg.radius
@@ -44,7 +55,9 @@ function stroke(event){
   last=xy
  }
 }
-canvas.onpointerdown=ev=>{canvas.setPointerCapture(ev.pointerId);last=display.pick(ev);if(!e.first&&e.domain.terrainVersion===1)openedAt=e.time;stroke(ev)}
+canvas.onpointerdown=ev=>{canvas.setPointerCapture(ev.pointerId);last=display.pick(ev)
+ if($('brush').value==='plug'){e.plug(...last,cfg.radius);last=null;run(true);return}
+ if(!e.first&&e.domain.terrainVersion===1)openedAt=e.time;stroke(ev)}
 canvas.onpointermove=stroke
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{last=cursor=null;dirty=true}
 canvas.onpointerleave=()=>{cursor=null;dirty=true}
@@ -55,7 +68,7 @@ function metrics(saddles){
  for(const p of f.particles)speed=Math.max(speed,Math.hypot(p.vx,p.vy)*f.cell)
  for(const p of f.pressure)pressure=Math.max(pressure,p*f.cell*f.cell)
  const m=readings(f),fmt=n=>n.toFixed(2)
- $('metrics').innerHTML=Object.entries({'Time':fmt(e.time)+' s','Volume':fmt(f.volume)+' m³','Left / right · m³':fmt(left)+' / '+fmt(f.volume-left),'In / out · m³':fmt(f.input)+' / '+fmt(f.output),'Error · m³':f.error.toExponential(1),'Arrival':e.first?fmt(e.first-openedAt)+' s':'—','Peak speed':fmt(speed)+' m/s','Est. peak p':fmt(pressure)+' kPa','RMS · m/s':m.rms.toFixed(5),'Surface L/R · m':fmt(m.left)+' / '+fmt(m.right),'Sweeps':f.iterUsed||0,'Residual · s⁻¹':(f.residual||0).toFixed(4),'Density MAE':fmt(100*m.densityError)+'%','Particles':f.particles.length,'Saddles':saddles,'Step':fmt(ms)+' ms','FPS':running?Math.round(fps):'Paused'}).map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')
+ $('metrics').innerHTML=Object.entries({'Time':fmt(e.time)+' s','Volume':fmt(f.volume)+' m³','Left / right · m³':fmt(left)+' / '+fmt(f.volume-left),'In / out · m³':fmt(f.input)+' / '+fmt(f.output),'Error · m³':f.error.toExponential(1),'Arrival':e.first?fmt(e.first-openedAt)+' s':'—','Peak speed':fmt(speed)+' m/s','Est. peak p':fmt(pressure)+' kPa','RMS · m/s':m.rms.toFixed(5),'Surface L/R · m':fmt(m.left)+' / '+fmt(m.right),'Sweeps':f.iterUsed||0,'Residual · s⁻¹':(f.residual||0).toFixed(4),'Density MAE':fmt(100*m.densityError)+'%','Beyond x=7':fmt(f.particles.filter(p=>p.x*f.cell>7).length*f.unit)+' m³','Particles':f.particles.length,'Saddles':saddles,'Step':fmt(ms)+' ms','FPS':running?Math.round(fps):'Paused'}).map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')
 }
 function frame(now){
  const dt=Math.max(.001,(now-lastFrame)/1000);lastFrame=now;fps=.92*fps+.08/dt
@@ -65,7 +78,7 @@ function frame(now){
   while(owed>=e.f.dt){tick();owed-=e.f.dt}
  }
  if(running||dirty){
-  const count=display.paint(e,$('camera').value,$('wire').checked,cursor)
+  const count=display.paint(e,$('camera').value,$('wire').checked,e.job?{xy:[e.job.x,e.job.y],r:e.job.r}:cursor)
   if(dirty||now-stats>160){metrics(count);stats=now}
   dirty=false
  }
