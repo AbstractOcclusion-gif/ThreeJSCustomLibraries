@@ -4,6 +4,7 @@ export function projector({sweeps=48,omega=1.76,tolerance=.003,compression=.01,g
  let state
  return (f,dt)=>{
   const {nx:N,kind,pressure:p,rho,u,v}=f
+  const A=f.openU,C=f.openV
   const fresh=!state||state.size!==p.length
   if(fresh){
    const size=p.length,alloc=()=>new Float32Array(size)
@@ -15,7 +16,8 @@ export function projector({sweeps=48,omega=1.76,tolerance=.003,compression=.01,g
    if(kind[k]!==1){p[k]=0;continue}
    wet[count++]=k
    const l=L[k]=2-kind[k-1],r=R[k]=2-kind[k+1],t=T[k]=2-kind[k-N],b=B[k]=2-kind[k+N]
-   factor[k]=omega/Math.max(1,l+r+t+b)
+   const face=k+Math.floor(k/N)
+   factor[k]=omega/Math.max(.25,l*A[face]+r*A[face+1]+t*C[k]+b*C[k+N])
    target[k]=Math.min(.04,gain*Math.max(0,rho[k]/f.ppc-1-compression))/dt
    if(fresh)p[k]=kind[k-N]===1?p[k-N]+f.gravity:.5*f.gravity
    const a=k+Math.floor(k/N),q=p[k]*dt
@@ -25,7 +27,7 @@ export function projector({sweeps=48,omega=1.76,tolerance=.003,compression=.01,g
    let peak=0
    for(let i=0;i<count;i++){
     const k=wet[i],a=k+Math.floor(k/N)
-    const d=u[a+1]-u[a]+v[k+N]-v[k]-target[k]
+    const d=u[a+1]*A[a+1]-u[a]*A[a]+v[k+N]*C[k+N]-v[k]*C[k]-target[k]
     peak=Math.max(peak,Math.abs(d))
     const q=d*factor[k]
     p[k]-=q/dt
@@ -37,7 +39,7 @@ export function projector({sweeps=48,omega=1.76,tolerance=.003,compression=.01,g
   let residual=0
   for(let i=0;i<count;i++){
    const k=wet[i],a=k+Math.floor(k/N)
-   residual=Math.max(residual,Math.abs(u[a+1]-u[a]+v[k+N]-v[k]-target[k]))
+   residual=Math.max(residual,Math.abs(u[a+1]*A[a+1]-u[a]*A[a]+v[k+N]*C[k+N]-v[k]*C[k]-target[k]))
   }
   f.residual=residual
  }
