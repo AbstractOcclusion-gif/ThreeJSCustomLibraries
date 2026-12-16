@@ -1,3 +1,4 @@
+import {readings} from './measure.mjs'
 import {diffuse} from './viscosity.mjs'
 import {experiment} from './experiment.mjs'
 import {view} from './view.mjs'
@@ -6,7 +7,7 @@ let openedAt=0,e,running=false,cursor=null,last=null,owed=0,ms=0,fps=0,dirty=tru
 const cfg={}
 for(const [id,title,min,max,step,value] of [
  ['radius','Brush radius · m',.24,1,.02,.46],['speed','Time scale',.1,1.5,.1,.7],['gravity','Gravity · m/s²',1,20,.1,9.8],
- ['nu','Viscosity proxy · m²/s',0,.3,.01,0],['spring','Spring · m³/s',0,3,.1,0],['drain','Drain · m³/s',0,3,.1,0]]){
+ ['drag','Wall drag proxy · s⁻¹',0,1.5,.05,0],['nu','Viscosity proxy · m²/s',0,.3,.01,0],['spring','Spring · m³/s',0,3,.1,0],['drain','Drain · m³/s',0,3,.1,0]]){
  const div=document.createElement('div')
  div.innerHTML='<label for="'+id+'">'+title+'<output></output></label><input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'">'
  $('controls').append(div)
@@ -17,6 +18,7 @@ function run(on){running=on;$('play').textContent=on?'Ⅱ Pause':'▶ Run';owed=
 function reset(){
  run(false);openedAt=0;cursor=last=null;ms=0
  const scene=$('scene').value
+ $('drag').value=scene==='vessels'?.45:0;$('drag').oninput()
  e=experiment(scene,+$('cell').value)
  $('open').disabled=scene==='tank'
  $('open').textContent={cave:'Open tunnel',dam:'Breach dam',vessels:'Connect bases',tank:'Sealed'}[scene]
@@ -52,8 +54,8 @@ function metrics(saddles){
  let speed=0,pressure=0
  for(const p of f.particles)speed=Math.max(speed,Math.hypot(p.vx,p.vy)*f.cell)
  for(const p of f.pressure)pressure=Math.max(pressure,p*f.cell*f.cell)
- const fmt=n=>n.toFixed(2)
- $('metrics').innerHTML=Object.entries({'Time':fmt(e.time)+' s','Volume':fmt(f.volume)+' m³','Left / right · m³':fmt(left)+' / '+fmt(f.volume-left),'In / out · m³':fmt(f.input)+' / '+fmt(f.output),'Error · m³':f.error.toExponential(1),'Arrival':e.first?fmt(e.first-openedAt)+' s':'—','Peak speed':fmt(speed)+' m/s','Est. peak p':fmt(pressure)+' kPa','Particles':f.particles.length,'Saddles':saddles,'Step':fmt(ms)+' ms','FPS':running?Math.round(fps):'Paused'}).map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')
+ const m=readings(f),fmt=n=>n.toFixed(2)
+ $('metrics').innerHTML=Object.entries({'Time':fmt(e.time)+' s','Volume':fmt(f.volume)+' m³','Left / right · m³':fmt(left)+' / '+fmt(f.volume-left),'In / out · m³':fmt(f.input)+' / '+fmt(f.output),'Error · m³':f.error.toExponential(1),'Arrival':e.first?fmt(e.first-openedAt)+' s':'—','Peak speed':fmt(speed)+' m/s','Est. peak p':fmt(pressure)+' kPa','RMS · m/s':m.rms.toFixed(5),'Surface L/R · m':fmt(m.left)+' / '+fmt(m.right),'Sweeps':f.iterUsed||0,'Residual · s⁻¹':(f.residual||0).toFixed(4),'Density MAE':fmt(100*m.densityError)+'%','Particles':f.particles.length,'Saddles':saddles,'Step':fmt(ms)+' ms','FPS':running?Math.round(fps):'Paused'}).map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')
 }
 function frame(now){
  const dt=Math.max(.001,(now-lastFrame)/1000);lastFrame=now;fps=.92*fps+.08/dt
