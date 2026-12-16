@@ -2,19 +2,20 @@ import {projector} from './pressure.mjs'
 import {createSoil} from '../../../src/water-section/soil.js'
 import {TerrainFluid,displace} from './excavation.mjs'
 import {FluidDomain} from '../../../src/water-section/experimental-fluid/domain.js'
-import {FluidEffects} from '../../../src/water-section/experimental-fluid/effects.js'
+import {Whitewater} from './whitewater.mjs'
 export const width=12,height=8,depth=1.6
 export function experiment(scene='cave',cell=.16){
  const nx=Math.round(width/cell),ny=Math.round(height/cell),f=new TerrainFluid(nx,ny,cell,depth)
  f.project=projector()
  const domain=new FluidDomain(f),soil=createSoil({size:[nx,ny],origin:[0,0],cell,heightAt:()=>0})
- const cave=scene==='cave',dam=scene==='dam',tank=scene==='tank'
+ const falls=scene==='falls',cave=scene==='cave',dam=scene==='dam',tank=scene==='tank'
  // Box field, positive inside. Keep the outside frame closed.
  function box(x,y,l,b,r,t){return Math.min(x-l,r-x,y-b,t-y)}
  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
   const x=i*cell,y=j*cell
   let ground=Math.max(.4-x,x-11.6,.55-y,y-7.7)
-  if(cave)ground=Math.max(ground,box(x,y,0,0,4.6,4.1),box(x,y,4.1,3.8,4.8,7.1),box(x,y,4,3.52,12,5.15),
+  if(falls)ground=Math.max(ground,box(x,y,0,0,4.35,5.05),box(x,y,4.12,0,4.46,5.35),box(x,y,9.3,0,12,1.08))
+  else if(cave)ground=Math.max(ground,box(x,y,0,0,4.6,4.1),box(x,y,4.1,3.8,4.8,7.1),box(x,y,4,3.52,12,5.15),
     box(x,y,8.85,3.4,12,6.6),box(x,y,4,0,6.6,3.1))
   else if(!tank)ground=Math.max(ground,box(x,y,dam?5.7:4.2,0,dam?6.3:7.8,7))
   soil.field[j*(nx+1)+i]=ground
@@ -24,13 +25,13 @@ export function experiment(scene='cave',cell=.16){
  const safe=(x,y)=>{const r=domain.settings.particleRadius;return !f.blocked(x,y)&&!f.blocked(x-r,y)&&!f.blocked(x+r,y)&&!f.blocked(x,y-r)&&!f.blocked(x,y+r)}
  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)for(const a of [.25,.75])for(const b of [.25,.75]){
   const [x,y]=domain.toWorld(i+a,j+b)
-  const wet=cave?x<4.1&&y>4.1&&y<6.45:tank?y<3.2:x<5.7?y<5.4:scene==='vessels'&&y<2
+  const wet=falls?((x<4.1&&y>5.05&&y<6.85)||(x>4.5&&y<1.78)):cave?x<4.1&&y>4.1&&y<6.45:tank?y<3.2:x<5.7?y<5.4:scene==='vessels'&&y<2
   if(wet&&safe(i+a,j+b))f.add(i+a,j+b)
  }
  f.sealInitial()
  const spring=domain.addBoundary({id:'spring',kind:'source',x:2,y:7,radius:.35,rate:0})
- const drain=domain.addBoundary({id:'drain',kind:'sink',x:10,y:1,radius:.46,rate:0})
- const fx=new FluidEffects(domain)
+ const drain=domain.addBoundary({id:'drain',kind:'sink',x:10,y:falls?1.42:1,radius:.46,rate:0})
+ const fx=new Whitewater(domain)
  let job=null,status="",time=0,first=null,rejected=0
  // Preview only changed field nodes and the neighbouring fluid mask.
  function edit(x,y,r,fill=false,push=false){
@@ -98,7 +99,7 @@ export function experiment(scene='cave',cell=.16){
   f.gravity=gravity/cell
   if(drag){const decay=Math.exp(-drag*f.dt);for(const p of f.particles){p.vx*=decay;p.vy*=decay}}
   domain.step();fx.step(f.dt);time+=f.dt
-  if(first===null&&scene!=='vessels'&&!tank&&f.particles.some(cave?inBasin:p=>p.x*cell>6.5))first=time
+  if(!falls&&first===null&&scene!=='vessels'&&!tank&&f.particles.some(cave?inBasin:p=>p.x*cell>6.5))first=time
  }
  return {inBasin,f,domain,fx,soil,spring,drain,edit,breach,step,drill,plug,get job(){return job},get status(){return status},get time(){return time},get first(){return first},get rejected(){return rejected}}
 }
