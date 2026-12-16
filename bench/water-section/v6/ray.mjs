@@ -1,3 +1,4 @@
+import {prepareActor} from './free-view.mjs'
 import {waterGPU} from './gpu.mjs'
 import {paintBodies} from './body-view.mjs'
 import {shadeWater,paintTracers} from './water-look.mjs'
@@ -117,11 +118,17 @@ export function volumeView(canvas){
   const dz=D/steps,ds=dz*Math.hypot(1,yaw,pitch)
   if(accelerated){
    try{
+    if(look.combine&&e.rig?.animal&&e.rig.useGPU&&prepareActor(ctx,e.rig,screen,scale,true)!==null)
+     look.actor=document.getElementById('actorGL')
     gpu(e,field,look,wire,out,paths,buffer.width,buffer.height,
      [(6-cx/scale)/step,(4-cy/scale)/step],
      [W/buffer.width/scale/step,H/buffer.height/scale/step],steps,ds,rebuild||edited)
+    if(look.actor)look.actor.hidden=true
     ctx.clearRect(0,0,W+1,H+1)
-   }catch(err){console.warn(err);failed=true;accelerated=false}
+   }catch(err){
+    if(look.actor){look.actor.hidden=false;e.rig.drawState.prepared=false}
+    console.warn(err);failed=true;accelerated=false
+   }
   }
   invalid=false
   surface.hidden=!accelerated
@@ -201,7 +208,7 @@ export function volumeView(canvas){
    ctx.strokeStyle=entry===e.spring?'#86fce6':'#ffb680';ctx.lineWidth=1.6;ctx.stroke()
    if(entry.rate){ctx.fillStyle=ctx.strokeStyle;ctx.fill()}
   }
-  return {accelerated,saddles,volume:field.volume,ms:performance.now()-start}
+  return {accelerated,combined:accelerated&&!!look.actor,width:buffer.width,height:buffer.height,saddles,volume:field.volume,ms:performance.now()-start}
  }
  return {paint,pick,hide}
 }
