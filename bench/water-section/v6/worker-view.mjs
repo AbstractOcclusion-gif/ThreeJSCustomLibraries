@@ -1,11 +1,11 @@
 // At most one batch in flight. UI edits stay ordered behind that batch.
-export function threadedView(source,scene,model,receive,failed){
+export function threadedView(source,scene,model,receive,failed,anatomy,beforeUpdate){
  const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}))
  let worker
  try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
  const view={...model},commands=[]
  const {f,fx,domain,soil}=view
- let pending=false,closed=false,buffer,timer,init={scene,cell:f.cell,dt:f.dt}
+ let pending=false,closed=false,buffer,timer,init={scene,cell:f.cell,dt:f.dt,anatomy}
  function close(){
   closed=true;clearTimeout(timer);worker.terminate()
  }
@@ -18,7 +18,14 @@ export function threadedView(source,scene,model,receive,failed){
  worker.onmessage=({data})=>{
   if(closed)return
   clearTimeout(timer)
-  const {terrain,points,fluid,effects,stats,cost,steps,...info}=data
+  const {terrain,points,fluid,effects,stats,cost,steps,pose,...info}=data
+  beforeUpdate?.()
+  if(pose){
+   const {nodes,...values}=pose
+   Object.assign(view.rig,values)
+   nodes.forEach((v,i)=>Object.assign(view.rig.bodies[i],v))
+   view.rig.mark()
+  }
   if(terrain){
    domain.terrainVersion=terrain.version
    soil.field.set(terrain.field);f.solid.set(terrain.solid)
@@ -41,10 +48,12 @@ export function threadedView(source,scene,model,receive,failed){
   pending=true
   timer=setTimeout(fail,8000)
   try{
-   worker.postMessage({init,cfg,steps,commands:commands.splice(0),buffer},buffer?[buffer]:[])
+   const g=view.rig?.grip
+   const grip=g?{index:view.rig.bodies.indexOf(g.node),x:g.x,y:g.y}:null
+   worker.postMessage({init,cfg,steps,grip,commands:commands.splice(0),buffer},buffer?[buffer]:[])
    init=buffer=undefined
   }catch{fail();return false}
   return true
  }
- return {view,submit,close}
+ return {view,submit,close,impulse:op=>commands.push([op])}
 }
