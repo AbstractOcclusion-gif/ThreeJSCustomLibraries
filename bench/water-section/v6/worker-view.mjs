@@ -5,7 +5,7 @@ export function threadedView(source,scene,model,receive,failed,anatomy,beforeUpd
  try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
  const view={...model},commands=[]
  const {f,fx,domain,soil}=view
- let pending=false,closed=false,buffer,timer,init={scene,cell:f.cell,dt:f.dt,anatomy}
+ let pending=false,closed=false,buffer,liveGrid,gridBuffer,timer,init={scene,cell:f.cell,dt:f.dt,anatomy}
  function close(){
   closed=true;clearTimeout(timer);worker.terminate()
  }
@@ -31,6 +31,7 @@ export function threadedView(source,scene,model,receive,failed,anatomy,beforeUpd
    soil.field.set(terrain.field);f.solid.set(terrain.solid)
    f.refreshFaces(0,f.nx,0,f.ny)
   }
+  gridBuffer=liveGrid;liveGrid=fluid.pressure.buffer
   Object.assign(view,info);Object.assign(f,fluid);Object.assign(fx,effects)
   f.particles.length=points.length/4
   for(let i=0,k=0;i<points.length;i+=4,k++){
@@ -50,8 +51,8 @@ export function threadedView(source,scene,model,receive,failed,anatomy,beforeUpd
   try{
    const g=view.rig?.grip
    const grip=g?{index:view.rig.bodies.indexOf(g.node),x:g.x,y:g.y}:null
-   worker.postMessage({init,cfg,steps,grip,commands:commands.splice(0),buffer},buffer?[buffer]:[])
-   init=buffer=undefined
+   worker.postMessage({init,cfg,steps,grip,commands:commands.splice(0),buffer,gridBuffer},[buffer,gridBuffer].filter(Boolean))
+   init=buffer=gridBuffer=undefined
   }catch{fail();return false}
   return true
  }
