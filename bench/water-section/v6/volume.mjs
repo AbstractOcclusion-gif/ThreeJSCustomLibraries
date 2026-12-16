@@ -9,17 +9,23 @@ export function liquidField(f,layers=16){
   const speed=Math.hypot(p.vx,p.vy)*f.cell
   // The transverse variation is visual. Two oblique modes are phase locked
   // to the moving interface. Renormalise the kernel across depth.
-  const amp=Math.min(.55,speed*.15),phase=.9*p.x*f.cell+1.6*p.y*f.cell
+  const amp=Math.min(.18,speed*.06),phase=.9*p.x*f.cell+1.6*p.y*f.cell
+  // Stretch the density support along rapid trajectories. Scale kernel
+  // weight by the reciprocal stretch to keep the integrated mass stable.
+  const stretch=1+Math.min(1.05,Math.max(0,speed-1.6)*.24)
+  const ux=speed?p.vx*f.cell/speed:0,uy=speed?p.vy*f.cell/speed:0
+  const factor=1-1/(stretch*stretch),reach=radius*stretch
   let sum=0
   for(let z=0;z<layers;z++){
    const a=(z+.5)/layers*Math.PI*2
    sum+=weights[z]=1+amp*(Math.sin(a+phase)+.42*Math.cos(2*a-phase))
   }
-  for(let j=Math.max(0,Math.ceil(y-radius));j<=Math.min(h-1,y+radius);j++)
-   for(let i=Math.max(0,Math.ceil(x-radius));i<=Math.min(w-1,x+radius);i++){
-    const r=1-((x-i)**2+(y-j)**2)/(radius*radius)
+  for(let j=Math.max(0,Math.ceil(y-reach));j<=Math.min(h-1,y+reach);j++)
+   for(let i=Math.max(0,Math.ceil(x-reach));i<=Math.min(w-1,x+reach);i++){
+    const parallel=(x-i)*ux+(y-j)*uy
+    const r=1-((x-i)**2+(y-j)**2-factor*parallel*parallel)/(radius*radius)
     if(r<=0)continue
-    const a=normalization*r*r*layers/sum
+    const a=normalization*r*r*layers/(sum*stretch)
     for(let z=0,k=i+j*w;z<layers;z++,k+=size)data[k]+=a*weights[z]
    }
  }
