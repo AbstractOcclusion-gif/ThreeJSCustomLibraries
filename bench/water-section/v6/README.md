@@ -56,3 +56,17 @@ To build from source, make three@0.180.0 and esbuild available to Node and set W
 Creator mesh buffers are posed from the water spine and rasterized with a software triangle depth buffer, eye UVs and simplified lighting. Use Show physical hulls to compare. The lab uses four factory families, with an extra dorsal load for the snail. It does not import user-edited DNA, Creator materials, ground gait, controls, complete limb collisions or gameplay. The physics proxies are full-depth disks. Weighted rigid projection, seven-link constraints, distributed buoyancy, sampled current drag, optional body wave, a spring grip and bounded particle sweeps are bench policies. Submersion uses median surface estimates. Overlapping hulls approximate displaced volume and fluid feedback is not an exact momentum solve. Terrain editing remains isolated from moving-body tests.
 
 Replay fixture: 0.16 m cells, 1/120 s, 480 steps per run, seed 17. Spin on step 90, grab last spine node on step 220, release on step 320 (zero based). All six fixtures passed mass, collision, rotation, immersion and stretch checks without motion rollback. Packaged JS and frames tested in Node with Canvas. Browser, touch performance and parity with the full Creator renderer remain unverified.
+
+## V6.6 mobile profiling
+
+Run node check-mobile.mjs for pacing and reconstruction checks. Auto starts on Mobile and adapts volume rendering only. Eco, Mobile and Full use 4, 6 and 8 or 16 slices. All retain the chosen grid, 120 Hz physics and six-step catch-up cap. Excess wall time is discarded when overloaded.
+
+For repeatability reset the creature pool before each Test 10 s. Use a fixed profile, record orientation, browser, grid and device. The test locks the tier, warms for one second and measures frame intervals for ten seconds. Compare p95, mean physics and drawing time per frame and achieved versus requested time scale. Repeat after five minutes to check thermal slowdown. Test the cascade and drilled cave too. Changing settings or hiding the tab interrupts sampling.
+
+Local Node Canvas proxy, 390 × 255 CSS pixels at DPR 2, 0.16 m grid, three ticks per draw, 20 warmup and 80 timed frames. Median milliseconds for physics / drawing, V6.5b 8 slices → Mobile → Eco.
+
+- Caterpillar 26.69 / 50.44 → 15.51 / 18.79 → 15.76 / 12.74
+- Cascade 10.85 / 31.91 → 8.65 / 13.56 → 6.68 / 6.15
+- Drilled cave 7.22 / 43.11 → 4.14 / 16.98 → 4.09 / 10.20
+
+These numbers exclude browser layout and compositing. Android hardware validation remains open. Particle state matched c9946ec at 30-tick intervals through 300 ticks in ten scenes. Keep World Creator integration separate.
