@@ -13,9 +13,11 @@ section{display:grid;grid-template-columns:1fr 268px;gap:14px}article,aside{min-
 #gateInfo input{width:auto;margin:0}
 main.gates #labInfo,main.gates #labTools,main.gates #drill,main.gates #open,main.gates #scene{display:none}
 main.gates canvas{height:clamp(411px,64vh,640px)}
+.looks{display:grid;grid-template-columns:1fr 1fr;gap:9px 5px;margin:12px 0 17px}.looks label{justify-content:flex-start}.looks input{width:auto;margin:0}
+#metrics strong{font-size:13px}#metrics{overflow-wrap:anywhere}
 </style>
-<main><header><div><small>Wormer &nbsp; / &nbsp; WaterKit V6.3b</small><h1>Hydraulic laboratory</h1></div>
-<div class="row"><select id="bench" aria-label="Lab"><option value="water">Water lab</option><option value="gates">Depth challenge</option></select><select id="scene" aria-label="Experiment"><option value="cave">01 · Hanging reservoir</option><option value="dam">02 · Dam break</option><option value="vessels">03 · Communicating vessels</option><option value="tank">04 · Closed tank</option></select><button id="reset">↺ Reset</button></div></header>
+<main><header><div><small>Wormer &nbsp; / &nbsp; WaterKit V6.4</small><h1>Living water</h1></div>
+<div class="row"><select id="bench" aria-label="Lab"><option value="water">Water lab</option><option value="gates">Depth challenge</option></select><select id="scene" aria-label="Experiment"><option value="falls">Cascade · plunge pool</option><option value="cave">01 · Hanging reservoir</option><option value="dam">02 · Dam break</option><option value="vessels">03 · Communicating vessels</option><option value="tank">04 · Closed tank</option></select><button id="reset">↺ Reset</button></div></header>
 <section><article><nav><div class="row"><button id="drill" class="primary">Drill</button><button id="open">Open tunnel</button><button id="play">▶ Run</button><button id="step">Step</button></div>
 <div class="row" id="labTools"><select id="camera" aria-label="View"><option value="volume">Volume · 3D</option><option value="perspective">V6.2 projection</option><option value="side">Side</option><option value="section">Particles + velocity</option><option value="pressure">Pressure · 0–40 kPa</option></select><select id="quality" aria-label="Depth quality"><option value="8">8 slices</option><option value="16">16 slices</option></select><label><input id="wire" type="checkbox"> Mesh</label></div></nav>
 <canvas></canvas><div id="metrics"></div></article>
@@ -25,6 +27,8 @@ main.gates canvas{height:clamp(411px,64vh,640px)}
 <hr><b>Try an impossible route</b><p>Turn off sideways flow and press Run. Which models still deliver water? Align the gates to restore a path. Changing either physics switch resets all three runs.</p>
 <p>Orange marks blocked faces. Half-tone orange is the averaged opening. Arrival requires 1 litre at the outlet plane. Across centre counts both directions.</p>
 <p>Closed cellular experiment · 60 Hz. The water lab uses PIC/FLIP.</p></aside>
-<aside id="labInfo"><b>Excavation</b><p id="hint"></p><div class="row"><select id="brush" aria-label="Brush"><option value="dig">Dig</option><option value="plug">Grow plug</option><option value="fill">Dry fill</option></select><select id="cell" aria-label="Grid resolution"><option value=".2">60 × 40</option><option value=".16" selected>75 × 50</option><option value=".125">96 × 64</option></select></div><p id="msg"></p><div id="controls"></div>
+<aside id="labInfo"><b>Volume effects</b>
+<div class="looks"><label><input id="air" type="checkbox" checked>Spray + air</label><label><input id="streaks" type="checkbox" checked>Flow trails</label><label><input id="wetness" type="checkbox" checked>Wet rock</label><label><input id="froth" type="checkbox" checked>Foam</label></div>
+<b>Experiment</b><p id="hint"></p><div class="row"><select id="brush" aria-label="Brush"><option value="dig">Dig</option><option value="plug">Grow plug</option><option value="fill">Dry fill</option></select><select id="cell" aria-label="Grid resolution"><option value=".2">60 × 40</option><option value=".16" selected>75 × 50</option><option value=".125">96 × 64</option></select></div><p id="msg"></p><div id="controls"></div>
 <hr><b>Field notes</b><p>Depth angle, elevation and front cut apply to Volume. Visual m³ estimates rendered occupancy. Pressure runs from blue to gold. Drill uses the brush radius. Tap Grow plug near a wet floor to push water aside. Dry fill rejects water. In diagnostic views orange squares mark ambiguous cells in mesh view. Grid changes reset the scene.</p><p>Mint ring · spring<br>Amber ring · drain<br>All outer walls are closed.</p></aside></section></main>
 <script type="module" src="./main.mjs"></script></html>
