@@ -1,11 +1,11 @@
 import {projector} from './pressure.mjs'
 import {createSoil} from '../../../src/water-section/soil.js'
-import {Fluid} from '../../../src/water-section/experimental-fluid/fluid.js'
+import {TerrainFluid,displace} from './excavation.mjs'
 import {FluidDomain} from '../../../src/water-section/experimental-fluid/domain.js'
 import {FluidEffects} from '../../../src/water-section/experimental-fluid/effects.js'
 export const width=12,height=8,depth=1.6
 export function experiment(scene='cave',cell=.16){
- const nx=Math.round(width/cell),ny=Math.round(height/cell),f=new Fluid(nx,ny,cell,depth)
+ const nx=Math.round(width/cell),ny=Math.round(height/cell),f=new TerrainFluid(nx,ny,cell,depth)
  f.project=projector()
  const domain=new FluidDomain(f),soil=createSoil({size:[nx,ny],origin:[0,0],cell,heightAt:()=>0})
  const cave=scene==='cave',dam=scene==='dam',tank=scene==='tank'
@@ -19,6 +19,7 @@ export function experiment(scene='cave',cell=.16){
   else if(!tank)ground=Math.max(ground,box(x,y,dam?5.7:4.2,0,dam?6.3:7.8,7))
   soil.field[j*(nx+1)+i]=ground
  }
+ f.attach(soil)
  domain.syncSoil(soil)
  const safe=(x,y)=>{const r=domain.settings.particleRadius;return !f.blocked(x,y)&&!f.blocked(x-r,y)&&!f.blocked(x+r,y)&&!f.blocked(x,y-r)&&!f.blocked(x,y+r)}
  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)for(const a of [.25,.75])for(const b of [.25,.75]){
@@ -30,9 +31,9 @@ export function experiment(scene='cave',cell=.16){
  const spring=domain.addBoundary({id:'spring',kind:'source',x:2,y:7,radius:.35,rate:0})
  const drain=domain.addBoundary({id:'drain',kind:'sink',x:10,y:1,radius:.46,rate:0})
  const fx=new FluidEffects(domain)
- let time=0,first=null,rejected=0
+ let job=null,status="",time=0,first=null,rejected=0
  // Preview only changed field nodes and the neighbouring fluid mask.
- function edit(x,y,r,fill=false){
+ function edit(x,y,r,fill=false,push=false){
   const pad=2,lo=Math.max(1,Math.floor((x-r)/cell)-pad),hi=Math.min(nx-1,Math.ceil((x+r)/cell)+pad)
   const bottom=Math.max(1,Math.floor((y-r)/cell)-pad),top=Math.min(ny-1,Math.ceil((y+r)/cell)+pad)
   const patch=[]
@@ -49,22 +50,49 @@ export function experiment(scene='cave',cell=.16){
    mask.push([k,f.solid[k]])
    f.solid[k]=+(soil.valueAt((i+.5)*cell,(j+.5)*cell)>0)
   }
-  if(fill&&f.particles.some(p=>!safe(p.x,p.y))){
+  if(fill&&(push?!displace(f,safe,patch,mask,...domain.toGrid(x,y)):f.particles.some(p=>!safe(p.x,p.y)))){
    for(const [k,v] of patch)soil.field[k]=v
    for(const [k,v] of mask)f.solid[k]=v
    rejected++;return false
   }
-  domain.terrainVersion++;return true
+  f.refreshFaces(lo,hi,bottom,top);domain.particleIndex.invalidate();domain.terrainVersion++;return true
+ }
+ function path(){
+  const [a,b,y,r]=cave?[3.5,8,4.45,.46]:dam?[5.6,6.4,1.65,1.09]:[3.8,8.2,1.22,.49]
+  return {a,b,y,r}
  }
  function breach(){
-  const [a,b,y,r]=cave?[3.5,8,4.45,.46]:dam?[5.6,6.4,1.65,1.09]:[3.8,8.2,1.22,.49]
+  job=null
+  const {a,b,y,r}=path()
   for(let x=a;x<=b;x+=r/2)edit(x,y,r)
  }
+ function drill(radius){
+  const {a,b,y}=path()
+  job={x:a,y,b,r:radius,next:time,kind:'drill'};status='Drilling'
+ }
+ function plug(x,y,r){
+  job={x,y,r:0,b:r,next:time,kind:'plug'};status='Growing plug'
+ }
+ function advanceBrush(){
+  if(!job||time<job.next)return
+  const j=job;j.next=time+.025
+  if(j.kind==='drill'){
+   edit(j.x,j.y,j.r);j.x+=cell*.65
+   if(j.x>j.b){job=null;status='Tunnel open'}
+  }else{
+   j.r=Math.min(j.b,j.r+cell*.12)
+   const before=rejected
+   edit(j.x,j.y,j.r,true,true)
+   if(before!==rejected){job=null;status='Plug stopped · no local space'}
+   else if(j.r>=j.b){job=null;status='Plug complete'}
+  }
+ }
  function step({gravity=9.81,drag=0}={}){
+  advanceBrush()
   f.gravity=gravity/cell
   if(drag){const decay=Math.exp(-drag*f.dt);for(const p of f.particles){p.vx*=decay;p.vy*=decay}}
   domain.step();fx.step(f.dt);time+=f.dt
   if(first===null&&scene!=='vessels'&&!tank&&f.particles.some(p=>p.x*cell>(cave?7:6.5)))first=time
  }
- return {f,domain,fx,soil,spring,drain,edit,breach,step,get time(){return time},get first(){return first},get rejected(){return rejected}}
+ return {f,domain,fx,soil,spring,drain,edit,breach,step,drill,plug,get job(){return job},get status(){return status},get time(){return time},get first(){return first},get rejected(){return rejected}}
 }
