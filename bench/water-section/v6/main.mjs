@@ -7,6 +7,7 @@ import {view} from './view.mjs'
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),classic=view(canvas),volume=volumeView(canvas)
 let display=classic,renderInfo=null
 let openedAt=0,e,running=false,cursor=null,last=null,owed=0,ms=0,fps=0,dirty=true,lastFrame=performance.now(),stats=0
+let pulling=null,charging=false,previousScene=null
 const cfg={},gates=comparison(canvas)
 const isGate=()=>$('bench').value==='gates'
 const gateOptions=()=>({offset:$('offset').checked,cross:$('cross').checked,side:$('sideGate').checked})
@@ -18,11 +19,12 @@ $('bench').onchange=()=>{
 $('cross').onchange=$('offset').onchange=()=>{run(false);gates.reset()}
 $('sideGate').onchange=()=>dirty=true
 for(const [id,title,min,max,step,value] of [
- ['foamStrength','Foam intensity',0,2,.1,1.35],['clarity','Clarity',.4,2,.1,1],['yaw','Depth angle',-.8,.8,.05,.4],['pitch','Elevation',0,.85,.05,.45],['slice','Front cut',0,.85,.05,0],['radius','Brush radius · m',.24,1,.02,.46],['speed','Time scale',.1,1.5,.1,.7],['gravity','Gravity · m/s²',1,20,.1,9.8],
+ ['threshold','Release · kPa',6,32,.5,16],['density','A · kg/m³',180,1300,10,460],['foamStrength','Foam intensity',0,2,.1,1.35],['clarity','Clarity',.4,2,.1,1],['yaw','Depth angle',-.8,.8,.05,.4],['pitch','Elevation',0,.85,.05,.45],['slice','Front cut',0,.85,.05,0],['radius','Brush radius · m',.24,1,.02,.46],['speed','Time scale',.1,1.5,.1,.7],['gravity','Gravity · m/s²',1,20,.1,9.8],
  ['drag','Wall drag proxy · s⁻¹',0,1.5,.05,0],['nu','Viscosity proxy · m²/s',0,.3,.01,0],['spring','Spring · m³/s',0,3,.1,0],['drain','Drain · m³/s',0,3,.1,0]]){
  const div=document.createElement('div')
  div.innerHTML='<label for="'+id+'">'+title+'<output></output></label><input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'">'
- $('controls').append(div)
+ if(id==='radius')div.className='brushSize'
+ $(['threshold','density'].includes(id)?'rigSliders':'controls').append(div)
  const set=()=>{cfg[id]=+$(id).value;div.querySelector('output').value=cfg[id];dirty=true}
  $(id).oninput=set;set()
 }
@@ -33,24 +35,50 @@ function setRate(value){
 }
 function run(on){running=on;$('play').textContent=on?'Ⅱ Pause':'▶ Run';owed=0;dirty=true}
 function reset(){
- run(false);openedAt=0;cursor=last=null;ms=0
+ pulling=null;charging=false;run(false);openedAt=0;cursor=last=null;ms=0
  if(isGate()){gates.reset();return}
  const scene=$('scene').value
  $('drag').value=scene==='vessels'?.45:0;$('drag').oninput()
  e=experiment(scene,+$('cell').value)
- const falls=scene==='falls'
- $('play').classList?.toggle('primary',falls)
- $('drill').classList?.toggle('primary',!falls)
+ const falls=scene==='falls',rig=e.rig
+ if(rig||previousScene==='snail'||previousScene==='bodies')setRate(0)
+ previousScene=scene
+ document.querySelector('main').classList.toggle('guided',!!rig)
+ $('bodyPanel').hidden=!rig
+ if(rig){
+  $('rigName').textContent=rig.gate?'Pressure chamber':'Displacement tank'
+  $('rigHint').textContent=rig.gate?'Build pressure starts the spring. At the threshold the latch releases and the spring stops. Reset to try again.':'Run to drop both drums. Drag either vertically and release. A has adjustable density. B is fixed at 1,420 kg/m³.'
+  $('threshold').parentElement.hidden=!rig.gate
+  $('density').parentElement.hidden=rig.gate
+  $('rigRead').textContent=''
+ }
+
+ $('play').classList?.toggle('primary',falls||scene==='bodies')
+ $('drill').classList?.toggle('primary',!falls&&scene!=='bodies')
  $('drill').textContent=falls?'Feed on':scene==='tank'?'Raise floor':'Drill'
- $('open').disabled=scene==='tank'
+ $('open').disabled=scene==='tank';$('drill').disabled=false
  $('open').textContent={falls:'Feed off',cave:'Open tunnel',dam:'Breach dam',vessels:'Connect bases',tank:'Sealed'}[scene]
  $('hint').textContent={falls:'Run releases a finite reservoir. Feed on sets the spring and drain to 2 m³/s. Feed off closes both. Reset keeps the rate sliders.',cave:'Cut from the left pool to the empty shaft. Arrival is measured below 2 m inside the lower basin.',dam:'Break the wall near the floor. Arrival is measured at x = 6.5 m.',vessels:'Open a low passage and compare the two levels.',tank:'Watch for drift or add a spring and a drain.'}[scene]
+ if(rig){
+  $('drill').textContent=rig.gate?'Build pressure':'Push A down'
+  $('open').textContent=rig.gate?'Latch off':'Release A'
+ }
  $('msg').textContent=''
 }
 $('reset').onclick=$('scene').onchange=$('cell').onchange=reset
 $('play').onclick=()=>run(!running)
-$('open').onclick=()=>{if($('scene').value==='falls'){setRate(0);dirty=true;return}if(!e.first)openedAt=e.time;e.breach();run(true)}
+$('open').onclick=()=>{
+ if(e.rig){
+  if(e.rig.gate){e.rig.manual=true}else e.rig.bodies[0].target=null
+  run(true);return
+ }
+ if($('scene').value==='falls'){setRate(0);dirty=true;return}if(!e.first)openedAt=e.time;e.breach();run(true)}
 $('drill').onclick=()=>{
+ if(e.rig){
+  if(e.rig.gate){charging=true;$('spring').value=3;$('spring').oninput()}
+  else e.rig.bodies[0].target=1.6
+  run(true);return
+ }
  if($('scene').value==='falls'){setRate(2);run(true);return}
  if(!e.first)openedAt=e.time
  if($('scene').value==='tank')e.plug(6,.6,cfg.radius)
@@ -64,13 +92,19 @@ function tick(){
  const start=performance.now()
  diffuse(e.domain,cfg.nu)
  const before=e.status
+ e.spring.rate=cfg.spring;e.drain.rate=cfg.drain
  e.step(cfg)
+ if(e.rig?.gate&&!e.rig.latched){
+  if(charging){setRate(0);e.spring.rate=0;charging=false}
+  $('drill').disabled=$('open').disabled=true
+ }
  if(before!==e.status||e.job)$('msg').textContent=e.status
  ms=ms ? .9*ms+.1*(performance.now()-start):performance.now()-start
 }
 function stroke(event){
  if(isGate())return
  const xy=display.pick(event),r=cfg.radius
+ if(e.rig){if(pulling)pulling.target=xy[1];return}
  cursor={xy,r};dirty=true
  if(last){
   const n=Math.max(1,Math.ceil(Math.hypot(xy[0]-last[0],xy[1]-last[1])/(r*.4))),old=e.rejected
@@ -80,10 +114,17 @@ function stroke(event){
  }
 }
 canvas.onpointerdown=ev=>{if(isGate())return;canvas.setPointerCapture(ev.pointerId);last=display.pick(ev)
+ if(e.rig){
+  if(!e.rig.gate){
+   pulling=e.rig.bodies.find(b=>Math.hypot(last[0]-b.x,last[1]-b.y)<b.r+.18)
+   if(pulling){pulling.target=last[1];run(true)}
+  }
+  last=null;return
+ }
  if($('brush').value==='plug'){e.plug(...last,cfg.radius);last=null;run(true);return}
  if(!e.first&&e.domain.terrainVersion===1)openedAt=e.time;stroke(ev)}
 canvas.onpointermove=stroke
-canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{last=cursor=null;dirty=true}
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{if(pulling)pulling.target=null;pulling=null;last=cursor=null;dirty=true}
 canvas.onpointerleave=()=>{cursor=null;dirty=true}
 window.onresize=()=>dirty=true
 function metrics(saddles){
@@ -92,7 +133,18 @@ function metrics(saddles){
  for(const p of f.particles)speed=Math.max(speed,Math.hypot(p.vx,p.vy)*f.cell)
  for(const p of f.pressure)pressure=Math.max(pressure,p*f.cell*f.cell)
  const m=readings(f),fmt=n=>n.toFixed(2)
- $('metrics').innerHTML=Object.entries({'Time':fmt(e.time)+' s','Volume':fmt(f.volume)+' m³','Left / right · m³':fmt(left)+' / '+fmt(f.volume-left),'In / out · m³':fmt(f.input)+' / '+fmt(f.output),'Error · m³':f.error.toExponential(1),'Arrival':e.first?fmt(e.first-openedAt)+' s':'—','Peak speed':fmt(speed)+' m/s','Est. peak p':fmt(pressure)+' kPa','RMS · m/s':m.rms.toFixed(5),'Surface L/R · m':fmt(m.left)+' / '+fmt(m.right),'Sweeps':f.iterUsed||0,'Residual · s⁻¹':(f.residual||0).toFixed(4),'Density MAE':fmt(100*m.densityError)+'%',...(renderInfo?{'Visual m³':fmt(renderInfo.volume),'View ms':fmt(renderInfo.ms)}:{}),
+ let bodyStats={}
+ if(e.rig){
+  const r=e.rig,[a,b]=r.bodies
+  if(r.gate){
+   bodyStats={'Gate Δp':fmt(r.head)+' kPa','Latch':r.latched?'Sealed':'Open','Release':r.release?fmt(r.release)+' s':'—'}
+   $('rigRead').textContent=r.latched?'Waiting · '+fmt(r.head)+' / '+cfg.threshold+' kPa':(r.manual?'Manual':'Automatic')+' release at '+fmt(r.releaseHead)+' kPa'
+  }else{
+   bodyStats={'A immersed':fmt(a.wet*100)+'%','B immersed':fmt(b.wet*100)+'%','Lift A':fmt(a.lift/1000)+' kN','Displaced':fmt(r.displaced)+' m³'}
+   $('rigRead').textContent='Rise '+fmt((r.level-r.initial)*100)+' cm · predicted '+fmt(r.expected*100)+' cm in a closed tank'
+  }
+ }
+ $('metrics').innerHTML=Object.entries({...bodyStats,'Time':fmt(e.time)+' s','Volume':fmt(f.volume)+' m³','Left / right · m³':fmt(left)+' / '+fmt(f.volume-left),'In / out · m³':fmt(f.input)+' / '+fmt(f.output),'Error · m³':f.error.toExponential(1),'Arrival':e.first?fmt(e.first-openedAt)+' s':'—','Peak speed':fmt(speed)+' m/s','Est. peak p':fmt(pressure)+' kPa','RMS · m/s':m.rms.toFixed(5),'Surface L/R · m':fmt(m.left)+' / '+fmt(m.right),'Sweeps':f.iterUsed||0,'Residual · s⁻¹':(f.residual||0).toFixed(4),'Density MAE':fmt(100*m.densityError)+'%',...(renderInfo?{'Visual m³':fmt(renderInfo.volume),'View ms':fmt(renderInfo.ms)}:{}),
  'Bubbles':e.fx.air.length,'Spray':e.fx.spray.length,'Bursts':e.fx.impacts,...($('scene').value==='cave'?{'Low basin m³':fmt(f.particles.filter(e.inBasin).length*f.unit)}:{}),'Particles':f.particles.length,'Saddles':saddles,'Step':fmt(ms)+' ms','FPS':running?Math.round(fps):'Paused'}).map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')
 }
 function frame(now){
