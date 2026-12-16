@@ -12,9 +12,9 @@ function median(a){
  a.sort((x,y)=>x-y)
  return a[a.length>>1]
 }
-export function instruments(domain,scene){
+export function instruments(domain,scene,external=null){
  const f=domain.fluid,h=f.cell,gate=scene==='snail'
- const bodies=gate?[drum(6.14,2.1,.56,610,'Snail')]:[drum(3.35,5.25,.78,460,'Cork'),drum(8.5,4.7,.68,1420,'Ballast')]
+ const bodies=external??(gate?[drum(6.14,2.1,.56,610,'Snail')]:[drum(3.35,5.25,.78,460,'Cork'),drum(8.5,4.7,.68,1420,'Ballast')])
  const top=new Float32Array(f.nx),terrain=f.solid.slice()
  const state={bodies,gate,latched:gate,head:0,level:0,initial:null,release:null,elapsed:0,displaced:0}
  function surface(lo,hi){
@@ -114,7 +114,48 @@ export function instruments(domain,scene){
   state.expected=state.displaced/(11.2*f.thickness)
   domain.particleIndex.invalidate()
  }
+ function localLevel(x,r){
+  const reach=r+2.5*h
+  return surface(x-reach,x+reach)
+ }
+ function current(x,y,r){
+  let vx=0,vy=0,count=0
+  const [a,b]=domain.toGrid(x,y)
+  domain.particleIndex.visit(a,b,r/h+1.6,p=>{count++;vx+=p.vx;vy+=p.vy})
+  return {x:vx*h/(count||1),y:-vy*h/(count||1)}
+ }
+ // Stage all particle moves together against the union of the new hulls.
+ function commitMotion(){
+  mark()
+  const moves=[]
+  for(const p of f.particles){
+   if(!f.blocked(p.x,p.y))continue
+   let best=Infinity,move=null
+   for(const b of bodies){
+    const x=b.x/h,y=f.ny-b.y/h,R=b.r/h
+    if(Math.hypot(p.x-x,p.y-y)>R+1.4)continue
+    const theta=Math.atan2(p.y-y,p.x-x)
+    for(const offset of [0,.16,-.16,.34,-.34,.62,-.62,.92,-.92]){
+     const nx=Math.cos(theta+offset),ny=Math.sin(theta+offset)
+     for(const delta of [.14,.43,.72,1.05]){
+      const u=x+(R+delta)*nx,v=y+(R+delta)*ny,d=Math.hypot(u-p.x,v-p.y)
+      if(d>=best||d>1.75||f.blocked(u,v))continue
+      const rel=Math.min(0,(p.vx-b.vx/h)*nx+(p.vy+b.vy/h)*ny)
+      move={p,u,v,nx,ny,rel};best=d
+     }
+    }
+   }
+   if(!move){
+    for(const b of bodies){b.x=b.oldX;b.y=b.oldY;b.vx=0;b.vy=0}
+    mark();state.rejected=(state.rejected||0)+1
+    return
+   }
+   moves.push(move)
+  }
+  for(const {p,u,v,nx,ny,rel} of moves){p.x=u;p.y=v;p.vx-=nx*rel;p.vy-=ny*rel}
+  domain.particleIndex.invalidate()
+ }
  f.bodies=bodies
  mark()
- return Object.assign(state,{step,read,mark})
+ return Object.assign(state,{step,read,mark,current,localLevel,commitMotion})
 }
