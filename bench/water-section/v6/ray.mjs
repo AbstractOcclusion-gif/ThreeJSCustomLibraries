@@ -4,15 +4,17 @@ import {liquidField} from './volume.mjs'
 import {contour} from './contour.mjs'
 export function volumeView(canvas){
  const ctx=canvas.getContext('2d'),buffer=document.createElement('canvas'),b=buffer.getContext('2d')
- let key,previous,paths,base,frame,cx,cy,scale,saddles,rendered=-1,field,lastWire
- const pick=event=>{const box=canvas.getBoundingClientRect();return [6+(event.clientX-box.left-cx)/scale,4-(event.clientY-box.top-cy)/scale]}
- const screen=(x,y)=>[cx+scale*(x-6),cy+scale*(4-y)]
+ let cutX=0,cutY=0,lastSoil,version,key,previous,paths,base,frame,cx,cy,scale,saddles,rendered=-1,field,lastWire
+ const pick=event=>{const box=canvas.getBoundingClientRect();return [6-cutX+(event.clientX-box.left-cx)/scale,4-cutY-(event.clientY-box.top-cy)/scale]}
+ const screen=(x,y)=>[cx+scale*(x+cutX-6),cy+scale*(4-y-cutY)]
  function paint(e,opts,wire,cursor){
   const start=performance.now(),{f,soil}=e,W=canvas.clientWidth,H=canvas.clientHeight
   const yaw=opts.yaw,pitch=opts.pitch,D=f.thickness,near=opts.slice*D
-  const id=[W,H,yaw,pitch,near,e.domain.terrainVersion,opts.quality].join('/')
+  cutX=yaw*near;cutY=pitch*near
+  const id=[W,H,yaw,pitch,near,opts.quality].join('/')
   const rebuild=previous!==e||key!==id
-  if(rebuild||rendered!==e.time||lastWire!==wire){
+  const edited=version!==e.domain.terrainVersion
+  if(rebuild||edited||rendered!==e.time||lastWire!==wire){
    field=liquidField(f,opts.quality)
    rendered=e.time;lastWire=wire
   }
@@ -28,9 +30,26 @@ export function volumeView(canvas){
    frame=b.createImageData(buffer.width,buffer.height)
    base=new Uint8ClampedArray(frame.data.length)
    paths=new Uint8Array(buffer.width*buffer.height*2)
+   lastSoil=soil.field.slice()
+  }
+  if(rebuild||edited){
+   version=e.domain.terrainVersion
+   let x1=-Infinity,x2=Infinity,y1=-Infinity,y2=Infinity
+   if(!rebuild){
+    // Compare nodes since the previous frame, covering all coalesced stamps.
+    let lo=f.nx,hi=0,bot=f.ny,top=0
+    for(let i=0;i<lastSoil.length;i++)if(lastSoil[i]!==soil.field[i]){
+     const col=i%(f.nx+1),row=Math.floor(i/(f.nx+1))
+     lo=Math.min(lo,col);hi=Math.max(hi,col);bot=Math.min(bot,row);top=Math.max(top,row)
+    }
+    lastSoil.set(soil.field)
+    x1=(lo-1)*f.cell+Math.min(0,yaw*D);x2=(hi+1)*f.cell+Math.max(0,yaw*D)
+    y1=(bot-1)*f.cell;y2=(top+1)*f.cell+pitch*D
+   }
    saddles=contour(soil).flags.length
    for(let j=0,n=0;j<buffer.height;j++)for(let i=0;i<buffer.width;i++,n++){
     const X=6+(i*W/buffer.width-cx)/scale,Y=4-(j*H/buffer.height-cy)/scale
+    if(X<x1||X>x2||Y<y1||Y>y2)continue
     let r=10,g=26,blue=38,from=steps,to=steps
     for(let z=Math.floor(near/D*steps);z<steps;z++){
      const d=(z+.5)*D/steps,x=X-yaw*d,y=Y-pitch*d
@@ -54,11 +73,21 @@ export function volumeView(canvas){
   const out=frame.data
   out.set(base)
   const dz=D/steps,ds=dz*Math.hypot(1,yaw,pitch)
-  for(let j=0,n=0;j<buffer.height;j++)for(let i=0;i<buffer.width;i++,n++){
+  // Only march the projected bounding rectangle of supported liquid.
+  let left=w,right=0,top=h,bottom=0
+  for(const p of f.particles){
+   left=Math.min(left,p.x*2);right=Math.max(right,p.x*2)
+   top=Math.min(top,p.y*2);bottom=Math.max(bottom,p.y*2)
+  }
+  const i0=Math.max(0,Math.floor((cx+scale*((left-4)*step-6+Math.min(0,yaw*D)))*buffer.width/W))
+  const i1=Math.min(buffer.width,Math.ceil((cx+scale*((right+4)*step-6+Math.max(0,yaw*D)))*buffer.width/W))
+  const j0=Math.max(0,Math.floor((cy+scale*((top-4)*step-4-pitch*D))*buffer.height/H))
+  const j1=Math.min(buffer.height,Math.ceil((cy+scale*((bottom+4)*step-4))*buffer.height/H))
+  for(let j=j0;j<j1;j++)for(let i=i0,n=j*buffer.width+i;i<i1;i++,n++){
    const end=paths[2*n+1],first=paths[2*n]
    if(first>=end)continue
    const x0=(6+(i*W/buffer.width-cx)/scale)/step,y0=(4+(j*H/buffer.height-cy)/scale)/step
-   let length=0,light=0,rim=0,grid=0
+   let length=0,light=0,rim=0,grid=0,foam=0
    for(let z=first;z<end;z++){
     const x=x0-yaw*(z+.5)*dz/step,y=y0+pitch*(z+.5)*dz/step
     if(x<0||y<0||x>=w-1||y>=h-1)continue
@@ -73,17 +102,29 @@ export function volumeView(canvas){
      const norm=Math.hypot(gx,gy,gz,.06)
      light=Math.max(0,(.35*gx+.92*gy+.15*gz)/norm)*Math.max(0,Math.min(1,(norm-.08)*5))
      rim=Math.min(1,norm*2)*.55
+     const cell=(iy>>1)*f.nx+(ix>>1)
+     foam=Math.min(1,e.fx.foam[cell])*Math.min(1,norm*3)
      if(wire&&(u<.12||v<.12))grid=34
     }
     length+=alpha*ds
    }
    if(!length)continue
-   const k=n*4,t=Math.exp(-1.5*length),glint=light**7*61+rim*40+grid
+   const k=n*4,t=Math.exp(-1.5*length),glint=light**7*61+rim*40+grid+foam*102
    out[k]=base[k]*t+5+light*25+glint
    out[k+1]=base[k+1]*t+108*(1-t)+light*92+glint
    out[k+2]=base[k+2]*t+167*(1-t)+light*54+glint
   }
   b.putImageData(frame,0,0);ctx.drawImage(buffer,0,0,W,H)
+  ctx.fillStyle='#ddffffbb'
+  for(const p of e.fx.spray){
+   const z=p.z+D/2
+   if(z<near)continue
+   const x=p.x*f.cell,y=8-p.y*f.cell
+   if(soil.isGround(x,y))continue
+   const [sx,sy]=screen(x+yaw*z-cutX,y+pitch*z-cutY)
+   const ix=Math.floor(sx*buffer.width/W),iy=Math.floor(sy*buffer.height/H)
+   if(ix>=0&&iy>=0&&ix<buffer.width&&iy<buffer.height&&paths[2*(iy*buffer.width+ix)+1]*dz>=z)ctx.fillRect(sx,sy,1.6,1.6)
+  }
   for(const entry of [e.spring,e.drain,cursor]){
    if(!entry)continue
    const brush=entry===cursor
