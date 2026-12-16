@@ -20,3 +20,13 @@ The V6.1b build is at 56bc98d. For V6.2 use the current build script. Run node c
 At 0.16 m spacing after 20 s the V6.1b vessel gap was 0.018 m. V6.2 had a 0.138 m gap and 0.00080 m/s RMS. This fits one cell, but the particle surface estimate and binary active cells need improvement. Volume accounting alone cannot establish geometric accuracy. Particle seeding differs because V6.2 also checks the signed field. Face weights are partially open lengths with binary cell centres, not full cut-cell volumes.
 
 Drill grows the passage from left to right with the selected radius. Open tunnel applies the preset immediately. Raise floor in the closed tank grows a plug. Grow plug accepts a tap in any fixture. Incremental displacement searches at most 1.18 grid cells with sampled path checks and rolls back if local capacity is unavailable. This is a local approximation, not coupled rigid-body pressure. The original dry fill and shared WorldKit terrain remain unchanged. No mobile performance claims.
+
+## V6.3a and V6.3b
+
+Build with node bench/water-section/v6/build.mjs and open WaterKit-V6.3b.html offline. From the bench directory run node verify.mjs, node cuts.mjs, node check-volume.mjs and node gate-check.mjs.
+
+Water lab / Hanging reservoir / Drill now descends through the tunnel floor. V6.2 recorded a crossing of x=7 even when water had no path into the lower basin. Arrival now requires x>6.6 and y<2. The nominal drill advance is 3.6 m/s with discrete clock rounding. At 0.46 m radius observed arrival was 1.93, 1.93 and 1.84 s on 60×40, 75×50 and 96×64. The three resolutions still differ in downstream quantity and small openings.
+
+Volume view samples a clipped density field across 8 or 16 display slices. The motion-dependent transverse kernel is visual. The solver remains XY PIC/FLIP with constant physical thickness. Visual m³ is a threshold-fitted occupancy estimate, not an independent test of incompressibility. Projected depth samples stop at the first terrain hit. Front cut changes the viewer only. CPU Canvas prototype, no production material or WebGL dependency. The V6.2 view remains selectable.
+
+Depth challenge uses a separate closed 48×14×N cellular flume. Head-driven local transfers in X, Y and Z are bounded by donor mass and receiver capacity. No momentum transport. Single-layer apertures average both gate positions. With offset gates and cross-flow disabled the averaged run delivered 0.249 m³ in 8 seconds, whereas 4 and 8 layers both delivered zero. Re-enabling cross-flow gave 0.183 and 0.157 m³. These are topology tests. They do not measure narrow 3D FLIP performance. Prefer a local multi-layer model for depth-dependent puzzles and keep the XY solver for full-width excavation pending validation. No Creator integration.
