@@ -1,3 +1,5 @@
+import {hideActor} from './actor-gpu.mjs'
+import {motionView} from './motion.mjs'
 import {threadedView} from './worker-view.mjs'
 import {pacing} from './pacing.mjs'
 import {comparison} from './gate-view.mjs'
@@ -18,14 +20,18 @@ $('test').onclick=()=>{
  if(meter.testing){meter.reset();return}
  run(true)
  const name=$('scene').value==='creature'?$('species').value:$('scene').value
- meter.start([name,rendererName(),Math.round(1/e.f.dt)+' Hz',$('cell').value+' m',$('camera').value,canvas.clientWidth+'×'+canvas.clientHeight].join(' · '))
+ meter.start([name,thread?'Worker':'Main',$('motionInfo').textContent,rendererName(),Math.round(1/e.f.dt)+' Hz',$('cell').value+' m',$('camera').value,canvas.clientWidth+'×'+canvas.clientHeight].join(' · '))
 }
 document.addEventListener('visibilitychange',()=>{
- volume.hide();meter.reset();lastFrame=performance.now();owed=0;dirty=true
+ interpolation?.reset();volume.hide();meter.reset();lastFrame=performance.now();owed=0;dirty=true
  if(document.hidden&&e?.rig?.free)e.rig.grip=null
 })
 document.addEventListener('input',()=>{if(meter.testing)meter.reset()})
 let display=classic,renderInfo=null
+let interpolation,lastDelivery=0
+function smoothing(){
+ return running&&$('smooth').checked&&!e.rig?.grip&&(!e.rig||e.rig.free)&&!e.rest.stats.all
+}
 let thread=null,workerCost=0,lastPaint=0,lastSimPaint=0,manualSteps=0,workerFailed=false
 let tabletDam=false
 let openedAt=0,e,running=false,cursor=null,last=null,owed=0,ms=0,fps=0,dirty=true,lastFrame=performance.now(),stats=0
@@ -55,9 +61,9 @@ for(const id of layers)$(id).onchange=()=>dirty=true
 function setRate(value){
  for(const id of ['spring','drain']){$(id).value=value;$(id).oninput()}
 }
-function run(on){lastPaint=performance.now();lastSimPaint=e?.time||0;meter.reset();lastFrame=performance.now();running=on;$('play').textContent=on?'Ⅱ Pause':'▶ Run';owed=0;dirty=true}
+function run(on){interpolation?.reset();lastPaint=performance.now();lastSimPaint=e?.time||0;meter.reset();lastFrame=performance.now();running=on;$('play').textContent=on?'Ⅱ Pause':'▶ Run';owed=0;dirty=true}
 function reset(){
- thread?.close();thread=null;workerCost=manualSteps=lastSimPaint=0;lastPaint=performance.now()
+ hideActor();lastDelivery=0;thread?.close();thread=null;workerCost=manualSteps=lastSimPaint=0;lastPaint=performance.now()
  pulling=null;charging=false;run(false);openedAt=0;cursor=last=null;ms=0
  volume.hide()
  if(isGate()){gates.reset();return}
@@ -70,22 +76,36 @@ function reset(){
  e=experiment(scene,+$('cell').value,model)
  if(tabletDam&&scene==='dam')e.f.dt=1/96
  const code=$('solverCode')?.textContent
- $('thread').disabled=!!e.rig||!code
+ const coupled=!e.rig||e.rig.free
+ $('actorSwitch').hidden=!animal
+ $('smooth').disabled=!coupled
+ $('thread').disabled=!coupled||!code
+ // The worker needs only the physical radii and shell attachment.
+ const anatomy=animal?{family,length:model.length,scale:model.scale,radii:e.rig.spine.map(p=>p.r),
+  dna:{organStation:model.dna.organStation,shellGrowth:model.dna.shellGrowth}}:null
  $('sleep').disabled=!!e.rig
- if(!e.rig&&code&&$('thread').checked){
+ if(coupled&&code&&$('thread').checked){
   try{
    thread=threadedView(code,scene,e,(cost,steps)=>{
+    const now=performance.now()
+    if(smoothing()&&steps&&lastDelivery)interpolation.begin(now,Math.min(70,now-lastDelivery))
+    else interpolation.reset()
+    lastDelivery=now
     dirty=true;workerCost+=cost
     if(steps)ms=cost/steps
     $('msg').textContent=e.status
    },()=>{
     workerFailed=true;$('thread').checked=false;reset()
     $('msg').textContent='Worker unavailable. Scene reset on main thread.'
-   })
+   },anatomy,()=>{if(smoothing())interpolation.capture()})
    e=thread.view
   }catch{workerFailed=true;$('thread').checked=false}
  }
- if(animal)e.rig.creator=Wormer.mountWormer(family)
+ interpolation=motionView(e)
+ if(animal){
+  e.rig.creator=Wormer.mountWormer(family)
+  e.rig.drawState={}
+ }
  const falls=scene==='falls',rig=e.rig
  if(rig||previousScene==='snail'||previousScene==='bodies')setRate(0)
  previousScene=scene
@@ -145,19 +165,22 @@ function damTrial(tablet){
   ()=>{openedAt=e.time;e.breach();dirty=true})
 }
 $('thread').onchange=()=>{workerFailed=false;reset()}
+$('actorGL').onchange=$('actorGPU').onchange=$('smooth').onchange=()=>{
+ interpolation?.reset();dirty=true
+}
 $('sleep').onchange=()=>{dirty=true}
 $('tablet').onclick=()=>damTrial(true)
 $('reference').onclick=()=>damTrial(false)
 $('play').onclick=()=>run(!running)
 $('open').onclick=()=>{
- if(e.rig?.free){for(const p of e.rig.bodies)p.vy=-4;run(true);return}
+ if(e.rig?.free){if(thread)thread.impulse('dive');else for(const p of e.rig.bodies)p.vy=-4;run(true);return}
  if(e.rig){
   if(e.rig.gate){e.rig.manual=true}else e.rig.bodies[0].target=null
   run(true);return
  }
  if($('scene').value==='falls'){setRate(0);dirty=true;return}if(!e.first)openedAt=e.time;e.breach();run(true)}
 $('drill').onclick=()=>{
- if(e.rig?.free){e.rig.kick();run(true);return}
+ if(e.rig?.free){if(thread)thread.impulse('kick');else e.rig.kick();run(true);return}
  if(e.rig){
   if(e.rig.gate){charging=true;$('spring').value=3;$('spring').oninput()}
   else e.rig.bodies[0].target=1.6
@@ -263,7 +286,12 @@ function frame(now){
  const started=performance.now(),before=e.time
  if(running){
   owed=Math.min(owed+dt*cfg.speed,6*e.f.dt)
-  if(!thread)while(owed>=e.f.dt){tick();owed-=e.f.dt}
+  if(!thread)while(owed>=e.f.dt){
+   const blend=owed<2*e.f.dt&&smoothing()
+   if(blend)interpolation.capture()
+   tick();owed-=e.f.dt
+   if(blend)interpolation.begin(0,1)
+  }
  }
  if(thread){
   const steps=running?Math.floor(owed/e.f.dt):manualSteps
@@ -272,14 +300,19 @@ function frame(now){
    else manualSteps=0
   }
  }
- if((running&&!thread)||dirty){
+ if((running&&(!thread||interpolation.active))||dirty){
   const drawing=performance.now(),preset=meter.tier()
   const camera=$('camera').value,aim=e.job?{xy:[e.job.x,e.job.y],r:e.job.r}:cursor
   if(e.rig?.free)e.rig.overlay=$('hulls').checked
+  if(e.rig?.animal)e.rig.useGPU=$('actorGPU').checked
+  const shown=smoothing()?interpolation.sample(thread?performance.now():owed/e.f.dt):e
   display=camera==='volume'?volume:classic
   if(display!==volume&&renderInfo)volume.hide()
-  renderInfo=display===volume?display.paint(e,{ ...cfg,preset,gpu:$('gpu').checked,temporal:$('temporal').checked,air:$('air').checked,wetness:$('wetness').checked,streaks:$('streaks').checked,foamStrength:$('froth').checked?cfg.foamStrength:0,quality:+$('quality').value},$('wire').checked,aim):null
-  const count=renderInfo?renderInfo.saddles:display.paint(e,camera,$('wire').checked,aim,preset)
+  renderInfo=display===volume?display.paint(shown,{ ...cfg,preset,gpu:$('gpu').checked,temporal:$('temporal').checked,air:$('air').checked,wetness:$('wetness').checked,streaks:$('streaks').checked,foamStrength:$('froth').checked?cfg.foamStrength:0,quality:+$('quality').value},$('wire').checked,aim):null
+  const count=renderInfo?renderInfo.saddles:display.paint(shown,camera,$('wire').checked,aim,preset)
+  const actor=e.rig?.drawState
+  const description=(actor?(actor.gpu?'Three.js GPU':'CPU mesh')+' · ':'')+($('smooth').checked&&!$('smooth').disabled?'Interpolation on':'Direct')
+  if($('motionInfo').textContent!==description)$('motionInfo').textContent=description
   const label=rendererName()+' · '+Math.round(1/e.f.dt)+' Hz'
   if($('backend').textContent!==label)$('backend').textContent=label
   const {resting,regions,sleeping}=e.rest.stats
