@@ -8,6 +8,8 @@ export function aperture(a,b){
 export class TerrainFluid extends Fluid{
  attach(soil){
   this.soil=soil
+  this.edge=new Uint8Array(this.nx*this.ny)
+  this.bodyCells=new Uint8Array(this.edge.length)
   this.openU=new Float32Array(this.u.length)
   this.openV=new Float32Array(this.v.length)
   this.refreshFaces(0,this.nx,0,this.ny)
@@ -16,16 +18,20 @@ export class TerrainFluid extends Fluid{
   const n=this.nx,stride=n+1,v=this.soil.field
   for(let j=bottom;j<=top;j++)for(let i=lo;i<=hi;i++){
    const k=j*stride+i
+   if(i<n&&j<this.ny)this.edge[(this.ny-1-j)*n+i]=+(Math.max(v[k],v[k+1],v[k+stride],v[k+stride+1])>=0)
    if(j<this.ny)this.openU[(this.ny-1-j)*stride+i]=aperture(v[k],v[k+stride])
    if(i<n)this.openV[(this.ny-j)*n+i]=aperture(v[k],v[k+1])
   }
  }
  blocked(x,y){
-  if(this.bodies)for(const b of this.bodies){
+  if(x<0||y<0||x>=this.nx||y>=this.ny)return true
+  const k=Math.floor(y)*this.nx+Math.floor(x)
+  if(this.solid[k])return true
+  if(this.bodyCells[k])for(const b of this.bodies){
    const dx=x*this.cell-b.x
    if(Math.abs(dx)<b.r&&dx*dx+((this.ny-y)*this.cell-b.y)**2<b.r*b.r)return true
   }
-  return super.blocked(x,y)||this.soil.valueAt(x*this.cell,(this.ny-y)*this.cell)>0
+  return !!this.edge[k]&&this.soil.valueAt(x*this.cell,(this.ny-y)*this.cell)>0
  }
 }
 // A growing plug can shift nearby particles by at most 1.18 cells per step.
