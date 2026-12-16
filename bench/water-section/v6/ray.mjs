@@ -6,6 +6,7 @@ import {liquidField} from './volume.mjs'
 import {contour} from './contour.mjs'
 export function volumeView(canvas){
  const ctx=canvas.getContext('2d'),buffer=document.createElement('canvas'),b=buffer.getContext('2d')
+ const pool={}
  let wall,cutX=0,cutY=0,lastSoil,version,key,previous,paths,base,frame,cx,cy,scale,saddles,rendered=-1,field,lastWire
  const pick=event=>{const box=canvas.getBoundingClientRect();return [6-cutX+(event.clientX-box.left-cx)/scale,4-cutY-(event.clientY-box.top-cy)/scale]}
  const screen=(x,y)=>[cx+scale*(x+cutX-6),cy+scale*(4-y-cutY)]
@@ -14,21 +15,25 @@ export function volumeView(canvas){
   const look={air:true,streaks:true,wetness:true,foamStrength:1,clarity:1,...opts}
   const yaw=opts.yaw,pitch=opts.pitch,D=f.thickness,near=opts.slice*D
   cutX=yaw*near;cutY=pitch*near
-  const id=[W,H,yaw,pitch,near,opts.quality].join('/')
-  const rebuild=previous!==e||key!==id
+  const eco=opts.preset==='eco',mobile=opts.preset==='mobile'
+  const shift=eco||mobile?0:1
+  const depth=eco?4:mobile?6:opts.quality
+  const dpr=Math.min(devicePixelRatio,eco?1:mobile?1.25:2)
+  const id=[W,H,yaw,pitch,near,depth,dpr].join('/')
+  const rebuild=previous!==e||key!==id||canvas.width!==Math.floor(W*dpr)||canvas.height!==Math.floor(H*dpr)
   const edited=version!==e.domain.terrainVersion
   if(rebuild||edited||rendered!==e.time||lastWire!==wire){
-   field=liquidField(f,opts.quality)
+   field=liquidField(f,depth,pool)
    rendered=e.time;lastWire=wire
   }
-  const {w,h,step,data,layers,threshold}=field,plane=w*h,steps=layers*2
+  const {w,h,step,data,layers,threshold}=field,plane=w*h,steps=layers<<shift
   if(rebuild){
    previous=e;key=id
-   const dpr=Math.min(devicePixelRatio,2)
+
    canvas.width=W*dpr;canvas.height=H*dpr;ctx.scale(dpr,dpr)
    scale=Math.min(W/(12.45+Math.abs(yaw)*D),H/(8.45+pitch*D))
    cx=W/2-yaw*D*.5*scale;cy=H/2+pitch*D*.5*scale
-   const ratio=Math.min(1.5,(layers>12?610:400)/W,520/H)
+   const ratio=Math.min(1.5,(eco?196:mobile?264:layers>12?610:400)/W,520/H)
    buffer.width=Math.round(W*ratio);buffer.height=Math.round(H*ratio)
    frame=b.createImageData(buffer.width,buffer.height)
    base=new Uint8ClampedArray(frame.data.length)
@@ -102,14 +107,15 @@ export function volumeView(canvas){
    for(let z=first;z<end;z++){
     const x=x0-yaw*(z+.5)*dz/step,y=y0+pitch*(z+.5)*dz/step
     if(x<0||y<0||x>=w-1||y>=h-1)continue
-    const ix=x|0,iy=y|0,u=x-ix,v=y-iy,layer=z>>1,k=ix+iy*w+layer*plane
+    const ix=x|0,iy=y|0,u=x-ix,v=y-iy,layer=z>>shift,k=ix+iy*w+layer*plane
     const a=data[k],b0=data[k+1],c=data[k+w],d=data[k+w+1]
+    if(a+b0+c+d===0)continue
     const q=(a+(b0-a)*u)*(1-v)+(c+(d-c)*u)*v
     const alpha=Math.min(1,(q-threshold)*3+.5)
     if(alpha<=0)continue
     if(length===0){
      const gx=(b0-a)*(1-v)+(d-c)*v,gy=(c-a)*(1-u)+(d-b0)*u
-     const gz=layer&&layer<layers-1?(data[k+plane]-data[k-plane])*step/(2*dz):0
+     const gz=layer&&layer<layers-1?(data[k+plane]-data[k-plane])*step/(shift?2*dz:4*dz):0
      const norm=Math.hypot(gx,gy,gz,.06)
      light=Math.max(0,(.35*gx+.92*gy+.15*gz)/norm)*Math.max(0,Math.min(1,(norm-.08)*5))
      rim=Math.min(1,norm*2)*.55
