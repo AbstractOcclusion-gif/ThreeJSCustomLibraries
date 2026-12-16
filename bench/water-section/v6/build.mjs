@@ -8,4 +8,4 @@ function collect(url){
 }
 collect(new URL('main.mjs',root))
 const html=readFileSync(new URL('index.html',root),'utf8')
-writeFileSync(process.argv[2]||'WaterKit-V6.1b.html',html.replace('src="./main.mjs">',()=>'>\n'+parts.join('\n')))
+writeFileSync(process.argv[2]||'WaterKit-V6.2.html',html.replace('src="./main.mjs">',()=>'>\n'+parts.join('\n')))
