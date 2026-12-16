@@ -1,3 +1,4 @@
+import {poolSleep} from './sleep.mjs'
 import {freeRig} from './free.mjs'
 import {instruments} from './bodies.mjs'
 import {projector} from './pressure.mjs'
@@ -36,7 +37,7 @@ export function experiment(scene='cave',cell=.16,model=null){
  f.sealInitial();rig?.read()
  const spring=domain.addBoundary({id:'spring',kind:'source',x:2,y:7,radius:.35,rate:0})
  const drain=domain.addBoundary({id:'drain',kind:'sink',x:10,y:falls?1.42:1,radius:.46,rate:0})
- const fx=new Whitewater(domain)
+ const fx=new Whitewater(domain),rest=poolSleep(f)
  let job=null,status="",time=0,first=null,rejected=0
  // Preview only changed field nodes and the neighbouring fluid mask.
  function edit(x,y,r,fill=false,push=false){
@@ -108,8 +109,9 @@ export function experiment(scene='cave',cell=.16,model=null){
   advanceBrush()
   f.gravity=gravity/cell
   if(drag){const decay=Math.exp(-drag*f.dt);for(const p of f.particles){p.vx*=decay;p.vy*=decay}}
-  domain.step();fx.step(f.dt);time+=f.dt
+  rest.solve(domain,options.sleep&&!rig&&!job&&!spring.rate&&!drain.rate&&!options.nu)
+  fx.step(f.dt);time+=f.dt
   if(!rig&&!falls&&first===null&&scene!=='vessels'&&!tank&&f.particles.some(cave?inBasin:p=>p.x*cell>6.5))first=time
  }
- return {rig,inBasin,f,domain,fx,soil,spring,drain,edit,breach,step,drill,plug,get job(){return job},get status(){return status},get time(){return time},get first(){return first},get rejected(){return rejected}}
+ return {rest,rig,inBasin,f,domain,fx,soil,spring,drain,edit,breach,step,drill,plug,get job(){return job},get status(){return status},get time(){return time},get first(){return first},get rejected(){return rejected}}
 }
