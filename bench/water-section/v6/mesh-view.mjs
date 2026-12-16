@@ -66,7 +66,7 @@ export function meshView(){
       }
       for(let d=0;d<3;d++){
        let value=(p*v[a+3+d]+u*v[b+3+d]+s*v[c+3+d])*(tex?item.texture[tx+d]/255:1)
-       if(j>sky)value=.72*value+[3,40,67][d]
+       if(j>sky)value=.72*value+(d===0?3:d===1?40:67)
        rgba[4*k+d]=value
       }
       rgba[4*k+3]=255
