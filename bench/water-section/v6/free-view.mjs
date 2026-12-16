@@ -1,18 +1,25 @@
 import {gpuActor} from './actor-gpu.mjs'
 import {meshView} from './mesh-view.mjs'
 let raster,lastRig,lastTime,root
-export function paintFree(ctx,r,project,scale){
- const nodes=r.bodies
- ctx.save();ctx.lineJoin='round';ctx.lineCap='round'
- if(r.animal){
+export function prepareActor(ctx,r,project,scale,composite){
   if(!r.creator)throw Error('Missing Wormer bridge')
   if(lastRig!==r||lastTime!==r.elapsed){
    root=r.creator.pose(r.spine,r.elapsed,r.mood||'Curious')
    lastRig=r;lastTime=r.elapsed
   }
   r.drawState??={}
-  const triangles=gpuActor(ctx,r,root,project,scale)
+  const triangles=gpuActor(ctx,r,root,project,scale,composite)
   r.drawState.gpu=triangles!==null
+  r.drawState.triangles=triangles
+  r.drawState.prepared=composite&&triangles!==null
+  return triangles
+}
+export function paintFree(ctx,r,project,scale){
+ const nodes=r.bodies
+ ctx.save();ctx.lineJoin='round';ctx.lineCap='round'
+ if(r.animal){
+  const triangles=r.drawState?.prepared?r.drawState.triangles:prepareActor(ctx,r,project,scale,false)
+  r.drawState.prepared=false
   if(triangles===null)raster??=meshView()
   r.drawState.triangles=triangles??raster(ctx,r.creator,root,project,scale,r.level)
   r.triangles=r.drawState.triangles
