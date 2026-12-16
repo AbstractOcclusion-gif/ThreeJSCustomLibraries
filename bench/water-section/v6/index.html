@@ -21,12 +21,18 @@ main.gates canvas{height:clamp(411px,64vh,640px)}
 main.guided #brush,main.guided #hint,main.guided .brushSize{display:none}
 main.guided #metrics{grid-template-columns:repeat(auto-fit,minmax(99px,1fr))}
 #overlayLabel{justify-content:flex-start;padding:8px 0}#hulls{width:auto;margin:0}main.gates #species{display:none}
+main.gates #perf{display:none}
+#perf{padding:9px 12px;font-variant-numeric:tabular-nums;font-size:13px;color:#99eadd}
+#report{line-height:1.55;color:#f7d79c;user-select:text}
+#report:not(:empty){margin-top:8px}
+@media(max-width:850px){select,button{min-height:42px;max-width:100%}header{margin-bottom:6px}h1{font-size:18px}nav,.row{gap:5px}input[type=range]{min-height:30px}#controls>*{min-width:0}}
 </style>
-<main><header><div><small>Wormer &nbsp; / &nbsp; WaterKit V6.5b</small><h1>Wormer swim lab</h1></div>
+<main><header><div><small>Wormer &nbsp; / &nbsp; WaterKit V6.6</small><h1>Wormer swim lab</h1></div>
 <div class="row"><select id="bench" aria-label="Lab"><option value="water">Water lab</option><option value="gates">Depth challenge</option></select><select id="scene" aria-label="Experiment"><option value="creature">Creature pool</option><option value="beam">Free rotation · ballast beam</option><option value="links">Articulated · seven links</option><option value="snail">Snail · pressure plug</option><option value="bodies">Buoyancy · two drums</option><option value="falls">Cascade · plunge pool</option><option value="cave">01 · Hanging reservoir</option><option value="dam">02 · Dam break</option><option value="vessels">03 · Communicating vessels</option><option value="tank">04 · Closed tank</option></select><button id="reset">↺ Reset</button></div></header>
 <section><article><nav><div class="row"><select aria-label="Creature" id="species"><option>Caterpillar</option><option>Worm</option><option>Snail study</option><option>Slug</option></select><button id="drill" class="primary">Drill</button><button id="open">Open tunnel</button><button id="play">▶ Run</button><button id="step">Step</button></div>
-<div class="row" id="labTools"><select id="camera" aria-label="View"><option value="volume">Volume · 3D</option><option value="perspective">V6.2 projection</option><option value="side">Side</option><option value="section">Particles + velocity</option><option value="pressure">Pressure · 0–40 kPa</option></select><select id="quality" aria-label="Depth quality"><option value="8">8 slices</option><option value="16">16 slices</option></select><label><input id="wire" type="checkbox"> Mesh</label></div></nav>
-<canvas></canvas><div id="metrics"></div></article>
+<div class="row" id="labTools"><select id="camera" aria-label="View"><option value="volume">Volume · 3D</option><option value="perspective">V6.2 projection</option><option value="side">Side</option><option value="section">Particles + velocity</option><option value="pressure">Pressure · 0–40 kPa</option></select><select id="quality" aria-label="Depth quality"><option value="8">Full · 8 slices</option><option value="16">Full · 16 slices</option></select><label><input id="wire" type="checkbox"> Mesh</label></div></nav>
+<canvas></canvas><div id="perf"><div class="row"><select id="profile" aria-label="Render profile"><option value="auto">Auto</option><option value="eco">Eco · 4 slices</option><option value="mobile">Mobile · 6 slices</option><option value="full">Full</option></select>
+<button id="test">Test 10 s</button><span id="hud"></span></div><div id="report"></div></div><div id="metrics"></div></article>
 <aside id="gateInfo" hidden><b>Two gates</b><p>Water travels left to right. The first gate opens at the front. Offset the second to make water cross to the rear.</p>
 <label><input id="offset" type="checkbox" checked>Offset second gate</label><label><input id="cross" type="checkbox" checked>Allow sideways flow</label>
 <label><input id="sideGate" type="checkbox">Side view</label>
