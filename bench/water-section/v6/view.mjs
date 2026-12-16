@@ -11,9 +11,9 @@ export function view(canvas){
  function polygon(path,points){
   path.moveTo(...points[0]);for(let i=1;i<points.length;i++)path.lineTo(...points[i]);path.closePath()
  }
- function paint(e,mode,wire,cursor){
+ function paint(e,mode,wire,cursor,preset){
   const {f,soil,domain,fx}=e,h=f.cell,z=mode==='perspective'?depth:0
-  const w=canvas.clientWidth,H=canvas.clientHeight,dpr=Math.min(devicePixelRatio,2)
+  const w=canvas.clientWidth,H=canvas.clientHeight,dpr=Math.min(devicePixelRatio,preset==='eco'?1:preset==='mobile'?1.25:2)
   const id=[w,H,dpr,z,mode,wire,domain.terrainVersion].join()
   if(key!==id||prev!==e){
    prev=e;key=id;canvas.width=w*dpr;canvas.height=H*dpr;ctx.scale(dpr,dpr)
