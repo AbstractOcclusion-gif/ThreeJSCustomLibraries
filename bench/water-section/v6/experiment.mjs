@@ -1,3 +1,4 @@
+import {projector} from './pressure.mjs'
 import {createSoil} from '../../../src/water-section/soil.js'
 import {Fluid} from '../../../src/water-section/experimental-fluid/fluid.js'
 import {FluidDomain} from '../../../src/water-section/experimental-fluid/domain.js'
@@ -5,6 +6,7 @@ import {FluidEffects} from '../../../src/water-section/experimental-fluid/effect
 export const width=12,height=8,depth=1.6
 export function experiment(scene='cave',cell=.16){
  const nx=Math.round(width/cell),ny=Math.round(height/cell),f=new Fluid(nx,ny,cell,depth)
+ f.project=projector()
  const domain=new FluidDomain(f),soil=createSoil({size:[nx,ny],origin:[0,0],cell,heightAt:()=>0})
  const cave=scene==='cave',dam=scene==='dam',tank=scene==='tank'
  // Box field, positive inside. Keep the outside frame closed.
