@@ -1,3 +1,4 @@
+import {waterBudget} from './optics.mjs'
 import {hideActor} from './actor-gpu.mjs'
 import {motionView} from './motion.mjs'
 import {threadedView} from './worker-view.mjs'
@@ -14,13 +15,20 @@ function rendererName(){
  if(!renderInfo?.accelerated)return $('gpu').checked?'CPU fallback':'CPU'
  return $('temporal').checked?'GPU + temporal':'GPU'
 }
+const budget=waterBudget()
+const waterScale=()=>$('adaptive').checked?budget.scale:1
+const opticsLabel=()=>[Math.round(waterScale()*100)+'%',...['clearWater','reflections','shafts','combine'].filter(id=>$(id).checked)].join(' ')
+for(const id of ['adaptive','clearWater','reflections','shafts','combine'])$(id).onchange=()=>{
+ if(id==='adaptive')budget.reset()
+ meter.reset();dirty=true
+}
 const meter=pacing($('profile'),$('test'),$('hud'),$('report'))
 $('profile').onchange=()=>{meter.reset();dirty=true}
 $('test').onclick=()=>{
  if(meter.testing){meter.reset();return}
  run(true)
  const name=$('scene').value==='creature'?$('species').value:$('scene').value
- meter.start([name,thread?'Worker':'Main',$('motionInfo').textContent,rendererName(),Math.round(1/e.f.dt)+' Hz',$('cell').value+' m',$('camera').value,canvas.clientWidth+'×'+canvas.clientHeight].join(' · '))
+ meter.start([name,opticsLabel(),thread?'Worker':'Main',$('motionInfo').textContent,rendererName(),Math.round(1/e.f.dt)+' Hz',$('cell').value+' m',$('camera').value,canvas.clientWidth+'×'+canvas.clientHeight].join(' · '))
 }
 document.addEventListener('visibilitychange',()=>{
  interpolation?.reset();volume.hide();meter.reset();lastFrame=performance.now();owed=0;dirty=true
@@ -77,7 +85,7 @@ function reset(){
  if(tabletDam&&scene==='dam')e.f.dt=1/96
  const code=$('solverCode')?.textContent
  const coupled=!e.rig||e.rig.free
- $('actorSwitch').hidden=!animal
+ $('actorSwitch').hidden=$('combineSwitch').hidden=!animal
  $('smooth').disabled=!coupled
  $('thread').disabled=!coupled||!code
  // The worker needs only the physical radii and shell attachment.
@@ -160,7 +168,7 @@ function damTrial(tablet){
   $(id).value=value;$(id).oninput()
  }
  run(true)
- meter.start(()=>[tablet?'Tablet':'Reference',thread?'Worker':'Main',rendererName(),e.f.nx+'×'+e.f.ny,
+ meter.start(()=>[tablet?'Tablet':'Reference',opticsLabel(),thread?'Worker':'Main',rendererName(),e.f.nx+'×'+e.f.ny,
   Math.round(1/e.f.dt)+' Hz',canvas.clientWidth+'×'+canvas.clientHeight].join(' · '),
   ()=>{openedAt=e.time;e.breach();dirty=true})
 }
@@ -308,12 +316,15 @@ function frame(now){
   const shown=smoothing()?interpolation.sample(thread?performance.now():owed/e.f.dt):e
   display=camera==='volume'?volume:classic
   if(display!==volume&&renderInfo)volume.hide()
-  renderInfo=display===volume?display.paint(shown,{ ...cfg,preset,gpu:$('gpu').checked,temporal:$('temporal').checked,air:$('air').checked,wetness:$('wetness').checked,streaks:$('streaks').checked,foamStrength:$('froth').checked?cfg.foamStrength:0,quality:+$('quality').value},$('wire').checked,aim):null
+  renderInfo=display===volume?display.paint(shown,{ ...cfg,preset,
+   renderScale:waterScale(),clearWater:$('clearWater').checked,shafts:$('shafts').checked,
+   reflections:$('reflections').checked,combine:$('combine').checked,gpu:$('gpu').checked,temporal:$('temporal').checked,air:$('air').checked,wetness:$('wetness').checked,streaks:$('streaks').checked,foamStrength:$('froth').checked?cfg.foamStrength:0,quality:+$('quality').value},$('wire').checked,aim):null
   const count=renderInfo?renderInfo.saddles:display.paint(shown,camera,$('wire').checked,aim,preset)
   const actor=e.rig?.drawState
   const description=(actor?(actor.gpu?'Three.js GPU':'CPU mesh')+' · ':'')+($('smooth').checked&&!$('smooth').disabled?'Interpolation on':'Direct')
   if($('motionInfo').textContent!==description)$('motionInfo').textContent=description
-  const label=rendererName()+' · '+Math.round(1/e.f.dt)+' Hz'
+  const pixels=renderInfo?.accelerated?' · '+Math.round(renderInfo.width*waterScale())+'×'+Math.round(renderInfo.height*waterScale())+(renderInfo.combined?' · combined':''):''
+  const label=rendererName()+' · '+Math.round(1/e.f.dt)+' Hz'+pixels
   if($('backend').textContent!==label)$('backend').textContent=label
   const {resting,regions,sleeping}=e.rest.stats
   const mode=thread?'Worker':workerFailed?'Main fallback':'Main'
@@ -321,7 +332,9 @@ function frame(now){
   if($('sleepInfo').textContent!==note)$('sleepInfo').textContent=note
   const span=Math.max(.001,(now-lastPaint)/1000)
   if(thread)fps=.92*fps+.08/span
-  if(running)meter.sample(thread?span:dt,thread?e.time-lastSimPaint:e.time-before,thread?workerCost:drawing-started,performance.now()-drawing,cfg.speed,display===volume)
+  const adapting=$('adaptive').checked&&renderInfo?.accelerated
+  if(running&&adapting&&!meter.testing)budget.observe(thread?span:dt)
+  if(running)meter.sample(thread?span:dt,thread?e.time-lastSimPaint:e.time-before,thread?workerCost:drawing-started,performance.now()-drawing,cfg.speed,display===volume&&!adapting)
   lastPaint=now;lastSimPaint=e.time;workerCost=0
   $('startup').hidden=true
   if(now-stats>350||!running){metrics(count);stats=now}
