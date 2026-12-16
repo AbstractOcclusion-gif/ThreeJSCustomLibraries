@@ -1,3 +1,4 @@
+import {comparison} from './gate-view.mjs'
 import {volumeView} from './ray.mjs'
 import {readings} from './measure.mjs'
 import {diffuse} from './viscosity.mjs'
@@ -6,7 +7,16 @@ import {view} from './view.mjs'
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),classic=view(canvas),volume=volumeView(canvas)
 let display=classic,renderInfo=null
 let openedAt=0,e,running=false,cursor=null,last=null,owed=0,ms=0,fps=0,dirty=true,lastFrame=performance.now(),stats=0
-const cfg={}
+const cfg={},gates=comparison(canvas)
+const isGate=()=>$('bench').value==='gates'
+const gateOptions=()=>({offset:$('offset').checked,cross:$('cross').checked,side:$('sideGate').checked})
+$('bench').onchange=()=>{
+ document.querySelector('main').classList.toggle('gates',isGate())
+ $('gateInfo').hidden=!isGate()
+ reset()
+}
+$('cross').onchange=$('offset').onchange=()=>{run(false);gates.reset()}
+$('sideGate').onchange=()=>dirty=true
 for(const [id,title,min,max,step,value] of [
  ['yaw','Depth angle',-.8,.8,.05,.4],['pitch','Elevation',0,.85,.05,.45],['slice','Front cut',0,.85,.05,0],['radius','Brush radius · m',.24,1,.02,.46],['speed','Time scale',.1,1.5,.1,.7],['gravity','Gravity · m/s²',1,20,.1,9.8],
  ['drag','Wall drag proxy · s⁻¹',0,1.5,.05,0],['nu','Viscosity proxy · m²/s',0,.3,.01,0],['spring','Spring · m³/s',0,3,.1,0],['drain','Drain · m³/s',0,3,.1,0]]){
@@ -19,6 +29,7 @@ for(const [id,title,min,max,step,value] of [
 function run(on){running=on;$('play').textContent=on?'Ⅱ Pause':'▶ Run';owed=0;dirty=true}
 function reset(){
  run(false);openedAt=0;cursor=last=null;ms=0
+ if(isGate()){gates.reset();return}
  const scene=$('scene').value
  $('drag').value=scene==='vessels'?.45:0;$('drag').oninput()
  e=experiment(scene,+$('cell').value)
@@ -40,6 +51,7 @@ $('drill').onclick=()=>{
 $('step').onclick=()=>{run(false);tick()}
 $('quality').onchange=$('camera').onchange=$('wire').onchange=()=>dirty=true
 function tick(){
+ if(isGate()){gates.step(gateOptions());return}
  const start=performance.now()
  diffuse(e.domain,cfg.nu)
  const before=e.status
@@ -48,6 +60,7 @@ function tick(){
  ms=ms ? .9*ms+.1*(performance.now()-start):performance.now()-start
 }
 function stroke(event){
+ if(isGate())return
  const xy=display.pick(event),r=cfg.radius
  cursor={xy,r};dirty=true
  if(last){
@@ -57,7 +70,7 @@ function stroke(event){
   last=xy
  }
 }
-canvas.onpointerdown=ev=>{canvas.setPointerCapture(ev.pointerId);last=display.pick(ev)
+canvas.onpointerdown=ev=>{if(isGate())return;canvas.setPointerCapture(ev.pointerId);last=display.pick(ev)
  if($('brush').value==='plug'){e.plug(...last,cfg.radius);last=null;run(true);return}
  if(!e.first&&e.domain.terrainVersion===1)openedAt=e.time;stroke(ev)}
 canvas.onpointermove=stroke
@@ -75,6 +88,21 @@ function metrics(saddles){
 }
 function frame(now){
  const dt=Math.max(.001,(now-lastFrame)/1000);lastFrame=now;fps=.92*fps+.08/dt
+ if(isGate()){
+  if(running){
+   owed=Math.min(owed+dt,6*gates.dt)
+   while(owed>=gates.dt){tick();owed-=gates.dt}
+  }
+  if(running||dirty){
+   const s=gates.paint(gateOptions())
+   if(dirty||now-stats>160){
+    $('metrics').innerHTML='<div>Time<strong>'+s.time.toFixed(2)+' s</strong></div><div>Max error · m³<strong>'+s.error.toExponential(1)+'</strong></div><div>3 solves<strong>'+s.cost.toFixed(2)+' ms</strong></div>'
+    stats=now
+   }
+   dirty=false
+  }
+  requestAnimationFrame(frame);return
+ }
  e.spring.rate=cfg.spring;e.drain.rate=cfg.drain
  if(running){
   owed=Math.min(owed+dt*cfg.speed,6*e.f.dt)
