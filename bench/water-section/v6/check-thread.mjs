@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
 import {experiment} from './experiment.mjs'
-const html=readFileSync(process.argv[2]||'WaterKit-V6.6e.html','utf8')
+const html=readFileSync(process.argv[2]||'WaterKit-V6.6f.html','utf8')
 const source=html.split('id="solverCode">')[1].split('</script>')[0]
 const worker=new Worker(`const self=global,{parentPort}=require('node:worker_threads')
 self.postMessage=(m,list)=>parentPort.postMessage(m,list)
