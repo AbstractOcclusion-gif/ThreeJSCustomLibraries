@@ -13,7 +13,7 @@ export function view(canvas){
  function paint(e,mode,wire,cursor){
   const {f,soil,domain,fx}=e,h=f.cell,z=mode==='perspective'?depth:0
   const w=canvas.clientWidth,H=canvas.clientHeight,dpr=Math.min(devicePixelRatio,2)
-  const id=[w,H,dpr,z,wire,domain.terrainVersion].join()
+  const id=[w,H,dpr,z,mode,wire,domain.terrainVersion].join()
   if(key!==id||prev!==e){
    prev=e;key=id;canvas.width=w*dpr;canvas.height=H*dpr;ctx.scale(dpr,dpr)
    scale=Math.min(w/13.25,H/9.3);cx=w/2-z*.12*scale;cy=H/2+z*.2*scale
@@ -62,6 +62,13 @@ export function view(canvas){
   ctx.lineWidth=3;ctx.strokeStyle='#e2ffff';ctx.stroke(liquid.froth)
   ctx.fillStyle='#defeff'
   for(const p of fx.spray)ctx.fillRect(...project(p.x*h,8-p.y*h),2,2)
+  if(mode==='pressure'){
+   for(let k=0;k<f.kind.length;k++)if(f.kind[k]===1){
+    const t=Math.max(0,Math.min(1,f.pressure[k]*h*h/40))
+    ctx.fillStyle='hsl('+(215-175*t)+' 80% 56%)'
+    ctx.fillRect(...project(k%f.nx*h,8-Math.floor(k/f.nx)*h),scale*h+.35,scale*h+.35)
+   }
+  }
   if(mode==='section')for(const p of f.particles){
    const [x,y]=project(p.x*h,8-p.y*h)
    ctx.fillStyle='#85ecff';ctx.fillRect(x-1,y-1,2,2)
