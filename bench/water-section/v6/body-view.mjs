@@ -1,6 +1,8 @@
+import {paintFree} from './free-view.mjs'
 // The chamber is a side cut. Each disk is the front cap of a full-depth drum.
 export function paintBodies(ctx,rig,project,scale){
  if(!rig)return
+ if(rig.free)return paintFree(ctx,rig,project,scale)
  for(const b of rig.bodies){
   const [x,y]=project(b.x,b.y),radius=scale*b.r
   ctx.save();ctx.translate(x,y);ctx.scale(radius,radius)
