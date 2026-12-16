@@ -14,6 +14,16 @@ precision highp sampler2D;
 uniform sampler3D density;
 uniform sampler2D rock,limits,flow,motion;
 uniform vec4 raster,optics;
+uniform vec4 rings[4],bounds[4];
+uniform vec3 waveParams;
+uniform sampler2D damp;
+vec3 terrain(vec2 uv){
+ vec3 base=texture(rock,uv).rgb;
+ vec2 addr=texture(limits,uv).ba;
+ if(addr.x==1.)return base;
+ float wet=texelFetch(damp,ivec2(round(addr*255.)),0).r;
+ return base*vec3(1.-.46*wet,1.-.23*wet,1.)+vec3(0.,0.,.031*wet);
+}
 uniform vec4 mapping,ray,style;
 uniform vec3 phase;
 out vec4 color;
@@ -22,7 +32,7 @@ void main(){
  vec2 res=vec2(textureSize(rock,0));
  vec2 uv=(gl_FragCoord.xy+raster.zw)/raster.xy;
  vec2 st=vec2(uv.x,1.-uv.y);
- vec3 bg=texture(rock,st).rgb;
+ vec3 bg=terrain(st);
  color=vec4(bg,0.);
  ivec2 span=ivec2(round(texture(limits,st).rg*255.));
  if(span.x>=span.y)return;
@@ -56,6 +66,22 @@ void main(){
  vec3 N=normalize(vec3(-g.xy,.29-g.z*.28));
  vec3 V=normalize(vec3(-slope*phase.z,1.));
  float edge=smoothstep(.04,.65,length(g.xy));
+ float crest=0.;
+ if(waveParams.x>.5&&-N.y>.18){
+  vec3 hitWorld=vec3((hit.xy*dim.xy-.5)*waveParams.y,hit.z*waveParams.z);
+  for(int i=0;i<4;i++){
+   if(float(i)>=waveParams.x)break;
+   vec4 ring=rings[i];
+   if(hitWorld.x<bounds[i].x||hitWorld.x>bounds[i].y||abs(hitWorld.y-bounds[i].z)>.42)continue;
+   vec2 radial=hitWorld.xz-ring.xy;
+   float radius=length(radial),q=radius-ring.z;
+   if(abs(q+.09)>.34)continue;
+   float pulse=ring.w*cos(24.*q)*exp(-25.*(q+.065)*(q+.065));
+   crest+=pulse;
+   N.xz+=.44*pulse*radial/max(.03,radius);
+  }
+  N=normalize(N);
+ }
  float sky=max(0.,dot(N,normalize(vec3(-.34,-.88,.34))));
  float fresnel=.02+.98*pow(1.-clamp(dot(N,V),0.,1.),5.);
  float optical=sum*ray.w/style.y;
@@ -66,7 +92,7 @@ void main(){
  float cover=smoothstep(0.,.16,optical);
  vec3 trans=exp(-vec3(2.15,1.32,.68)*optical);
  vec2 refr=clamp(st+N.xy*2.5/res,vec2(0.),vec2(1.));
- if(all(equal(texture(limits,refr).rg,texture(limits,st).rg)))bg=texture(rock,refr).rgb;
+ if(all(equal(texture(limits,refr).rg,texture(limits,st).rg)))bg=terrain(refr);
  // Transmit the actual cached terrain and add distance-dependent absorption.
  vec3 c=mix(vec3(.018,.51,.73),bg,trans);
  if(optics.z>.5&&light.b>.001){
@@ -88,6 +114,7 @@ void main(){
  c=mix(c,vec3(.79,.98,1.),edge*(.44*fresnel+.26*pow(sky,12.)));
  c=mix(c,vec3(.86,.99,1.),min(.95,fx.r*style.z*(.32+.68*edge)+fx.g*.3+fx.a*.18));
  if(style.w>.5&&min(fract(hit.x*dim.x),fract(hit.y*dim.y))<.12)c+=.13;
+ c+=vec3(.46,.51,.48)*crest*edge;
  c=mix(color.rgb,c,cover);
  color=vec4(c,cover);
 }`
@@ -113,8 +140,8 @@ export function waterGPU(surface){
   for(const [name,n] of Object.entries(units))gl.uniform1i(at(name),n)
   return {p,at}
  }
- const march=program(waterFragment,{density:0,rock:1,limits:2,flow:3,motion:4})
- const resolve=program(resolveWater,{rock:1,limits:2,motion:4,current:5,history:6})
+ const march=program(waterFragment,{density:0,rock:1,limits:2,flow:3,motion:4,damp:8})
+ const resolve=program(resolveWater,{rock:1,limits:2,motion:4,current:5,history:6,damp:8})
  const present=program(presentWater,{motion:4,resolved:6,actor:7})
  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.disable(gl.DITHER)
  function bind(unit,tex){
@@ -128,7 +155,7 @@ export function waterGPU(surface){
   for(const a of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,...(unit===0?[gl.TEXTURE_WRAP_R]:[])])gl.texParameteri(t,a,gl.CLAMP_TO_EDGE)
   return tex
  }
- for(const i of [0,1,2,3,4,7])texture(i)
+ for(const i of [0,1,2,3,4,8,7])texture(i)
  // An inactive sampler still needs a complete fallback image.
  gl.texImage2D(T,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
  function target(unit){
@@ -142,7 +169,8 @@ export function waterGPU(surface){
   }}
  }
  const current=target(5),history=[target(6),target(6)],work={}
- let packed,fxPixels,count=0,stamp,lastTime,lastSize,index=0,actorSize
+ let previousField
+ let wet,address,packed,fxPixels,count=0,stamp,lastTime,lastSize,index=0,actorSize
  function pass(program,fb,w,h){
   gl.bindFramebuffer(F,fb);gl.viewport(0,0,w,h);gl.useProgram(program.p)
  }
@@ -158,6 +186,7 @@ export function waterGPU(surface){
    look.clearWater,look.shafts,look.reflections].join()
   const resize=stamp!==key,dt=e.time-lastTime
   if(resize){
+   wet=new Uint8ClampedArray(f.nx*f.ny);address=new Uint8Array(B*H*4)
    packed=new Uint8Array(data.length);fxPixels=new Uint8ClampedArray(f.nx*f.ny*4)
    for(const t of history)t.resize(B,H)
    stamp=key
@@ -167,8 +196,11 @@ export function waterGPU(surface){
    current.resize(rw,rh);lastSize=rw+':'+rh
   }
   lastTime=e.time
-  for(let i=0;i<data.length;i++)packed[i]=Math.min(255,data[i]*127.5+.5)
+  const fresh=resize||reset||field!==previousField
+  previousField=field
+  if(fresh)for(let i=0;i<data.length;i++)packed[i]=Math.min(255,data[i]*127.5+.5)
   for(let i=0;i<f.nx*f.ny;i++){
+   wet[i]=look.wetness?fx.wet[i]*255:0
    fxPixels[4*i]=255*fx.foam[i]
    fxPixels[4*i+1]=look.streaks?255*(fx.vy[i]*f.cell-1.2)/2.8:0
    fxPixels[4*i+2]=255*fx.sediment[i]
@@ -176,17 +208,26 @@ export function waterGPU(surface){
   }
   gl.activeTexture(gl.TEXTURE0)
   if(resize)gl.texImage3D(V,0,gl.R8,w,h,layers,0,gl.RED,gl.UNSIGNED_BYTE,packed)
-  else gl.texSubImage3D(V,0,0,0,0,w,h,layers,gl.RED,gl.UNSIGNED_BYTE,packed)
+  else if(fresh)gl.texSubImage3D(V,0,0,0,0,w,h,layers,gl.RED,gl.UNSIGNED_BYTE,packed)
   function upload(unit,x,y,pixels){
    gl.activeTexture(gl.TEXTURE0+unit)
-   const format=unit===2?gl.RG:gl.RGBA
-   if(resize)gl.texImage2D(T,0,unit===2?gl.RG8:gl.RGBA8,x,y,0,format,gl.UNSIGNED_BYTE,pixels)
+   const format=unit===8?gl.RED:gl.RGBA
+   if(resize)gl.texImage2D(T,0,unit===8?gl.R8:gl.RGBA8,x,y,0,format,gl.UNSIGNED_BYTE,pixels)
    else gl.texSubImage2D(T,0,0,0,x,y,format,gl.UNSIGNED_BYTE,pixels)
   }
-  upload(1,B,H,new Uint8Array(out.buffer))
-  if(resize||reset)upload(2,B,H,paths)
+  // Store the wall-cell address beside each ray interval. Only the small
+  // wetness grid changes per frame, even when the terrain spans the screen.
+  if(resize||reset){
+   for(let n=0;n<B*H;n++){
+    const k=look.wall[n]
+    address[4*n]=paths[2*n];address[4*n+1]=paths[2*n+1]
+    address[4*n+2]=k<0?255:k%f.nx;address[4*n+3]=k<0?255:Math.floor(k/f.nx)
+   }
+   upload(1,B,H,new Uint8Array(out.buffer));upload(2,B,H,address)
+  }
+  upload(8,f.nx,f.ny,new Uint8Array(wet.buffer))
   upload(3,f.nx,f.ny,new Uint8Array(fxPixels.buffer))
-  upload(4,f.nx,f.ny,new Uint8Array(lightGrid(e,work).buffer))
+  if(fresh)upload(4,f.nx,f.ny,new Uint8Array(lightGrid(e,work).buffer))
   if(actor){
    gl.activeTexture(gl.TEXTURE0+7)
    const size=actor.width+':'+actor.height
@@ -196,6 +237,12 @@ export function waterGPU(surface){
   }
   pass(march,current.fb,rw,rh)
   const at=march.at
+  gl.uniform3f(at('waveParams'),look.rings.length,step,f.thickness)
+  for(let i=0;i<look.rings.length;i++){
+   const r=look.rings[i],age=e.time-r.start
+   gl.uniform4f(at('rings['+i+']'),r.x,r.z,age*1.95,r.power*Math.exp(-age*1.65))
+   gl.uniform4f(at('bounds['+i+']'),r.left,r.right,8-r.y,0)
+  }
   gl.uniform4f(at('mapping'),...origin,...delta)
   gl.uniform4f(at('ray'),-look.yaw*f.thickness/step,look.pitch*f.thickness/step,steps,ds)
   gl.uniform4f(at('style'),threshold,look.clarity,look.foamStrength,+wire)
