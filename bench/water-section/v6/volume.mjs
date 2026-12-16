@@ -17,7 +17,7 @@ export function liquidField(f,layers=16,pool={}){
   pool.bins=new Uint32Array(257)
  }
  const {data,weights,bins,phaseY,base,cosine,sine}=pool
- base.fill(0);cosine.fill(0);sine.fill(0);bins.fill(0)
+ data.fill(0);base.fill(0);cosine.fill(0);sine.fill(0);bins.fill(0)
  const radius=1.28*detail,normalization=3*detail*detail/(Math.PI*radius*radius*f.ppc)
  for(const p of f.particles){
   const x=p.x*detail,y=p.y*detail
@@ -46,12 +46,10 @@ export function liquidField(f,layers=16,pool={}){
  const step=f.cell/detail
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
   const index=i+j*w,solid=!base[index]||f.soil.isGround(i*step,8-j*step)
-  for(let z=0,k=i+j*w;z<layers;z++,k+=size){
-   if(solid)data[k]=0
-   else {
+  if(solid)continue
+  for(let z=0,k=index;z<layers;z++,k+=size){
     data[k]=base[index]+cosine[index]*weights[z]+sine[index]*phaseY[z]
     bins[Math.min(256,Math.round(data[k]*256))]++
-   }
   }
  }
  // Fit a bounded display threshold to the ledger. This changes neither
