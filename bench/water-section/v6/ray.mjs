@@ -1,3 +1,4 @@
+import {waterGPU} from './gpu.mjs'
 import {paintBodies} from './body-view.mjs'
 import {shadeWater,paintTracers} from './water-look.mjs'
 // Orthographic cutaway. Cache the first solid hit per ray. Each water sample
@@ -6,7 +7,15 @@ import {liquidField} from './volume.mjs'
 import {contour} from './contour.mjs'
 export function volumeView(canvas){
  const ctx=canvas.getContext('2d'),buffer=document.createElement('canvas'),b=buffer.getContext('2d')
- const pool={}
+ const pool={},surface=document.getElementById('waterGL')
+ let gpu,failed=false,invalid=true
+ function hide(){surface.hidden=true;invalid=true}
+ surface.addEventListener?.('webglcontextlost',event=>{
+  event.preventDefault();failed=true;hide();surface.dispatchEvent(new Event('change'))
+ })
+ surface.addEventListener?.('webglcontextrestored',()=>{
+  gpu=null;failed=false;invalid=true;surface.dispatchEvent(new Event('change'))
+ })
  let wall,cutX=0,cutY=0,lastSoil,version,key,previous,paths,base,frame,cx,cy,scale,saddles,rendered=-1,field,lastWire
  const pick=event=>{const box=canvas.getBoundingClientRect();return [6-cutX+(event.clientX-box.left-cx)/scale,4-cutY-(event.clientY-box.top-cy)/scale]}
  const screen=(x,y)=>[cx+scale*(x+cutX-6),cy+scale*(4-y-cutY)]
@@ -19,21 +28,25 @@ export function volumeView(canvas){
   const shift=eco||mobile?0:1
   const depth=eco?4:mobile?6:opts.quality
   const dpr=Math.min(devicePixelRatio,eco?1:mobile?1.25:2)
-  const id=[W,H,yaw,pitch,near,depth,dpr].join('/')
-  const rebuild=previous!==e||key!==id||canvas.width!==Math.floor(W*dpr)||canvas.height!==Math.floor(H*dpr)
+  if(opts.gpu&&!failed&&!gpu){
+   try{gpu=waterGPU(surface)}catch(err){failed=true;console.warn(err)}
+  }
+  let accelerated=!!(opts.gpu&&gpu&&!failed)
+  const id=[W,H,yaw,pitch,near,depth,dpr,accelerated].join('/')
+  const rebuild=invalid||previous!==e||key!==id||canvas.width!==Math.floor(W*dpr)||canvas.height!==Math.floor(H*dpr)
   const edited=version!==e.domain.terrainVersion
   if(rebuild||edited||rendered!==e.time||lastWire!==wire){
    field=liquidField(f,depth,pool)
    rendered=e.time;lastWire=wire
   }
-  const {w,h,step,data,layers,threshold}=field,plane=w*h,steps=layers<<shift
+  const {w,h,step,data,layers,threshold}=field,plane=w*h,steps=accelerated?layers*3:layers<<shift
   if(rebuild){
    previous=e;key=id
 
    canvas.width=W*dpr;canvas.height=H*dpr;ctx.scale(dpr,dpr)
    scale=Math.min(W/(12.45+Math.abs(yaw)*D),H/(8.45+pitch*D))
    cx=W/2-yaw*D*.5*scale;cy=H/2+pitch*D*.5*scale
-   const ratio=Math.min(1.5,(eco?196:mobile?264:layers>12?610:400)/W,520/H)
+   const ratio=Math.min(1.5,(accelerated?(eco?320:mobile?480:720):eco?196:mobile?264:layers>12?610:400)/W,520/H)
    buffer.width=Math.round(W*ratio);buffer.height=Math.round(H*ratio)
    frame=b.createImageData(buffer.width,buffer.height)
    base=new Uint8ClampedArray(frame.data.length)
@@ -62,10 +75,23 @@ export function volumeView(canvas){
     wall[n]=-1
     let r=10,g=26,blue=38,from=steps,to=steps
     for(let z=Math.floor(near/D*steps);z<steps;z++){
-     const d=(z+.5)*D/steps,x=X-yaw*d,y=Y-pitch*d
+     let d=(z+.5)*D/steps,x=X-yaw*d,y=Y-pitch*d
      if(x<=0||x>=12||y<=0||y>=8)continue
      if(from===steps)from=z
-     if(soil.isGround(x,y)){
+     // Test the half step too so thin roofs survive oblique views.
+     const half=.5*D/steps
+     const middle=accelerated&&z>from&&soil.isGround(x+yaw*half,y+pitch*half)
+     if(middle||soil.isGround(x,y)){
+      if(accelerated&&z>from){
+       if(middle)d-=half
+       let lo=d-half
+       for(let pass=0;pass<4;pass++){
+        const mid=(lo+d)*.5
+        if(soil.isGround(X-yaw*mid,Y-pitch*mid))d=mid
+        else lo=mid
+       }
+       x=X-yaw*d;y=Y-pitch*d
+      }
       to=z;wall[n]=e.fx.index(x/f.cell,(8-y)/f.cell)
       const edge=soil.valueAt(x,y)<.043
       const strata=4*Math.sin(16*y+2*Math.sin(x*2))+2*Math.sin(33*y+x)
@@ -89,6 +115,17 @@ export function volumeView(canvas){
    out[i]*=1-.46*wet;out[i+1]*=1-.23*wet;out[i+2]+=wet*8
   }
   const dz=D/steps,ds=dz*Math.hypot(1,yaw,pitch)
+  if(accelerated){
+   try{
+    gpu(e,field,look,wire,out,paths,buffer.width,buffer.height,
+     [(6-cx/scale)/step,(4-cy/scale)/step],
+     [W/buffer.width/scale/step,H/buffer.height/scale/step],steps,ds,rebuild||edited)
+    ctx.clearRect(0,0,W+1,H+1)
+   }catch(err){console.warn(err);failed=true;accelerated=false}
+  }
+  invalid=false
+  surface.hidden=!accelerated
+  if(!accelerated){
   // Only march the projected bounding rectangle of supported liquid.
   let left=w,right=0,top=h,bottom=0
   for(const p of f.particles){
@@ -147,6 +184,7 @@ export function volumeView(canvas){
    shadeWater(out,base,paths,n,buffer.width,length,light,rim,foam,fall,sediment,grid,bend,look.clarity)
   }
   b.putImageData(frame,0,0);ctx.drawImage(buffer,0,0,W,H)
+  }
   function project(x,y,z){
    if(z<near||f.blocked(x,y))return null
    const pos=screen(x*f.cell+yaw*z-cutX,8-y*f.cell+pitch*z-cutY)
@@ -163,7 +201,7 @@ export function volumeView(canvas){
    ctx.strokeStyle=entry===e.spring?'#86fce6':'#ffb680';ctx.lineWidth=1.6;ctx.stroke()
    if(entry.rate){ctx.fillStyle=ctx.strokeStyle;ctx.fill()}
   }
-  return {saddles,volume:field.volume,ms:performance.now()-start}
+  return {accelerated,saddles,volume:field.volume,ms:performance.now()-start}
  }
- return {paint,pick}
+ return {paint,pick,hide}
 }
