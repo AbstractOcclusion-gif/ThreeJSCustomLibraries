@@ -12,7 +12,7 @@ for(const r of [.26,.46,.58]){
   assert.equal(e.f.error,0)
   assert(e.f.particles.every(p=>!e.f.blocked(p.x,p.y)))
  }
- const vol=e.f.particles.filter(p=>p.x*e.f.cell>7).length*e.f.unit
+ const vol=e.f.particles.filter(e.inBasin).length*e.f.unit
  flow.push(vol);console.log('bore',r,'arrival',e.first,'volume',vol)
  assert(e.first>0&&vol>0)
 }
