@@ -56,12 +56,15 @@ export function experiment(scene='cave',cell=.16,model=null){
    mask.push([k,f.solid[k]])
    f.solid[k]=+(soil.valueAt((i+.5)*cell,(j+.5)*cell)>0)
   }
+  // Displacement probes must see the proposed terrain, including edge cells.
+  f.refreshFaces(lo,hi,bottom,top)
   if(fill&&(push?!displace(f,safe,patch,mask,...domain.toGrid(x,y)):f.particles.some(p=>!safe(p.x,p.y)))){
    for(const [k,v] of patch)soil.field[k]=v
    for(const [k,v] of mask)f.solid[k]=v
+   f.refreshFaces(lo,hi,bottom,top)
    rejected++;return false
   }
-  f.refreshFaces(lo,hi,bottom,top);domain.particleIndex.invalidate();domain.terrainVersion++;return true
+  domain.particleIndex.invalidate();domain.terrainVersion++;return true
  }
  function path(){
   const [a,b,y,r]=cave?[3.5,8,4.45,.46]:dam?[5.6,6.4,1.65,1.09]:[3.8,8.2,1.22,.49]
