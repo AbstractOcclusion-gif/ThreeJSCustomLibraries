@@ -1,0 +1,72 @@
+import {diffuse} from './viscosity.mjs'
+import {experiment} from './experiment.mjs'
+import {view} from './view.mjs'
+const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),display=view(canvas)
+let openedAt=0,e,running=false,cursor=null,last=null,owed=0,ms=0,fps=0,dirty=true,lastFrame=performance.now(),stats=0
+const cfg={}
+for(const [id,title,min,max,step,value] of [
+ ['radius','Brush radius · m',.24,1,.02,.46],['speed','Time scale',.1,1.5,.1,.7],['gravity','Gravity · m/s²',1,20,.1,9.8],
+ ['nu','Viscosity proxy · m²/s',0,.3,.01,0],['spring','Spring · m³/s',0,3,.1,0],['drain','Drain · m³/s',0,3,.1,0]]){
+ const div=document.createElement('div')
+ div.innerHTML='<label for="'+id+'">'+title+'<output></output></label><input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'">'
+ $('controls').append(div)
+ const set=()=>{cfg[id]=+$(id).value;div.querySelector('output').value=cfg[id];dirty=true}
+ $(id).oninput=set;set()
+}
+function run(on){running=on;$('play').textContent=on?'Ⅱ Pause':'▶ Run';owed=0;dirty=true}
+function reset(){
+ run(false);openedAt=0;cursor=last=null;ms=0
+ const scene=$('scene').value
+ e=experiment(scene,+$('cell').value)
+ $('open').disabled=scene==='tank'
+ $('open').textContent={cave:'Open tunnel',dam:'Breach dam',vessels:'Connect bases',tank:'Sealed'}[scene]
+ $('hint').textContent={cave:'Cut from the left pool to the empty shaft. Watch for the first drop beyond x = 7 m.',dam:'Break the wall near the floor. Arrival is measured at x = 6.5 m.',vessels:'Open a low passage and compare the two levels.',tank:'Watch for drift or add a spring and a drain.'}[scene]
+ $('msg').textContent=''
+}
+$('reset').onclick=$('scene').onchange=$('cell').onchange=reset
+$('play').onclick=()=>run(!running)
+$('open').onclick=()=>{if(!e.first)openedAt=e.time;e.breach();run(true)}
+$('step').onclick=()=>{run(false);tick()}
+$('camera').onchange=$('wire').onchange=()=>dirty=true
+function tick(){
+ const start=performance.now()
+ diffuse(e.domain,cfg.nu);e.step(cfg);ms=ms ? .9*ms+.1*(performance.now()-start):performance.now()-start
+}
+function stroke(event){
+ const xy=display.pick(event),r=cfg.radius
+ cursor={xy,r};dirty=true
+ if(last){
+  const n=Math.max(1,Math.ceil(Math.hypot(xy[0]-last[0],xy[1]-last[1])/(r*.4))),old=e.rejected
+  for(let i=1;i<=n;i++)e.edit(...xy.map((v,k)=>last[k]+(v-last[k])*i/n),r,$('brush').value==='fill')
+  $('msg').textContent=old===e.rejected?'':'Water occupies this area.'
+  last=xy
+ }
+}
+canvas.onpointerdown=ev=>{canvas.setPointerCapture(ev.pointerId);last=display.pick(ev);if(!e.first&&e.domain.terrainVersion===1)openedAt=e.time;stroke(ev)}
+canvas.onpointermove=stroke
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{last=cursor=null;dirty=true}
+canvas.onpointerleave=()=>{cursor=null;dirty=true}
+window.onresize=()=>dirty=true
+function metrics(saddles){
+ const f=e.f,left=f.particles.filter(p=>p.x*f.cell<6).length*f.unit
+ let speed=0,pressure=0
+ for(const p of f.particles)speed=Math.max(speed,Math.hypot(p.vx,p.vy)*f.cell)
+ for(const p of f.pressure)pressure=Math.max(pressure,p*f.cell*f.cell)
+ const fmt=n=>n.toFixed(2)
+ $('metrics').innerHTML=Object.entries({'Time':fmt(e.time)+' s','Volume':fmt(f.volume)+' m³','Left / right · m³':fmt(left)+' / '+fmt(f.volume-left),'In / out · m³':fmt(f.input)+' / '+fmt(f.output),'Error · m³':f.error.toExponential(1),'Arrival':e.first?fmt(e.first-openedAt)+' s':'—','Peak speed':fmt(speed)+' m/s','Est. peak p':fmt(pressure)+' kPa','Particles':f.particles.length,'Saddles':saddles,'Step':fmt(ms)+' ms','FPS':running?Math.round(fps):'Paused'}).map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')
+}
+function frame(now){
+ const dt=Math.max(.001,(now-lastFrame)/1000);lastFrame=now;fps=.92*fps+.08/dt
+ e.spring.rate=cfg.spring;e.drain.rate=cfg.drain
+ if(running){
+  owed=Math.min(owed+dt*cfg.speed,6*e.f.dt)
+  while(owed>=e.f.dt){tick();owed-=e.f.dt}
+ }
+ if(running||dirty){
+  const count=display.paint(e,$('camera').value,$('wire').checked,cursor)
+  if(dirty||now-stats>160){metrics(count);stats=now}
+  dirty=false
+ }
+ requestAnimationFrame(frame)
+}
+reset();requestAnimationFrame(frame)
