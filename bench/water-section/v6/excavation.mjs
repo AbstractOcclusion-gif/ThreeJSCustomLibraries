@@ -21,6 +21,10 @@ export class TerrainFluid extends Fluid{
   }
  }
  blocked(x,y){
+  if(this.bodies)for(const b of this.bodies){
+   const dx=x*this.cell-b.x
+   if(Math.abs(dx)<b.r&&dx*dx+((this.ny-y)*this.cell-b.y)**2<b.r*b.r)return true
+  }
   return super.blocked(x,y)||this.soil.valueAt(x*this.cell,(this.ny-y)*this.cell)>0
  }
 }
