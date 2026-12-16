@@ -12,14 +12,14 @@ export function lightGrid(e,work){
   const i=Math.floor(p.x)
   top[i]=Math.min(top[i],p.y-.25)
  }
- const start=Math.ceil(.31/f.cell)
+ const start=Math.ceil(.31/f.cell),attenuation=Math.exp(-.32*f.cell)
  for(let j=0,k=0;j<ny;j++)for(let i=0;i<nx;i++,k++){
   const up=(k-nx)*4+2
   const sun=j<start?255:f.solid[k]?0:(.69*grid[up]+.31*(i?grid[up-4]:0))
   // Velocity is stored in grid cells per second, centred exactly on 128.
   grid[k*4]=128+2*fx.vx[k]
   grid[k*4+1]=128+2*fx.vy[k]
-  grid[k*4+2]=sun*(j>top[i]?Math.exp(-.32*f.cell):1)
+  grid[k*4+2]=sun*(j>top[i]?attenuation:1)
   grid[k*4+3]=255*top[i]/ny
  }
  return grid
