@@ -1,3 +1,4 @@
+import {freeRig} from './free.mjs'
 import {instruments} from './bodies.mjs'
 import {projector} from './pressure.mjs'
 import {createSoil} from '../../../src/water-section/soil.js'
@@ -5,11 +6,11 @@ import {TerrainFluid,displace} from './excavation.mjs'
 import {FluidDomain} from '../../../src/water-section/experimental-fluid/domain.js'
 import {Whitewater} from './whitewater.mjs'
 export const width=12,height=8,depth=1.6
-export function experiment(scene='cave',cell=.16){
+export function experiment(scene='cave',cell=.16,model=null){
  const nx=Math.round(width/cell),ny=Math.round(height/cell),f=new TerrainFluid(nx,ny,cell,depth)
  f.project=projector()
  const domain=new FluidDomain(f),soil=createSoil({size:[nx,ny],origin:[0,0],cell,heightAt:()=>0})
- const lab=scene==='bodies',snail=scene==='snail'
+ const free=['creature','links','beam'].includes(scene),lab=free||scene==='bodies',snail=scene==='snail'
  const falls=scene==='falls',cave=scene==='cave',dam=scene==='dam',tank=scene==='tank'||lab
  // Box field, positive inside. Keep the outside frame closed.
  function box(x,y,l,b,r,t){return Math.min(x-l,r-x,y-b,t-y)}
@@ -25,7 +26,7 @@ export function experiment(scene='cave',cell=.16){
  }
  f.attach(soil)
  domain.syncSoil(soil)
- const rig=lab||snail?instruments(domain,scene):null
+ const rig=free?freeRig(domain,scene,model):lab||snail?instruments(domain,scene):null
  const safe=(x,y)=>{const r=domain.settings.particleRadius;return !f.blocked(x,y)&&!f.blocked(x-r,y)&&!f.blocked(x+r,y)&&!f.blocked(x,y-r)&&!f.blocked(x,y+r)}
  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)for(const a of [.25,.75])for(const b of [.25,.75]){
   const [x,y]=domain.toWorld(i+a,j+b)
