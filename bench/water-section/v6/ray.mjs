@@ -1,3 +1,4 @@
+import {surfaceWaves} from './ripples.mjs'
 import {prepareActor} from './free-view.mjs'
 import {waterGPU} from './gpu.mjs'
 import {paintBodies} from './body-view.mjs'
@@ -8,7 +9,7 @@ import {liquidField} from './volume.mjs'
 import {contour} from './contour.mjs'
 export function volumeView(canvas){
  const ctx=canvas.getContext('2d'),buffer=document.createElement('canvas'),b=buffer.getContext('2d')
- const pool={},surface=document.getElementById('waterGL')
+ const waves=surfaceWaves(),pool={},surface=document.getElementById('waterGL')
  let gpu,failed=false,invalid=true
  function hide(){surface.hidden=true;invalid=true}
  surface.addEventListener?.('webglcontextlost',event=>{
@@ -17,6 +18,7 @@ export function volumeView(canvas){
  surface.addEventListener?.('webglcontextrestored',()=>{
   gpu=null;failed=false;invalid=true;surface.dispatchEvent(new Event('change'))
  })
+ let wasStill=false
  let wall,cutX=0,cutY=0,lastSoil,version,key,previous,paths,base,frame,cx,cy,scale,saddles,rendered=-1,field,lastWire
  const pick=event=>{const box=canvas.getBoundingClientRect();return [6-cutX+(event.clientX-box.left-cx)/scale,4-cutY-(event.clientY-box.top-cy)/scale]}
  const screen=(x,y)=>[cx+scale*(x+cutX-6),cy+scale*(4-y-cutY)]
@@ -36,10 +38,14 @@ export function volumeView(canvas){
   const id=[W,H,yaw,pitch,near,depth,dpr,accelerated].join('/')
   const rebuild=invalid||previous!==e.domain||key!==id||canvas.width!==Math.floor(W*dpr)||canvas.height!==Math.floor(H*dpr)
   const edited=version!==e.domain.terrainVersion
-  if(rebuild||edited||rendered!==e.time||lastWire!==wire){
+  // A sleep transition may be preceded by an interpolated view. Cache only
+  // after sampling the first fully stationary authoritative snapshot.
+  const still=e.rest?.stats.all===true
+  if(rebuild||edited||rendered!==e.time&&!(wasStill&&still)||lastWire!==wire){
    field=liquidField(f,depth,pool)
    rendered=e.time;lastWire=wire
   }
+  wasStill=still
   const {w,h,step,data,layers,threshold}=field,plane=w*h,steps=accelerated?layers*3:layers<<shift
   if(rebuild){
    previous=e.domain;key=id
@@ -108,6 +114,9 @@ export function volumeView(canvas){
    }
   }
   const out=frame.data
+  look.rings=waves.update(e,look.ripples)
+  look.wall=wall
+  function softwareBackground(){
   out.set(base)
   if(look.wetness)for(let n=0;n<wall.length;n++){
    const k=wall[n]
@@ -115,12 +124,13 @@ export function volumeView(canvas){
    const wet=e.fx.wet[k],i=n*4
    out[i]*=1-.46*wet;out[i+1]*=1-.23*wet;out[i+2]+=wet*8
   }
+  }
   const dz=D/steps,ds=dz*Math.hypot(1,yaw,pitch)
   if(accelerated){
    try{
     if(look.combine&&e.rig?.animal&&e.rig.useGPU&&prepareActor(ctx,e.rig,screen,scale,true)!==null)
      look.actor=document.getElementById('actorGL')
-    gpu(e,field,look,wire,out,paths,buffer.width,buffer.height,
+    gpu(e,field,look,wire,base,paths,buffer.width,buffer.height,
      [(6-cx/scale)/step,(4-cy/scale)/step],
      [W/buffer.width/scale/step,H/buffer.height/scale/step],steps,ds,rebuild||edited)
     if(look.actor)look.actor.hidden=true
@@ -133,6 +143,7 @@ export function volumeView(canvas){
   invalid=false
   surface.hidden=!accelerated
   if(!accelerated){
+  softwareBackground()
   // Only march the projected bounding rectangle of supported liquid.
   let left=w,right=0,top=h,bottom=0
   for(const p of f.particles){
@@ -199,6 +210,18 @@ export function volumeView(canvas){
    if(ix<0||iy<0||ix>=buffer.width||iy>=buffer.height||paths[2*(iy*buffer.width+ix)+1]*dz<z)return null
    return pos
   }
+  if(!accelerated)for(const ring of look.rings){
+   const age=e.time-ring.start
+   ctx.beginPath()
+   let connected=false
+   for(let j=0;j<=60;j++){
+    const angle=j*Math.PI/30,x=ring.x+Math.cos(angle)*age*1.95,z=ring.z+Math.sin(angle)*age*1.95
+    const pt=z>=near&&z<D&&x>ring.left&&x<ring.right&&project(x/f.cell,(8-ring.y)/f.cell,z)
+    if(pt)ctx[connected?'lineTo':'moveTo'](...pt)
+    connected=!!pt
+   }
+   ctx.lineWidth=1.6;ctx.strokeStyle='rgba(190,251,255,'+.8*Math.exp(-age*2)+')';ctx.stroke()
+  }
   paintTracers(ctx,e,look,project,scale)
   paintBodies(ctx,e.rig,screen,scale)
   for(const entry of [e.spring,e.drain,cursor]){
@@ -210,5 +233,9 @@ export function volumeView(canvas){
   }
   return {accelerated,combined:accelerated&&!!look.actor,width:buffer.width,height:buffer.height,saddles,volume:field.volume,ms:performance.now()-start}
  }
- return {paint,pick,hide}
+ function tap(e,ev,options){
+  const [x,y]=pick(ev),z=(options.slice+1)*e.f.thickness*.5,d=z-options.slice*e.f.thickness
+  return waves.emit(e,x-options.yaw*d,y-options.pitch*d,z,1.3)
+ }
+ return {paint,pick,hide,tap}
 }
