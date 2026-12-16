@@ -60,12 +60,12 @@ function actorScene(T,canvas){
  return {paint,detach}
 }
 export function hideActor(){actorLayer?.detach()}
-export function gpuActor(dst,rig,root,screen,scale){
+export function gpuActor(dst,rig,root,screen,scale,composite){
  const surface=document.getElementById('actorGL')
  if(!rig.useGPU||!surface||actorFailed){hideActor();return null}
  try{
   actorLayer??=actorScene(rig.creator.T,surface)
-  return actorLayer.paint(dst,root,screen,scale,rig.level)
+  return actorLayer.paint(dst,root,screen,scale,composite?-100:rig.level)
  }catch(error){
   actorFailed=true;surface.hidden=true
   hideActor();console.warn('Using software creature renderer',error)
