@@ -1,3 +1,4 @@
+import {gpuActor} from './actor-gpu.mjs'
 import {meshView} from './mesh-view.mjs'
 let raster,lastRig,lastTime,root
 export function paintFree(ctx,r,project,scale){
@@ -9,8 +10,12 @@ export function paintFree(ctx,r,project,scale){
    root=r.creator.pose(r.spine,r.elapsed,r.mood||'Curious')
    lastRig=r;lastTime=r.elapsed
   }
-  raster??=meshView()
-  r.triangles=raster(ctx,r.creator,root,project,scale,r.level)
+  r.drawState??={}
+  const triangles=gpuActor(ctx,r,root,project,scale)
+  r.drawState.gpu=triangles!==null
+  if(triangles===null)raster??=meshView()
+  r.drawState.triangles=triangles??raster(ctx,r.creator,root,project,scale,r.level)
+  r.triangles=r.drawState.triangles
  }else{
   const path=()=>{
    ctx.beginPath()
