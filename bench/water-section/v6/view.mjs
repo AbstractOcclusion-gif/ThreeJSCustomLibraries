@@ -1,3 +1,4 @@
+import {paintBodies} from './body-view.mjs'
 import {contour} from './contour.mjs'
 import {depth} from './experiment.mjs'
 import {reconstructSurface} from '../../../src/water-section/experimental-fluid/surface.js'
@@ -81,6 +82,7 @@ export function view(canvas){
    ctx.strokeStyle='#ff9363';ctx.lineWidth=2
    for(const {i,j} of mesh.flags)ctx.strokeRect(...project(i*h,(j+1)*h),h*scale,h*scale)
   }
+  paintBodies(ctx,e.rig,project,scale)
   for(const b of [e.spring,e.drain]){
    ctx.beginPath();ctx.arc(...project(b.x,b.y),6,0,Math.PI*2);ctx.strokeStyle=b===e.spring?'#86fce6':'#ffb680';ctx.lineWidth=2;ctx.stroke()
    if(b.rate){ctx.fillStyle=ctx.strokeStyle;ctx.fill()}
