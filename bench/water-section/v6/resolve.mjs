@@ -3,17 +3,21 @@
 export const resolveWater=`#version 300 es
 precision highp float;
 precision highp sampler2D;
-uniform sampler2D current,history,motion,rock,limits;
+uniform sampler2D current,history,motion,rock,limits,damp;
 uniform vec4 grid;
 uniform vec4 timing;
 out vec4 color;
 void main(){
  vec2 uv=gl_FragCoord.xy/timing.xy;
  vec2 st=vec2(uv.x,1.-uv.y);
- vec2 span=texture(limits,st).rg;
- if(span.x>=span.y){color=vec4(texture(rock,st).rgb,0.);return;}
+ vec4 span=texture(limits,st);
  vec4 now=texture(current,uv);
- if(now.a<.005){color=vec4(texture(rock,st).rgb,0.);return;}
+ if(span.x>=span.y||now.a<.005){
+  vec3 base=texture(rock,st).rgb;
+  float wet=span.b==1.?0.:texelFetch(damp,ivec2(round(span.ba*255.)),0).r;
+  color=vec4(base*vec3(1.-.46*wet,1.-.23*wet,1.)+vec3(0.,0.,.031*wet),0.);
+  return;
+ }
  color=now;
  if(timing.z<=0.)return;
  vec2 vel=(texture(motion,grid.xy+st*grid.zw).rg*255.-128.)*.5;
