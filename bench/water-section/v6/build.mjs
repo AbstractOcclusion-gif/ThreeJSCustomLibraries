@@ -1,0 +1,11 @@
+import {readFileSync,writeFileSync} from 'node:fs'
+const root=new URL('.',import.meta.url),seen=new Set(),parts=[]
+function collect(url){
+ if(seen.has(url.href))return
+ seen.add(url.href)
+ const js=readFileSync(url,'utf8').replace(/^import .*?from ['"](.+?)['"];?$/gm,(_,path)=>{collect(new URL(path,url));return ''})
+ parts.push(js.replace(/^export /gm,''))
+}
+collect(new URL('main.mjs',root))
+const html=readFileSync(new URL('index.html',root),'utf8')
+writeFileSync(process.argv[2]||'WaterKit-V6.1a.html',html.replace('src="./main.mjs">',()=>'>\n'+parts.join('\n')))
