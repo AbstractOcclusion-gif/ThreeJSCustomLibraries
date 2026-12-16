@@ -1,3 +1,4 @@
+import {mobileSuite} from './mobile-suite.mjs'
 import {waterBudget} from './optics.mjs'
 import {hideActor} from './actor-gpu.mjs'
 import {motionView} from './motion.mjs'
@@ -17,8 +18,8 @@ function rendererName(){
 }
 const budget=waterBudget()
 const waterScale=()=>$('adaptive').checked?budget.scale:1
-const opticsLabel=()=>[Math.round(waterScale()*100)+'%',...['clearWater','reflections','shafts','combine'].filter(id=>$(id).checked)].join(' ')
-for(const id of ['adaptive','clearWater','reflections','shafts','combine'])$(id).onchange=()=>{
+const opticsLabel=()=>[Math.round(waterScale()*100)+'%',...['clearWater','reflections','shafts','combine','ripples'].filter(id=>$(id).checked)].join(' ')
+for(const id of ['adaptive','clearWater','reflections','shafts','combine','ripples'])$(id).onchange=()=>{
  if(id==='adaptive')budget.reset()
  meter.reset();dirty=true
 }
@@ -31,6 +32,7 @@ $('test').onclick=()=>{
  meter.start([name,opticsLabel(),thread?'Worker':'Main',$('motionInfo').textContent,rendererName(),Math.round(1/e.f.dt)+' Hz',$('cell').value+' m',$('camera').value,canvas.clientWidth+'×'+canvas.clientHeight].join(' · '))
 }
 document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)suite.stop("Interrupted · tab hidden")
  interpolation?.reset();volume.hide();meter.reset();lastFrame=performance.now();owed=0;dirty=true
  if(document.hidden&&e?.rig?.free)e.rig.grip=null
 })
@@ -103,7 +105,7 @@ function reset(){
     if(steps)ms=cost/steps
     $('msg').textContent=e.status
    },()=>{
-    workerFailed=true;$('thread').checked=false;reset()
+    suite.stop('Interrupted · worker reset');workerFailed=true;$('thread').checked=false;reset()
     $('msg').textContent='Worker unavailable. Scene reset on main thread.'
    },anatomy,()=>{if(smoothing())interpolation.capture()})
    e=thread.view
@@ -230,7 +232,15 @@ function stroke(event){
   last=xy
  }
 }
-canvas.onpointerdown=ev=>{if(isGate())return;canvas.setPointerCapture(ev.pointerId);last=display.pick(ev)
+canvas.onpointerdown=ev=>{if(isGate()||suite.active)return;
+ if($('tapWater').checked&&display===volume){
+  $('ripples').checked=true
+  const hit=volume.tap(e,ev,cfg)
+  if(hit&&!running)run(true)
+  $('msg').textContent=hit?'':'Tap closer to the surface.'
+  dirty=true;return
+ }
+ canvas.setPointerCapture(ev.pointerId);last=display.pick(ev)
  if(e.rig){
   if(e.rig.free){
    const distance=p=>Math.hypot(last[0]-p.x,last[1]-p.y)
@@ -317,7 +327,7 @@ function frame(now){
   display=camera==='volume'?volume:classic
   if(display!==volume&&renderInfo)volume.hide()
   renderInfo=display===volume?display.paint(shown,{ ...cfg,preset,
-   renderScale:waterScale(),clearWater:$('clearWater').checked,shafts:$('shafts').checked,
+   renderScale:waterScale(),ripples:$('ripples').checked,clearWater:$('clearWater').checked,shafts:$('shafts').checked,
    reflections:$('reflections').checked,combine:$('combine').checked,gpu:$('gpu').checked,temporal:$('temporal').checked,air:$('air').checked,wetness:$('wetness').checked,streaks:$('streaks').checked,foamStrength:$('froth').checked?cfg.foamStrength:0,quality:+$('quality').value},$('wire').checked,aim):null
   const count=renderInfo?renderInfo.saddles:display.paint(shown,camera,$('wire').checked,aim,preset)
   const actor=e.rig?.drawState
@@ -332,17 +342,62 @@ function frame(now){
   if($('sleepInfo').textContent!==note)$('sleepInfo').textContent=note
   const span=Math.max(.001,(now-lastPaint)/1000)
   if(thread)fps=.92*fps+.08/span
+  const sampledScale=waterScale()
+  const submitCost=performance.now()-drawing
   const adapting=$('adaptive').checked&&renderInfo?.accelerated
   if(running&&adapting&&!meter.testing)budget.observe(thread?span:dt)
   if(running)meter.sample(thread?span:dt,thread?e.time-lastSimPaint:e.time-before,thread?workerCost:drawing-started,performance.now()-drawing,cfg.speed,display===volume&&!adapting)
+  const sample=suite.active&&running?{
+   ms:1000*(thread?span:dt),advance:thread?e.time-lastSimPaint:e.time-before,
+   physics:thread?workerCost:drawing-started,submit:submitCost,target:cfg.speed,
+   scale:renderInfo?.accelerated?sampledScale:1,hz:Math.round(1/e.f.dt),grid:e.f.nx+'×'+e.f.ny,
+   error:e.f.error,arrival:e.first?e.first-openedAt:null,particles:e.f.particles.length,asleep:e.rest.stats.all,
+   renderer:rendererName()+(actor?actor.gpu?' + GPU creature':' + CPU mesh':''),worker:!!thread}:null
   lastPaint=now;lastSimPaint=e.time;workerCost=0
   $('startup').hidden=true
   if(now-stats>350||!running){metrics(count);stats=now}
   dirty=false
+  if(sample)suite.record(sample)
  }
  requestAnimationFrame(frame)
 }
 if(typeof Wormer==='undefined'){
  const entry=$('scene').querySelector('[value=creature]');entry.disabled=true;entry.textContent='Creature pool · build with Wormer';if($('scene').value==='creature')$('scene').value='dam'
 }
+const suite=mobileSuite($,scene=>{
+ $('scene').value=scene
+ if(scene==='creature')$('species').value='Caterpillar'
+ tabletDam=scene==='dam'
+ $('cell').value=tabletDam?'.2':'.16'
+ $('camera').value='volume';$('profile').value='mobile'
+ budget.reset();reset();setRate(0)
+ for(const [id,value] of Object.entries({speed:.7,gravity:9.8,nu:0,bulk:720,flex:.54,drive:.45,yaw:.4,pitch:.45,slice:0,clarity:1,foamStrength:1.35})){
+  $(id).value=value;$(id).oninput()
+ }
+ run(true)
+},scene=>{
+ openedAt=e.time
+ if(scene==='dam')e.breach()
+ if(scene==='cave')e.drill(.46)
+ if(scene==='falls')setRate(2)
+ if(scene==='creature'){if(thread)thread.impulse('kick');else e.rig.kick()}
+ dirty=true
+},()=>run(false),typeof Wormer!=='undefined')
+const startSuite=passes=>{
+ const flags=['thread','sleep','gpu','temporal','adaptive','combine','actorGPU','smooth','clearWater','shafts','reflections','ripples','wire','hulls',...layers]
+ $('tapWater').checked=false
+ suite.start(passes,{viewport:[canvas.clientWidth,canvas.clientHeight],dpr:devicePixelRatio,
+  flags:Object.fromEntries(flags.map(id=>[id,$(id).checked]))})
+}
+$('quickRun').onclick=()=>startSuite(1)
+$('longRun').onclick=()=>startSuite(5)
+$('stopRun').onclick=()=>suite.stop()
+$('exportRun').onclick=suite.download
+document.addEventListener('input',()=>suite.stop('Interrupted · setting changed'),true)
+document.addEventListener('click',ev=>{
+ if(ev.target.closest?.('button')&&!['exportRun','stopRun'].includes(ev.target.id))suite.stop()
+},true)
+window.addEventListener('resize',()=>{
+ if(suite.active&&canvas.clientWidth!==suite.report.settings.viewport[0])suite.stop('Interrupted · width changed')
+})
 reset();requestAnimationFrame(frame)
