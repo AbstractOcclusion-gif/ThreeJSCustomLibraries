@@ -4,20 +4,32 @@ import {diffuse} from './viscosity.mjs'
 // and send terrain only after an edit. No SharedArrayBuffer or server needed.
 export function solverLoop(send){
  let world,version
- return ({init,commands,steps,cfg,buffer})=>{
+ return ({init,commands,steps,cfg,buffer,grip})=>{
   if(init){
-   world=experiment(init.scene,init.cell)
+   const a=init.anatomy
+   const model=a?{...a,radius:u=>a.radii[Math.round(u*(a.radii.length-1))]}:null
+   world=experiment(init.scene,init.cell,model)
    world.f.dt=init.dt;version=world.domain.terrainVersion
   }
   const {f,fx,domain}=world
   const started=performance.now()
   world.spring.rate=cfg.spring;world.drain.rate=cfg.drain
-  for(const [op,...args] of commands)world[op](...args)
+  if(world.rig?.free)world.rig.grip=grip?{...grip,node:world.rig.bodies[grip.index]}:null
+  for(const [op,...args] of commands){
+   if(op==='kick')world.rig.kick()
+   else if(op==='dive')for(const p of world.rig.bodies)p.vy=-4
+   else world[op](...args)
+  }
   for(let i=0;i<steps;i++){
    diffuse(domain,cfg.nu);world.step(cfg)
   }
   const {time,first,rejected,status,job}=world
   const state={time,first,rejected,status,job,stats:world.rest.stats,steps,cost:performance.now()-started}
+  if(world.rig?.free){
+   const {angle,omega,wet,level,roll,elapsed,mood,bodies}=world.rig
+   state.pose={angle,omega,wet,level,roll,elapsed,mood,
+    nodes:bodies.map(({x,y,vx,vy,wet})=>({x,y,vx,vy,wet}))}
+  }
   if(version!==domain.terrainVersion){
    version=domain.terrainVersion
    state.terrain={version,field:world.soil.field,solid:f.solid}
