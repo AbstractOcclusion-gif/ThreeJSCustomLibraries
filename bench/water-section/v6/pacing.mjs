@@ -9,9 +9,9 @@ export function pacing(profile,button,hud,report){
   button.textContent='Test 10 s'
   hud.textContent=tier()+' · ready'
  }
- function start(label){
+ function start(label,onWarm){
   reset()
-  trial={label,warm:1000,intervals:[],physics:0,draw:0,time:0,sim:0}
+  trial={label,onWarm,warm:1000,intervals:[],physics:0,draw:0,time:0,sim:0}
   report.textContent=''
   button.textContent='Warming up'
  }
@@ -31,12 +31,16 @@ export function pacing(profile,button,hud,report){
   }
   const t=trial
   if(!t)return
-  if(t.warm>0){t.warm-=ms;return}
+  if(t.warm>0){
+   t.warm-=ms
+   if(t.warm<=0)t.onWarm?.()
+   return
+  }
   t.intervals.push(ms);t.time+=ms;t.sim+=advance;t.physics+=physics;t.draw+=draw
   button.textContent='Stop · '+Math.ceil(Math.max(0,10000-t.time)/1000)+' s'
   if(t.time<10000)return
   const n=t.intervals.length,p95=t.intervals.sort((a,b)=>a-b)[Math.ceil(.95*n)-1]
-  report.textContent=[t.label,tier(),(1000*n/t.time).toFixed(1)+' fps','p95 '+p95.toFixed(1)+' ms',
+  report.textContent=[typeof t.label==='function'?t.label():t.label,tier(),(1000*n/t.time).toFixed(1)+' fps','p95 '+p95.toFixed(1)+' ms',
    'physics '+(t.physics/n).toFixed(1)+' ms','draw '+(t.draw/n).toFixed(1)+' ms',
    (1000*t.sim/t.time).toFixed(2)+'× of '+target+'×'].join(' · ')
   reset()
