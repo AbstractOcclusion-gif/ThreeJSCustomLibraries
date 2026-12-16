@@ -37,12 +37,16 @@ export function instruments(domain,scene,external=null){
  }
  // Use the same signed solid for the pressure mask and the liquid exclusion.
  function mark(){
-  f.solid.set(terrain)
+  f.solid.set(terrain);f.bodyCells.fill(0)
   for(const b of bodies){
    const r=b.r/h,x=b.x/h,y=f.ny-b.y/h
    for(let j=Math.max(1,Math.floor(y-r));j<=Math.min(f.ny-2,y+r);j++)
     for(let i=Math.max(1,Math.floor(x-r));i<=Math.min(f.nx-2,x+r);i++)
-     if((i+.5-x)**2+(j+.5-y)**2<r*r)f.solid[j*f.nx+i]=1
+    {
+     const k=j*f.nx+i
+     f.bodyCells[k]=1
+     if((i+.5-x)**2+(j+.5-y)**2<r*r)f.solid[k]=1
+    }
   }
  }
  // Redirect particles swept by a moving wall in the wall's local frame.
