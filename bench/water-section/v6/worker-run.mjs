@@ -1,10 +1,10 @@
 import {experiment} from './experiment.mjs'
 import {diffuse} from './viscosity.mjs'
-// One solver owner. Transfer packed particles, copy the small display grids,
+// One solver owner. Recycle snapshots of particles and display grids,
 // and send terrain only after an edit. No SharedArrayBuffer or server needed.
 export function solverLoop(send){
  let world,version
- return ({init,commands,steps,cfg,buffer,grip})=>{
+ return ({init,commands,steps,cfg,buffer,gridBuffer,grip})=>{
   if(init){
    const a=init.anatomy
    const model=a?{...a,radius:u=>a.radii[Math.round(u*(a.radii.length-1))]}:null
@@ -41,8 +41,20 @@ export function solverLoop(send){
    points[i++]=p.x;points[i++]=p.y;points[i++]=p.vx;points[i++]=p.vy
   }
   const {pressure,rho,kind,gravity,input,output,iterUsed,residual}=f
-  const {air,spray,impacts,foam,sediment,wet,vx,vy,fall,ripple}=fx
-  send({...state,points,fluid:{pressure,rho,kind,gravity,input,output,iterUsed,residual},
-   effects:{air,spray,impacts,foam,sediment,wet,vx,vy,fall,ripple}},[points.buffer])
+  const {air,spray,impacts,ripples,foam,sediment,wet,vx,vy,fall,ripple}=fx
+  // Alternate display buffers. The solver retains its mutable grids.
+  const fluid={pressure,rho,kind,gravity,input,output,iterUsed,residual}
+  const effects={air,spray,impacts,ripples,foam,sediment,wet,vx,vy,fall,ripple}
+  const bytes=kind.byteLength+9*pressure.byteLength
+  const slab=gridBuffer?.byteLength===bytes?gridBuffer:new ArrayBuffer(bytes)
+  let offset=0
+  function pack(group,key){
+   const src=group[key],copy=new src.constructor(slab,offset,src.length)
+   copy.set(src);group[key]=copy;offset+=src.byteLength
+  }
+  pack(fluid,'pressure');pack(fluid,'rho')
+  for(const key of ['foam','sediment','wet','vx','vy','fall','ripple'])pack(effects,key)
+  pack(fluid,'kind')
+  send({...state,points,fluid,effects},[points.buffer,slab])
  }
 }
