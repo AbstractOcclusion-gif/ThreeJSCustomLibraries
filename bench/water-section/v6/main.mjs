@@ -6,16 +6,21 @@ import {diffuse} from './viscosity.mjs'
 import {experiment} from './experiment.mjs'
 import {view} from './view.mjs'
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),classic=view(canvas),volume=volumeView(canvas)
+function rendererName(){
+ if(isGate()||$('camera').value!=='volume')return 'Canvas'
+ if(!renderInfo?.accelerated)return $('gpu').checked?'CPU fallback':'CPU'
+ return $('temporal').checked?'GPU + temporal':'GPU'
+}
 const meter=pacing($('profile'),$('test'),$('hud'),$('report'))
 $('profile').onchange=()=>{meter.reset();dirty=true}
 $('test').onclick=()=>{
  if(meter.testing){meter.reset();return}
  run(true)
  const name=$('scene').value==='creature'?$('species').value:$('scene').value
- meter.start([name,$('cell').value+' m',$('camera').value,canvas.clientWidth+'×'+canvas.clientHeight].join(' · '))
+ meter.start([name,rendererName(),$('cell').value+' m',$('camera').value,canvas.clientWidth+'×'+canvas.clientHeight].join(' · '))
 }
 document.addEventListener('visibilitychange',()=>{
- meter.reset();lastFrame=performance.now();owed=0;dirty=true
+ volume.hide();meter.reset();lastFrame=performance.now();owed=0;dirty=true
  if(document.hidden&&e?.rig?.free)e.rig.grip=null
 })
 document.addEventListener('input',()=>{if(meter.testing)meter.reset()})
@@ -50,6 +55,7 @@ function setRate(value){
 function run(on){meter.reset();lastFrame=performance.now();running=on;$('play').textContent=on?'Ⅱ Pause':'▶ Run';owed=0;dirty=true}
 function reset(){
  pulling=null;charging=false;run(false);openedAt=0;cursor=last=null;ms=0
+ volume.hide()
  if(isGate()){gates.reset();return}
  const scene=$('scene').value
  $('drag').value=scene==='vessels'?.45:0;$('drag').oninput()
@@ -120,6 +126,7 @@ $('drill').onclick=()=>{
  run(true)
 }
 $('step').onclick=()=>{run(false);tick()}
+$('waterGL').onchange=$('gpu').onchange=$('temporal').onchange=()=>{volume.hide();dirty=true;meter.reset()}
 $('quality').onchange=$('camera').onchange=$('wire').onchange=()=>dirty=true
 function tick(){
  if(isGate()){gates.step(gateOptions());return}
@@ -218,8 +225,11 @@ function frame(now){
   const camera=$('camera').value,aim=e.job?{xy:[e.job.x,e.job.y],r:e.job.r}:cursor
   if(e.rig?.free)e.rig.overlay=$('hulls').checked
   display=camera==='volume'?volume:classic
-  renderInfo=display===volume?display.paint(e,{ ...cfg,preset,air:$('air').checked,wetness:$('wetness').checked,streaks:$('streaks').checked,foamStrength:$('froth').checked?cfg.foamStrength:0,quality:+$('quality').value},$('wire').checked,aim):null
+  if(display!==volume&&renderInfo)volume.hide()
+  renderInfo=display===volume?display.paint(e,{ ...cfg,preset,gpu:$('gpu').checked,temporal:$('temporal').checked,air:$('air').checked,wetness:$('wetness').checked,streaks:$('streaks').checked,foamStrength:$('froth').checked?cfg.foamStrength:0,quality:+$('quality').value},$('wire').checked,aim):null
   const count=renderInfo?renderInfo.saddles:display.paint(e,camera,$('wire').checked,aim,preset)
+  const label=rendererName()
+  if($('backend').textContent!==label)$('backend').textContent=label
   if(running)meter.sample(dt,e.time-before,drawing-started,performance.now()-drawing,cfg.speed,display===volume)
   if(now-stats>350||!running){metrics(count);stats=now}
   dirty=false
