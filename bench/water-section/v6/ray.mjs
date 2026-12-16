@@ -33,7 +33,7 @@ export function volumeView(canvas){
   }
   let accelerated=!!(opts.gpu&&gpu&&!failed)
   const id=[W,H,yaw,pitch,near,depth,dpr,accelerated].join('/')
-  const rebuild=invalid||previous!==e||key!==id||canvas.width!==Math.floor(W*dpr)||canvas.height!==Math.floor(H*dpr)
+  const rebuild=invalid||previous!==e.domain||key!==id||canvas.width!==Math.floor(W*dpr)||canvas.height!==Math.floor(H*dpr)
   const edited=version!==e.domain.terrainVersion
   if(rebuild||edited||rendered!==e.time||lastWire!==wire){
    field=liquidField(f,depth,pool)
@@ -41,7 +41,7 @@ export function volumeView(canvas){
   }
   const {w,h,step,data,layers,threshold}=field,plane=w*h,steps=accelerated?layers*3:layers<<shift
   if(rebuild){
-   previous=e;key=id
+   previous=e.domain;key=id
 
    canvas.width=W*dpr;canvas.height=H*dpr;ctx.scale(dpr,dpr)
    scale=Math.min(W/(12.45+Math.abs(yaw)*D),H/(8.45+pitch*D))
