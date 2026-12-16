@@ -19,6 +19,7 @@ export function projector({sweeps=48,omega=1.76,tolerance=.003,compression=.01,g
    const face=k+Math.floor(k/N)
    factor[k]=omega/Math.max(.25,l*A[face]+r*A[face+1]+t*C[k]+b*C[k+N])
    target[k]=Math.min(.04,gain*Math.max(0,rho[k]/f.ppc-1-compression))/dt
+   if(f.bodies&&l===1&&r===1&&t===1&&b===1&&rho[k]<f.ppc*.98)target[k]=Math.max(-.008,.022*(rho[k]/f.ppc-.98))/dt
    if(fresh)p[k]=kind[k-N]===1?p[k-N]+f.gravity:.5*f.gravity
    const a=k+Math.floor(k/N),q=p[k]*dt
    u[a]-=l*q;u[a+1]+=r*q;v[k]-=t*q;v[k+N]+=b*q
