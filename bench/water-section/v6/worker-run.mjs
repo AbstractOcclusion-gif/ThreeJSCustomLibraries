@@ -41,8 +41,8 @@ export function solverLoop(send){
    points[i++]=p.x;points[i++]=p.y;points[i++]=p.vx;points[i++]=p.vy
   }
   const {pressure,rho,kind,gravity,input,output,iterUsed,residual}=f
-  const {air,spray,impacts,foam,sediment,wet,vy,fall,ripple}=fx
+  const {air,spray,impacts,foam,sediment,wet,vx,vy,fall,ripple}=fx
   send({...state,points,fluid:{pressure,rho,kind,gravity,input,output,iterUsed,residual},
-   effects:{air,spray,impacts,foam,sediment,wet,vy,fall,ripple}},[points.buffer])
+   effects:{air,spray,impacts,foam,sediment,wet,vx,vy,fall,ripple}},[points.buffer])
  }
 }
