@@ -14,7 +14,7 @@ export function experiment(scene='cave',cell=.16){
  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
   const x=i*cell,y=j*cell
   let ground=Math.max(.4-x,x-11.6,.55-y,y-7.7)
-  if(cave)ground=Math.max(ground,box(x,y,0,0,4.6,4.1),box(x,y,4.1,3.8,4.8,7.1),box(x,y,4,3.8,12,5.15),
+  if(cave)ground=Math.max(ground,box(x,y,0,0,4.6,4.1),box(x,y,4.1,3.8,4.8,7.1),box(x,y,4,3.52,12,5.15),
     box(x,y,8.85,3.4,12,6.6),box(x,y,4,0,6.6,3.1))
   else if(!tank)ground=Math.max(ground,box(x,y,dam?5.7:4.2,0,dam?6.3:7.8,7))
   soil.field[j*(nx+1)+i]=ground
@@ -61,10 +61,12 @@ export function experiment(scene='cave',cell=.16){
   const [a,b,y,r]=cave?[3.5,8,4.45,.46]:dam?[5.6,6.4,1.65,1.09]:[3.8,8.2,1.22,.49]
   return {a,b,y,r}
  }
+ const inBasin=p=>p.x*cell>6.6&&height-p.y*cell<2
  function breach(){
   job=null
   const {a,b,y,r}=path()
   for(let x=a;x<=b;x+=r/2)edit(x,y,r)
+  if(cave)for(let t=y;t>3.25;t-=r/2)edit(b,t,r)
  }
  function drill(radius){
   const {a,b,y}=path()
@@ -77,7 +79,11 @@ export function experiment(scene='cave',cell=.16){
   if(!job||time<job.next)return
   const j=job;j.next=time+.025
   if(j.kind==='drill'){
-   edit(j.x,j.y,j.r);j.x+=cell*.65
+   const advance=3.6*.025
+   edit(j.x,j.y,j.r)
+   if(cave&&j.x>=j.b&&j.y>3.3)j.y-=advance
+   else if(cave&&j.x<j.b)j.x=Math.min(j.b,j.x+advance)
+   else j.x+=advance
    if(j.x>j.b){job=null;status='Tunnel open'}
   }else{
    j.r=Math.min(j.b,j.r+cell*.12)
@@ -92,7 +98,7 @@ export function experiment(scene='cave',cell=.16){
   f.gravity=gravity/cell
   if(drag){const decay=Math.exp(-drag*f.dt);for(const p of f.particles){p.vx*=decay;p.vy*=decay}}
   domain.step();fx.step(f.dt);time+=f.dt
-  if(first===null&&scene!=='vessels'&&!tank&&f.particles.some(p=>p.x*cell>(cave?7:6.5)))first=time
+  if(first===null&&scene!=='vessels'&&!tank&&f.particles.some(cave?inBasin:p=>p.x*cell>6.5))first=time
  }
- return {f,domain,fx,soil,spring,drain,edit,breach,step,drill,plug,get job(){return job},get status(){return status},get time(){return time},get first(){return first},get rejected(){return rejected}}
+ return {inBasin,f,domain,fx,soil,spring,drain,edit,breach,step,drill,plug,get job(){return job},get status(){return status},get time(){return time},get first(){return first},get rejected(){return rejected}}
 }
