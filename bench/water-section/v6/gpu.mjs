@@ -1,3 +1,4 @@
+import {waveMap} from './surface-wave.mjs'
 import {lightGrid} from './optics.mjs'
 import {resolveWater,presentWater} from './resolve.mjs'
 // Orthographic volume integration. The XY solver owns mass and velocity.
@@ -16,7 +17,11 @@ uniform sampler2D rock,limits,flow,motion;
 uniform vec4 raster,optics;
 uniform vec4 rings[4],bounds[4];
 uniform vec3 waveParams;
-uniform sampler2D damp;
+uniform sampler2D damp,swell;
+uniform vec3 tuning;
+vec3 waterWave(vec3 p){
+ return (texture(swell,p.xz).rgb*255.-128.)/vec3(3000.,360.,360.);
+}
 vec3 terrain(vec2 uv){
  vec3 base=texture(rock,uv).rgb;
  vec2 addr=texture(limits,uv).ba;
@@ -41,7 +46,9 @@ void main(){
  vec2 slope=ray.xy;
  float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+phase.x);
  float offset=.5+phase.y*(noise-.5);
- float sum=0.;
+ float sum=0.,previousQ=0.,previousT=0.;
+ bool refined=false;
+ vec3 d=1./dim;
  vec3 hit=vec3(0.);
  vec4 fx=vec4(0.);
  for(int i=0;i<48;i++){
@@ -50,20 +57,46 @@ void main(){
   float t=(float(z)+((i==0||z==span.y-1)?.5:offset))/ray.z;
   vec2 xy=origin+slope*t;
   vec3 p=vec3((xy+.5)/dim.xy,t);
-  float a=smoothstep(style.x-.19,style.x+.19,rho(p));
-  if(a<=0.)continue;
-  if(sum==0.){
-   hit=p;
-   fx=texture(flow,xy/(dim.xy-1.));
+  float q=rho(p);
+  // Only move the optical air/water boundary. Skip bulk liquid and dry
+  // samples. Positive vertical density slope means liquid lies below.
+  if(tuning.y>0.&&q>.035&&q<1.){
+   vec3 dy=vec3(0.,d.y,0.);
+   float rise=max(0.,rho(p+dy)-rho(p-dy));
+   q+=waterWave(p).x*tuning.y*rise/(2.*waveParams.y);
   }
-  sum+=a;
+  float a=smoothstep(style.x-.19,style.x+.19,q);
+  if(a>0.&&sum==0.)hit=p;
+  if(tuning.x>.5&&!refined&&q>=style.x){
+   // Locate the continuous isosurface, even between two depth samples.
+   float at=i==0?t:mix(previousT,t,clamp((style.x-previousQ)/max(.0001,q-previousQ),0.,1.));
+   hit=vec3((origin+slope*at+.5)/dim.xy,at);
+   refined=true;
+  }
+  previousQ=q;previousT=t;sum+=a;
  }
  if(sum==0.)return;
- vec3 d=1./dim;
+ vec2 world=(hit.xy*dim.xy-.5)/(dim.xy-1.);
+ fx=texture(flow,world);
+ vec4 light=texture(motion,world);
  vec3 g=vec3(rho(hit+vec3(d.x,0,0))-rho(hit-vec3(d.x,0,0)),
              rho(hit+vec3(0,d.y,0))-rho(hit-vec3(0,d.y,0)),
              rho(hit+vec3(0,0,d.z))-rho(hit-vec3(0,0,d.z)));
+ if(tuning.x>.5&&g.y>.05){
+  // Average opposing diagonal pairs in the surface plane. Preserve
+  // steep jet edges and the underside of overhangs.
+  vec3 a=vec3(d.xy*1.25,0.),b=vec3(a.x,-a.y,0.);
+  float ne=rho(hit+a),sw=rho(hit-a),se=rho(hit+b),nw=rho(hit-b);
+  g.xy=mix(g.xy,.5*vec2(ne+se-sw-nw,ne+nw-se-sw),.58*(1.-fx.g));
+ }
  vec3 N=normalize(vec3(-g.xy,.29-g.z*.28));
+ float top=smoothstep(.22,.86,-N.y);
+ float agitation=clamp(length(light.rg*255.-128.)*waveParams.y*.26+fx.a+.45*fx.r,0.,1.);
+ vec3 waves=vec3(0.);
+ if(tuning.y>0.&&top>0.){
+  waves=waterWave(hit)*tuning.y*top*(.77+.68*agitation);
+  N=normalize(N+vec3(-waves.y,0.,waves.z));
+ }
  vec3 V=normalize(vec3(-slope*phase.z,1.));
  float edge=smoothstep(.04,.65,length(g.xy));
  float crest=0.;
@@ -85,29 +118,33 @@ void main(){
  float sky=max(0.,dot(N,normalize(vec3(-.34,-.88,.34))));
  float fresnel=.02+.98*pow(1.-clamp(dot(N,V),0.,1.),5.);
  float optical=sum*ray.w/style.y;
- vec2 world=(hit.xy*dim.xy-.5)/(dim.xy-1.);
- vec4 light=texture(motion,world);
  float below=max(0.,world.y-light.a);
  if(optics.x>.5)optical*=.47+.42*smoothstep(.0,.45,below);
- float cover=smoothstep(0.,.16,optical);
+ float cover=smoothstep(0.,mix(.16,.225,tuning.x),optical);
  vec3 trans=exp(-vec3(2.15,1.32,.68)*optical);
  vec2 refr=clamp(st+N.xy*2.5/res,vec2(0.),vec2(1.));
  if(all(equal(texture(limits,refr).rg,texture(limits,st).rg)))bg=terrain(refr);
  // Transmit the actual cached terrain and add distance-dependent absorption.
  vec3 c=mix(vec3(.018,.51,.73),bg,trans);
  if(optics.z>.5&&light.b>.001){
-  float lane=12.*world.x-2.48*world.y;
+  float lane=12.*world.x-2.48*world.y+.23*waves.y+.12*waves.z;
   float wave=.7*sin(lane*2.7+optics.w*.77)+.3*sin(lane*5.2-optics.w*.53);
   float caustic=.5+.5*cos(lane*10.4+wave*2.5+optics.w*.43);
   float shafts=(.14+.86*smoothstep(-.21,.97,wave))*(.55+.45*caustic);
-  c+=vec3(.26,.46,.39)*light.b*shafts*(.49+.51*exp(-below*4.))*(1.-edge*.62);
+  c+=vec3(.26,.46,.39)*light.b*shafts*(.49+.51*exp(-below*4.))*(1.-edge*.62)*(1.-.75*tuning.x*top);
  }
  if(optics.y>.5){
   float surface=edge*smoothstep(.22,.91,-N.y);
   vec2 mirror=clamp(st+vec2(N.x*.063,-.17-.09*N.z),vec2(0.),vec2(1.));
+  mirror=clamp(mirror+waves.yz*vec2(.15,.08),vec2(0.),vec2(1.));
   vec3 reflected=texture(rock,mirror).rgb;
   vec3 horizon=mix(reflected,vec3(.62,.91,1.),.67*light.b);
   c=mix(c,horizon,surface*(.24+.52*fresnel));
+  if(tuning.y>0.){
+   vec3 halfVector=normalize(vec3(-.08,-.92,-.16)+V*.45);
+   float glint=pow(max(0.,dot(N,halfVector)),56.);
+   c+=surface*light.b*vec3(.64,.84,.91)*glint*.38;
+  }
   c+=surface*vec3(.8,.96,1.)*pow(sky,24.)*.25*light.b;
  }
  c+=vec3(.16,.27,.25)*edge*sky+vec3(.17,0.,-.09)*fx.b;
@@ -140,7 +177,7 @@ export function waterGPU(surface){
   for(const [name,n] of Object.entries(units))gl.uniform1i(at(name),n)
   return {p,at}
  }
- const march=program(waterFragment,{density:0,rock:1,limits:2,flow:3,motion:4,damp:8})
+ const march=program(waterFragment,{density:0,rock:1,limits:2,flow:3,motion:4,damp:8,swell:9})
  const resolve=program(resolveWater,{rock:1,limits:2,motion:4,current:5,history:6,damp:8})
  const present=program(presentWater,{motion:4,resolved:6,actor:7})
  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.disable(gl.DITHER)
@@ -155,7 +192,7 @@ export function waterGPU(surface){
   for(const a of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,...(unit===0?[gl.TEXTURE_WRAP_R]:[])])gl.texParameteri(t,a,gl.CLAMP_TO_EDGE)
   return tex
  }
- for(const i of [0,1,2,3,4,8,7])texture(i)
+ for(const i of [0,1,2,3,4,8,9,7])texture(i)
  // An inactive sampler still needs a complete fallback image.
  gl.texImage2D(T,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
  function target(unit){
@@ -168,8 +205,11 @@ export function waterGPU(surface){
    if(gl.checkFramebufferStatus(F)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Incomplete water target')
   }}
  }
+ const waves=waveMap()
+ gl.activeTexture(gl.TEXTURE0+9)
+ gl.texImage2D(T,0,gl.RGBA8,waves.w,waves.h,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
  const current=target(5),history=[target(6),target(6)],work={}
- let previousField
+ let previousSurface,previousField
  let wet,address,packed,fxPixels,count=0,stamp,lastTime,lastSize,index=0,actorSize
  function pass(program,fb,w,h){
   gl.bindFramebuffer(F,fb);gl.viewport(0,0,w,h);gl.useProgram(program.p)
@@ -194,6 +234,12 @@ export function waterGPU(surface){
   if(reset||resize||!look.temporal||!(dt>0&&dt<.1)||lastSize!==rw+':'+rh)count=0
   if(lastSize!==rw+':'+rh){
    current.resize(rw,rh);lastSize=rw+':'+rh
+  }
+  const strength=look.waveStrength??0,surfaceKey=[look.surfaceSmooth,strength].join()
+  if(surfaceKey!==previousSurface){count=0;previousSurface=surfaceKey}
+  if(strength&&waves.update(e.time)){
+   gl.activeTexture(gl.TEXTURE0+9)
+   gl.texSubImage2D(T,0,0,0,waves.w,waves.h,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(waves.pixels.buffer))
   }
   lastTime=e.time
   const fresh=resize||reset||field!==previousField
@@ -237,6 +283,7 @@ export function waterGPU(surface){
   }
   pass(march,current.fb,rw,rh)
   const at=march.at
+  gl.uniform3f(at('tuning'),+!!look.surfaceSmooth,strength,0)
   gl.uniform3f(at('waveParams'),look.rings.length,step,f.thickness)
   for(let i=0;i<look.rings.length;i++){
    const r=look.rings[i],age=e.time-r.start
