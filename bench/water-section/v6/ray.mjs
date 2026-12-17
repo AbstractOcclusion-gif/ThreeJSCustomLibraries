@@ -1,3 +1,4 @@
+import {dampGrid,wallAddress,sampleDamp} from './damp.mjs'
 import {surfaceWaves} from './ripples.mjs'
 import {prepareActor} from './free-view.mjs'
 import {waterGPU} from './gpu.mjs'
@@ -19,7 +20,7 @@ export function volumeView(canvas){
   gpu=null;failed=false;invalid=true;surface.dispatchEvent(new Event('change'))
  })
  let wasStill=false
- let wall,cutX=0,cutY=0,lastSoil,version,key,previous,paths,base,frame,cx,cy,scale,saddles,rendered=-1,field,lastWire
+ let damp,wall,cutX=0,cutY=0,lastSoil,version,key,previous,paths,base,frame,cx,cy,scale,saddles,rendered=-1,field,lastWire
  const pick=event=>{const box=canvas.getBoundingClientRect();return [6-cutX+(event.clientX-box.left-cx)/scale,4-cutY-(event.clientY-box.top-cy)/scale]}
  const screen=(x,y)=>[cx+scale*(x+cutX-6),cy+scale*(4-y-cutY)]
  function paint(e,opts,wire,cursor){
@@ -57,6 +58,7 @@ export function volumeView(canvas){
    buffer.width=Math.round(W*ratio);buffer.height=Math.round(H*ratio)
    frame=b.createImageData(buffer.width,buffer.height)
    base=new Uint8ClampedArray(frame.data.length)
+   damp=new Uint8ClampedArray(f.nx*f.ny)
    wall=new Int32Array(buffer.width*buffer.height).fill(-1)
    paths=new Uint8Array(buffer.width*buffer.height*2)
    lastSoil=soil.field.slice()
@@ -99,7 +101,7 @@ export function volumeView(canvas){
        }
        x=X-yaw*d;y=Y-pitch*d
       }
-      to=z;wall[n]=e.fx.index(x/f.cell,(8-y)/f.cell)
+      to=z;wall[n]=wallAddress(x/(f.nx*f.cell),(8-y)/(f.ny*f.cell))
       const edge=soil.valueAt(x,y)<.043
       const strata=4*Math.sin(16*y+2*Math.sin(x*2))+2*Math.sin(33*y+x)
       const light=(z===from?0:26)*(1-d/D)+strata+7*y
@@ -115,14 +117,15 @@ export function volumeView(canvas){
   }
   const out=frame.data
   look.rings=waves.update(e,look.ripples)
-  look.wall=wall
+  look.wall=wall;look.damp=damp
+  dampGrid(f,e.fx.wet,damp,look.wetness)
   function softwareBackground(){
   out.set(base)
   if(look.wetness)for(let n=0;n<wall.length;n++){
    const k=wall[n]
-   if(k<0||!e.fx.wet[k])continue
-   const wet=e.fx.wet[k],i=n*4
-   out[i]*=1-.46*wet;out[i+1]*=1-.23*wet;out[i+2]+=wet*8
+   if(k<0)continue
+   const wet=sampleDamp(damp,f.nx,f.ny,k),i=n*4
+   out[i]*=1-.39*wet;out[i+1]*=1-.21*wet;out[i+2]+=wet*8
   }
   }
   const dz=D/steps,ds=dz*Math.hypot(1,yaw,pitch)
