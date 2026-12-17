@@ -8,14 +8,18 @@ import {poolDrag} from '../water-section/v6/settling.mjs';
 import {FluidDomain} from '../water-section/experimental-fluid/domain.js';
 import {Whitewater} from '../water-section/v6/whitewater.mjs';
 export const WORLD_FLUID_DEFAULTS=Object.freeze({maxCells:250000,drag:.65});
+// Opt-in rest policies, chosen by doc.fluidRest. 'legacy' is the documented baseline.
+export const WORLD_FLUID_REST=Object.freeze(['legacy','interior-relax']);
 export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}}){
  if(!doc||!soil?.valueAt||!bed?.bedAt||typeof createSoil!=='function')throw Error('World fluid needs authored doc, soil, bed and the existing createSoil factory');
  const {cell,thickness,gravity,digRadius}=doc.settings,[nx,ny]=soil.size,[left,bottom]=soil.origin,top=bottom+ny*cell;
  if(soil.cell!==cell||nx*ny>WORLD_FLUID_DEFAULTS.maxCells)throw Error('Unsupported fluid grid resolution');
  if(doc.water.some(w=>w.kind!=='basin'||w.ice?.frozen)||doc.links.length)throw Error('Experimental fluid currently supports finite ponds only: sea, reach, pipe, spill and frozen basins remain legacy');
  if(doc.boundaries.some(b=>!anchors[b.id]))throw Error('Explicit source/drain coordinates required for every boundary');
+ const restPolicy=doc.fluidRest??'legacy';
+ if(!WORLD_FLUID_REST.includes(restPolicy))throw Error('Unknown fluid rest policy '+restPolicy);
  const f=new TerrainFluid(nx,ny,cell,thickness),domain=new FluidDomain(f,{left,top});f.gravity=gravity/cell;
- f.attach(soil);f.project=projector();
+ f.attach(soil);f.project=projector({relax:restPolicy==='interior-relax'});
  const rest=poolSleep(f,{settleContacts:true}),damp=poolDrag(f),fixed=f.dt;
  f.rest=rest;f.time=0;
  if(!domain.syncSoil(soil))throw Error('Initial soil synchronization failed');
@@ -48,7 +52,7 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
    rest.wake();bed.refresh();return true;
  }
  let effectTime=0;
- const api={domain,fluid:f,effects,soil,bed,
+ const api={domain,fluid:f,effects,soil,bed,restPolicy,
    dig:(x,y,r)=>edit('dig',x,y,r),fill:(x,y,r)=>edit('fill',x,y,r),
       setBoundaryOpen(id,open){const authored=doc.boundaries.find(b=>b.id===id),b=domain.boundaries.get(id);if(!authored||!b)throw Error('Unknown fluid boundary '+id);b.rate=authored.rate;b.enabled=!!open;b.carry=0;return b.enabled;},
       splash(x,y,strength=1){if(![x,y,strength].every(Number.isFinite)||strength<=0)return false;const d=domain,[gx,gy]=d.toGrid(x,y),radius=2.2,kick=1.6/f.cell;let touched=false;for(const p of f.particles){const dx=p.x-gx,dy=p.y-gy,r=Math.hypot(dx,dy);if(r>=radius)continue;const w=(1-r/radius)*Math.min(strength,3);p.vx+=dx/Math.max(r,.35)*kick*w;p.vy-=kick*w;touched=true;}if(touched){f.rest.wake();effects.rebuild();effects.deposit(gx,gy,radius,Math.min(strength,1));}return touched;},
