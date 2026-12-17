@@ -5,6 +5,9 @@ export function reconstructSurface(fluid,{detail=2,threshold=.24,radius=.95}={})
   const {nx,ny,solid,particles}=fluid,W=nx*detail+1,H=ny*detail+1,field=new Float32Array(W*H),r=radius*detail;
   for(const p of particles){const x=p.x*detail,y=p.y*detail;for(let j=Math.max(0,Math.ceil(y-r));j<=Math.min(H-1,Math.floor(y+r));j++)for(let i=Math.max(0,Math.ceil(x-r));i<=Math.min(W-1,Math.floor(x+r));i++){const d=((i-x)**2+(j-y)**2)/(r*r);if(d<1)field[j*W+i]+=(1-d)**2;}}
   for(let j=0;j<H;j++)for(let i=0;i<W;i++){const x=i/detail,y=j/detail,k=j*W+i;field[k]=x>=nx||y>=ny||solid[Math.floor(y)*nx+Math.floor(x)]?-threshold:field[k]-threshold;}
+  return triangulateSurface(field,W,H,detail);
+}
+export function triangulateSurface(field,W,H,detail){
   const front=[],edges=[];const cross=(a,b)=>{const t=a[2]/(a[2]-b[2]);return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];};
   function triangle(a,b,c){const poly=[],cuts=[];for(const [p,q] of [[a,b],[b,c],[c,a]]){if(p[2]>=0)poly.push(p);if((p[2]>=0)!==(q[2]>=0)){const k=cross(p,q);poly.push(k);cuts.push(k);}}for(let i=1;i+1<poly.length;i++)front.push(...poly[0].slice(0,2),...poly[i].slice(0,2),...poly[i+1].slice(0,2));if(cuts.length===2){let [a,b]=cuts;const inside=[...poly].find(p=>p.length===3&&p[2]>=0);if(inside&&((b[0]-a[0])*(inside[1]-a[1])-(b[1]-a[1])*(inside[0]-a[0]))<0)[a,b]=[b,a];edges.push(...a,...b);}}
   for(let j=0;j<H-1;j++)for(let i=0;i<W-1;i++){const k=j*W+i,a=[i/detail,j/detail,field[k]],b=[(i+1)/detail,j/detail,field[k+1]],c=[(i+1)/detail,(j+1)/detail,field[k+W+1]],d=[i/detail,(j+1)/detail,field[k+W]];if(Math.max(a[2],b[2],c[2],d[2])<0)continue;triangle(a,b,c);triangle(a,c,d);}

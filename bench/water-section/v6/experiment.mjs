@@ -1,3 +1,4 @@
+import {poolDrag} from '../../../src/water-section/v6/settling.mjs'
 import {poolSleep} from './sleep.mjs'
 import {freeRig} from './free.mjs'
 import {instruments} from './bodies.mjs'
@@ -103,24 +104,13 @@ export function experiment(scene='cave',cell=.16,model=null){
    else if(j.r>=j.b){job=null;status='Plug complete'}
   }
  }
- // Increase drag only in the tail of a dam surge. Blend using the
- // previous step's RMS speed (m/s), without clamping individual particles.
- let speed2=Infinity
+ const damp=poolDrag(f)
  function step(options={}){
   const {gravity=9.81,drag=0}=options
   rig?.step(options)
   advanceBrush()
   f.gravity=gravity/cell
-  if(drag){
-   const calm=dam&&!spring.rate&&!drain.rate?Math.max(0,1-speed2/1.2**2):0
-   const decay=Math.exp(-drag*(1+1.65*calm)*f.dt)
-   let energy=0
-   for(const p of f.particles){
-    p.vx*=decay;p.vy*=decay
-    if(dam)energy+=p.vx*p.vx+p.vy*p.vy
-   }
-   speed2=energy*cell*cell/Math.max(1,f.particles.length)
-  }else speed2=Infinity
+  damp(f.dt,drag,dam&&!spring.rate&&!drain.rate)
   rest.solve(domain,options.sleep&&!rig&&!job&&!spring.rate&&!drain.rate&&!options.nu)
   fx.step(f.dt);time+=f.dt
   if(!rig&&!falls&&first===null&&scene!=='vessels'&&!tank&&f.particles.some(cave?inBasin:p=>p.x*cell>6.5))first=time

@@ -34,7 +34,7 @@ export function createWorldPresentation({scene,renderer,camera,stage,sky,library
     // The optics capture needs the real THREE.Scene, not the presentation group.
     if(runtime.experimentalFluid){
       const fluid=runtime.experimentalFluid;
-      experimental=createExperimentalFluidView({scene,domain:fluid.domain,effects:fluid.effects,settings:{refreshHz:12}});
+      experimental=createExperimentalFluidView({scene,ground,domain:fluid.domain,effects:fluid.effects,settings:{refreshHz:24}});
     }else if(runtime.drawParts.length){
       const sections=[];
       try{for(const basins of groupSectionWater(runtime.drawParts,waterOptics))sections.push(createSectionView({renderer,scene,camera,sky,basins,z,cell:doc.settings.cell,rippleMode}));}catch(e){for(const section of sections)section.dispose();throw e;}
@@ -56,3 +56,4 @@ export function createWorldPresentation({scene,renderer,camera,stage,sky,library
     dispose
   };
 }
+

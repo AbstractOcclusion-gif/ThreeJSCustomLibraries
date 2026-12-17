@@ -5,7 +5,7 @@ const root=new URL('.',import.meta.url),seen=new Set(),parts=[]
 function collect(url){
  if(seen.has(url.href))return
  seen.add(url.href)
- const js=readFileSync(url,'utf8').replace(/^import .*?from ['"](.+?)['"];?$/gm,(_,path)=>{collect(new URL(path,url));return ''})
+ const js=readFileSync(url,'utf8').replace(/^(?:import .*?|export \* )from ['"](.+?)['"];?$/gm,(_,path)=>{collect(new URL(path,url));return ''})
  parts.push(js.replace(/^export /gm,''))
 }
 collect(new URL('worker-run.mjs',root))

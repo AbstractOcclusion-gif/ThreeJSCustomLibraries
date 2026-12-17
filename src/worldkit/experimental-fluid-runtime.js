@@ -1,17 +1,23 @@
 // Opt-in adapter for the existing WorldKit signed soil and finite pond docs.
 // This does not install a second solver in createWorldRuntime. The caller must
 // choose ONE water backend, and route all terrain edits through this adapter.
-import {Fluid} from '../water-section/experimental-fluid/fluid.js';
+import {TerrainFluid} from '../water-section/v6/excavation.mjs';
+import {projector} from '../water-section/v6/pressure.mjs';
+import {poolSleep} from '../water-section/v6/sleep.mjs';
+import {poolDrag} from '../water-section/v6/settling.mjs';
 import {FluidDomain} from '../water-section/experimental-fluid/domain.js';
-import {FluidEffects} from '../water-section/experimental-fluid/effects.js';
-export const WORLD_FLUID_DEFAULTS=Object.freeze({maxCells:250000});
+import {Whitewater} from '../water-section/v6/whitewater.mjs';
+export const WORLD_FLUID_DEFAULTS=Object.freeze({maxCells:250000,drag:.65});
 export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}}){
  if(!doc||!soil?.valueAt||!bed?.bedAt||typeof createSoil!=='function')throw Error('World fluid needs authored doc, soil, bed and the existing createSoil factory');
  const {cell,thickness,gravity,digRadius}=doc.settings,[nx,ny]=soil.size,[left,bottom]=soil.origin,top=bottom+ny*cell;
  if(soil.cell!==cell||nx*ny>WORLD_FLUID_DEFAULTS.maxCells)throw Error('Unsupported fluid grid resolution');
  if(doc.water.some(w=>w.kind!=='basin'||w.ice?.frozen)||doc.links.length)throw Error('Experimental fluid currently supports finite ponds only: sea, reach, pipe, spill and frozen basins remain legacy');
  if(doc.boundaries.some(b=>!anchors[b.id]))throw Error('Explicit source/drain coordinates required for every boundary');
- const f=new Fluid(nx,ny,cell,thickness),domain=new FluidDomain(f,{left,top});f.gravity=gravity/cell;
+ const f=new TerrainFluid(nx,ny,cell,thickness),domain=new FluidDomain(f,{left,top});f.gravity=gravity/cell;
+ f.attach(soil);f.project=projector();
+ const rest=poolSleep(f),damp=poolDrag(f),fixed=f.dt;
+ f.rest=rest;f.time=0;
  if(!domain.syncSoil(soil))throw Error('Initial soil synchronization failed');
  // The authored basin spans seed initial water, not walls or runtime owners.
  // Existing sky-facing bed semantics are preserved at initialization only.
@@ -23,23 +29,45 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
  }
  f.sealInitial();
  for(const b of doc.boundaries){const a=anchors[b.id];domain.addBoundary({id:b.id,kind:b.kind,x:a.x,y:a.y,radius:a.radius,rate:b.rate*b.open,enabled:b.open>0});}
- const effects=new FluidEffects(domain);
+ const effects=new Whitewater(domain);
  function edit(kind,x,y,r=digRadius){
    // Preview with the same signed-field implementation; no second terrain
    // algorithm, and no mutations to authoritative soil on rejected fill.
    const candidate=createSoil({origin:[...soil.origin],size:[...soil.size],cell:soil.cell,heightAt:()=>bottom});
    candidate.field.set(soil.field);if(!candidate[kind](x,y,r))return false;
+   if(kind==='fill'){
+    const pad=domain.settings.particleRadius;
+    for(const p of f.particles)for(const [dx,dy] of [[0,0],[pad,0],[-pad,0],[0,pad],[0,-pad]]){
+     if(candidate.isGround(...domain.toWorld(p.x+dx,p.y+dy)))return false;
+    }
+   }
    if(!domain.syncSoil(candidate))return false;
    if(!soil[kind](x,y,r))throw Error('Authoritative terrain changed during fluid transaction');
-   bed.refresh();return true;
+   const i=(x-left)/cell,j=(y-bottom)/cell,reach=r/cell+2;
+   f.refreshFaces(Math.max(0,Math.floor(i-reach)),Math.min(nx,Math.ceil(i+reach)),Math.max(0,Math.floor(j-reach)),Math.min(ny,Math.ceil(j+reach)));
+   rest.wake();bed.refresh();return true;
  }
  const api={domain,fluid:f,effects,soil,bed,
    dig:(x,y,r)=>edit('dig',x,y,r),fill:(x,y,r)=>edit('fill',x,y,r),
-   step(dt=f.dt){domain.step(dt);effects.step(dt);},
+   step(dt=fixed){
+    if(!Number.isFinite(dt)||dt<=0||dt>1/30)throw Error('Invalid fluid timestep');
+    const steps=Math.ceil(dt/fixed),h=dt/steps;
+    let closed=true;
+    for(const b of domain.boundaries.values())if(b.enabled&&b.rate>0)closed=false;
+    f.dt=h;
+    try{
+     for(let i=0;i<steps;i++){
+      if(!rest.stats.all||!closed)damp(h,WORLD_FLUID_DEFAULTS.drag,closed);
+      rest.solve(domain,closed);
+      effects.step(h);f.time+=h;
+     }
+    }finally{f.dt=fixed}
+   },
    sample(x,y,z=0){if(x<left||x>=left+nx*cell||y<bottom||y>=top||Math.abs(z)>thickness/2)return {medium:'outside',fraction:0,vx:0,vy:0};if(soil.isGround(x,y))return {medium:'ground',field:soil.valueAt(x,y),fraction:0,vx:0,vy:0};const s=domain.sample(x,y,z);return {...s,flow:s.vx,current:s.medium==='water'?[s.vx,s.vy,0]:null};},
    get ledger(){return domain.ledger;},
    get volume(){return f.volume;},get balance(){return f.error;},
-   syncTerrain(){if(!domain.syncSoil(soil))throw Error('External terrain edit intersects liquid; use transactional fluid dig/fill');bed.refresh();}
+   syncTerrain(){if(!domain.syncSoil(soil))throw Error('External terrain edit intersects liquid; use transactional fluid dig/fill');f.refreshFaces(0,nx,0,ny);rest.wake();bed.refresh();}
  };
  return api;
 }
+
