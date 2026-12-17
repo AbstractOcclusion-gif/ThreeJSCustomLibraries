@@ -62,7 +62,7 @@ function run(mode,rate,dir,shift){
   }
  }
  console.log({mode,rate,dir,shift,n,raw,beads,missing,near,unsupported,inside,vertices})
- assert.ok(n>0&&missing===0)
+ assert.ok(n>0&&missing===0&&inside===0)
  if(mode==='wall'&&!shift&&rate===.4)assert.ok(n-beads>n*.8&&inside===0)
 }
 for(const mode of ['wall','ledge','curve']){

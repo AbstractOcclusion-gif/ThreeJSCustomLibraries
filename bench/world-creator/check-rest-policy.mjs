@@ -85,10 +85,9 @@ for(const r of [legacy,refined]){
  assert.ok(Math.abs(r.balance)<1e-8)
 }
 assert.ok(refined.shellError<.03)
-assert.ok(refined.calming<.025)
-// Judged by the whole connected region, the level swung each time the stream
-// joined or left the pond: 292 mm of travel here. Judged by its own body, 166.
-assert.ok(refined.settleTravel<.2)
+// Match or improve the O2 replay while retaining P1 free flight.
+assert.ok(mm(refined.calming)<=2)
+assert.ok(mm(refined.settleTravel)<=165)
 assert.ok(refined.farDig<.002)
 assert.ok(refined.drain<.02)
 const unknown=createFluidCaveCourse()

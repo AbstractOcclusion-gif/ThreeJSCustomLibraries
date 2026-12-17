@@ -17,10 +17,53 @@ export class FluidDomain {
   digGrid(x,y,r){const n=this.fluid.dig(x,y,r);if(n)this.terrainVersion++;return n;}
   fillGrid(x,y,r){const f=this.fluid,mask=f.solid.slice();let n=0;for(let j=Math.max(1,Math.floor(y-r));j<=Math.min(f.ny-2,Math.ceil(y+r));j++)for(let i=Math.max(1,Math.floor(x-r));i<=Math.min(f.nx-2,Math.ceil(x+r));i++)if((i+.5-x)**2+(j+.5-y)**2<r*r&&!mask[j*f.nx+i]){mask[j*f.nx+i]=1;n++;}return n===0||this.setSolid(mask);}
   addBoundary({id,kind,x,y,radius,rate,enabled=true}){if(!id||this.boundaries.has(id)||!['source','sink'].includes(kind)||![x,y,radius,rate].every(Number.isFinite)||radius<=0||rate<0)throw Error('Invalid fluid boundary');const b={id,kind,x,y,radius,rate,enabled,carry:0,volume:0,serial:0};this.boundaries.set(id,b);return b;}
-  applyBoundaries(dt){const f=this.fluid,unit=f.unit;for(const b of this.boundaries.values()){if(!b.enabled){b.carry=0;continue;}b.carry+=b.rate*dt/unit;const quota=Math.floor(b.carry);b.carry-=quota;let moved=0;const [cx,cy]=this.toGrid(b.x,b.y),r=b.radius/f.cell;
-      if(b.kind==='sink'){for(let i=f.particles.length-1;i>=0&&moved<quota;i--){const p=f.particles[i];if((p.x-cx)**2+(p.y-cy)**2<=r*r){f.particles[i]=f.particles.at(-1);f.particles.pop();moved++;}}f.output+=moved*unit;}
-      else{const counts=new Map();for(const p of f.particles){const k=Math.floor(p.y)*f.nx+Math.floor(p.x);counts.set(k,(counts.get(k)||0)+1);}const attempts=Math.min(quota,Math.ceil(Math.PI*r*r*this.settings.sourceCapacity))*24;for(let j=0;j<attempts&&moved<quota;j++){const k=b.serial++,a=k*2.399963229728653,d=r*Math.sqrt(((k*.618033988749895)%1));const x=cx+Math.cos(a)*d,y=cy+Math.sin(a)*d,i=Math.floor(y)*f.nx+Math.floor(x),pr=this.settings.particleRadius;if(f.blocked(x,y)||f.blocked(x-pr,y)||f.blocked(x+pr,y)||f.blocked(x,y-pr)||f.blocked(x,y+pr)||(counts.get(i)||0)>=this.settings.sourceCapacity)continue;if(f.add(x,y,0,0)){counts.set(i,(counts.get(i)||0)+1);moved++;}}f.input+=moved*unit;}b.volume+=moved*unit;
-    }}
+  // Under refined rest, an anchor in rock closes the port. A brush
+  // radius cannot reach through a partition into the next reservoir.
+  portPath(cx,cy,x,y){
+    const f=this.fluid;
+    if(f.restPolicy!=='refined-rest')return true;
+    const dx=x-cx,dy=y-cy,steps=Math.ceil(Math.hypot(dx,dy)*4);
+    for(let i=1;i<steps;i++)if(f.blocked(cx+dx*i/steps,cy+dy*i/steps))return false;
+    return true;
+  }
+  applyBoundaries(dt){
+    const f=this.fluid,unit=f.unit;
+    for(const b of this.boundaries.values()){
+      if(!b.enabled){b.carry=0;continue;}
+      b.carry+=b.rate*dt/unit;
+      // Do not bank missed requests on a dry or obstructed port.
+      const quota=Math.floor(b.carry);
+      b.carry-=quota;
+      if(!quota)continue;
+      const [cx,cy]=this.toGrid(b.x,b.y),r=b.radius/f.cell;
+      if(f.restPolicy==='refined-rest'&&f.blocked(cx,cy))continue;
+      let moved=0;
+      if(b.kind==='sink'){
+        for(let i=f.particles.length-1;i>=0&&moved<quota;i--){
+          const p=f.particles[i];
+          if((p.x-cx)**2+(p.y-cy)**2>r*r||!this.portPath(cx,cy,p.x,p.y))continue;
+          f.particles[i]=f.particles.at(-1);f.particles.pop();moved++;
+        }
+        f.output+=moved*unit;
+      }else{
+        const counts=new Map();
+        for(const p of f.particles){
+          const k=Math.floor(p.y)*f.nx+Math.floor(p.x);
+          counts.set(k,(counts.get(k)||0)+1);
+        }
+        const attempts=Math.min(quota,Math.ceil(Math.PI*r*r*this.settings.sourceCapacity))*24;
+        for(let j=0;j<attempts&&moved<quota;j++){
+          const k=b.serial++,a=k*2.399963229728653,d=r*Math.sqrt((k*.618033988749895)%1);
+          const x=cx+Math.cos(a)*d,y=cy+Math.sin(a)*d,i=Math.floor(y)*f.nx+Math.floor(x),pr=this.settings.particleRadius;
+          if(f.blocked(x,y)||f.blocked(x-pr,y)||f.blocked(x+pr,y)||f.blocked(x,y-pr)||f.blocked(x,y+pr)||
+             (counts.get(i)||0)>=this.settings.sourceCapacity||!this.portPath(cx,cy,x,y))continue;
+          if(f.add(x,y,0,0)){counts.set(i,(counts.get(i)||0)+1);moved++;}
+        }
+        f.input+=moved*unit;
+      }
+      b.volume+=moved*unit;
+    }
+  }
   step(dt=this.fluid.dt){if(!Number.isFinite(dt)||dt<=0||dt>1/30)throw Error('Invalid dt');this.applyBoundaries(dt);this.fluid.step(dt);this.particleIndex.invalidate();}
   get ledger(){const f=this.fluid;return {initial:f.initial,stored:f.volume,input:f.input,output:f.output,balance:f.error};}
   // Compact-support fraction estimate; not exact geometric volume.

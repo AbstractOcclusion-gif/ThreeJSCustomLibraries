@@ -28,16 +28,19 @@ export function flowMarkers(water){
 export function installFlowControls(load){
  const byId=id=>document.getElementById(id)
  const panel=document.createElement('section')
- panel.innerHTML=`<h2>Flow test · V6.9P2</h2>
+ panel.innerHTML=`<h2>Flow test · V6.9P3</h2>
  <div class="buttons"><button id="flow-steady">Steady</button><button id="flow-rim">At rim</button><button id="flow-cascade">Cascade</button><button id="flow-dry">Dry start</button><button id="flow-puddles">Puddles</button><button id="flow-pockets">Pockets</button></div>
  <div class="buttons"><button id="flow-wall">Wall fall</button><button id="flow-ledge">Sharp lip</button><button id="flow-curve">Round lip</button></div>
- <label>Rate on reload<select><option value=".2">0.20 m³/s</option><option value=".4" selected>0.40 m³/s</option><option value=".6">0.60 m³/s</option><option value=".8">0.80 m³/s</option></select></label>
+ <div class="buttons"><button id="flow-deep">Deep ports</button><button id="flow-linked">Linked</button><button id="flow-reverse">Backflow</button><button id="flow-plug">Plug</button></div>
+ <label>Spring on reload<select><option value=".2">0.20 m³/s</option><option value=".4" selected>0.40 m³/s</option><option value=".6">0.60 m³/s</option><option value=".8">0.80 m³/s</option></select></label>
+ <label>Drain on reload<select id="flow-out-rate"><option value="match">Match spring</option><option value=".02">0.02 m³/s</option><option value=".2">0.20 m³/s</option><option value=".4">0.40 m³/s</option><option value=".6">0.60 m³/s</option><option value=".8">0.80 m³/s</option></select></label>
  <div class="buttons" id="flow-ports"></div><div class="note" style="margin-top:5px;font-variant-numeric:tabular-nums"></div>`
  byId('fluid-course').parentElement.after(panel)
  const rate=panel.querySelector('select'),meter=panel.querySelector('.note')
- const modes=['steady','rim','cascade','dry','puddles','pockets','wall','ledge','curve']
+ const drain=byId('flow-out-rate')
+ const modes=['steady','rim','cascade','dry','puddles','pockets','wall','ledge','curve','deep','linked','reverse','plug']
  const ports=[byId('fluid-source'),byId('fluid-drain')],home=ports[0].parentElement
- for(const mode of modes)byId('flow-'+mode).onclick=()=>load(mode,Number(rate.value))
+ for(const mode of modes)byId('flow-'+mode).onclick=()=>load(mode,Number(rate.value),drain.value==='match'?Number(rate.value):Number(drain.value))
  let last,history=[]
  return (runtime,doc)=>{
   const w=runtime.experimentalFluid
@@ -48,7 +51,10 @@ export function installFlowControls(load){
    if(mode){
     byId('flow-ports').append(...ports)
     meter.textContent='Measuring flow…'
-    rate.value=String(doc.boundaries[0].rate).replace(/^0/,'')
+    const inlet=doc.boundaries.find(b=>b.kind==='source')?.rate
+    const outlet=doc.boundaries.find(b=>b.kind==='sink')?.rate
+    rate.value=String(inlet).replace(/^0/,'')
+    drain.value=outlet===inlet?'match':String(outlet).replace(/^0/,'')
    }else{
     home.append(...ports)
     meter.textContent='Choose a preset to start. Tap again to reload.'
