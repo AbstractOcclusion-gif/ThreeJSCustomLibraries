@@ -78,7 +78,7 @@ function reset(){
  volume.hide()
  if(isGate()){gates.reset();return}
  const scene=$('scene').value
- $('drag').value=scene==='vessels'?.45:0;$('drag').oninput()
+ $('drag').value=scene==='vessels'?.45:scene==='dam'?.65:0;$('drag').oninput()
  e?.rig?.creator?.dispose()
  const animal=scene==='creature',family=$('species').value
  $('species').hidden=!animal
