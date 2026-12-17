@@ -74,6 +74,16 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
   }
   if(view.surface!==lastContactSurface){
    lastContactSurface=view.surface
+   // A lost fit at a sill can mean actual overflow. The usual three
+   // missed captures would leave a level ribbon across the moving cut.
+   for(let i=layers.length-1;i>=0;i--){
+    const {basin,section}=layers[i]
+    if(!Number.isFinite(basin.lip))continue
+    if(view.surface?.fits?.some(q=>Math.abs(q.level-basin.level)<cell&&
+      Math.abs(q.x[0]-basin.x[0])<2*cell&&Math.abs(q.x[1]-basin.x[1])<2*cell))continue
+    section.dispose();layers.splice(i,1)
+   }
+   state.count=layers.length
    for(const q of view.surface?.fits??[]){
     if(!q.impact)continue
     const {x,speed}=q.impact
@@ -101,7 +111,7 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
      Math.abs(q.x[0]-basin.x[0])<2*cell&&Math.abs(q.x[1]-basin.x[1])<2*cell)
     if(live){
      const bankMoved=basin.x[0]!==live.x[0]||basin.x[1]!==live.x[1]
-     basin.level=live.level;basin.x=live.x
+     basin.level=live.level;basin.x=live.x;basin.lip=live.lip
      if(xz){
       const changed=bankMoved||basin.bedKey!==live.bedKey
       basin.bedAt=live.bedAt;basin.bedKey=live.bedKey
@@ -127,7 +137,9 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
       view.coveredTops[slot++]=live.shellEnd
      }
     }
-    mesh.position.y=basin.level+.001
+    // Keep the ribbon's depth bias inside the reserved clearance.
+    const bias=Number.isFinite(basin.lip)?Math.min(.001,(basin.lip-basin.level)*.5):.001
+    mesh.position.y=basin.level+bias
     mesh.material.uniforms.poolBlend.value=t*t*(3-2*t)
    }
    if(xz)impacts.update()

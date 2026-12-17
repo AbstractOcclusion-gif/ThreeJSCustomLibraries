@@ -1,3 +1,4 @@
+import {spillEdges,fitWindow,visibleHead} from './spill-edge.mjs'
 // Fixed world-space pixels, independent of screen resolution and camera.
 // Sample the very same segments that form the visible terrain side walls.
 function rasterBed(domain,soil,cache){
@@ -15,7 +16,7 @@ function rasterBed(domain,soil,cache){
   }
  })
  for(const ys of columns)ys.sort((a,b)=>b-a)
- return cache.bed={columns,segments,dx,version:soil.version,soil}
+ return cache.bed={columns,segments,edges:spillEdges(segments,cell),dx,version:soil.version,soil}
 }
 
 // Every outline crossing in the basin's columns up to one cell above its
@@ -29,6 +30,10 @@ function bedKey(bed,domain,l,r,level){
  return key
 }
 
+// A single jet packet can briefly drive most particles over the speed
+// threshold. Require sustained motion for two packet intervals at nominal
+// flow, but release violent motion, drainage and capacity failures at once.
+const ACTIVE_SHARE=.65, BREAK_SHARE=.85, BURST_SECONDS=.1, LOCAL_SHARE=.1
 function fitBasin(domain,bed,span,blend,old){
  const {left,top,fluid:f}=domain,{columns,segments,dx}=bed
  const {cell,thickness}=f,seed=(span.x[0]+span.x[1])/2
@@ -42,13 +47,16 @@ function fitBasin(domain,bed,span,blend,old){
   }
   return [l,r]
  }
- const [l,r]=banks(span.level)
+ const refined=f.restPolicy==='refined-rest'
+ const window=refined?fitWindow(banks,bed.edges,span,cell):null
+ const [l,r]=window?[window.l,window.r]:banks(span.level)
+ const scan=window?.high??span.level
  // Keep open channels, waterfalls and shelves with large dry gaps dynamic.
  if(!Number.isFinite(r-l)||Math.abs(span.x[0]-l)>cell*4||Math.abs(span.x[1]-r)>cell*4)return
  const start=Math.ceil((l-left)/dx),end=Math.floor((r-left)/dx)
  const floor=[]
  for(let i=start;i<=end;i++){
-  const y=columns[i]?.find(v=>v<=span.level)
+  const y=columns[i]?.find(v=>v<=scan)
   if(y===undefined||span.level-y>span.level-span.bedAt(left+i*dx)+cell*2)return
   floor.push(y)
  }
@@ -80,17 +88,30 @@ function fitBasin(domain,bed,span,blend,old){
  const unit=f.volume/(f.particles.length*thickness)
  const area=count*unit
  const delta=count-(old?.count??count)
- const localBurst=approach&&fast<=Math.max(3,count*.1)
+ const localBurst=approach&&fast<=Math.max(3,count*LOCAL_SHARE)
  // A sustained jet can add many particles while the bed remains calm.
  // Keep a short tail between packets. A drain or terrain edit releases it.
  const previous=old?.lastJet??-Infinity
  const lastJet=falling>=2?now:previous
- const stream=!!old?.locked&&now-lastJet<1.1&&fast<count*.65&&delta>=-10
+ // A jet can arrive during the optical transition. A measured quiet bed
+ // may receive it before the end of the fade. Keep the original fade clock.
+ const receiving=refined&&old?.primed&&falling>=2
+ const busySince=fast>=count*ACTIVE_SHARE?(old?.busySince??now):undefined
+ const burst=busySince!==undefined&&refined&&old?.stream&&fast<count*BREAK_SHARE&&now-busySince<BURST_SECONDS
+ const primed=old?.locked||receiving||(refined&&old?.stream)
+ const stream=!!primed&&now-lastJet<1.1&&(busySince===undefined||burst)&&delta>=-10
  const receiver=stream||!!(old?.receiver&&fast<=3&&Math.abs(delta)<=2)
- const small=old?.locked&&(receiver||(Math.abs(count-old.base)<=3&&(fast<=3||!!localBurst)))
+ const small=(old?.locked||(refined&&stream))&&(receiver||(Math.abs(count-old.base)<=3&&(fast<=3||!!localBurst)))
  const due=now-(old?.lastHit??-Infinity)>=.16
  const hit=falling?{x:jetX/falling,speed:jetSpeed/falling}:approach
- const impact=small&&due&&delta>0&&hit?{x:hit.x,speed:hit.speed}:null
+ // The net particle count can be constant. Credit only measured sink
+ // removals in this fitted basin, never its requested rate.
+ let removed=0
+ if(refined)for(const b of domain.boundaries.values()){
+  if(b.kind==='sink'&&b.x>=l&&b.x<=r&&b.y<=gate&&b.y>=bedAt(b.x))removed+=b.volume
+ }
+ const arrived=delta+Math.round((removed-(old?.removed??removed))/(unit*thickness))
+ const impact=small&&due&&arrived>0&&hit?{x:hit.x,speed:hit.speed}:null
  const lastHit=impact?now:old?.lastHit
  const column=falling?jetX/falling:old?.column
  if(impact)approach=null
@@ -106,19 +127,22 @@ function fitBasin(domain,bed,span,blend,old){
   shown=area+(old.shown-area+u*offset)*decay
   if(Math.abs(shown-area)+Math.abs(filtered-area)<unit*.002)shown=filtered=area
  }
- let low=span.level-cell,high=span.level
+ let low=span.level-cell,high=scan
  function capacity(y){
   let sum=0
   for(const v of floor)sum+=Math.max(0,y-v)
   return sum*dx
  }
- if(capacity(low)>area||capacity(high)<area*.995)return
+ const full=capacity(high)
+ if(capacity(low)>area||full<area*.995)return
+ if(Number.isFinite(window?.lip)&&area>full+dx*dx)return
  for(let k=0;k<16;k++){
   const mid=(low+high)/2
   if(capacity(mid)<shown)low=mid
   else high=mid
  }
- const level=span.level+blend*((low+high)/2-span.level),[a,b]=banks(level)
+ const head=span.level+blend*((low+high)/2-span.level)
+ const level=refined?visibleHead(head,window.lip,cell,r-l,unit):head,[a,b]=banks(level)
  if(a<l-dx||b>r+dx||b-a<(r-l)*.65)return
  const points=[[a,level]]
  for(let i=start;i<=end;i++){
@@ -129,7 +153,7 @@ function fitBasin(domain,bed,span,blend,old){
  }
  points.push([b,level])
  if(points.length<3)return
- return {x:[a,b],level,bedAt,points,area,l,r,source:span,count,fast,shown,filtered,receiver,column,lastJet,lastHit,stream,approach,impact,small,time:now,
+ return {x:[a,b],level,bedAt,points,area,l,r,source:span,count,fast,shown,filtered,receiver,column,lastJet,lastHit,stream,approach,impact,small,time:now,busySince,removed,lip:window?.lip,primed:count>=8&&fast<=3,
   bedKey:f.restPolicy==='refined-rest'?bedKey(bed,domain,l,r,level):0}
 }
 
@@ -185,6 +209,10 @@ function movingBed(mesh,domain,bed){
 
 // Seconds for a fitted basin to take over from the shell under the eased policy.
 const FIT_EASE=1.2
+function fitEase(elapsed,duration){
+ const t=Math.max(0,Math.min(1,elapsed/duration))
+ return t*t*t*(10+t*(6*t-15))
+}
 // Substitute only closed, single-bed basins. Keep all other V6 contours.
 export function pixelBasins(surface,domain,soil,cache,triangulate){
  if(!soil.outline||!domain.fluid.particles.length)return surface
@@ -206,16 +234,21 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
  // Edits, sustained flow and larger volume changes invalidate the hold.
  for(const track of tracks){
   const q=track.fit
-  if(!q?.locked)continue
+  if(!q?.locked&&!(eased&&(q?.primed||q?.stream)))continue
   const overlaps=s=>s.x[0]<q.x[1]&&s.x[1]>q.x[0]&&Math.abs(s.level-q.level)<f.cell*(q.receiver?2.3:1)
   const visible=spans.some(s=>overlaps(s)&&s.x[1]-s.x[0]>.75*(q.x[1]-q.x[0]))
   // Move the scan window up with a filling pool, without moving the
   // physical boundary or adding any predicted water to the ledger.
-  const source=q.level>q.source.level-f.cell*.22?
-   {x:q.x,level:q.level+f.cell*.38,bedAt:q.bedAt}:q.source
-  const candidate=fitBasin(domain,bed,source,1,q)
+  const source=q.locked&&q.level>q.source.level-f.cell*.22?
+   {x:q.x,level:Math.min(q.level+f.cell*.38,q.lip??Infinity),bedAt:q.bedAt}:q.source
+  const candidate=fitBasin(domain,bed,source,q.locked?1:fitEase(now-track.start,FIT_EASE),q)
   if(!visible&&now-track.seen>.4&&!candidate?.receiver)continue
-  if(!candidate?.small)continue
+  // A local draw can briefly split the calm mask before the first
+  // impact. Bridge just that sample if the missing water was metered.
+  const draw=eased&&!visible&&q.primed&&candidate&&candidate.removed>q.removed&&
+   candidate.fast<=candidate.count*LOCAL_SHARE&&now-q.time<BURST_SECONDS&&
+   q.count-candidate.count===Math.round((candidate.removed-q.removed)/f.unit)
+  if(!candidate?.small&&!draw)continue
   for(let i=spans.length-1;i>=0;i--)if(overlaps(spans[i]))spans.splice(i,1)
   spans.push({...source,held:candidate,seen:visible||candidate.receiver?now:track.seen})
  }
@@ -234,7 +267,7 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
   const duration=eased?FIT_EASE:.62
   const t=settled&&!old?1:Math.min(1,Math.max(0,(now-start)/duration))
   if(t===1)track.start=Math.min(start,now-duration)
-  const fit=span.held??fitBasin(domain,bed,span,t*t*t*(10+t*(6*t-15)),old?.fit)
+  const fit=span.held??fitBasin(domain,bed,span,fitEase(t,1),old?.fit)
   if(!fit||fits.some(q=>q.r>fit.l&&q.l<fit.r&&Math.abs(q.level-fit.level)<f.cell)){
    optical.push(span);continue
   }
