@@ -52,7 +52,7 @@ export function mobileSuite(ui,begin,trigger,finish,animals){
  }
  function start(n,settings){
   if(active)stop()
-  report={version:'6.6g',started:new Date().toISOString(),settings,results:[],status:'Running'}
+  report={version:'6.6h',started:new Date().toISOString(),settings,results:[],status:'Running'}
   passes=n;index=0;active=true
   ui('stopRun').hidden=false
   update();next()
@@ -77,7 +77,7 @@ export function mobileSuite(ui,begin,trigger,finish,animals){
  }
  function download(){
   const link=document.createElement('a')
-  link.download='WaterKit-6.6g-'+report.started.replace(/[:.]/g,'-')+'.json'
+  link.download='WaterKit-6.6h-'+report.started.replace(/[:.]/g,'-')+'.json'
   link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
  }
