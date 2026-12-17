@@ -12,6 +12,7 @@ export function worldSurface(domain,effects){
   const {w,h,data,threshold}=liquidField(f,4,pool)
   const field=new Float32Array(w*h)
   for(let i=0;i<field.length;i++)field[i]=data[i]-threshold
+  if((f.remoteRest??f.rest.stats).all)levelRestingField(field,w,h,f.cell/2,domain,f.soil)
   return triangulateSurface(field,w,h,2)
  }
  function geometry(s){
@@ -54,4 +55,35 @@ export function worldSurface(domain,effects){
   return {capLength:caps.positions.length,positions:positions.subarray(0,offset),normals:normals.subarray(0,offset)}
  }
  return {surface,geometry}
+}
+// Unify only air-facing crossings of a stationary, connected horizontal
+// span. Average in grid units to preserve its integrated section area.
+// A separate run per vertical interval keeps stacked basins independent.
+export function levelRestingField(field,w,h,step,domain,soil){
+ const runs=[]
+ let last=[]
+ for(let i=0;i<w;i++){
+  const column=[],x=domain.left+i*step
+  for(let j=1,k=w+i;j<h-1;j++,k+=w){
+   if(field[k]<0||field[k-w]>=0||field[k+w]<0)continue
+   const y=j-field[k]/(field[k]-field[k-w])
+   if(soil.isGround(x,domain.top-(y-.5)*step))continue
+   let run=last.find(r=>!column.includes(r)&&Math.abs(y-r.tail)<1.1&&Math.max(y,r.max)-Math.min(y,r.min)<2.5)
+   if(!run){run={first:i,sum:0,min:y,max:y,n:0};runs.push(run)}
+   run.min=Math.min(y,run.min);run.max=Math.max(y,run.max)
+   run.sum+=y;run.n++;run.tail=y;column.push(run)
+  }
+  last=column
+ }
+ for(const r of runs){
+  if(r.n<6)continue
+  const y=r.sum/r.n,lo=Math.floor(r.min),hi=Math.ceil(r.max)
+  let clear=true
+  for(let i=r.first;i<r.first+r.n&&clear;i++){
+   if(field[hi*w+i]<0||field[lo*w+i]>0){clear=false;break}
+   for(let j=lo;j<=hi;j++)if(soil.isGround(domain.left+i*step,domain.top-j*step))clear=false
+  }
+  if(!clear)continue
+  for(let j=lo;j<=hi;j++)for(let i=r.first;i<r.first+r.n;i++)field[j*w+i]=(j-y)*.5
+ }
 }

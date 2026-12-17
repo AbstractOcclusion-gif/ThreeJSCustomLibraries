@@ -82,8 +82,10 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
    if(!eligible&&!state.blend){clear();return}
    const t=state.blend
    for(const {section,mesh,basin} of layers){
-    section.update(dt,strength)
-    mesh.position.y=basin.level+.008
+    // Keep the ribbon sealed against the V6 face. The channel shader
+    // still reads ripple gradients, but vertices stay at rest height.
+    section.update(dt,0)
+    mesh.position.y=basin.level+.001
     mesh.material.uniforms.poolBlend.value=t*t*(3-2*t)
    }
   }catch(error){fail(error)}
@@ -96,7 +98,9 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
    for(const {mesh} of layers)mesh.visible=false
    for(const {section,mesh} of layers){
     mesh.visible=true
-    section.render(time,{...settings,waveTime:time})
+    section.render(time,{...settings,waveTime:time,waveHeight:0,
+     rippleStrength:Math.min(settings.rippleStrength??1,.65),
+     refraction:Math.min(settings.refraction??.5,.09)})
     mesh.visible=false
    }
   }catch(error){fail(error)}

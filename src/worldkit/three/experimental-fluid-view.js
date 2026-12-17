@@ -40,6 +40,7 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
   const sleepingRefreshHz=4;
   const look={...FLUID_VIEW_DEFAULTS,...settings},group=new THREE.Group(),base=new THREE.Color(),foamColor=new THREE.Color('#dbf6ed'),mudColor=new THREE.Color('#846145'),color=new THREE.Color();
   const shellMaterial=new THREE.MeshPhysicalMaterial({color:0xffffff,vertexColors:true,roughness:.13,metalness:0,ior:1.333,transmission:.65,thickness:.25,side:THREE.FrontSide});
+  const reflectFlow=v6?flowReflection(shellMaterial,domain.fluid):null;
   const cutMaterial=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.32,transparent:true,opacity:.77,depthWrite:false,side:THREE.FrontSide});
   const shell=new THREE.Mesh(new THREE.BufferGeometry(),shellMaterial),cut=new THREE.Mesh(new THREE.BufferGeometry(),cutMaterial);
   const spray=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({color:0xc9f5ff,size:.045,transparent:true,opacity:.85,depthWrite:false}));
@@ -101,7 +102,7 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
     // Host calls this at each fixed step, AFTER domain.step. Do not call it a
     // second time if effects are already advanced by a different consumer.
     stepEffects(dt){if(disposed)return;effects.step(dt);if(onImpact&&effects.serial!==lastSpraySerial){lastSpraySerial=effects.serial;const p=effects.spray.at(-1);if(p){const [x,y]=domain.toWorld(p.x,p.y);onImpact({x,y,z:p.z});}}},
-    update(dt){if(disposed)return;if(!Number.isFinite(dt)||dt<0)throw Error('Invalid view dt');clock+=dt;causticMaterial.uniforms.clock.value=clock;elapsed+=dt;const f=domain.fluid;
+    update(dt){if(disposed)return;if(!Number.isFinite(dt)||dt<0)throw Error('Invalid view dt');reflectFlow?.(dt);clock+=dt;causticMaterial.uniforms.clock.value=clock;elapsed+=dt;const f=domain.fluid;
       const hz=(f.remoteRest??f.rest?.stats)?.all?Math.min(sleepingRefreshHz,look.refreshHz):look.refreshHz;
       const due=elapsed>=1/hz&&(!v6||sampledAt!==f.time||elapsed===Infinity);
       if(due)refresh();
@@ -111,3 +112,27 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
   };
 }
 
+// The moving shell uses the existing normal and view direction. Its
+// procedural sky and dark shoreline require no mirror texture or capture.
+function flowReflection(material,fluid){
+ const gain={value:0}
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.flowGlint=gain
+  shader.fragmentShader='uniform float flowGlint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 flowEye=normalize(vViewPosition);
+   vec3 flowN=inverseTransformDirection(normal,viewMatrix);
+   vec3 flowRay=inverseTransformDirection(reflect(-flowEye,normal),viewMatrix);
+   float flowGrazing=1.0-clamp(dot(normal,flowEye),0.0,1.0);
+   float flowBank=.08+.055*sin(13.*flowRay.x)+.025*sin(33.*flowRay.x);
+   float flowSky=smoothstep(flowBank-.055,flowBank+.075,flowRay.y);
+   vec3 flowMirror=mix(vec3(.027,.095,.095),vec3(.46,.79,.88),flowSky);
+   float flowRim=1.-smoothstep(.0,.045,abs(flowRay.y-flowBank-.08));
+   float flowWeight=flowGlint*smoothstep(.15,.83,flowN.y)*(.08+.36*flowGrazing*flowGrazing);
+   outgoingLight=mix(outgoingLight,flowMirror+vec3(.32,.43,.42)*flowRim,flowWeight);
+   #include <opaque_fragment>`)
+ }
+ return dt=>{
+  const target=(fluid.remoteRest??fluid.rest.stats).all?0:1
+  gain.value+=(target-gain.value)*(1-Math.exp(-dt*7))
+ }
+}
