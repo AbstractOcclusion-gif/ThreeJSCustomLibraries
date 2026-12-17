@@ -164,6 +164,16 @@ function fitBasin(domain,bed,span,blend,old,excluded){
 function movingBed(mesh,domain,bed){
  const {cell}=domain.fluid,{top}=domain
  const offsets=new Map(),edges=mesh.edges
+ // A nearby outline is not evidence that an airborne sheet touches it.
+ // Verify a local footprint, using the same snapshot as the mesh.
+ const {fluid:f,particleIndex}=domain
+ const check=f.restPolicy==='refined-rest'&&particleIndex
+ const reach=.5/Math.sqrt(f.ppc)+.05
+ let supported,bedY
+ function support(p){
+  if(supported||p.y>bedY||bedY-p.y>reach+.5)return
+  if(f.blocked(p.x,p.y+reach))supported=true
+ }
  function contact(x,y){
   const column=bed.columns[Math.round(x*cell/bed.dx)]
   if(!column)return
@@ -172,6 +182,13 @@ function movingBed(mesh,domain,bed){
    const gap=(height-floor)/cell
    if(gap<-.08)continue
    if(gap>=.65)break
+   if(check&&gap>0){
+    // A downward-facing cave roof cannot act as the local floor.
+    if(!f.soil.isGround(domain.left+x*cell,floor-bed.dx*.5))return
+    bedY=y+gap;supported=false
+    particleIndex.visit(x,bedY,1,support)
+    if(!supported)return
+   }
    const t=Math.max(0,Math.min(1,(.65-gap)/.45))
    let ys=offsets.get(x)
    if(!ys){ys=new Map();offsets.set(x,ys)}

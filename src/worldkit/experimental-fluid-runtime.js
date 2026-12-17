@@ -1,3 +1,4 @@
+import {freeFlight} from '../water-section/v6/flight.mjs';
 import {spillFlow} from '../water-section/v6/spill-flow.mjs';
 import {surfaceKick} from '../water-section/v6/impact.mjs';
 // Opt-in adapter for the existing WorldKit signed soil and finite pond docs.
@@ -21,6 +22,7 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
  const restPolicy=doc.fluidRest??'legacy';
  if(!WORLD_FLUID_REST.includes(restPolicy))throw Error('Unknown fluid rest policy '+restPolicy);
  const f=new TerrainFluid(nx,ny,cell,thickness),domain=new FluidDomain(f,{left,top});f.gravity=gravity/cell;
+ if(restPolicy==='refined-rest')f.freeFlight=freeFlight;
  f.attach(soil);f.project=projector({relax:restPolicy==='refined-rest'});
  const rest=poolSleep(f,{settleContacts:true}),fixed=f.dt;
  f.rest=rest;f.time=0;f.restPolicy=restPolicy;

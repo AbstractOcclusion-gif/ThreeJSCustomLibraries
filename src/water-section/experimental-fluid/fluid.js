@@ -38,7 +38,10 @@ export class Fluid {
     // In-place pressure projection. Solid faces are impermeable, air pressure is zero.
     if(this.project)this.project(this,dt);
     else for(let it=0;it<this.iterations;it++)for(let y=1;y<M-1;y++)for(let x=1;x<N-1;x++){let k=y*N+x;if(kind[k]!==1)continue;let l=y*U+x,r=l+1,t=k,b=k+N,s=ou[l]+ou[r]+ov[t]+ov[b];if(!s)continue;let div=u[r]-u[l]+v[b]-v[t];let excess=Math.max(0,rho[k]-this.ppc);let target=.025*excess/dt;let corr=1.65*(div-target)/s;this.pressure[k]-=corr/dt;u[l]+=corr*ou[l];u[r]-=corr*ou[r];v[t]+=corr*ov[t];v[b]-=corr*ov[b];}
-    for(const p of particles){let a=this.sample(u,ou,U,M,p.x,p.y-.5),b=this.sample(v,ov,N,M+1,p.x-.5,p.y);let olda=this.sample(u0,ou,U,M,p.x,p.y-.5),oldb=this.sample(v0,ov,N,M+1,p.x-.5,p.y);p.vx=(1-this.flip)*a+this.flip*(p.vx+a-olda);p.vy=(1-this.flip)*b+this.flip*(p.vy+b-oldb);const speed=Math.hypot(p.vx,p.vy),limit=.45/dt;if(speed>limit){p.vx*=limit/speed;p.vy*=limit/speed;}this.move(p,p.vx*dt,p.vy*dt);}this.separate();
+    for(const p of particles){
+      if(this.freeFlight?.(this,p))p.vy+=this.gravity*dt;
+      else{let a=this.sample(u,ou,U,M,p.x,p.y-.5),b=this.sample(v,ov,N,M+1,p.x-.5,p.y);let olda=this.sample(u0,ou,U,M,p.x,p.y-.5),oldb=this.sample(v0,ov,N,M+1,p.x-.5,p.y);p.vx=(1-this.flip)*a+this.flip*(p.vx+a-olda);p.vy=(1-this.flip)*b+this.flip*(p.vy+b-oldb);}
+      const speed=Math.hypot(p.vx,p.vy),limit=.45/dt;if(speed>limit){p.vx*=limit/speed;p.vy*=limit/speed;}this.move(p,p.vx*dt,p.vy*dt);}this.separate();
     this.maxDivergence=0;for(let y=1;y<M-1;y++)for(let x=1;x<N-1;x++){let k=y*N+x;if(kind[k]===1)this.maxDivergence=Math.max(this.maxDivergence,Math.abs(u[y*U+x+1]-u[y*U+x]+v[k+N]-v[k]));}
   }
 }

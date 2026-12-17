@@ -28,13 +28,14 @@ export function flowMarkers(water){
 export function installFlowControls(load){
  const byId=id=>document.getElementById(id)
  const panel=document.createElement('section')
- panel.innerHTML=`<h2>Flow test · V6.9P</h2>
+ panel.innerHTML=`<h2>Flow test · V6.9P1</h2>
  <div class="buttons"><button id="flow-steady">Steady</button><button id="flow-rim">At rim</button><button id="flow-cascade">Cascade</button><button id="flow-dry">Dry start</button><button id="flow-puddles">Puddles</button><button id="flow-pockets">Pockets</button></div>
+ <div class="buttons"><button id="flow-wall">Wall fall</button><button id="flow-ledge">Sharp lip</button><button id="flow-curve">Round lip</button></div>
  <label>Rate on reload<select><option value=".2">0.20 m³/s</option><option value=".4" selected>0.40 m³/s</option><option value=".6">0.60 m³/s</option><option value=".8">0.80 m³/s</option></select></label>
  <div class="buttons" id="flow-ports"></div><div class="note" style="margin-top:5px;font-variant-numeric:tabular-nums"></div>`
  byId('fluid-course').parentElement.after(panel)
  const rate=panel.querySelector('select'),meter=panel.querySelector('.note')
- const modes=['steady','rim','cascade','dry','puddles','pockets']
+ const modes=['steady','rim','cascade','dry','puddles','pockets','wall','ledge','curve']
  const ports=[byId('fluid-source'),byId('fluid-drain')],home=ports[0].parentElement
  for(const mode of modes)byId('flow-'+mode).onclick=()=>load(mode,Number(rate.value))
  let last,history=[]

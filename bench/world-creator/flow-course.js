@@ -36,6 +36,16 @@ export function createFlowCourse(mode='steady',rate=.4){
    {id:'right',kind:'basin',x:[2.8,3.2],level:-.3}]
   doc.fluidAnchors={spring:{x:0,y:2.6,radius:.1},drain:{x:0,y:-.88,radius:.2}}
  }
+ if(mode==='ledge'||mode==='curve'||mode==='wall'){
+  // Match the head and catchment so the two lip profiles are comparable.
+  const wall=mode==='wall'
+  const lip=mode==='curve'?[[.2,.56],[.4,.44],[.6,.24],[.8,-.04],[1,-.4],[1.2,-1],[1.4,-2.5]]:[[.2,-2.5]]
+  doc.terrain=[[-6,1.8],[-5,1.8],[-4,.6],[0,.6],...lip,[4,-2.5],[5,1.8],[6,1.8]]
+  doc.water=[{id:'reservoir',kind:'basin',x:[-5,-.6],level:wall?.5:1.55},
+   {id:'catch',kind:'basin',x:[.2,5],level:-1.85}]
+  doc.boundaries.find(b=>b.id==='drain').target='catch'
+  doc.fluidAnchors={spring:{x:wall?.34:-3.1,y:2.6,radius:.1},drain:{x:2.8,y:-2.2,radius:.32}}
+ }
  const closed=atRim||mode==='puddles'||mode==='pockets'
  for(const b of doc.boundaries){b.open=closed?0:1;b.rate=rate}
  return doc
