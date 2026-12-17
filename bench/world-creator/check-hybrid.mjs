@@ -18,3 +18,19 @@ assert.ok(vertical.every(b=>b.bedAt(-1)<b.level))
 assert.ok(pools.every(b=>b.x[1]<0||b.x[0]>0))
 assert.equal(poolSpans(surface,domain,{isGround:()=>true}).length,0)
 console.log('Stacked levels, dry separation and rock clearance passed')
+
+// A stroke below the ripple band must not wake the solver or rebuild the
+// ribbon. Check the controller against the same interface used by workers.
+import {caveBall} from './cave-ball.js'
+let strokes=0
+const water={fluid:{time:0},soil:{valueAt:()=>-1},pools:{
+ swim(){strokes++;return true}
+},sample:()=>({fraction:1,vx:0,vy:0})}
+const swimmer=caveBall({experimentalFluid:water,soil:water.soil,splash:()=>assert.fail('physical splash')},
+ {settings:{gravity:9.81,thickness:2,digRadius:.43},bounds:{x:[-6,6],y:[-4,4]}},()=>{},()=>false)
+for(let i=0;i<60;i++){
+ water.fluid.time+=1/30
+ swimmer.advance({x:0,y:-1})
+}
+assert.ok(strokes>1)
+console.log('Swimmer entry and underwater strokes routed to the hybrid surface')

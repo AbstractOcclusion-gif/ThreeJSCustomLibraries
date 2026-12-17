@@ -36,7 +36,7 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
  const {domain,soil}=fluid,f=domain.fluid,cell=f.cell/2
  const state={enabled:true,blend:0,count:0,failed:false}
  const layers=[]
- let version=-1,ready=false,stillTime=0
+ let version=-1,ready=false,stillTime=0,input=0,output=0
  function clear(){
   for(const entry of layers)entry.section.dispose()
   layers.length=0;state.count=state.blend=stillTime=0;ready=false
@@ -61,6 +61,7 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
    mat.fragmentShader='uniform float poolBlend;\n'+mat.fragmentShader.slice(0,end)+'\n gl_FragColor.a *= poolBlend;\n}'
    mat.needsUpdate=true
   }
+  input=f.input;output=f.output
   state.count=layers.length;ready=true
  }
  function update(dt,strength=1){
@@ -69,7 +70,10 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
   }
   if(state.failed)return
   const asleep=(f.remoteRest??f.rest.stats).all
-  const eligible=state.enabled&&asleep
+  // Sleep is an admission condition. Local velocity changes and swimmer
+  // impacts do not invalidate a previously reconstructed basin.
+  const exchanged=ready&&(input!==f.input||output!==f.output)
+  const eligible=state.enabled&&!exchanged&&(ready||asleep)
   stillTime=eligible?stillTime+dt:0
   try{
    if(!ready&&stillTime>=.15)install()
@@ -102,13 +106,20 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
   }
  }
  function tap(x,y,depth,power){
-  if(!state.enabled||state.blend<.2||version!==domain.terrainVersion)return false
+  if(!state.enabled||!layers.length||version!==domain.terrainVersion)return false
   const hit=layers.find(({basin:b})=>x>=b.x[0]&&x<=b.x[1]&&Math.abs(y-b.level)<.32)
   if(!hit)return false
   hit.section.ripples.splash(x,Math.max(z[0]+cell,Math.min(z[1]-cell,depth)),Math.min(1,power)*.45,.3)
   return true
  }
- const api={state,update,render,tap,dispose(){clear();delete fluid.pools}}
+ function swim(x,y,depth,entering){
+  if(!state.enabled||!layers.length||version!==domain.terrainVersion)return false
+  // A submerged stroke must not fall through to a physical splash just
+  // because its centre lies beyond the narrow surface interaction band.
+  tap(x,y,depth,entering?1:.4)
+  return true
+ }
+ const api={state,update,render,tap,swim,dispose(){clear();delete fluid.pools}}
  fluid.pools=api
  return api
 }
