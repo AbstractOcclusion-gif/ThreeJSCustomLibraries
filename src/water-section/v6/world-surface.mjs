@@ -1,3 +1,4 @@
+import {fallingSheet} from './fall-surface.mjs'
 import {relaxFreeSurface} from './free-surface.mjs'
 import {flatPuddles} from './puddles.mjs'
 import {pixelBasins,rasterBed} from './pixel-basin.mjs'
@@ -12,6 +13,11 @@ export function worldSurface(domain,effects){
  const dimensions={left:domain.left,top:domain.top,cell:f.cell,thickness:f.thickness}
  const half=f.thickness/2
  function surface(){
+  if(pool.version!==domain.terrainVersion){
+   pool.version=domain.terrainVersion
+   pool.previousRuns=null
+   pool.ease?.fill(0)
+  }
   const shallow=f.restPolicy==='refined-rest'&&domain.particleIndex&&f.soil.outline?
    flatPuddles(domain,rasterBed(domain,f.soil,pool),pool):null
   const {w,h,data,threshold}=liquidField(f,4,pool,shallow?.owned.size?shallow.owned:null)
@@ -20,10 +26,27 @@ export function worldSurface(domain,effects){
   sealPinholes(field,w,h,f.cell/2,domain,f.soil)
   const calm=levelRestingField(field,w,h,f.cell/2,domain,f.soil,pool)
   if(!(f.remoteRest??f.rest.stats).all)relaxFreeSurface(field,w,h,f.cell/2,domain,f.soil,pool,calm)
+  if(shallow&&!(f.remoteRest??f.rest.stats).all)fallingSheet(field,w,h,domain,pool.bed)
   const surface=triangulateSurface(field,w,h,2)
   surface.calm=calm
   const result=pixelBasins(surface,domain,f.soil,pool,triangulateSurface,shallow)
   result.beads=pool.beads
+  if(shallow){
+   // A newly linked sheet owns its samples, including compact patches
+   // previously classified as beads by the raw contour.
+   let keep=0
+   for(const bead of pool.beads){
+    if(field[Math.round(bead.y*2)*w+Math.round(bead.x*2)]<0)pool.beads[keep++]=bead
+   }
+   pool.beads.length=keep
+   // A single fast sample is often below the display threshold even
+   // at its centre. Reuse the spray buffer, stable across sink swaps.
+   for(const p of f.particles){
+    if(p.vy*f.cell<.6||shallow.owned.has(p))continue
+    const k=Math.round(p.y*2)*w+Math.round(p.x*2)
+    if(field[k]<0&&!pool.converted.has(p))pool.beads.push({x:p.x,y:p.y,z:0})
+   }
+  }
   return result
  }
  function geometry(s){
@@ -193,6 +216,8 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
  // Replace compact, detached remnants only. Long filaments keep their
  // connected shell. The particle array remains authoritative.
  const beads=cache.beads=[]
+ const converted=cache.converted??=new Set()
+ converted.clear()
  for(let id=1;id<regions.length;id++){
   const r=regions[id]
   r.bead=r.n>0&&r.n<=3&&r.compact
@@ -200,7 +225,10 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
  }
  for(let i=0;i<f.particles.length;i++){
   const p=f.particles[i],k=Math.round(p.y*2)*w+Math.round(p.x*2)
-  if(regions[labels[k]]?.bead)beads.push({x:p.x,y:p.y,z:((i*.618034)%1-.5)*f.thickness*.72})
+  if(regions[labels[k]]?.bead){
+   converted.add(p)
+   beads.push({x:p.x,y:p.y,z:((i*.618034)%1-.5)*f.thickness*.72})
+  }
  }
  for(let k=0;k<size;k++)if(labels[k]&&regions[labels[k]].bead)field[k]=-1
 
@@ -265,11 +293,25 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
   }
  }
  // Longest span sets the level across thin, poorly sampled shorelines.
+ const previous=cache.previousRuns
+ const elapsed=f.time-previous?.time
+ const heads=[]
+ if(eased)cache.previousRuns={time:f.time,heads}
  const claimed=new Uint8Array(field.length)
  const rock=(i,j)=>soil.isGround(domain.left+i*step,domain.top-j*step)
  for(const r of runs){
   if(r.n<3)continue
-  const y=r.group.sum/r.group.n,lo=Math.floor(y),hi=lo+1
+  let y=r.group.sum/r.group.n
+  // Small changes of membership move the mean by a whole shoreline
+  // sample. Track the head only over overlapping, sub-pixel intervals.
+  if(eased&&r.n>=6&&!asleep){
+   const end=r.first+r.n
+   const old=elapsed>0&&elapsed<=.1&&previous.heads.find(q=>
+    Math.min(q.end,end)-Math.max(q.first,r.first)>=.75*r.n&&Math.abs(q.y-y)<.25)
+   if(old)y+=(old.y-y)*Math.exp(-elapsed/.08)
+   heads.push({first:r.first,end,y})
+  }
+  const lo=Math.floor(y),hi=lo+1
   if(hi>=h-1||claimed[lo*w+r.first])continue
   // Ease small residual waves into a common head before the optical handoff.
   const stats=eased&&r.body.n>=8?r.body:r.region

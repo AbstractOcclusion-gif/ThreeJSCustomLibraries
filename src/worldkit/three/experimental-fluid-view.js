@@ -38,7 +38,7 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
   const v6=domain.fluid.rest?worldSurface(domain,effects):null;
   const wet=v6&&ground?wetSection(ground,domain,effects):null;
   const history=v6?surfaceHistory(domain):null;
-  let sampledAt=-1;
+  let sampledAt=-1,sampledTerrain;
   const sleepingRefreshHz=4;
   const look={...FLUID_VIEW_DEFAULTS,...settings},group=new THREE.Group(),base=new THREE.Color(),foamColor=new THREE.Color('#dbf6ed'),mudColor=new THREE.Color('#846145'),color=new THREE.Color();
   const shellMaterial=new THREE.MeshPhysicalMaterial({color:0xffffff,vertexColors:true,roughness:.13,metalness:0,ior:1.333,transmission:.65,thickness:.25,side:THREE.FrontSide});
@@ -80,7 +80,7 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
   }
   function refresh(){
     if(disposed)return;
-    wet?.();sampledAt=domain.fluid.time;
+    wet?.();sampledAt=domain.fluid.time;sampledTerrain=domain.terrainVersion;
     const f=domain.fluid,surface=v6?v6.surface():reconstructSurface(f,{detail:look.detail});
     coveredTops.fill(0);lastSurface=surface;
     const local=createLocalOptics(surface,domain,{falloff:look.causticFalloff});
@@ -108,7 +108,7 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
     stepEffects(dt){if(disposed)return;effects.step(dt);if(onImpact&&effects.serial!==lastSpraySerial){lastSpraySerial=effects.serial;const p=effects.spray.at(-1);if(p){const [x,y]=domain.toWorld(p.x,p.y);onImpact({x,y,z:p.z});}}},
     update(dt){if(disposed)return;if(!Number.isFinite(dt)||dt<0)throw Error('Invalid view dt');reflectFlow?.(dt);clock+=dt;causticMaterial.uniforms.clock.value=clock;elapsed+=dt;const f=domain.fluid;
       const hz=(f.remoteRest??f.rest?.stats)?.all?Math.min(sleepingRefreshHz,look.refreshHz):look.refreshHz;
-      const due=elapsed>=1/hz&&(!v6||sampledAt!==f.time||elapsed===Infinity);
+      const due=sampledTerrain!==domain.terrainVersion||(elapsed>=1/hz&&(!v6||sampledAt!==f.time||elapsed===Infinity));
       if(due)refresh();
       history?.advance(dt,cut,shell);
       if(due||!v6)updateSpray();

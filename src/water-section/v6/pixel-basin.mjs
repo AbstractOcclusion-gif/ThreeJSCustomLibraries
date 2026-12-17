@@ -143,7 +143,12 @@ function fitBasin(domain,bed,span,blend,old,excluded){
   if(capacity(mid)<shown)low=mid
   else high=mid
  }
- const head=span.level+blend*((low+high)/2-span.level)
+ // A changing set of shoreline columns can move the sampled head
+ // abruptly during the handoff. Keep the first calm crossing as the
+ // starting point while the ledger target continues to follow flow.
+ const startHead=refined&&blend<1&&old&&Math.abs(old.startHead-span.level)<dx*2?
+  old.startHead:span.level
+ const head=startHead+blend*((low+high)/2-startHead)
  const level=refined?visibleHead(head,window.lip,cell,r-l,unit):head,[a,b]=banks(level)
  if(a<l-dx||b>r+dx||b-a<(r-l)*.65)return
  const points=[[a,level]]
@@ -155,7 +160,7 @@ function fitBasin(domain,bed,span,blend,old,excluded){
  }
  points.push([b,level])
  if(points.length<3)return
- return {x:[a,b],level,bedAt,points,area,l,r,source:span,count,fast,shown,filtered,receiver,column,lastJet,lastHit,stream,approach,impact,small,time:now,busySince,removed,lip:window?.lip,primed:count>=8&&fast<=3,
+ return {x:[a,b],level,startHead,bedAt,points,area,l,r,source:span,count,fast,shown,filtered,receiver,column,lastJet,lastHit,stream,approach,impact,small,time:now,busySince,removed,lip:window?.lip,primed:count>=8&&fast<=3,
   bedKey:f.restPolicy==='refined-rest'?bedKey(bed,domain,l,r,level):0}
 }
 
@@ -186,13 +191,21 @@ function movingBed(mesh,domain,bed){
     // A downward-facing cave roof cannot act as the local floor.
     if(!f.soil.isGround(domain.left+x*cell,floor-bed.dx*.5))return
     bedY=y+gap;supported=false
-    particleIndex.visit(x,bedY,1,support)
+    particleIndex.visit(x,bedY,.55,support)
     if(!supported)return
    }
    const t=Math.max(0,Math.min(1,(.65-gap)/.45))
    let ys=offsets.get(x)
    if(!ys){ys=new Map();offsets.set(x,ys)}
-   ys.set(y,y+gap*t*t*(3-2*t))
+   // The nearest raster column may be on the far side of a steep
+   // wall. Validate the actual continuous vertex, including the path.
+   const target=y+gap*t*t*(3-2*t)
+   if(check&&gap>0){
+    const wx=domain.left+x*cell
+    if(f.soil.isGround(wx,top-(target-1e-5)*cell)||
+       f.soil.isGround(wx,top-(target+y)*cell/2))return
+   }
+   ys.set(y,target)
    break
   }
  }

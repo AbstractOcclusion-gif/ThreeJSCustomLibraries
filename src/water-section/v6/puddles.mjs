@@ -21,7 +21,16 @@ export function flatPuddles(domain,bed,cache){
   return (reach(p)===REST_CELL?REST_CELL+MASK_ERROR:MAX_GAP)*cell+epsilon
  }
  function supported(p){
-  return Math.abs(p.vx)*cell<SLIDE_SPEED&&Math.abs(p.vy)*cell<FALL_LIMIT&&f.blocked(p.x,p.y+reach(p))
+  if(Math.abs(p.vx)*cell>=SLIDE_SPEED||Math.abs(p.vy)*cell>=FALL_LIMIT)return false
+  if(f.blocked(p.x,p.y+reach(p)))return true
+  // Allow the top row of a two-deep film to ride on a lower sample.
+  // A lone falling particle must still meet the original contact limit.
+  if(!f.blocked(p.x,p.y+MAX_GAP))return false
+  let stacked=false
+  domain.particleIndex.visit(p.x,p.y,MAX_GAP,q=>{
+   if(q.y>p.y+CONTACT/2&&Math.abs(q.x-p.x)<CONTACT/2&&f.blocked(q.x,q.y+CONTACT/2))stacked=true
+  })
+  return stacked
  }
  function neighbour(p){
   if(seen.has(p))return
