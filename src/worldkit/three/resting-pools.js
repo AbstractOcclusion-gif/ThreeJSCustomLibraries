@@ -11,7 +11,7 @@ export function poolSpans(surface,domain,soil){
  for(let i=0;i<w;i++){
   const x=domain.left+i*step,current=[]
   for(let j=1,k=w+i;j<h-1;j++,k+=w){
-   if(field[k]<0||field[k-w]>=0||field[k+w]<0)continue
+   if(field[k]<0||field[k-w]>=0)continue
    const y=domain.top-step*(j-field[k]/(field[k]-field[k-w]))
    if(soil.isGround(x,y+step*.6)||soil.isGround(x,y))continue
    let end=k+w
@@ -25,7 +25,18 @@ export function poolSpans(surface,domain,soil){
  }
  return result.filter(r=>r.levels.length>=6).map(r=>{
   const n=r.levels.length,level=r.levels.reduce((a,b)=>a+b)/n
-  return {x:[r.x0,r.x0+step*(n-1)],level,bedAt(x){
+  // Refine sub-grid contact without extending over open air.
+  function bank(x,dir){
+   let a=x,b=x+dir*step
+   if(!soil.isGround(b,level))return a
+   for(let i=0;i<8;i++){
+    const mid=(a+b)/2
+    if(soil.isGround(mid,level))b=mid
+    else a=mid
+   }
+   return a
+  }
+  return {x:[bank(r.x0,-1),bank(r.x0+step*(n-1),1)],level,bedAt(x){
    return r.beds[Math.max(0,Math.min(n-1,Math.round((x-r.x0)/step)))]
   }}
  }).sort((a,b)=>(b.x[1]-b.x[0])-(a.x[1]-a.x[0]))

@@ -75,18 +75,52 @@ export function levelRestingField(field,w,h,step,domain,soil){
   }
   last=column
  }
- for(const r of runs){
+ // Longest span sets the level across thin, poorly sampled shorelines.
+ const claimed=new Uint8Array(field.length)
+ const rock=(i,j)=>soil.isGround(domain.left+i*step,domain.top-j*step)
+ for(const r of runs.sort((a,b)=>b.n-a.n)){
   if(r.n<3)continue
-  const y=r.sum/r.n,lo=Math.floor(r.min),hi=Math.ceil(r.max)
-  // A single sloped bank must not veto levelling the whole interior.
-  for(let i=r.first;i<r.first+r.n;i++){
-   let from=lo,to=hi
-   while(from<to&&field[from*w+i]>0)from++
-   while(to>from&&field[to*w+i]<0)to--
-   if(from>=to||y<from||y>to)continue
-   let clear=true
-   for(let j=from;j<=to;j++)if(soil.isGround(domain.left+i*step,domain.top-j*step))clear=false
-   if(clear)for(let j=from;j<=to;j++)field[j*w+i]=(j-y)*.5
+  const y=r.sum/r.n,lo=Math.floor(y),hi=lo+1
+  if(hi>=h-1||claimed[lo*w+r.first])continue
+  function flatten(i){
+   if(rock(i,y)||claimed[lo*w+i])return false
+   let top=lo,bottom=hi
+   // Remove the old crest only up to the nearest air sample.
+   while(top>0&&field[top*w+i]>=0)top--
+   while(bottom<h-1&&field[bottom*w+i]<0&&!rock(i,bottom))bottom++
+   if(y-top>5||bottom-y>5)return false
+   if(rock(i,hi))return false
+   for(let j=top+1;j<bottom;j++)if(rock(i,j))return false
+   for(let j=top;j<=bottom;j++){
+    if(rock(i,j))continue
+    claimed[j*w+i]=1
+    field[j*w+i]=.5*(j-y)
+   }
+   return true
+  }
+  for(let i=r.first;i<r.first+r.n;i++)flatten(i)
+  if(r.n<6)continue
+  // Permit at most two physical cells of unsupported sampling per gap.
+  // Commit a gap only once another wet column or a bank closes it.
+  for(const dir of [-1,1]){
+   let pending=[]
+   for(let i=dir<0?r.first-1:r.first+r.n;i>=0&&i<w;i+=dir){
+    const bank=rock(i,y)
+    if(!bank){
+     if(claimed[lo*w+i])break
+     let j=hi
+     while(j<h&&j<=y+4&&!rock(i,j)&&field[j*w+i]<0)j++
+     if(j>=h||j>y+4)break
+     pending.push(i)
+     if(rock(i,j)){
+      if(pending.length>4)break
+      continue
+     }
+    }
+    for(const col of pending)flatten(col)
+    pending=[]
+    if(bank)break
+   }
   }
  }
 }
@@ -97,8 +131,8 @@ function quietColumns(f){
  let energy=0
  for(const p of f.particles){
   const v2=(p.vx*p.vx+p.vy*p.vy)*f.cell*f.cell
-  if(v2>.22**2)return false
+  if(v2>.32**2)return false
   energy+=v2
  }
- return energy<.035**2*f.particles.length
+ return energy<.070**2*f.particles.length
 }

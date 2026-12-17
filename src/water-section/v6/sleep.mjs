@@ -9,8 +9,8 @@ export function poolSleep(f,{settleContacts=false}={}){
   let stable=true
   for(const p of f.particles){
    const ref=anchors.get(p)
-   if(!ref||(p.x-ref.x)**2+(p.y-ref.y)**2>.035**2||
-      (p.vx*p.vx+p.vy*p.vy)*f.cell*f.cell>.10**2){stable=false;break}
+   if(!ref||(p.x-ref.x)**2+(p.y-ref.y)**2>.075**2||
+      (p.vx*p.vx+p.vy*p.vy)*f.cell*f.cell>.16**2){stable=false;break}
   }
   if(!stable){
    held=0
