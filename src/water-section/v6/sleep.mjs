@@ -1,12 +1,33 @@
 // Merge occupied columns across short gaps. Stacked pools share one wake
 // group. A four-column dry buffer keeps pressure and particle stencils apart.
-export function poolSleep(f){
+export function poolSleep(f,{settleContacts=false}={}){
+ // Isolated grid-edge oscillations can keep an otherwise resting pool awake.
+ // Require bounded motion of every particle for a full second.
+ let anchors=new WeakMap(),held=0
+ function stationary(){
+  if(!settleContacts||!f.particles.length)return false
+  let stable=true
+  for(const p of f.particles){
+   const ref=anchors.get(p)
+   if(!ref||(p.x-ref.x)**2+(p.y-ref.y)**2>.035**2||
+      (p.vx*p.vx+p.vy*p.vy)*f.cell*f.cell>.10**2){stable=false;break}
+  }
+  if(!stable){
+   held=0
+   for(const p of f.particles){
+    let ref=anchors.get(p)
+    if(!ref){ref={};anchors.set(p,ref)}
+    ref.x=p.x;ref.y=p.y
+   }
+  }else held+=f.dt
+  return held>=1
+ }
  const {nx,ny}=f
  const count=new Int32Array(nx),peak=new Float64Array(nx),age=new Float64Array(nx)
  const asleep=new Uint8Array(nx),active=[],saved=new Float32Array(nx*ny*2)
  let version=-1,gravity,all=false,regions=0,sleeping=0,resting=0
  function wake(){
-  all=false;age.fill(0);asleep.fill(0);regions=sleeping=resting=0
+  held=0;all=false;age.fill(0);asleep.fill(0);regions=sleeping=resting=0
  }
  function classify(){
   count.fill(0);peak.fill(0);asleep.fill(0)
@@ -36,7 +57,13 @@ export function poolSleep(f){
    wake();version=domain.terrainVersion;gravity=f.gravity
    domain.step();return
   }
-  if(!all)classify()
+  if(!all){
+   classify()
+   if(!all&&stationary()){
+    all=true;sleeping=regions;resting=f.particles.length
+    for(const p of f.particles)p.vx=p.vy=0
+   }
+  }
   if(!sleeping){domain.step();return}
   if(all){f.iterUsed=0;return}
   // Keep the original particle ledger intact outside the solve. Restore

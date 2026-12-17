@@ -78,7 +78,7 @@ function calmSurface(base,w,h,top,soil,step,blend){
  for(let i=0;i<w;i++){
   for(let j=2,k=i+2*w;j<h-3;j++,k+=w){
    if(base[k]<.48)continue
-   if(base[k+w]>.65&&base[k+2*w]>.65&&!onRock(soil,i,j,step))top[i]=j
+   if(base[k+w]>.48&&base[k+2*w]>.48&&!onRock(soil,i,j,step))top[i]=j
    break
   }
  }

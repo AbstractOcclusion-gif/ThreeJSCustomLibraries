@@ -27,6 +27,18 @@ for(const stamp of FLUID_CAVE_STAMPS.tunnel)water.dig(...stamp)
 assert.equal(lower(),0)
 advance(60);assert.equal(lower(),0)
 advance(420);assert.ok(lower()>0)
+advance(960);assert.ok(f.rest.stats.all)
+const {field,width}=view.surface(),heights=[]
+// Interior of the lower pool, excluding the sloping bank and the tunnel.
+for(let x=73;x<=94;x++){
+ let k=48*width+x
+ while(k<field.length&&field[k]<0)k+=width
+ assert.ok(k<field.length)
+ heights.push(((k-x)/width-field[k]/(field[k]-field[k-width]))*cell/2)
+}
+assert.ok(Math.max(...heights)-Math.min(...heights)<.005)
+assert.ok(water.splash(2.4,-2.36))
+assert.ok(!f.rest.stats.all)
 for(const stamp of FLUID_CAVE_STAMPS.skylight)water.dig(...stamp)
 for(const id of ['spring','drain']){
  const b=domain.boundaries.get(id)
@@ -34,4 +46,4 @@ for(const id of ['spring','drain']){
  advance(240);b.enabled=false
  assert.ok(b.volume>0)
 }
-console.log('V6.7 cave passed',water.ledger)
+console.log('V6.7d cave passed',water.ledger)

@@ -16,7 +16,7 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
  if(doc.boundaries.some(b=>!anchors[b.id]))throw Error('Explicit source/drain coordinates required for every boundary');
  const f=new TerrainFluid(nx,ny,cell,thickness),domain=new FluidDomain(f,{left,top});f.gravity=gravity/cell;
  f.attach(soil);f.project=projector();
- const rest=poolSleep(f),damp=poolDrag(f),fixed=f.dt;
+ const rest=poolSleep(f,{settleContacts:true}),damp=poolDrag(f),fixed=f.dt;
  f.rest=rest;f.time=0;
  if(!domain.syncSoil(soil))throw Error('Initial soil synchronization failed');
  // The authored basin spans seed initial water, not walls or runtime owners.
@@ -47,6 +47,7 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
    f.refreshFaces(Math.max(0,Math.floor(i-reach)),Math.min(nx,Math.ceil(i+reach)),Math.max(0,Math.floor(j-reach)),Math.min(ny,Math.ceil(j+reach)));
    rest.wake();bed.refresh();return true;
  }
+ let effectTime=0;
  const api={domain,fluid:f,effects,soil,bed,
    dig:(x,y,r)=>edit('dig',x,y,r),fill:(x,y,r)=>edit('fill',x,y,r),
       setBoundaryOpen(id,open){const authored=doc.boundaries.find(b=>b.id===id),b=domain.boundaries.get(id);if(!authored||!b)throw Error('Unknown fluid boundary '+id);b.rate=authored.rate;b.enabled=!!open;b.carry=0;return b.enabled;},
@@ -61,7 +62,10 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
      for(let i=0;i<steps;i++){
       if(!rest.stats.all||!closed)damp(h,WORLD_FLUID_DEFAULTS.drag,closed);
       rest.solve(domain,closed);
-      effects.step(h);f.time+=h;
+      // Keep drying wet stone and fading foam while the pressure grid sleeps.
+      effectTime+=h;
+      if(!rest.stats.all||effectTime>=1/20){effects.step(effectTime);effectTime=0}
+      f.time+=h;
      }
     }finally{f.dt=fixed}
    },

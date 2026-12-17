@@ -16,6 +16,7 @@ export function waterPerformance(view,report,restart){
  const [thread,temporal]=box.querySelectorAll('input'),meter=box.querySelector('small')
  let client,fluid,frames=0,stamp=0,scale=1,pass
  const renderer=view.renderer
+ const originalTransmission=renderer.transmissionResolutionScale
  const supported=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')
  if(!supported){temporal.disabled=true;temporal.checked=false;temporal.parentElement.title='Floating point render targets unavailable'}
  thread.onchange=restart
@@ -24,6 +25,7 @@ export function waterPerformance(view,report,restart){
  function close(){
   client?.close();client=null;release()
   if(fluid)delete fluid.temporalRender
+  if(originalTransmission!==undefined)renderer.transmissionResolutionScale=originalTransmission
   fluid=null
  }
  function render(scene,camera,dt){
@@ -43,6 +45,7 @@ export function waterPerformance(view,report,restart){
   close()
   fluid=runtime.experimentalFluid
   if(!fluid)return
+  if(originalTransmission!==undefined)renderer.transmissionResolutionScale=Math.min(.5,originalTransmission)
   frames=0;stamp=performance.now();meter.textContent='Starting water…'
   fluid.temporalRender=render
   if(thread.checked){
@@ -58,6 +61,7 @@ export function waterPerformance(view,report,restart){
   frames++
   if(now-stamp<600)return
   meter.textContent=Math.round(1000*frames/(now-stamp))+' FPS · '+(client?.active?'worker':'main')+' · '+(pass?'temporal '+Math.round(scale*100)+'%':'direct')
+  if((fluid.fluid.remoteRest??fluid.fluid.rest.stats).all)meter.textContent+=' · asleep'
   stamp=now;frames=0
  }
  return {close,frame,attach,get asyncEdits(){return !!client?.active}}

@@ -34,6 +34,7 @@ export function fluidClient(runtime,doc,reshape,report,spawn){
  worker.onmessage=({data:s})=>{
   if(closed)return
   clearTimeout(timer)
+  if(s.idle){f.time=s.time;buffer=s.buffer;flight=null;flush();return}
   const {data,count,terrain,accepted}=s
   if(terrain){
    for(const [op,...args] of accepted)soil[op](...args)

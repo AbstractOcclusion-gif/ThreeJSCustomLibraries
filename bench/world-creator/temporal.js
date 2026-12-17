@@ -55,13 +55,17 @@ export function creatorTemporal(renderer){
  function render(scene,camera,domain,dt){
   budget.observe(dt)
   const {width:w,height:h}=renderer.domElement
-  scale=budget.scale
+  // Two half-float history buffers share a 16 MiB budget on tablets.
+  // Present to the original canvas so the Creator UI stays at native size.
+  const limit=Math.min(1,Math.sqrt(1048576/Math.max(1,w*h)))
+  const hw=Math.max(1,Math.floor(w*limit)),hh=Math.max(1,Math.floor(h*limit))
+  scale=budget.scale*limit
   const x=Math.max(1,Math.round(w*scale)),y=Math.max(1,Math.round(h*scale))
   camera.updateMatrixWorld()
   const p=camera.projectionMatrix,keys=[w,h,x,y,domain.terrainVersion,...camera.matrixWorld.elements,...p.elements].join('/')
   const valid=lastDomain===domain&&keys===pose&&dt<.15
   lastDomain=domain;pose=keys
-  low.setSize(x,y);prior.setSize(w,h);next.setSize(w,h)
+  low.setSize(x,y);prior.setSize(hw,hh);next.setSize(hw,hh)
   // Keep the projection fixed through every draw, including shadows and foliage.
   const target=renderer.getRenderTarget()
   try{

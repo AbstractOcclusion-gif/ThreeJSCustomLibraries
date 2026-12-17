@@ -7,7 +7,7 @@ import {triangulateSurface,extrudeSurface} from '../experimental-fluid/surface.j
 export function worldSurface(domain,effects){
  const f=domain.fluid,pool={},waves=waveMap(f.nx*f.cell,f.thickness)
  const dimensions={left:domain.left,top:domain.top,cell:f.cell,thickness:f.thickness}
- const levels=8,half=f.thickness/2
+ const half=f.thickness/2
  function surface(){
   const {w,h,data,threshold}=liquidField(f,4,pool)
   const field=new Float32Array(w*h)
@@ -15,12 +15,14 @@ export function worldSurface(domain,effects){
   return triangulateSurface(field,w,h,2)
  }
  function geometry(s){
+  const still=(f.remoteRest??f.rest.stats).all
+  const levels=still?1:4
   const caps=extrudeSurface({...s,edges:[]},dimensions)
   const size=caps.positions.length+s.edges.length/4*levels*18
   const positions=new Float32Array(size),normals=new Float32Array(size)
   positions.set(caps.positions);normals.set(caps.normals)
   let offset=caps.positions.length
-  waves.update(f.time)
+  if(!still)waves.update(f.time)
   function vertex(x,y,j,nx,ny){
    const z=j/levels,k=effects.index(x,y)
    const strength=k<0?0:Math.min(1,Math.hypot(effects.vx[k],effects.vy[k])*f.cell+effects.ripple[k])
@@ -49,7 +51,7 @@ export function worldSurface(domain,effects){
     vertex(x,y,j,nx,ny);vertex(a,b,j+1,nx,ny);vertex(x,y,j+1,nx,ny)
    }
   }
-  return {positions:positions.subarray(0,offset),normals:normals.subarray(0,offset)}
+  return {capLength:caps.positions.length,positions:positions.subarray(0,offset),normals:normals.subarray(0,offset)}
  }
  return {surface,geometry}
 }

@@ -4,7 +4,7 @@ import {createSoil,createBedProfile} from '../../src/water-section/soil.js'
 // A command batch ends at a fixed-step boundary. Transfer snapshots only,
 // never detach a grid that belongs to the pressure or whitewater solver.
 export function creatorLoop(send){
- let water
+ let water,lastFull=-Infinity,wasStill=false
  const fields=['foam','sediment','wet','vx','vy','fall','ripple']
  return ({init,commands,steps,buffer})=>{
   if(init){
@@ -20,6 +20,14 @@ export function creatorLoop(send){
    }else if(op==='setBoundaryOpen'||op==='splash')water[op](...args)
   }
   for(let n=0;n<steps;n++)water.step()
+  // No particle motion while sleeping. Refresh cosmetic grids at 5 Hz,
+  // always delivering the first stationary state and any command response.
+  const still=f.rest.stats.all
+  if(still&&wasStill&&!commands.length&&!init&&f.time-lastFull<.2){
+   send({idle:true,time:f.time,buffer},buffer?[buffer]:[])
+   return
+  }
+  wasStill=still;lastFull=f.time
   const count=f.particles.length,grid=f.nx*f.ny
   const size=4*count+grid*fields.length
   const slab=buffer?.byteLength>=size*4?buffer:new ArrayBuffer((size+1024)*4)

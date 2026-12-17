@@ -12,7 +12,25 @@ import {createLocalOptics,buildBedCausticMesh} from '../../water-section/experim
 import {FluidEffects} from '../../water-section/experimental-fluid/effects.js';
 export const FLUID_VIEW_DEFAULTS=Object.freeze({detail:2,refreshHz:15,foam:.8,refraction:.8,clarity:1.86,caustics:1.7,pondColor:'#377e68',lightX:0,lightY:-1,causticFalloff:.55});
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
-function meshGeometry(positions,normals,colors){const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(positions),3));geometry.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(normals),3));geometry.setAttribute('color',new THREE.BufferAttribute(new Float32Array(colors),3));return geometry;}
+// Keep GPU buffers alive across refreshes. Limit uploads and ray picking
+// to the active prefix, even when a pond shrinks or drains completely.
+function streamGeometry(mesh,count,channels){
+ let g=mesh.geometry;
+ if(!g.attributes.position||g.attributes.position.array.length<count*3){
+  g=new THREE.BufferGeometry();
+  const capacity=Math.max(16,Math.ceil(count*1.25));
+  for(const [name,width] of Object.entries(channels))
+   g.setAttribute(name,new THREE.BufferAttribute(new Float32Array(capacity*width),width));
+  replaceGeometry(mesh,g);
+ }
+ g.setDrawRange(0,count);g.boundingSphere=null;g.boundingBox=null;
+ for(const attr of Object.values(g.attributes)){
+  attr.count=count;
+  attr.clearUpdateRanges();
+  if(count){attr.addUpdateRange(0,count*attr.itemSize);attr.needsUpdate=true;}
+ }
+ return g.attributes;
+}
 function replaceGeometry(mesh,next){const previous=mesh.geometry;mesh.geometry=next;previous.dispose();}
 export function createExperimentalFluidView({scene,domain,ground,effects=new FluidEffects(domain),settings={},onImpact=null}){
   if(!scene||!domain||effects.domain!==domain)throw Error('Fluid view requires a scene and matching fluid domain');
@@ -33,14 +51,51 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
   shell.frustumCulled=cut.frustumCulled=spray.frustumCulled=caustics.frustumCulled=false;cut.renderOrder=2;caustics.renderOrder=3;group.add(shell,cut,spray,caustics);scene.add(group);
   let disposed=false,elapsed=Infinity,clock=0,lastSpraySerial=0,lastSurface=null,lastOptics=null;
   function setSettings(patch={}){Object.assign(look,patch);shellMaterial.transmission=clamp(look.refraction,0,1)*.86;shellMaterial.attenuationColor.set(look.pondColor);shellMaterial.attenuationDistance=Math.max(.08,look.clarity);shellMaterial.thickness=domain.fluid.thickness*.5;cutMaterial.opacity=clamp(.9-look.clarity*.07,.45,.9);base.set(look.pondColor);causticMaterial.uniforms.strength.value=look.caustics;caustics.visible=look.caustics>0;elapsed=Infinity;}
-  function refresh(){if(disposed)return;wet?.();sampledAt=domain.fluid.time;const f=domain.fluid,surface=v6?v6.surface():reconstructSurface(f,{detail:look.detail});lastSurface=surface;const local=createLocalOptics(surface,domain,{falloff:look.causticFalloff});const mesh=v6?v6.geometry(surface):extrudeSurface(surface,{cell:f.cell,thickness:f.thickness,left:domain.left,top:domain.top}),parts=[{p:[],n:[],c:[]},{p:[],n:[],c:[]}];
-    for(let i=0;i<mesh.positions.length;i+=9){const part=parts[Math.abs(mesh.normals[i+2])>.5?1:0];for(let j=i;j<i+9;j+=3){const p=mesh.positions,n=mesh.normals,[x,y]=domain.toGrid(p[j],p[j+1]),sample=effects.sample(x,y),foam=clamp((sample.foam+(v6 ? .28*effects.sampleField(effects.ripple,x,y):0))*look.foam*(part===parts[0]?1:.24),0,1);const optical=local.sample(x,y);color.copy(base).multiplyScalar(.62+.38*optical.transmission).lerp(mudColor,sample.sediment*.7).lerp(foamColor,foam);part.p.push(p[j],p[j+1],p[j+2]);part.n.push(n[j],n[j+1],n[j+2]);part.c.push(color.r,color.g,color.b);}}
-    replaceGeometry(shell,meshGeometry(parts[0].p,parts[0].n,parts[0].c));replaceGeometry(cut,meshGeometry(parts[1].p,parts[1].n,parts[1].c));
-    lastOptics=look.caustics>0?local.trace(look.lightX,look.lightY):{lit:0,hits:[]};
-    const light=buildBedCausticMesh(lastOptics.hits,domain),lightGeo=new THREE.BufferGeometry();
-    lightGeo.setAttribute('position',new THREE.BufferAttribute(light.positions,3));lightGeo.setAttribute('energy',new THREE.BufferAttribute(light.energy,1));lightGeo.setAttribute('lightUV',new THREE.BufferAttribute(light.uv,2));replaceGeometry(caustics,lightGeo);elapsed=0;
+  // Lighting and foam are sampled in XY. Adjacent triangles and the
+  // depth strips share a quarter-cell shading cache within each refresh.
+  const shades=new Map();
+  function upload(target,mesh,start,end,local,weight){
+    const attrs=streamGeometry(target,(end-start)/3,{position:3,normal:3,color:3});
+    attrs.position.array.set(mesh.positions.subarray(start,end));
+    attrs.normal.array.set(mesh.normals.subarray(start,end));
+    shades.clear();
+    const rgb=attrs.color.array,f=domain.fluid,stride=4*f.nx+3;
+    for(let i=start,j=0;i<end;i+=3,j+=3){
+      const x=(mesh.positions[i]-domain.left)/f.cell,y=(domain.top-mesh.positions[i+1])/f.cell;
+      const key=Math.round(4*x)+stride*Math.round(4*y),previous=shades.get(key);
+      if(previous!==undefined){
+        rgb[j]=rgb[previous];rgb[j+1]=rgb[previous+1];rgb[j+2]=rgb[previous+2];continue;
+      }
+      shades.set(key,j);
+      const sample=effects.sample(x,y),pulse=v6 ? effects.sampleField(effects.ripple,x,y):0;
+      const foam=clamp((sample.foam+.28*pulse)*look.foam*weight,0,1);
+      const optical=local.sample(x,y);
+      color.copy(base).multiplyScalar(.62+.38*optical.transmission).lerp(mudColor,sample.sediment*.7).lerp(foamColor,foam);
+      rgb[j]=color.r;rgb[j+1]=color.g;rgb[j+2]=color.b;
+    }
   }
-  function updateSpray(){const positions=[];for(const p of (v6?effects.spray.concat(effects.air):effects.spray)){const [x,y]=domain.toWorld(p.x,p.y);positions.push(x,y,p.z);}const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));replaceGeometry(spray,geometry);}
+  function refresh(){
+    if(disposed)return;
+    wet?.();sampledAt=domain.fluid.time;
+    const f=domain.fluid,surface=v6?v6.surface():reconstructSurface(f,{detail:look.detail});
+    lastSurface=surface;
+    const local=createLocalOptics(surface,domain,{falloff:look.causticFalloff});
+    const mesh=v6?v6.geometry(surface):extrudeSurface(surface,{cell:f.cell,thickness:f.thickness,left:domain.left,top:domain.top});
+    const split=mesh.capLength??surface.front.length*3;
+    upload(cut,mesh,0,split,local,.24);
+    upload(shell,mesh,split,mesh.positions.length,local,1);
+    lastOptics=look.caustics>0?local.trace(look.lightX,look.lightY):{lit:0,hits:[]};
+    const light=buildBedCausticMesh(lastOptics.hits,domain,{zSegments:v6?4:8});
+    const a=streamGeometry(caustics,light.positions.length/3,{position:3,energy:1,lightUV:2});
+    a.position.array.set(light.positions);a.energy.array.set(light.energy);a.lightUV.array.set(light.uv);
+    elapsed=0;
+  }
+  function updateSpray(){
+    const particles=v6?effects.spray.concat(effects.air):effects.spray;
+    const a=streamGeometry(spray,particles.length,{position:3});
+    let i=0;
+    for(const p of particles){const [x,y]=domain.toWorld(p.x,p.y);a.position.setXYZ(i++,x,y,p.z);}
+  }
   setSettings();refresh();
   return {group,shell,cut,spray,caustics,effects,settings:look,setSettings,refresh,get surface(){return lastSurface;},get optics(){return lastOptics;},
     // Host calls this at each fixed step, AFTER domain.step. Do not call it a
