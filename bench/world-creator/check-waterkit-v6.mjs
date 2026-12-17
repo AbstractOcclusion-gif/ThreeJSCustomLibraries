@@ -98,17 +98,27 @@ console.log('Drop contact and volume rise passed',contacts,latest.level-initial.
 {
  const {test,renderer,initial}=settledCave()
  const jet=test.domain.addBoundary({id:'jet',kind:'source',x:2,y:-1,radius:.12,rate:.38})
- let lost=0,hits=0,prev=initial.level,jump=0
+ let lost=0,hits=0,prev=initial.level,jump=0,velocity=0,jitter=0
  for(let k=0;k<110;k++){
   if(k===70)jet.enabled=false
   for(let j=0;j<8;j++)test.step(1/120)
   const s=renderer.surface(),q=s.fits?.find(q=>q.level<-2)
   if(!q)lost++
-  else{if(q.impact)hits++;jump=Math.max(jump,Math.abs(q.level-prev));prev=q.level}
+  else{
+   if(q.impact)hits++
+   const change=q.level-prev
+   if(k>=72)jitter+=(change-velocity)**2
+   velocity=change
+   jump=Math.max(jump,Math.abs(change))
+   prev=q.level
+  }
  
  }
  console.log({lost,hits,prev,jump,balance:test.balance,volume:jet.volume})
  assert.equal(lost,0)
+ // RMS change in level increments over 38 post-shutoff samples.
+ assert.ok(Math.sqrt(jitter/38)<.00025)
+ assert.ok(Math.abs(prev-initial.level-.1751)<.001)
  assert.ok(hits>5&&prev>initial.level&&jump<.01)
  assert.ok(Math.abs(test.balance)<1e-8)
  test.dig(2,-3.15,.45)

@@ -84,10 +84,16 @@ function fitBasin(domain,bed,span,blend,old){
  const column=falling?jetX/falling:old?.column
  if(impact)approach=null
  const dt=Math.max(0,now-(old?.time??now))
- let shown=area
- if(small&&!(f.remoteRest??f.rest.stats).all){
-  shown=area+(old.shown-area)*Math.exp(-dt/.13)
-  if(Math.abs(shown-area)<unit*.001)shown=area
+ // Exact two-stage low-pass response in simulation seconds. Both
+ // stages approach the measured area without oscillating on a step.
+ let shown=area,filtered=area
+ if(small&&old){
+  const tau=receiver ? .15 : .095
+  const u=dt/tau,decay=Math.exp(-u)
+  const offset=old.filtered-area
+  filtered=area+offset*decay
+  shown=area+(old.shown-area+u*offset)*decay
+  if(Math.abs(shown-area)+Math.abs(filtered-area)<unit*.002)shown=filtered=area
  }
  let low=span.level-cell,high=span.level
  function capacity(y){
@@ -112,7 +118,7 @@ function fitBasin(domain,bed,span,blend,old){
  }
  points.push([b,level])
  if(points.length<3)return
- return {x:[a,b],level,bedAt,points,area,l,r,source:span,count,fast,shown,receiver,column,lastJet,lastHit,stream,approach,impact,small,time:now}
+ return {x:[a,b],level,bedAt,points,area,l,r,source:span,count,fast,shown,filtered,receiver,column,lastJet,lastHit,stream,approach,impact,small,time:now}
 }
 
 // Use the nearest raster bed below downward-facing wet edges. Apply
@@ -200,9 +206,11 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
   const start=old?.start??now
   const track={x:span.x,level:span.level,start,version:domain.terrainVersion,seen:span.seen??now}
   cache.tracks.push(track)
-  const t=(f.remoteRest??f.rest.stats).all?1:Math.min(1,Math.max(0,(now-start)/.48))
-  if(t===1)track.start=Math.min(start,now-.48)
-  const fit=span.held??fitBasin(domain,bed,span,t*t*(3-2*t),old?.fit)
+  const settled=(f.remoteRest??f.rest.stats).all
+  const duration=.62
+  const t=settled&&!old?1:Math.min(1,Math.max(0,(now-start)/duration))
+  if(t===1)track.start=Math.min(start,now-duration)
+  const fit=span.held??fitBasin(domain,bed,span,t*t*t*(10+t*(6*t-15)),old?.fit)
   if(!fit||fits.some(q=>q.r>fit.l&&q.l<fit.r&&Math.abs(q.level-fit.level)<f.cell)){
    optical.push(span);continue
   }
@@ -216,8 +224,10 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
     const k=j*w+i,y=top-j*step
     // Keep an incoming column down to the contact plane, while clearing
     // the noisy particle skin elsewhere.
-    const underJet=fit.stream&&Math.abs(x-fit.column)<f.cell
-    if(!underJet||y<fit.level-step)remaining[k]=-1
+    const radial=fit.stream?Math.abs(x-fit.column)/f.cell:Infinity
+    const contact=Math.min(1.5-radial,1+(y-fit.level)/step)
+    const fade=Math.min(1,Math.max(0,contact))
+    remaining[k]=(remaining[k]+1)*fade*fade*(3-2*fade)-1
     field[k]=x<fit.x[0]||x>fit.x[1]?-1:Math.min(fit.level-y,y-bottom)/step
    }
   }

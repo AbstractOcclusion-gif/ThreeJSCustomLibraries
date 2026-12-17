@@ -52,6 +52,28 @@ export function worldSurface(domain,effects){
   // moving-water displacement when an unrelated particle wakes the grid.
   let dynamicEnd=s.edges.length
   for(const fit of s.fits??[])dynamicEnd-=8*(fit.points.length-1)
+  // Share endpoint normals across moving contour segments. Pixel-fitted
+  // banks retain exact planes. Never average across a sharp reversal.
+  const sums=new Map()
+  function addNormal(x,y,nx,ny){
+   const key=Math.round(x*65536)+Math.round(y*65536)*(f.nx+1)*65536
+   const n=sums.get(key)
+   if(n){n.x+=nx;n.y+=ny}
+   else sums.set(key,{x:nx,y:ny})
+  }
+  for(let i=0;i<dynamicEnd;i+=4){
+   const x=s.edges[i],y=s.edges[i+1],a=s.edges[i+2],b=s.edges[i+3]
+   const length=Math.hypot(a-x,b-y)
+   if(length<1e-8)continue
+   const nx=(b-y)/length,ny=(a-x)/length
+   addNormal(x,y,nx,ny);addNormal(a,b,nx,ny)
+  }
+  function smooth(x,y,nx,ny){
+   const n=sums.get(Math.round(x*65536)+Math.round(y*65536)*(f.nx+1)*65536)
+   if(!n||n.x*nx+n.y*ny<.65)return null
+   const length=Math.hypot(n.x,n.y)
+   return {x:n.x/length,y:n.y/length}
+  }
   let fitted=false
   for(let i=0;i<s.edges.length;i+=4){
    fitted=i>=dynamicEnd
@@ -59,9 +81,11 @@ export function worldSurface(domain,effects){
    const length=Math.hypot(a-x,b-y)
    if(length<1e-8)continue
    const nx=(b-y)/length,ny=(a-x)/length
+   const start=fitted?null:smooth(x,y,nx,ny),end=fitted?null:smooth(a,b,nx,ny)
+   const sx=start?.x??nx,sy=start?.y??ny,ex=end?.x??nx,ey=end?.y??ny
    for(let j=0;j<levels;j++){
-    vertex(x,y,j,nx,ny);vertex(a,b,j,nx,ny);vertex(a,b,j+1,nx,ny)
-    vertex(x,y,j,nx,ny);vertex(a,b,j+1,nx,ny);vertex(x,y,j+1,nx,ny)
+    vertex(x,y,j,sx,sy);vertex(a,b,j,ex,ey);vertex(a,b,j+1,ex,ey)
+    vertex(x,y,j,sx,sy);vertex(a,b,j+1,ex,ey);vertex(x,y,j+1,sx,sy)
    }
   }
   return {capLength:caps.positions.length,positions:positions.subarray(0,offset),normals:normals.subarray(0,offset)}
