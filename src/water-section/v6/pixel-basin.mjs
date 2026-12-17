@@ -205,7 +205,7 @@ function movingBed(mesh,domain,bed){
     if(f.soil.isGround(wx,top-(target-1e-5)*cell)||
        f.soil.isGround(wx,top-(target+y)*cell/2))return
    }
-   ys.set(y,target)
+   ys.set(y,Math.fround(target))
    break
   }
  }

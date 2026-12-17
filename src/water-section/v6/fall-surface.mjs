@@ -33,7 +33,7 @@ function shore(domain,bed,w,h){
 export function fallingSheet(field,w,h,domain,bed){
  const {fluid:f,particleIndex:index}=domain
  const min=FALL_SPEED/f.cell
- if(!f.particles.some(q=>q.vy>=min))return
+
  const {distance,nodes}=shore(domain,bed,w,h)
  // Connect consecutive samples only along their common trajectory. A
  // missed link leaves a droplet. Never predict a continuation into air.
@@ -76,7 +76,12 @@ export function fallingSheet(field,w,h,domain,bed){
   x=(k%w)/2;y=Math.floor(k/w)/2
   near=Infinity;fast=false
   index.visit(x,y,LINK,sample)
-  if(!fast)continue
+  // At a steep wall the field interpolates diagonally from a wet
+  // node to rock. Bound its positive side even in a break in the jet.
+  if(!fast){
+   field[k]=Math.min(field[k],distance[k]+EPS)
+   continue
+  }
   const radius=Math.sqrt(near)
   const limit=radius<CONTACT?distance[k]+EPS:Math.min(FOOTPRINT-radius,distance[k]-EPS)
   field[k]=Math.min(field[k],Math.max(-.5,limit))

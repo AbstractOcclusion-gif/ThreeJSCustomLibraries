@@ -8,7 +8,17 @@ export function reconstructSurface(fluid,{detail=2,threshold=.24,radius=.95}={})
   return triangulateSurface(field,W,H,detail);
 }
 export function triangulateSurface(field,W,H,detail){
-  const front=[],edges=[];const cross=(a,b)=>{const t=a[2]/(a[2]-b[2]);return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];};
+  const front=[],edges=[];
+  // Snap both coordinates together if a crossing is within one Float32
+  // spacing of the node. Rounding just X on a diagonal reverses tiny
+  // triangles on upload. Adjacent triangles must choose the same point.
+  const snap=Math.max(W,H)*2**-23;
+  const cross=(a,b)=>{
+    const t=a[2]/(a[2]-b[2]);
+    if(t<snap)return [a[0],a[1]];
+    if(1-t<snap)return [b[0],b[1]];
+    return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+  };
   function triangle(a,b,c){const poly=[],cuts=[];for(const [p,q] of [[a,b],[b,c],[c,a]]){if(p[2]>=0)poly.push(p);if((p[2]>=0)!==(q[2]>=0)){const k=cross(p,q);poly.push(k);cuts.push(k);}}for(let i=1;i+1<poly.length;i++)front.push(...poly[0].slice(0,2),...poly[i].slice(0,2),...poly[i+1].slice(0,2));if(cuts.length===2){let [a,b]=cuts;const inside=[...poly].find(p=>p.length===3&&p[2]>=0);if(inside&&((b[0]-a[0])*(inside[1]-a[1])-(b[1]-a[1])*(inside[0]-a[0]))<0)[a,b]=[b,a];edges.push(...a,...b);}}
   for(let j=0;j<H-1;j++)for(let i=0;i<W-1;i++){const k=j*W+i,a=[i/detail,j/detail,field[k]],b=[(i+1)/detail,j/detail,field[k+1]],c=[(i+1)/detail,(j+1)/detail,field[k+W+1]],d=[i/detail,(j+1)/detail,field[k+W]];if(Math.max(a[2],b[2],c[2],d[2])<0)continue;triangle(a,b,c);triangle(a,c,d);}
   return {field,width:W,height:H,front:new Float32Array(front),edges:new Float32Array(edges),detail};
