@@ -4,7 +4,7 @@ import {createSectionView} from './section-view.js'
 
 import {poolSpans} from '../../water-section/v6/pixel-basin.mjs'
 export {poolSpans}
-const SWIM_REACH_CELLS=1.4, JET_INTERVAL=.42, JET_GAIN=.58
+const SWIM_REACH_CELLS=1.4, JET_INTERVAL=.42, JET_GAIN=.40
 const ENTER_SECONDS=.72, EXIT_SECONDS=.24, CONFIRM_SECONDS=.16
 const blendCurve=t=>t*t*t*(10+t*(6*t-15))
 function samePool(a,b,cell){

@@ -100,6 +100,23 @@ for(const frame of [5,6,8]){
  assert.ok(last.lip-last.level>=.012&&last.lip-last.level<.025)
  assert.ok(f.particles.filter(p=>p.x>35).length>40&&water.volume===f.initial)
 }
+// A single brush can leave two peaks. Test the final outlet against
+// the authored soil and require real transfer before the fit returns.
+for(const [x,y,minCrossed] of [[.65,.4,80],[1,.5,5]]){
+ const {water,f,play}=run('rim')
+ play(2)
+ assert.ok(water.dig(x,y,.43))
+ const segments=[]
+ water.soil.outline((a,b,c,d)=>segments.push([a,b,c,d]))
+ const peaks=spillEdges(segments,f.cell).filter(q=>q.left>0&&q.right<1.6)
+ assert.equal(peaks.length,2)
+ const lip=Math.max(...peaks.map(q=>q.y))
+ const {last}=play(20,12)
+ const crossed=f.particles.filter(p=>water.domain.toWorld(p.x,p.y)[0]>1).length
+ assert.ok(last&&Math.abs(last.lip-lip)<1e-5&&lip-last.level>=.012)
+ assert.ok(crossed>=minCrossed&&water.volume===f.initial)
+ console.log('Cut',x,y,'clearance mm',1000*(lip-last.level),'particles across',crossed)
+}
 for(const rate of [.2,.6,.8]){
  const {f,play}=run('steady',rate)
  const s=play(6,5)
@@ -116,7 +133,7 @@ for(const rate of [.2,.6,.8]){
 
 // Measure physical velocity in the bottom 20 cm of the flat bed. The
 // fixed window excludes the airborne jet and the lower catch basin.
-for(const rate of [.4,.8]){
+for(const [rate,maxSpeed] of [[.4,.16],[.6,.27],[.8,.38]]){
  const {water,f}=run('steady',rate)
  let n=0,energy=0,deepest=0
  for(let tick=1;tick<=1200;tick++){
@@ -132,8 +149,8 @@ for(const rate of [.4,.8]){
  }
  const rms=Math.sqrt(energy/n)
  console.log('Bed velocity and bubble depth',{rate,rms,deepest})
- assert.ok(rms>0&&rms<(rate===.4 ? .26 : .55))
- assert.ok(deepest>0&&deepest<(rate===.4 ? .5 : .75))
+ assert.ok(rms>0&&rms<maxSpeed)
+ assert.ok(deepest>0&&deepest<.35)
  assert.ok(water.effects.impacts>20&&f.input===f.output&&Math.abs(water.balance)<1e-8)
 }
 
