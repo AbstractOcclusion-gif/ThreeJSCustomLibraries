@@ -1,3 +1,4 @@
+import {relaxFreeSurface} from './free-surface.mjs'
 import {pixelBasins} from './pixel-basin.mjs'
 import {liquidField} from './volume.mjs'
 import {waveMap} from './surface-wave.mjs'
@@ -15,6 +16,7 @@ export function worldSurface(domain,effects){
   for(let i=0;i<field.length;i++)field[i]=data[i]-threshold
   sealPinholes(field,w,h,f.cell/2,domain,f.soil)
   const calm=levelRestingField(field,w,h,f.cell/2,domain,f.soil,pool)
+  if(!(f.remoteRest??f.rest.stats).all)relaxFreeSurface(field,w,h,f.cell/2,domain,f.soil,pool,calm)
   const surface=triangulateSurface(field,w,h,2)
   surface.calm=calm
   const result=pixelBasins(surface,domain,f.soil,pool,triangulateSurface)
@@ -30,22 +32,36 @@ export function worldSurface(domain,effects){
   positions.set(caps.positions);normals.set(caps.normals)
   let offset=caps.positions.length
   if(!still)waves.update(f.time)
-  function vertex(x,y,j,nx,ny){
-   const z=j/levels,k=effects.index(x,y)
-   const strength=fitted||k<0?0:Math.min(1,Math.hypot(effects.vx[k],effects.vy[k])*f.cell+effects.ripple[k])
-   const u=Math.min(waves.w-1,Math.max(0,Math.floor(waves.w*x/f.nx)))
-   const v=Math.min(waves.h-1,Math.floor(z*waves.h))
-   const a=4*(u+waves.w*v),m=waves.pixels
-   // Taper at both caps for a watertight seam. The displacement depends
-   // only on position so shared vertices never separate at a corner.
-   const gain=strength*(j===levels?0:Math.sin(Math.PI*z))
-   const shift=gain*(m[a]-128)/3000
+  // Evaluate motion once per shared point. Bilinear weights remove the
+  // whole-cell jumps when the contour crosses a velocity sample boundary.
+  function motion(x,y){
+   const i=Math.floor(x-.5),j=Math.floor(y-.5),u=x-i-.5,v=y-j-.5
+   let sum=0
+   for(let b=0;b<=1;b++)for(let a=0;a<=1;a++){
+    const k=effects.index(i+a,j+b)
+    if(k<0||f.solid[k])continue
+    const speed=Math.hypot(effects.vx[k],effects.vy[k])*f.cell
+    sum+=(a?u:1-u)*(b?v:1-v)*Math.min(1,speed+effects.ripple[k])
+   }
+   return sum
+  }
+  const sample=new Float32Array(3)
+  function vertex(x,y,j,nx,ny,strength){
+   const z=j/levels
+   let shift=0,slopeX=0,slopeZ=0
+   if(strength){
+    waves.sample(x/f.nx,z,sample)
+    const gain=strength*(j===levels?0:Math.sin(Math.PI*z))
+    shift=gain*sample[0]
+    slopeX=gain*sample[1]
+    slopeZ=gain*sample[2]+strength*sample[0]*Math.PI*Math.cos(Math.PI*z)/f.thickness
+   }
    positions[offset]=domain.left+x*f.cell
    positions[offset+1]=domain.top-y*f.cell+shift
    positions[offset+2]=half-z*f.thickness
-   normals[offset]=nx-ny*gain*(m[a+1]-128)/360
+   normals[offset]=nx-ny*slopeX
    normals[offset+1]=ny
-   normals[offset+2]=ny*gain*(m[a+2]-128)/360
+   normals[offset+2]=ny*slopeZ
    offset+=3
   }
   // Fitted surfaces already own local ripples. Do not reapply the
@@ -59,7 +75,7 @@ export function worldSurface(domain,effects){
    const key=Math.round(x*65536)+Math.round(y*65536)*(f.nx+1)*65536
    const n=sums.get(key)
    if(n){n.x+=nx;n.y+=ny}
-   else sums.set(key,{x:nx,y:ny})
+   else sums.set(key,{x:nx,y:ny,strength:still?0:motion(x,y)})
   }
   for(let i=0;i<dynamicEnd;i+=4){
    const x=s.edges[i],y=s.edges[i+1],a=s.edges[i+2],b=s.edges[i+3]
@@ -70,9 +86,10 @@ export function worldSurface(domain,effects){
   }
   function smooth(x,y,nx,ny){
    const n=sums.get(Math.round(x*65536)+Math.round(y*65536)*(f.nx+1)*65536)
-   if(!n||n.x*nx+n.y*ny<.65)return null
+   if(!n)return null
+   if(n.x*nx+n.y*ny<.65)return {x:nx,y:ny,strength:n.strength}
    const length=Math.hypot(n.x,n.y)
-   return {x:n.x/length,y:n.y/length}
+   return {x:n.x/length,y:n.y/length,strength:n.strength}
   }
   let fitted=false
   for(let i=0;i<s.edges.length;i+=4){
@@ -83,9 +100,10 @@ export function worldSurface(domain,effects){
    const nx=(b-y)/length,ny=(a-x)/length
    const start=fitted?null:smooth(x,y,nx,ny),end=fitted?null:smooth(a,b,nx,ny)
    const sx=start?.x??nx,sy=start?.y??ny,ex=end?.x??nx,ey=end?.y??ny
+   const from=start?.strength??0,to=end?.strength??0
    for(let j=0;j<levels;j++){
-    vertex(x,y,j,sx,sy);vertex(a,b,j,ex,ey);vertex(a,b,j+1,ex,ey)
-    vertex(x,y,j,sx,sy);vertex(a,b,j+1,ex,ey);vertex(x,y,j+1,sx,sy)
+    vertex(x,y,j,sx,sy,from);vertex(a,b,j,ex,ey,to);vertex(a,b,j+1,ex,ey,to)
+    vertex(x,y,j,sx,sy,from);vertex(a,b,j+1,ex,ey,to);vertex(x,y,j+1,sx,sy,from)
    }
   }
   return {capLength:caps.positions.length,positions:positions.subarray(0,offset),normals:normals.subarray(0,offset)}

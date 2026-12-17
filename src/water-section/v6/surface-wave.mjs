@@ -38,5 +38,16 @@ export function waveMap(width=12,depth=1.6){
   }
   return true
  }
- return {update,pixels,w,h}
+ // Sample the floating point modes at texel centres. The packed texture
+ // remains available for GPU consumers.
+ function sample(u,v,out){
+  const x=Math.max(0,Math.min(w-1,u*w-.5)),z=Math.max(0,Math.min(h-1,v*h-.5))
+  const i=Math.min(w-2,Math.floor(x)),j=Math.min(h-2,Math.floor(z))
+  const a=x-i,b=z-j
+  for(let c=0,k=(i+j*w)*3;c<3;c++,k++){
+   const l=k+3*w
+   out[c]=(1-b)*((1-a)*field[k]+a*field[k+3])+b*((1-a)*field[l]+a*field[l+3])
+  }
+ }
+ return {update,pixels,w,h,sample}
 }
