@@ -18,7 +18,7 @@ function rasterBed(domain,soil,cache){
  return cache.bed={columns,segments,dx,version:soil.version,soil}
 }
 
-function fitBasin(domain,bed,span,blend){
+function fitBasin(domain,bed,span,blend,old){
  const {left,top,fluid:f}=domain,{columns,segments,dx}=bed
  const {cell,thickness}=f,seed=(span.x[0]+span.x[1])/2
  function banks(y){
@@ -43,13 +43,43 @@ function fitBasin(domain,bed,span,blend){
  }
  if(!floor.length)return
  const bedAt=x=>floor[Math.max(0,Math.min(floor.length-1,Math.round((x-left)/dx)-start))]
- let count=0
+ // Predict only the contact location. Volume is admitted by the same
+ // particle count as before, never by a forecast.
+ let count=0,fast=0
+ const now=f.time,gate=span.level+cell
+ let approach=old?.approach
+ if(approach&&now>approach.expires)approach=null
  for(const p of f.particles){
   const x=left+p.x*cell,y=top-p.y*cell
-  if(x>=l&&x<=r&&y<=span.level+cell&&y>=bedAt(x)-dx)count++
+  if(x<l||x>r)continue
+  const down=p.vy*cell
+  if(y>gate&&y<gate+cell*3&&down>.35){
+   const eta=(y-gate)/down,hit=x+p.vx*cell*eta
+   if(eta<.28&&hit>=l&&hit<=r&&(!approach||down>=approach.speed)){
+    approach={x:hit,speed:down,expires:now+eta+.18}
+   }
+  }
+  if(y<=gate&&y>=bedAt(x)-dx){
+   count++
+   if((p.vx*p.vx+p.vy*p.vy)*cell*cell>.35**2)fast++
+  }
  }
  if(!count)return
- const area=count*f.volume/(f.particles.length*thickness)
+ const unit=f.volume/(f.particles.length*thickness)
+ const area=count*unit
+ const delta=count-(old?.count??count)
+ const localBurst=approach&&fast<=Math.max(3,count*.1)
+ const small=old?.locked&&Math.abs(count-old.base)<=3&&(fast<=3||!!localBurst)
+ const impact=small&&delta>0&&approach?{x:approach.x,speed:approach.speed}:null
+ if(impact)approach=null
+ // Ease the small physical rise over several snapshots. A larger exchange
+ // returns immediately to normal reconstruction.
+ const dt=Math.max(0,now-(old?.time??now))
+ let shown=area
+ if(small&&!(f.remoteRest??f.rest.stats).all){
+  shown=area+(old.shown-area)*Math.exp(-dt/.13)
+  if(Math.abs(shown-area)<unit*.001)shown=area
+ }
  let low=span.level-cell,high=span.level
  function capacity(y){
   let sum=0
@@ -59,7 +89,7 @@ function fitBasin(domain,bed,span,blend){
  if(capacity(low)>area||capacity(high)<area*.995)return
  for(let k=0;k<16;k++){
   const mid=(low+high)/2
-  if(capacity(mid)<area)low=mid
+  if(capacity(mid)<shown)low=mid
   else high=mid
  }
  const level=span.level+blend*((low+high)/2-span.level),[a,b]=banks(level)
@@ -73,7 +103,7 @@ function fitBasin(domain,bed,span,blend){
  }
  points.push([b,level])
  if(points.length<3)return
- return {x:[a,b],level,bedAt,points,area,l,r,source:span}
+ return {x:[a,b],level,bedAt,points,area,l,r,source:span,count,fast,shown,approach,impact,small,time:now}
 }
 
 // Use the nearest raster bed below downward-facing wet edges. Apply
@@ -134,7 +164,20 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
  const bed=rasterBed(domain,soil,cache),fits=[],optical=[]
  const {width:w,height:h,field,detail,calm}=surface
  const {left,top,fluid:f}=domain,step=f.cell/detail
- const now=f.time,tracks=cache.tracks??[]
+ const now=f.time,tracks=(cache.tracks??[]).filter(q=>q.version===domain.terrainVersion)
+ // Bridge a short break in the reconstructed waterline at contact.
+ // Edits, sustained flow and larger volume changes invalidate the hold.
+ for(const track of tracks){
+  const q=track.fit
+  if(!q?.locked)continue
+  const overlaps=s=>s.x[0]<q.x[1]&&s.x[1]>q.x[0]&&Math.abs(s.level-q.level)<f.cell
+  const visible=spans.some(s=>overlaps(s)&&s.x[1]-s.x[0]>.75*(q.x[1]-q.x[0]))
+  if(!visible&&now-track.seen>.4)continue
+  const candidate=fitBasin(domain,bed,q.source,1,q)
+  if(!candidate?.small)continue
+  for(let i=spans.length-1;i>=0;i--)if(overlaps(spans[i]))spans.splice(i,1)
+  spans.push({...q.source,held:candidate,seen:visible?now:track.seen})
+ }
  cache.tracks=[]
  if(!spans.length)return movingBed(surface,domain,bed)
  const remaining=field.slice()
@@ -142,12 +185,17 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
   const old=tracks.find(t=>t.version===domain.terrainVersion&&
     t.x[0]<span.x[1]&&t.x[1]>span.x[0]&&Math.abs(t.level-span.level)<f.cell)
   const start=old?.start??now
-  cache.tracks.push({x:span.x,level:span.level,start,version:domain.terrainVersion})
+  const track={x:span.x,level:span.level,start,version:domain.terrainVersion,seen:span.seen??now}
+  cache.tracks.push(track)
   const t=(f.remoteRest??f.rest.stats).all?1:Math.min(1,Math.max(0,(now-start)/.48))
-  const fit=fitBasin(domain,bed,span,t*t*(3-2*t))
+  if(t===1)track.start=Math.min(start,now-.48)
+  const fit=span.held??fitBasin(domain,bed,span,t*t*(3-2*t),old?.fit)
   if(!fit||fits.some(q=>q.r>fit.l&&q.l<fit.r&&Math.abs(q.level-fit.level)<f.cell)){
    optical.push(span);continue
   }
+  fit.locked=t===1&&fit.count>=8&&(fit.fast<=3||fit.small)
+  fit.base=fit.small&&fit.shown!==fit.area?(old?.fit?.base??fit.count):fit.count
+  track.fit=fit
   fits.push(fit);optical.push(fit)
   for(let i=Math.max(0,Math.floor((fit.l-left)/step));i<=Math.min(w-1,Math.ceil((fit.r-left)/step));i++){
    const x=left+i*step,bottom=fit.bedAt(x)

@@ -63,3 +63,29 @@ for(const id of ['spring','drain']){
  assert.ok(b.volume>0)
 }
 console.log('V6.7d cave passed',water.ledger)
+
+// Inject a small cluster into an isolated copy so the normal ledger test
+// above continues to cover authored spring and drain events only.
+const testSoil=createSoil({origin:[left,bottom],size:soil.size,cell,heightAt:createHeightProfile(doc.terrain)})
+for(const stamp of doc.digs)testSoil.dig(...stamp)
+const test=createExperimentalWorldFluid({doc,soil:testSoil,bed:createBedProfile(testSoil,top),createSoil,anchors:doc.fluidAnchors})
+const renderer=worldSurface(test.domain,test.effects)
+for(let i=0;i<180;i++)test.step(1/120)
+for(const stamp of FLUID_CAVE_STAMPS.tunnel)test.dig(...stamp)
+for(let i=0;i<1920;i++)test.step(1/120)
+const initial=renderer.surface().fits.find(q=>q.level<-2)
+const liquid=test.fluid
+for(let n=0;n<3;n++)liquid.add(39+n*.52,25)
+liquid.rest.wake()
+let contacts=0,latest
+for(let k=0;k<50;k++){
+ for(let j=0;j<8;j++)test.step(1/120)
+ latest=renderer.surface().fits.find(q=>q.level<-2)
+ assert.ok(latest)
+ if(latest.impact)contacts++
+ if(latest.count===initial.count)assert.equal(latest.level,initial.level)
+}
+assert.ok(contacts>0)
+assert.equal(latest.count,initial.count+3)
+assert.ok(latest.level>initial.level&&latest.level-initial.level<.01)
+console.log('Drop contact and volume rise passed',contacts,latest.level-initial.level)

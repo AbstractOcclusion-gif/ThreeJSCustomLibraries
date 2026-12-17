@@ -31,7 +31,7 @@ export function worldSurface(domain,effects){
   if(!still)waves.update(f.time)
   function vertex(x,y,j,nx,ny){
    const z=j/levels,k=effects.index(x,y)
-   const strength=k<0?0:Math.min(1,Math.hypot(effects.vx[k],effects.vy[k])*f.cell+effects.ripple[k])
+   const strength=fitted||k<0?0:Math.min(1,Math.hypot(effects.vx[k],effects.vy[k])*f.cell+effects.ripple[k])
    const u=Math.min(waves.w-1,Math.max(0,Math.floor(waves.w*x/f.nx)))
    const v=Math.min(waves.h-1,Math.floor(z*waves.h))
    const a=4*(u+waves.w*v),m=waves.pixels
@@ -47,7 +47,13 @@ export function worldSurface(domain,effects){
    normals[offset+2]=ny*gain*(m[a+2]-128)/360
    offset+=3
   }
+  // Fitted surfaces already own local ripples. Do not reapply the
+  // moving-water displacement when an unrelated particle wakes the grid.
+  let dynamicEnd=s.edges.length
+  for(const fit of s.fits??[])dynamicEnd-=8*(fit.points.length-1)
+  let fitted=false
   for(let i=0;i<s.edges.length;i+=4){
+   fitted=i>=dynamicEnd
    const x=s.edges[i],y=s.edges[i+1],a=s.edges[i+2],b=s.edges[i+3]
    const length=Math.hypot(a-x,b-y)
    if(length<1e-8)continue

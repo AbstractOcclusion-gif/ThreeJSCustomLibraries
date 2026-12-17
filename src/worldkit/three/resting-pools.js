@@ -9,6 +9,7 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
  const {domain,soil}=fluid,f=domain.fluid,cell=f.cell/2
  const state={enabled:true,blend:0,count:0,failed:false}
  const layers=[],impacts=surfaceImpacts(scene,fluid,view,z)
+ let lastContactSurface
  let version=-1,elapsed=0,previous=[]
  function clear(){
   for(const entry of layers)entry.section.dispose()
@@ -54,6 +55,14 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
  function update(dt,strength=1){
   if(version!==domain.terrainVersion){
    clear();impacts.clear();version=domain.terrainVersion
+  }
+  if(view.surface!==lastContactSurface){
+   lastContactSurface=view.surface
+   for(const q of view.surface?.fits??[]){
+    if(!q.impact)continue
+    const {x,speed}=q.impact
+    tap(x,q.level,(z[0]+z[1])/2,Math.min(.6,.22+speed*.09),false)
+   }
   }
   impacts.update()
   if(state.failed)return
