@@ -1,3 +1,4 @@
+import {dampShader} from './damp.mjs'
 import {waveMap} from './surface-wave.mjs'
 import {lightGrid} from './optics.mjs'
 import {resolveWater,presentWater} from './resolve.mjs'
@@ -28,12 +29,11 @@ float waveEnergy(vec2 packedSpeed){
 vec3 waterWave(vec3 p){
  return (texture(swell,p.xz).rgb*255.-128.)/vec3(3000.,360.,360.);
 }
+${dampShader}
 vec3 terrain(vec2 uv){
  vec3 base=texture(rock,uv).rgb;
  vec2 addr=texture(limits,uv).ba;
- if(addr.x==1.)return base;
- float wet=texelFetch(damp,ivec2(round(addr*255.)),0).r;
- return base*vec3(1.-.46*wet,1.-.23*wet,1.)+vec3(0.,0.,.031*wet);
+ return dampRock(base,addr);
 }
 uniform vec4 mapping,ray,style;
 uniform vec3 phase;
@@ -224,7 +224,7 @@ export function waterGPU(surface){
  gl.texImage2D(T,0,gl.RGBA8,waves.w,waves.h,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
  const current=target(5),history=[target(6),target(6)],work={}
  let previousSurface,previousField
- let wet,address,packed,fxPixels,count=0,stamp,lastTime,lastSize,index=0,actorSize
+ let address,packed,fxPixels,count=0,stamp,lastTime,lastSize,index=0,actorSize
  function pass(program,fb,w,h){
   gl.bindFramebuffer(F,fb);gl.viewport(0,0,w,h);gl.useProgram(program.p)
  }
@@ -240,7 +240,7 @@ export function waterGPU(surface){
    look.clearWater,look.shafts,look.reflections].join()
   const resize=stamp!==key,dt=e.time-lastTime
   if(resize){
-   wet=new Uint8ClampedArray(f.nx*f.ny);address=new Uint8Array(B*H*4)
+   address=new Uint8Array(B*H*4)
    packed=new Uint8Array(data.length);fxPixels=new Uint8ClampedArray(f.nx*f.ny*4)
    for(const t of history)t.resize(B,H)
    stamp=key
@@ -260,7 +260,6 @@ export function waterGPU(surface){
   previousField=field
   if(fresh)for(let i=0;i<data.length;i++)packed[i]=Math.min(255,data[i]*127.5+.5)
   for(let i=0;i<f.nx*f.ny;i++){
-   wet[i]=look.wetness?fx.wet[i]*255:0
    fxPixels[4*i]=255*fx.foam[i]
    fxPixels[4*i+1]=look.streaks?255*(fx.vy[i]*f.cell-1.2)/2.8:0
    fxPixels[4*i+2]=255*fx.sediment[i]
@@ -281,11 +280,11 @@ export function waterGPU(surface){
    for(let n=0;n<B*H;n++){
     const k=look.wall[n]
     address[4*n]=paths[2*n];address[4*n+1]=paths[2*n+1]
-    address[4*n+2]=k<0?255:k%f.nx;address[4*n+3]=k<0?255:Math.floor(k/f.nx)
+    address[4*n+2]=k&255;address[4*n+3]=k>>8
    }
    upload(1,B,H,new Uint8Array(out.buffer));upload(2,B,H,address)
   }
-  upload(8,f.nx,f.ny,new Uint8Array(wet.buffer))
+  upload(8,f.nx,f.ny,new Uint8Array(look.damp.buffer))
   upload(3,f.nx,f.ny,new Uint8Array(fxPixels.buffer))
   if(fresh)upload(4,f.nx,f.ny,new Uint8Array(lightGrid(e,work).buffer))
   if(actor){
