@@ -5,7 +5,7 @@ import {once} from 'node:events'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
-const html=readFileSync(process.argv[2]||'WaterKit-V6.6g.html','utf8')
+const html=readFileSync(process.argv[2]||'WaterKit-V6.6h.html','utf8')
 const source=html.split('id="solverCode">')[1].split('</script>')[0]
 const bridge=html.split('"use strict";\n').slice(1).join('"use strict";\n').split('// End of Creature bridge')[0]
 const {Wormer}=await import('data:text/javascript;base64,'+Buffer.from(bridge+'\nexport {Wormer}').toString('base64'))
