@@ -13,7 +13,7 @@ const edges=spillEdges([[0,0,1,1],[1,1,2,1],[2,1,3,0],[3,0,4,1],[4,1,5,0],
 assert.deepEqual(edges,[{left:1,right:2,y:1},{left:4,right:4,y:1}])
 for(const x of [[0,1],[2,3],[3,4],[4,5]])assert.equal(fitWindow(()=>x,edges,{x,level:.99},.2).lip,1)
 assert.equal(fitWindow(()=>[0,.4],edges,{x:[0,1],level:1},.2).lip,Infinity)
-assert.equal(visibleHead(1,1,.2,5,.01),.998)
+assert.equal(visibleHead(1,1,.2,5,.01),.9875)
 assert.equal(visibleHead(.9,1,.2,5,.01),.9)
 
 function run(mode,rate=.4){
@@ -58,7 +58,7 @@ for(const frame of [5,6,8]){
 {
  const {water,f,play}=run('rim')
  const s=play(5)
- assert.ok(s.last.locked&&Math.abs(s.last.lip-.38)<1e-6&&s.min>.377&&s.max-s.min<1e-5)
+ assert.ok(s.last.locked&&Math.abs(s.last.lip-.38)<1e-6&&s.min>.367&&s.max<.368&&s.max-s.min<1e-5)
  assert.ok(!f.particles.some(p=>p.x>35))
  console.log('Freeboard mm',1000*(s.last.lip-s.last.level))
  water.setBoundaryOpen('spring',true)
@@ -88,6 +88,17 @@ for(const frame of [5,6,8]){
  play(11)
  console.log('Dry start',water.ledger)
  assert.ok(f.output>0&&f.output<f.input)
+}
+// A cut near the cell boundary previously left the apparent head
+// almost 10 cm above the new crest after 25 seconds.
+{
+ const {water,f,play}=run('rim')
+ play(2)
+ assert.ok(water.dig(.75,.4,.36))
+ const {last}=play(11)
+ assert.ok(last&&Math.abs(last.lip-.25215)<.001)
+ assert.ok(last.lip-last.level>=.012&&last.lip-last.level<.025)
+ assert.ok(f.particles.filter(p=>p.x>35).length>40&&water.volume===f.initial)
 }
 for(const rate of [.2,.6,.8]){
  const {f,play}=run('steady',rate)

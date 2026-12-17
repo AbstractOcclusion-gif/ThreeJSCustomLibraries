@@ -36,8 +36,8 @@ $('play').onclick=()=>setPlaying(!playing);
 $('traverse').onclick=()=>attempt(()=>setTraversing(!traversing));
 $('reset').onclick=()=>attempt(()=>{rebuild(doc);updateButtons();});
 $('ice-course').onclick=()=>attempt(()=>{commit(createFrozenPondCourse());$('hint').textContent='Frozen pond · Explore, jump onto ice, or choose Break ice and Simulate.';});
-$('fluid-course').textContent='WaterKit V6.9N3 · Fluid cave';
-$('fluid-course').onclick=()=>attempt(()=>{commit({...createFluidCaveCourse(),fluidRest:fluidPerf.rest});$('tool').value='dig';$('tool').dispatchEvent(new Event('change'));setPlaying(true);$('hint').textContent='V6.9N3 · Steer to swim. Hold DIG to burrow. Up jumps on land. R respawns.';});
+$('fluid-course').textContent='WaterKit V6.9O · Fluid cave';
+$('fluid-course').onclick=()=>attempt(()=>{commit({...createFluidCaveCourse(),fluidRest:fluidPerf.rest});$('tool').value='dig';$('tool').dispatchEvent(new Event('change'));setPlaying(true);$('hint').textContent='V6.9O · Steer to swim. Hold DIG to burrow. Up jumps on land. R respawns.';});
 const flowPanel=installFlowControls((mode,rate)=>attempt(()=>{
  commit({...createFlowCourse(mode,rate),fluidRest:fluidPerf.rest})
  $('tool').value='ripple';$('tool').dispatchEvent(new Event('change'));setPlaying(true)
@@ -81,7 +81,7 @@ startFrameLoop(view.renderer,(dt,now)=>{
   if(playing)fixed.advance(dt,step=>{runtime.step(step);if(traversing)view.stepTraversal(step);});
   if(traversing)view.flushTerrainContacts();
   fluidPerf.frame();view.render(dt);
-  if(now-readAt>200){readAt=now;flowPanel(runtime,doc);const l=runtime.water.ledger;$('status').textContent=(traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³'+(runtime.experimentalFluid?' · V6.9N3 · '+runtime.experimentalFluid.fluid.particles.length+' particles':' · Cavities '+l.cavities.toFixed(3)+' m³')+' · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL'+(traversing?' · '+(view.surfaceReading()??''):'')+' · Ripples '+view.activeRipples+' · Tracks '+runtime.getSurfaceContactStats().stamps+(view.iceReading()?' · '+view.iceReading():'');}
+  if(now-readAt>200){readAt=now;flowPanel(runtime,doc);const l=runtime.water.ledger;$('status').textContent=(traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³'+(runtime.experimentalFluid?' · V6.9O · '+runtime.experimentalFluid.fluid.particles.length+' particles':' · Cavities '+l.cavities.toFixed(3)+' m³')+' · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL'+(traversing?' · '+(view.surfaceReading()??''):'')+' · Ripples '+view.activeRipples+' · Tracks '+runtime.getSurfaceContactStats().stamps+(view.iceReading()?' · '+view.iceReading():'');}
 });
 document.body.dataset.ready='true';
 onLeave(()=>{fluidPerf.close();rippleGesture.dispose();interaction.dispose();view.renderer.setAnimationLoop(null);view.dispose();});

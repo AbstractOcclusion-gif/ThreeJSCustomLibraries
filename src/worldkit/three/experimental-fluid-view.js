@@ -42,7 +42,7 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
   const sleepingRefreshHz=4;
   const look={...FLUID_VIEW_DEFAULTS,...settings},group=new THREE.Group(),base=new THREE.Color(),foamColor=new THREE.Color('#dbf6ed'),mudColor=new THREE.Color('#846145'),color=new THREE.Color();
   const shellMaterial=new THREE.MeshPhysicalMaterial({color:0xffffff,vertexColors:true,roughness:.13,metalness:0,ior:1.333,transmission:.65,thickness:.25,side:THREE.FrontSide});
-  const coveredTops=new Float32Array(6); // up to three hybrid pool captures
+  const coveredTops=new Float32Array(9); // first vertex, end vertex, ribbon weight per pool
   const reflectFlow=v6?flowReflection(shellMaterial,domain.fluid,coveredTops):null;
   const cutMaterial=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.32,transparent:true,opacity:.77,depthWrite:false,side:THREE.FrontSide});
   const shell=new THREE.Mesh(new THREE.BufferGeometry(),shellMaterial),cut=new THREE.Mesh(new THREE.BufferGeometry(),cutMaterial);
@@ -121,22 +121,26 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
 // procedural sky and dark shoreline require no mirror texture or capture.
 function flowReflection(material,fluid,coveredTops){
  const gain={value:0}
+ // The ordinary transmissive faces remain fully opaque in the blend
+ // stage. Only upward-facing triangles of a confirmed fit relinquish it.
+ material.transparent=true
  material.onBeforeCompile=shader=>{
   shader.uniforms.flowGlint=gain
-  // An opaque, displaced ribbon owns the surface during a wave. Clip
-  // only its flat lid so negative displacements are visible. CPU geometry
-  // stays available to the Creator for pointer picking and rollback.
+  // Coverage is independent of the ripple clock. Keep all triangles on
+  // the CPU for picking and let the vertex shader cull a fully owned lid.
   shader.uniforms.coveredTops={value:coveredTops}
-  shader.vertexShader='uniform vec2 coveredTops[3];\n'+shader.vertexShader.replace('#include <project_vertex>',`
+  shader.vertexShader='uniform vec3 coveredTops[3];\nvarying float ribbonWeight;\n'+shader.vertexShader.replace('#include <project_vertex>',`
    #include <project_vertex>
+   ribbonWeight=0.;
    if(normal.y > 0.999){
     float id=float(gl_VertexID);
     for(int slot=0;slot<3;slot++){
-     vec2 span=coveredTops[slot];
-     if(id>=span.x && id<span.y)gl_Position=vec4(2.,2.,2.,1.);
+     vec3 span=coveredTops[slot];
+     if(id>=span.x && id<span.y)ribbonWeight=span.z;
     }
+    if(ribbonWeight>=1.)gl_Position=vec4(2.,2.,2.,1.);
    }`)
-  shader.fragmentShader='uniform float flowGlint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  shader.fragmentShader='varying float ribbonWeight;\nuniform float flowGlint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 flowEye=normalize(vViewPosition);
    vec3 flowN=inverseTransformDirection(normal,viewMatrix);
    vec3 flowRay=inverseTransformDirection(reflect(-flowEye,normal),viewMatrix);
@@ -147,7 +151,8 @@ function flowReflection(material,fluid,coveredTops){
    float flowRim=1.-smoothstep(.0,.045,abs(flowRay.y-flowBank-.08));
    float flowWeight=flowGlint*smoothstep(.15,.83,flowN.y)*(.08+.36*flowGrazing*flowGrazing);
    outgoingLight=mix(outgoingLight,flowMirror+vec3(.32,.43,.42)*flowRim,flowWeight);
-   #include <opaque_fragment>`)
+   #include <opaque_fragment>
+   gl_FragColor.a=1.-ribbonWeight;`)
  }
  return dt=>{
   const target=(fluid.remoteRest??fluid.rest.stats).all?0:1

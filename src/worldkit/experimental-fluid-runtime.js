@@ -1,3 +1,4 @@
+import {spillFlow} from '../water-section/v6/spill-flow.mjs';
 import {surfaceKick} from '../water-section/v6/impact.mjs';
 // Opt-in adapter for the existing WorldKit signed soil and finite pond docs.
 // This does not install a second solver in createWorldRuntime. The caller must
@@ -35,6 +36,7 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
  f.sealInitial();
  for(const b of doc.boundaries){const a=anchors[b.id];domain.addBoundary({id:b.id,kind:b.kind,x:a.x,y:a.y,radius:a.radius,rate:b.rate*b.open,enabled:b.open>0});}
  const effects=new Whitewater(domain);
+ const spill=restPolicy==='refined-rest'?spillFlow(domain,soil):null;
  const damp=poolDrag(f,restPolicy==='refined-rest'?effects:null);
  function edit(kind,x,y,r=digRadius){
    // Preview with the same signed-field implementation; no second terrain
@@ -51,7 +53,7 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
    if(!soil[kind](x,y,r))throw Error('Authoritative terrain changed during fluid transaction');
    const i=(x-left)/cell,j=(y-bottom)/cell,reach=r/cell+2;
    f.refreshFaces(Math.max(0,Math.floor(i-reach)),Math.min(nx,Math.ceil(i+reach)),Math.max(0,Math.floor(j-reach)),Math.min(ny,Math.ceil(j+reach)));
-   rest.wake();bed.refresh();return true;
+   spill?.edit(x,y,r);rest.wake();bed.refresh();return true;
  }
  let effectTime=0;
  const api={domain,fluid:f,effects,soil,bed,restPolicy,
@@ -71,6 +73,7 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
     try{
      for(let i=0;i<steps;i++){
       if(!rest.stats.all||!closed)damp(h,WORLD_FLUID_DEFAULTS.drag,closed);
+      if(!rest.stats.all||!closed)spill?.step(h);
       rest.solve(domain,closed);
       // Keep drying wet stone and fading foam while the pressure grid sleeps.
       effectTime+=h;

@@ -4,7 +4,12 @@ import {createSectionView} from './section-view.js'
 
 import {poolSpans} from '../../water-section/v6/pixel-basin.mjs'
 export {poolSpans}
-const SWIM_REACH_CELLS=1.4
+const SWIM_REACH_CELLS=1.4, JET_INTERVAL=.42, JET_GAIN=.58
+const ENTER_SECONDS=.72, EXIT_SECONDS=.24, CONFIRM_SECONDS=.16
+const blendCurve=t=>t*t*t*(10+t*(6*t-15))
+function samePool(a,b,cell){
+ return Math.abs(a.level-b.level)<cell&&Math.abs(a.x[0]-b.x[0])<2*cell&&Math.abs(a.x[1]-b.x[1])<2*cell
+}
 // One independent optical capture per level. Limit the number of captures
 // on mobile. All remaining spans keep their existing V6 material.
 export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
@@ -26,8 +31,8 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
    Math.abs(a.x[0]-b.x[0])<cell*1.6&&Math.abs(a.x[1]-b.x[1])<cell*1.6
   for(let i=layers.length-1;i>=0;i--){
    const layer=layers[i],b=next.find(b=>matches(b,layer.basin))
-   if(b){layer.basin.level=b.level;layer.misses=0;continue}
-   if(++layer.misses<3)continue
+   if(b&&(!layer.basin.points||b.points)){layer.basin.level=b.level;layer.misses=0;continue}
+   if(++layer.misses<3||layer.blend>0)continue
    layer.section.dispose();layers.splice(i,1)
   }
   for(const candidate of next){
@@ -80,15 +85,14 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
    for(let i=layers.length-1;i>=0;i--){
     const {basin,section}=layers[i]
     if(!Number.isFinite(basin.lip))continue
-    if(view.surface?.fits?.some(q=>Math.abs(q.level-basin.level)<cell&&
-      Math.abs(q.x[0]-basin.x[0])<2*cell&&Math.abs(q.x[1]-basin.x[1])<2*cell))continue
+    if(view.surface?.fits?.some(q=>samePool(q,basin,cell)))continue
     section.dispose();layers.splice(i,1)
    }
    state.count=layers.length
    for(const q of view.surface?.fits??[]){
     if(!q.impact)continue
     const {x,speed}=q.impact
-    tap(x,q.level,(z[0]+z[1])/2,Math.min(.6,.22+speed*.09),false)
+    tap(x,q.level,(z[0]+z[1])/2,Math.min(.6,.22+speed*.09),false,q.stream)
    }
   }
   if(!xz||state.failed||!state.enabled)impacts.update()
@@ -96,21 +100,26 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
   if(!state.enabled){clear();return}
   try{
    elapsed+=dt
-   if(elapsed>=.16){elapsed=0;reconcile()}
+   if(elapsed>=CONFIRM_SECONDS){elapsed%=CONFIRM_SECONDS;reconcile()}
    state.blend=0
    let slot=0
    for(const layer of layers){
     const {section,mesh,basin,wave}=layer
-    const t=layer.blend=Math.min(1,layer.blend+dt*2.5)
-    state.blend=Math.max(state.blend,t)
     // Taper displacement to zero along all four seams.
     if(!xz)section.update(dt,0)
     const pos=mesh.geometry.attributes.position
     // Keep the original tessellation and ripple state. Refit the two
     // endpoints to the same scan as the front cap on each new snapshot.
-    const live=view.surface.optical?.find(q=>q.points&&Math.abs(q.level-basin.level)<cell&&
-     Math.abs(q.x[0]-basin.x[0])<2*cell&&Math.abs(q.x[1]-basin.x[1])<2*cell)
+    const live=view.surface.fits?.find(q=>samePool(q,basin,cell))
+    // Preserve the section and its wave phase across a brief missed
+    // reconstruction. An edited bed or overtopped lip was removed above.
+    const supported=live||(!basin.points&&!layer.misses)
+    const t=layer.blend=Math.max(0,Math.min(1,layer.blend+
+     (supported?dt/ENTER_SECONDS:-dt/EXIT_SECONDS)))
+    const blend=Math.min(1,blendCurve(t))
+    state.blend=Math.max(state.blend,blend)
     if(live){
+     basin.points=live.points
      const bankMoved=basin.x[0]!==live.x[0]||basin.x[1]!==live.x[1]
      basin.level=live.level;basin.x=live.x;basin.lip=live.lip
      if(xz){
@@ -130,18 +139,18 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
     }
     if(changed)pos.needsUpdate=true
     if(wave){
-     // Use the fitted body's exact range only once the ribbon is opaque.
-     // The fallback shell remains intact through handoff and on edits.
      const gain=Math.max(0,Math.min(strength,.8))
-     if(wave.update(dt,gain)&&t===1&&live&&live.shellEnd>live.shellFirst){
+     wave.update(dt,gain)
+     if(live&&live.shellEnd>live.shellFirst){
       view.coveredTops[slot++]=live.shellFirst
       view.coveredTops[slot++]=live.shellEnd
+      view.coveredTops[slot++]=blend
      }
     }
     // Keep the ribbon's depth bias inside the reserved clearance.
     const bias=Number.isFinite(basin.lip)?Math.min(.001,(basin.lip-basin.level)*.5):.001
     mesh.position.y=basin.level+bias
-    mesh.material.uniforms.poolBlend.value=t*t*(3-2*t)
+    mesh.material.uniforms.poolBlend.value=blend
    }
    if(xz)impacts.update()
   }catch(error){fail(error)}
@@ -153,6 +162,7 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
    view.shell.visible=false
    for(const {mesh} of layers)mesh.visible=false
    for(const {section,mesh} of layers){
+    if(!mesh.material.uniforms.poolBlend.value)continue
     mesh.visible=true
     section.render(time,{...settings,waveTime:time,waveHeight:0,
      rippleStrength:xz?0:Math.min(settings.rippleStrength??1,.65),
@@ -165,10 +175,15 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
    for(const {mesh} of layers)mesh.visible=true
   }
  }
- function tap(x,y,depth,power,impact=true){
+ function tap(x,y,depth,power,impact=true,jet=false){
   if(!state.enabled||!layers.length||version!==domain.terrainVersion)return false
   const hit=layers.find(({basin:b})=>x>=b.x[0]&&x<=b.x[1]&&Math.abs(y-b.level)<.32)
-  if(!hit)return false
+  if(!hit||hit.misses&&hit.blend===0)return false
+  // Keep the first strike. Repeated packets feed an existing wave.
+  if(jet){
+   if(f.time-hit.lastJet<JET_INTERVAL)power*=JET_GAIN
+   hit.lastJet=f.time
+  }
   impacts.emit(x,y,depth,Math.min(1,power),impact,hit.basin,hit.wave)
   const d=Math.max(z[0]+cell,Math.min(z[1]-cell,depth)),force=Math.min(1,power)*.45
   if(hit.wave)hit.wave.splash(x,d,force)

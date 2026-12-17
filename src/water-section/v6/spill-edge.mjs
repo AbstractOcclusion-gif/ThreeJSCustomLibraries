@@ -21,13 +21,13 @@ export function spillEdges(segments,cell){
 
 // Fit a slightly underestimated particle shell from above, staying on
 // the same pair of banks. Never search across the first local spill.
-const SEARCH_CELLS=.2, MAX_BANK_CELLS=1, CLEARANCE_CELLS=.04
+const SEARCH_CELLS=.2, MAX_BANK_CELLS=2, CLEARANCE_CELLS=.09
 export function fitWindow(banks,edges,span,cell){
  const reach=cell*SEARCH_CELLS,near=cell*MAX_BANK_CELLS
  const base=span.level,epsilon=cell*1e-5
  let lip=Infinity
  for(const edge of edges){
-  if(edge.y>=lip||Math.abs(edge.y-base)>reach)continue
+  if(edge.y>=lip||edge.y-base>reach||base-edge.y>cell*.75)continue
   const left=Math.abs(edge.right-span.x[0])<=near
   const right=Math.abs(edge.left-span.x[1])<=near
   if(!left&&!right)continue
@@ -44,7 +44,7 @@ export function fitWindow(banks,edges,span,cell){
 }
 
 export function visibleHead(head,lip,cell,width,unit){
- // Bound the apparent area deficit to one particle and the clearance to
- // less than a raster column. A physical excess is rejected by fitBasin.
- return Math.min(head,lip-Math.min(CLEARANCE_CELLS*cell,unit/width))
+ // Allow one outline sample of freeboard, bounded on
+ // narrow pools. Fluid above capacity still has to flow over the lip.
+ return Math.min(head,lip-Math.min(CLEARANCE_CELLS*cell,Math.max(unit/width,cell/16)))
 }
