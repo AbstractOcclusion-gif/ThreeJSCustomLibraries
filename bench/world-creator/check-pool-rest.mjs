@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {levelRestingField} from '../../src/water-section/v6/world-surface.mjs'
+import {levelRestingField,sealPinholes} from '../../src/water-section/v6/world-surface.mjs'
 import {poolSleep} from '../../src/water-section/v6/sleep.mjs'
 
 // A quiet stepped pool beneath an active stream in the same X columns.
@@ -55,3 +55,10 @@ assert.ok(samples[4*w+4]<0)
 assert.ok(samples[12*w+6]>0)
 assert.deepEqual(drops,original)
 console.log('Detached droplet converted, thin stream and particle ledger preserved')
+
+const wet=new Float32Array(100).fill(1)
+for(const k of [22,23,32,33,66,17,8])wet[k]=-1
+sealPinholes(wet,10,10,1,{left:0,top:10},{isGround:(x,y)=>x===6&&y===4})
+for(const k of [22,23,32,33])assert.ok(wet[k]>0)
+for(const k of [66,17,8])assert.equal(wet[k],-1)
+console.log('Sealed enclosed pixels, retained rock and diagonal vent')

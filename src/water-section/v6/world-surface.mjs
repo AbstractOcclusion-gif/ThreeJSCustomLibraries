@@ -13,6 +13,7 @@ export function worldSurface(domain,effects){
   const {w,h,data,threshold}=liquidField(f,4,pool)
   const field=new Float32Array(w*h)
   for(let i=0;i<field.length;i++)field[i]=data[i]-threshold
+  sealPinholes(field,w,h,f.cell/2,domain,f.soil)
   const calm=levelRestingField(field,w,h,f.cell/2,domain,f.soil,pool)
   const surface=triangulateSurface(field,w,h,2)
   surface.calm=calm
@@ -216,4 +217,31 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
   }
  }
  return calm
+}
+// Repair only pinholes completely enclosed by liquid. A dry pixel must
+// have wet boundaries on both axes, with no solid or open diagonal.
+export function sealPinholes(field,w,h,step,domain,soil){
+ const patches=[]
+ for(let j=1;j<h-1;j++)for(let i=1,k=j*w+1;i<w-1;i++,k++){
+  if(field[k]>=0||field[k-1]<0||field[k-w]<0)continue
+  let width=1,height=1
+  if(field[k+1]<0)width++
+  if(field[k+w]<0)height++
+  if(i+width>=w||j+height>=h)continue
+  let sealed=true,low=Infinity
+  for(let y=-1;y<=height&&sealed;y++)for(let x=-1;x<=width;x++){
+   const v=field[k+y*w+x]
+   if(y<0||x<0||y===height||x===width){
+    if(v<0){sealed=false;break}
+    low=Math.min(low,v)
+   }else if(soil.isGround(domain.left+(i+x)*step,domain.top-(j+y)*step)){
+    sealed=false;break
+   }
+  }
+  if(sealed)for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   const index=k+y*w+x
+   if(field[index]<0)patches.push(index,Math.max(.001,low))
+  }
+ }
+ for(let i=0;i<patches.length;i+=2)field[patches[i]]=patches[i+1]
 }

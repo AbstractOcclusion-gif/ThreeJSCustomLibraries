@@ -66,14 +66,18 @@ console.log('V6.7d cave passed',water.ledger)
 
 // Inject a small cluster into an isolated copy so the normal ledger test
 // above continues to cover authored spring and drain events only.
-const testSoil=createSoil({origin:[left,bottom],size:soil.size,cell,heightAt:createHeightProfile(doc.terrain)})
-for(const stamp of doc.digs)testSoil.dig(...stamp)
-const test=createExperimentalWorldFluid({doc,soil:testSoil,bed:createBedProfile(testSoil,top),createSoil,anchors:doc.fluidAnchors})
-const renderer=worldSurface(test.domain,test.effects)
-for(let i=0;i<180;i++)test.step(1/120)
-for(const stamp of FLUID_CAVE_STAMPS.tunnel)test.dig(...stamp)
-for(let i=0;i<1920;i++)test.step(1/120)
-const initial=renderer.surface().fits.find(q=>q.level<-2)
+function settledCave(){
+ const testSoil=createSoil({origin:[left,bottom],size:soil.size,cell,heightAt:createHeightProfile(doc.terrain)})
+ for(const stamp of doc.digs)testSoil.dig(...stamp)
+ const test=createExperimentalWorldFluid({doc,soil:testSoil,bed:createBedProfile(testSoil,top),createSoil,anchors:doc.fluidAnchors})
+ const renderer=worldSurface(test.domain,test.effects)
+ for(let i=0;i<180;i++)test.step(1/120)
+ for(const stamp of FLUID_CAVE_STAMPS.tunnel)test.dig(...stamp)
+ for(let i=0;i<1920;i++)test.step(1/120)
+ const initial=renderer.surface().fits.find(q=>q.level<-2)
+ return {test,renderer,initial}
+}
+const {test,renderer,initial}=settledCave()
 const liquid=test.fluid
 for(let n=0;n<3;n++)liquid.add(39+n*.52,25)
 liquid.rest.wake()
@@ -89,3 +93,24 @@ assert.ok(contacts>0)
 assert.equal(latest.count,initial.count+3)
 assert.ok(latest.level>initial.level&&latest.level-initial.level<.01)
 console.log('Drop contact and volume rise passed',contacts,latest.level-initial.level)
+
+// Independent authored source above an already settled lower basin.
+{
+ const {test,renderer,initial}=settledCave()
+ const jet=test.domain.addBoundary({id:'jet',kind:'source',x:2,y:-1,radius:.12,rate:.38})
+ let lost=0,hits=0,prev=initial.level,jump=0
+ for(let k=0;k<110;k++){
+  if(k===70)jet.enabled=false
+  for(let j=0;j<8;j++)test.step(1/120)
+  const s=renderer.surface(),q=s.fits?.find(q=>q.level<-2)
+  if(!q)lost++
+  else{if(q.impact)hits++;jump=Math.max(jump,Math.abs(q.level-prev));prev=q.level}
+ 
+ }
+ console.log({lost,hits,prev,jump,balance:test.balance,volume:jet.volume})
+ assert.equal(lost,0)
+ assert.ok(hits>5&&prev>initial.level&&jump<.01)
+ assert.ok(Math.abs(test.balance)<1e-8)
+ test.dig(2,-3.15,.45)
+ assert.ok(!renderer.surface().fits?.some(q=>q.receiver))
+}

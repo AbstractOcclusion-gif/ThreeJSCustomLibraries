@@ -45,7 +45,7 @@ function fitBasin(domain,bed,span,blend,old){
  const bedAt=x=>floor[Math.max(0,Math.min(floor.length-1,Math.round((x-left)/dx)-start))]
  // Predict only the contact location. Volume is admitted by the same
  // particle count as before, never by a forecast.
- let count=0,fast=0
+ let count=0,fast=0,falling=0,jetX=0,jetSpeed=0
  const now=f.time,gate=span.level+cell
  let approach=old?.approach
  if(approach&&now>approach.expires)approach=null
@@ -54,12 +54,13 @@ function fitBasin(domain,bed,span,blend,old){
   if(x<l||x>r)continue
   const down=p.vy*cell
   if(y>gate&&y<gate+cell*3&&down>.35){
+   falling++;jetX+=x;jetSpeed+=down
    const eta=(y-gate)/down,hit=x+p.vx*cell*eta
    if(eta<.28&&hit>=l&&hit<=r&&(!approach||down>=approach.speed)){
     approach={x:hit,speed:down,expires:now+eta+.18}
    }
   }
-  if(y<=gate&&y>=bedAt(x)-dx){
+  if((y<=gate||(old?.receiver&&y<gate+cell*.85&&Math.abs(down)<.55))&&y>=bedAt(x)-dx){
    count++
    if((p.vx*p.vx+p.vy*p.vy)*cell*cell>.35**2)fast++
   }
@@ -69,11 +70,19 @@ function fitBasin(domain,bed,span,blend,old){
  const area=count*unit
  const delta=count-(old?.count??count)
  const localBurst=approach&&fast<=Math.max(3,count*.1)
- const small=old?.locked&&Math.abs(count-old.base)<=3&&(fast<=3||!!localBurst)
- const impact=small&&delta>0&&approach?{x:approach.x,speed:approach.speed}:null
+ // A sustained jet can add many particles while the bed remains calm.
+ // Keep a short tail between packets. A drain or terrain edit releases it.
+ const previous=old?.lastJet??-Infinity
+ const lastJet=falling>=2?now:previous
+ const stream=!!old?.locked&&now-lastJet<1.1&&fast<count*.65&&delta>=-10
+ const receiver=stream||!!(old?.receiver&&fast<=3&&Math.abs(delta)<=2)
+ const small=old?.locked&&(receiver||(Math.abs(count-old.base)<=3&&(fast<=3||!!localBurst)))
+ const due=now-(old?.lastHit??-Infinity)>=.16
+ const hit=falling?{x:jetX/falling,speed:jetSpeed/falling}:approach
+ const impact=small&&due&&delta>0&&hit?{x:hit.x,speed:hit.speed}:null
+ const lastHit=impact?now:old?.lastHit
+ const column=falling?jetX/falling:old?.column
  if(impact)approach=null
- // Ease the small physical rise over several snapshots. A larger exchange
- // returns immediately to normal reconstruction.
  const dt=Math.max(0,now-(old?.time??now))
  let shown=area
  if(small&&!(f.remoteRest??f.rest.stats).all){
@@ -103,7 +112,7 @@ function fitBasin(domain,bed,span,blend,old){
  }
  points.push([b,level])
  if(points.length<3)return
- return {x:[a,b],level,bedAt,points,area,l,r,source:span,count,fast,shown,approach,impact,small,time:now}
+ return {x:[a,b],level,bedAt,points,area,l,r,source:span,count,fast,shown,receiver,column,lastJet,lastHit,stream,approach,impact,small,time:now}
 }
 
 // Use the nearest raster bed below downward-facing wet edges. Apply
@@ -170,13 +179,17 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
  for(const track of tracks){
   const q=track.fit
   if(!q?.locked)continue
-  const overlaps=s=>s.x[0]<q.x[1]&&s.x[1]>q.x[0]&&Math.abs(s.level-q.level)<f.cell
+  const overlaps=s=>s.x[0]<q.x[1]&&s.x[1]>q.x[0]&&Math.abs(s.level-q.level)<f.cell*(q.receiver?2.3:1)
   const visible=spans.some(s=>overlaps(s)&&s.x[1]-s.x[0]>.75*(q.x[1]-q.x[0]))
-  if(!visible&&now-track.seen>.4)continue
-  const candidate=fitBasin(domain,bed,q.source,1,q)
+  // Move the scan window up with a filling pool, without moving the
+  // physical boundary or adding any predicted water to the ledger.
+  const source=q.level>q.source.level-f.cell*.22?
+   {x:q.x,level:q.level+f.cell*.38,bedAt:q.bedAt}:q.source
+  const candidate=fitBasin(domain,bed,source,1,q)
+  if(!visible&&now-track.seen>.4&&!candidate?.receiver)continue
   if(!candidate?.small)continue
   for(let i=spans.length-1;i>=0;i--)if(overlaps(spans[i]))spans.splice(i,1)
-  spans.push({...q.source,held:candidate,seen:visible?now:track.seen})
+  spans.push({...source,held:candidate,seen:visible||candidate.receiver?now:track.seen})
  }
  cache.tracks=[]
  if(!spans.length)return movingBed(surface,domain,bed)
@@ -201,7 +214,10 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
    const x=left+i*step,bottom=fit.bedAt(x)
    for(let j=Math.max(0,Math.floor((top-span.level)/step)-2);j<h&&top-j*step>=bottom-step;j++){
     const k=j*w+i,y=top-j*step
-    remaining[k]=-1
+    // Keep an incoming column down to the contact plane, while clearing
+    // the noisy particle skin elsewhere.
+    const underJet=fit.stream&&Math.abs(x-fit.column)<f.cell
+    if(!underJet||y<fit.level-step)remaining[k]=-1
     field[k]=x<fit.x[0]||x>fit.x[1]?-1:Math.min(fit.level-y,y-bottom)/step
    }
   }
