@@ -1,0 +1,64 @@
+import InlineSolver from './fluid-thread.js?worker&inline'
+import {fluidClient} from './fluid-client.js'
+import {creatorTemporal} from './temporal.js'
+
+export function spawnCreatorWorker(){
+ return new InlineSolver()
+}
+
+// The controller is attached to a single Creator instance. Non-fluid
+// documents always take the normal direct render path.
+export function waterPerformance(view,report,restart){
+ const box=document.createElement('div')
+ box.style.cssText='display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0'
+ box.innerHTML='<label><input type="checkbox" checked> Worker · resets cave</label><label><input type="checkbox" checked> Temporal + adaptive</label><small aria-live="off"></small>'
+ document.getElementById('fluid-tools').append(box)
+ const [thread,temporal]=box.querySelectorAll('input'),meter=box.querySelector('small')
+ let client,fluid,frames=0,stamp=0,scale=1,pass
+ const renderer=view.renderer
+ const supported=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')
+ if(!supported){temporal.disabled=true;temporal.checked=false;temporal.parentElement.title='Floating point render targets unavailable'}
+ thread.onchange=restart
+ temporal.onchange=release
+ function release(){pass?.dispose();pass=null;scale=1}
+ function close(){
+  client?.close();client=null;release()
+  if(fluid)delete fluid.temporalRender
+  fluid=null
+ }
+ function render(scene,camera,dt){
+  if(temporal.checked&&!renderer.getRenderTarget()&&!renderer.xr.isPresenting){
+   try{
+    pass??=creatorTemporal(renderer)
+    scale=pass.render(scene,camera,fluid.domain,dt)
+    return
+   }catch(error){
+    console.warn(error);release();temporal.checked=false
+    report('Temporal rendering unavailable. Using direct rendering.')
+   }
+  }
+  renderer.render(scene,camera)
+ }
+ function attach(runtime,doc){
+  close()
+  fluid=runtime.experimentalFluid
+  if(!fluid)return
+  frames=0;stamp=performance.now();meter.textContent='Starting water…'
+  fluid.temporalRender=render
+  if(thread.checked){
+   try{client=fluidClient(runtime,doc,()=>view.reshape(),report,spawnCreatorWorker)}
+   catch(error){console.warn(error);thread.checked=false;report('Worker unavailable. Using the main thread.')}
+  }
+ }
+ function frame(){
+  if(!fluid)return
+  client?.flush()
+  if(client&&!client.active)thread.checked=false
+  const now=performance.now()
+  frames++
+  if(now-stamp<600)return
+  meter.textContent=Math.round(1000*frames/(now-stamp))+' FPS · '+(client?.active?'worker':'main')+' · '+(pass?'temporal '+Math.round(scale*100)+'%':'direct')
+  stamp=now;frames=0
+ }
+ return {close,frame,attach,get asyncEdits(){return !!client?.active}}
+}

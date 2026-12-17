@@ -49,6 +49,8 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
  }
  const api={domain,fluid:f,effects,soil,bed,
    dig:(x,y,r)=>edit('dig',x,y,r),fill:(x,y,r)=>edit('fill',x,y,r),
+      setBoundaryOpen(id,open){const authored=doc.boundaries.find(b=>b.id===id),b=domain.boundaries.get(id);if(!authored||!b)throw Error('Unknown fluid boundary '+id);b.rate=authored.rate;b.enabled=!!open;b.carry=0;return b.enabled;},
+      splash(x,y,strength=1){if(![x,y,strength].every(Number.isFinite)||strength<=0)return false;const d=domain,[gx,gy]=d.toGrid(x,y),radius=2.2,kick=1.6/f.cell;let touched=false;for(const p of f.particles){const dx=p.x-gx,dy=p.y-gy,r=Math.hypot(dx,dy);if(r>=radius)continue;const w=(1-r/radius)*Math.min(strength,3);p.vx+=dx/Math.max(r,.35)*kick*w;p.vy-=kick*w;touched=true;}if(touched){f.rest.wake();effects.rebuild();effects.deposit(gx,gy,radius,Math.min(strength,1));}return touched;},
    step(dt=fixed){
     if(!Number.isFinite(dt)||dt<=0||dt>1/30)throw Error('Invalid fluid timestep');
     const steps=Math.ceil(dt/fixed),h=dt/steps;

@@ -47,7 +47,7 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
     // second time if effects are already advanced by a different consumer.
     stepEffects(dt){if(disposed)return;effects.step(dt);if(onImpact&&effects.serial!==lastSpraySerial){lastSpraySerial=effects.serial;const p=effects.spray.at(-1);if(p){const [x,y]=domain.toWorld(p.x,p.y);onImpact({x,y,z:p.z});}}},
     update(dt){if(disposed)return;if(!Number.isFinite(dt)||dt<0)throw Error('Invalid view dt');clock+=dt;causticMaterial.uniforms.clock.value=clock;elapsed+=dt;const f=domain.fluid;
-      const hz=f.rest?.stats.all?Math.min(sleepingRefreshHz,look.refreshHz):look.refreshHz;
+      const hz=(f.remoteRest??f.rest?.stats)?.all?Math.min(sleepingRefreshHz,look.refreshHz):look.refreshHz;
       const due=elapsed>=1/hz&&(!v6||sampledAt!==f.time||elapsed===Infinity);
       if(due)refresh();
       if(due||!v6)updateSpray();
