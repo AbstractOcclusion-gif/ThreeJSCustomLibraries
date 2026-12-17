@@ -183,6 +183,8 @@ function movingBed(mesh,domain,bed){
  return mesh
 }
 
+// Seconds for a fitted basin to take over from the shell under the eased policy.
+const FIT_EASE=1.2
 // Substitute only closed, single-bed basins. Keep all other V6 contours.
 export function pixelBasins(surface,domain,soil,cache,triangulate){
  if(!soil.outline||!domain.fluid.particles.length)return surface
@@ -227,7 +229,9 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
   const track={x:span.x,level:span.level,start,version:domain.terrainVersion,seen:span.seen??now}
   cache.tracks.push(track)
   const settled=(f.remoteRest??f.rest.stats).all
-  const duration=.62
+  // The shell cannot hold the thin wedges at the banks, so it stands a
+  // little above the fitted level. A slower hand-over reads as settling.
+  const duration=eased?FIT_EASE:.62
   const t=settled&&!old?1:Math.min(1,Math.max(0,(now-start)/duration))
   if(t===1)track.start=Math.min(start,now-duration)
   const fit=span.held??fitBasin(domain,bed,span,t*t*t*(10+t*(6*t-15)),old?.fit)

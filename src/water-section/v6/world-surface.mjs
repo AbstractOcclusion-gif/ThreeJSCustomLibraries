@@ -118,6 +118,8 @@ export function worldSurface(domain,effects){
 const FAST_QUIET=.025,FAST_LIMIT=.06
 // Seconds for levelling to fade in or out when a stream joins or leaves a pool.
 const LEVEL_EASE=.25
+// Samples above a pool's head that still count as its own surface chop.
+const SURFACE_BAND=1
 export function levelRestingField(field,w,h,step,domain,soil,cache={}){
  const f=domain.fluid,size=w*h
  // Flood the wet field rather than grouping X columns. Pools separated
@@ -219,6 +221,27 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
   if(!g){g={anchor:head,sum:0,n:0};groups.push(g)}
   g.sum+=r.sum;g.n+=r.n;r.group=g
  }
+ // The eased policy judges a pool by the water under its own surface, so a
+ // stream that joins or leaves the connected region cannot swing the verdict.
+ // shortcut: stacked pools in one column, only the longest gets its own body.
+ if(eased){
+  if(cache.runAt?.length!==w)cache.runAt=new Int32Array(w)
+  const runAt=cache.runAt
+  runAt.fill(-1)
+  for(let n=0;n<runs.length;n++){
+   const r=runs[n]
+   r.body={n:0,energy:0,fast:0}
+   if(r.n<3)continue
+   for(let i=r.first;i<r.first+r.n;i++)if(runAt[i]<0)runAt[i]=n
+  }
+  for(const p of f.particles){
+   const i=Math.round(p.x*2),j=p.y*2,r=runs[runAt[i]]
+   if(!r||j<r.sum/r.n-SURFACE_BAND||regions[labels[Math.round(j)*w+i]]!==r.region)continue
+   const v2=(p.vx*p.vx+p.vy*p.vy)*f.cell*f.cell
+   r.body.n++;r.body.energy+=Math.min(.36,v2)
+   if(v2>.6**2)r.body.fast++
+  }
+ }
  // Longest span sets the level across thin, poorly sampled shorelines.
  const claimed=new Uint8Array(field.length)
  const rock=(i,j)=>soil.isGround(domain.left+i*step,domain.top-j*step)
@@ -227,12 +250,13 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
   const y=r.group.sum/r.group.n,lo=Math.floor(y),hi=lo+1
   if(hi>=h-1||claimed[lo*w+r.first])continue
   // Ease small residual waves into a common head before the optical handoff.
-  const speed=Math.sqrt(r.region.energy/Math.max(1,r.region.n))
+  const stats=eased&&r.body.n>=8?r.body:r.region
+  const speed=Math.sqrt(stats.energy/Math.max(1,stats.n))
   const t=r.region.quiet?1:Math.max(0,Math.min(.95,(.32-speed)/(.32-.145)))
   // The fast share used to switch levelling on and off in one frame.
   // Fade between the two existing limits instead, for this policy only.
   const steady=r.region.quiet||!eased?1:
-   Math.max(0,Math.min(1,(FAST_LIMIT-r.region.fast/r.region.n)/(FAST_LIMIT-FAST_QUIET)))
+   Math.max(0,Math.min(1,(FAST_LIMIT-stats.fast/stats.n)/(FAST_LIMIT-FAST_QUIET)))
   const target=t*t*(3-2*t)*steady*steady*(3-2*steady)
   let weight=target
   function flatten(i){

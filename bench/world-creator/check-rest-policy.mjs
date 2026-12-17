@@ -27,15 +27,18 @@ function replay(fluidRest){
   }
   return NaN
  }
- let drawn
- // Largest change of the drawn level between two display frames.
+ let drawn,travel
+ // Largest change of the drawn level between two display frames, and the
+ // total distance the level travels up and down.
  function watch(seconds,from=0){
   let worst=0
+  travel=0
   for(let k=1;k<=seconds*120;k++){
    w.step(1/120)
    if(k%FRAME)continue
    const s=view.surface(),y=crossing(s.field,s.width,s.height,POND.centre)
    if(k>from*120&&Number.isFinite(y-drawn))worst=Math.max(worst,Math.abs(y-drawn))
+   if(Number.isFinite(y-drawn))travel+=Math.abs(y-drawn)
    if(Number.isFinite(y))drawn=y
   }
   return worst
@@ -43,7 +46,9 @@ function replay(fluidRest){
  for(let k=0;k<180;k++)w.step(1/120)
  for(const stamp of FLUID_CAVE_STAMPS.tunnel)w.dig(...stamp)
  // Skip the first 6 s: the surge itself moves faster than any handoff.
- const calming=watch(18,6)
+ // Travel is summed from 4.5 s, once the pond has taken the surge.
+ watch(4.5)
+ const calming=watch(13.5,1.5),settleTravel=travel
  // Reference: the level at which the open cave holds the pond's ledger area.
  let pond=0
  for(const p of f.particles)if(top-p.y*cell<POND.below)pond++
@@ -56,7 +61,7 @@ function replay(fluidRest){
  // Volume-thresholded particle shell, before levelling and basin fitting.
  const raw=liquidField(f,4,{}),shell=[]
  for(let x=POND.x[0];x<=POND.x[1]+1e-9;x+=.2)shell.push(crossing(raw.data,raw.w,raw.h,x,raw.threshold))
- const result={policy:w.restPolicy,slept:f.rest.stats.all,calming,
+ const result={policy:w.restPolicy,slept:f.rest.stats.all,calming,settleTravel,
   fitError:drawn-reference,shellError:shell.reduce((a,b)=>a+b,0)/shell.length-reference}
  assert.ok(w.dig(...FAR_DIG))
  result.farDig=watch(3)
@@ -67,7 +72,7 @@ function replay(fluidRest){
 }
 const legacy=replay(),refined=replay('refined-rest')
 const mm=v=>Math.round(v*1000)
-for(const r of [legacy,refined])console.log(r.policy,{slept:r.slept,calmingMm:mm(r.calming),fitErrorMm:mm(r.fitError),
+for(const r of [legacy,refined])console.log(r.policy,{slept:r.slept,calmingMm:mm(r.calming),settleTravelMm:mm(r.settleTravel),fitErrorMm:mm(r.fitError),
  shellErrorMm:mm(r.shellError),farDigMm:mm(r.farDig),drainMm:mm(r.drain),balance:r.balance})
 // The default stays the documented baseline, defects included.
 assert.equal(legacy.policy,'legacy')
@@ -81,6 +86,9 @@ for(const r of [legacy,refined]){
 }
 assert.ok(refined.shellError<.03)
 assert.ok(refined.calming<.025)
+// Judged by the whole connected region, the level swung each time the stream
+// joined or left the pond: 292 mm of travel here. Judged by its own body, 166.
+assert.ok(refined.settleTravel<.2)
 assert.ok(refined.farDig<.002)
 assert.ok(refined.drain<.02)
 const unknown=createFluidCaveCourse()
