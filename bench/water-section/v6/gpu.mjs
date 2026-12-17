@@ -19,6 +19,12 @@ uniform vec4 rings[4],bounds[4];
 uniform vec3 waveParams;
 uniform sampler2D damp,swell;
 uniform vec3 tuning;
+// Velocity is encoded as two byte steps per cell/s. Suppress the
+// quantisation floor and restore full wave height in moving water.
+float waveEnergy(vec2 packedSpeed){
+ float speed=length(packedSpeed*255.-128.)*.5*waveParams.y;
+ return smoothstep(.045,.65,speed);
+}
 vec3 waterWave(vec3 p){
  return (texture(swell,p.xz).rgb*255.-128.)/vec3(3000.,360.,360.);
 }
@@ -63,7 +69,11 @@ void main(){
   if(tuning.y>0.&&q>.035&&q<1.){
    vec3 dy=vec3(0.,d.y,0.);
    float rise=max(0.,rho(p+dy)-rho(p-dy));
-   q+=waterWave(p).x*tuning.y*rise/(2.*waveParams.y);
+   if(rise>0.){
+    vec2 uv=(p.xy*dim.xy-.5)/(dim.xy-1.);
+    float energy=waveEnergy(texture(motion,uv).rg);
+    q+=waterWave(p).x*tuning.y*energy*rise/(2.*waveParams.y);
+   }
   }
   float a=smoothstep(style.x-.19,style.x+.19,q);
   if(a>0.&&sum==0.)hit=p;
@@ -91,10 +101,14 @@ void main(){
  }
  vec3 N=normalize(vec3(-g.xy,.29-g.z*.28));
  float top=smoothstep(.22,.86,-N.y);
- float agitation=clamp(length(light.rg*255.-128.)*waveParams.y*.26+fx.a+.45*fx.r,0.,1.);
+ float energy=waveEnergy(light.rg);
+ float agitation=clamp(energy+fx.a+.45*fx.r,0.,1.);
+ // Suppress particle-scale highlights on quiet, upward-facing patches.
+ N.x*=1.-.78*tuning.x*top*(1.-agitation);
+ N=normalize(N);
  vec3 waves=vec3(0.);
  if(tuning.y>0.&&top>0.){
-  waves=waterWave(hit)*tuning.y*top*(.77+.68*agitation);
+  waves=waterWave(hit)*tuning.y*top*agitation*(.86+.44*energy);
   N=normalize(N+vec3(-waves.y,0.,waves.z));
  }
  vec3 V=normalize(vec3(-slope*phase.z,1.));
@@ -110,8 +124,8 @@ void main(){
    float radius=length(radial),q=radius-ring.z;
    if(abs(q+.09)>.34)continue;
    float pulse=ring.w*cos(24.*q)*exp(-25.*(q+.065)*(q+.065));
-   crest+=pulse;
-   N.xz+=.44*pulse*radial/max(.03,radius);
+   crest+=pulse*smoothstep(.18,.75,-N.y);
+   N.xz+=.32*pulse*radial/max(.03,radius);
   }
   N=normalize(N);
  }
@@ -149,9 +163,9 @@ void main(){
  }
  c+=vec3(.16,.27,.25)*edge*sky+vec3(.17,0.,-.09)*fx.b;
  c=mix(c,vec3(.79,.98,1.),edge*(.44*fresnel+.26*pow(sky,12.)));
- c=mix(c,vec3(.86,.99,1.),min(.95,fx.r*style.z*(.32+.68*edge)+fx.g*.3+fx.a*.18));
+ c=mix(c,vec3(.86,.99,1.),min(.95,fx.r*style.z*(.32+.68*edge)+fx.g*.3+fx.a*.1));
  if(style.w>.5&&min(fract(hit.x*dim.x),fract(hit.y*dim.y))<.12)c+=.13;
- c+=vec3(.46,.51,.48)*crest*edge;
+ c+=vec3(.24,.29,.27)*crest*edge;
  c=mix(color.rgb,c,cover);
  color=vec4(c,cover);
 }`
@@ -287,7 +301,7 @@ export function waterGPU(surface){
   gl.uniform3f(at('waveParams'),look.rings.length,step,f.thickness)
   for(let i=0;i<look.rings.length;i++){
    const r=look.rings[i],age=e.time-r.start
-   gl.uniform4f(at('rings['+i+']'),r.x,r.z,age*1.95,r.power*Math.exp(-age*1.65))
+   gl.uniform4f(at('rings['+i+']'),r.x,r.z,age*1.95,r.power*Math.exp(-age*2.45))
    gl.uniform4f(at('bounds['+i+']'),r.left,r.right,8-r.y,0)
   }
   gl.uniform4f(at('mapping'),...origin,...delta)
