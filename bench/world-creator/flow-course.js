@@ -28,6 +28,15 @@ export function createFlowCourse(mode='steady',rate=.4){
    {id:'shallow',kind:'basin',x:[2.6,3.4],level:-.8}]
   doc.fluidAnchors.drain={x:-3,y:-.88,radius:.34}
  }
- for(const b of doc.boundaries){b.open=atRim||mode==='puddles'?0:1;b.rate=rate}
+ if(mode==='pockets'){
+  // Two flat shelves and a 40 cm notch beneath a centred emitter.
+  doc.terrain=[[-6,1.8],[-5,1.8],[-4,-.4],[-.6,-.4],[-.2,-1],[.2,-1],[.6,-.4],[4,-.4],[5,1.8],[6,1.8]]
+  doc.water=[{id:'reservoir',kind:'basin',x:[-.2,.2],level:-.9},
+   {id:'left',kind:'basin',x:[-3.4,-2.6],level:-.2},
+   {id:'right',kind:'basin',x:[2.8,3.2],level:-.3}]
+  doc.fluidAnchors={spring:{x:0,y:2.6,radius:.1},drain:{x:0,y:-.88,radius:.2}}
+ }
+ const closed=atRim||mode==='puddles'||mode==='pockets'
+ for(const b of doc.boundaries){b.open=closed?0:1;b.rate=rate}
  return doc
 }

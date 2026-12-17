@@ -1,9 +1,11 @@
+import {bedSupport} from './support.mjs'
 // Merge occupied columns across short gaps. Stacked pools share one wake
 // group. A four-column dry buffer keeps pressure and particle stencils apart.
 export function poolSleep(f,{settleContacts=false}={}){
  // Track drift per particle so a remote waterfall cannot reset the
  // contact timer of a hydraulically isolated group.
  let anchors=new WeakMap()
+ const supported=bedSupport(f),previous=new Uint8Array(f.nx)
  const stillFor=new Float64Array(f.nx)
  function contactAge(p,speed2){
   let ref=anchors.get(p)
@@ -20,7 +22,8 @@ export function poolSleep(f,{settleContacts=false}={}){
  function wake(){
   anchors=new WeakMap();all=false;age.fill(0);asleep.fill(0);regions=sleeping=resting=0
  }
- function classify(){
+ function classify(domain){
+  previous.set(asleep)
   count.fill(0);peak.fill(0);stillFor.fill(Infinity);asleep.fill(0)
   for(const p of f.particles){
    const x=Math.floor(p.x)
@@ -40,7 +43,11 @@ export function poolSleep(f,{settleContacts=false}={}){
    age.fill(quiet,x,end+1)
    stillFor.fill(held,x,end+1)
    if(quiet>=.5||(settleContacts&&held>=.55)){
-    asleep.fill(1,x,end+1);resting+=n;sleeping++
+    let unchanged=true
+    for(let i=x;i<=end;i++)if(!previous[i])unchanged=false
+    if(unchanged||supported(domain,x,end+1)){
+     asleep.fill(1,x,end+1);resting+=n;sleeping++
+    }
    }
    x=end+1
   }
@@ -58,7 +65,7 @@ export function poolSleep(f,{settleContacts=false}={}){
    domain.step();return
   }
   if(!all){
-   classify()
+   classify(domain)
    if(settleContacts&&sleeping)for(const p of f.particles){
     if(asleep[Math.floor(p.x)])p.vx=p.vy=0
    }

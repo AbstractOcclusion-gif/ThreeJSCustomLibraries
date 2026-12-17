@@ -77,3 +77,21 @@ for(let tick=0;tick<120;tick++)water.step()
 assert.ok(f.particles.some(p=>p.y>25.5))
 assert.equal(water.balance,0)
 console.log('Three separate puddles, stable sleep and excavation passed')
+
+// Inspect the ledger particles, independently of the visible film.
+// Two drops used to freeze 198 mm above the floor in this notch.
+{
+ const {water,f}=trial(-1,true)
+ for(const x of [29.75,30.25])assert.ok(f.add(x,20.25))
+ f.sealInitial();water.effects.rebuild()
+ for(let tick=0;tick<600&&!f.rest.stats.all;tick++)water.step()
+ assert.ok(f.rest.stats.all)
+ const gaps=f.particles.map(p=>5-p.y*f.cell)
+ assert.ok(gaps.every(d=>d>0&&d<=.035))
+ assert.ok(water.dig(0,-1,.54))
+ assert.ok(!f.rest.stats.all)
+ for(let tick=0;tick<180;tick++)water.step()
+ assert.ok(f.particles.every(p=>p.y>26))
+ assert.equal(water.balance,0)
+ console.log('Pocket centre clearance in mm',gaps.map(d=>Math.round(d*1000)))
+}
