@@ -1,5 +1,6 @@
 import {relaxFreeSurface} from './free-surface.mjs'
-import {pixelBasins} from './pixel-basin.mjs'
+import {flatPuddles} from './puddles.mjs'
+import {pixelBasins,rasterBed} from './pixel-basin.mjs'
 import {liquidField} from './volume.mjs'
 import {waveMap} from './surface-wave.mjs'
 import {triangulateSurface,extrudeSurface} from '../experimental-fluid/surface.js'
@@ -11,7 +12,9 @@ export function worldSurface(domain,effects){
  const dimensions={left:domain.left,top:domain.top,cell:f.cell,thickness:f.thickness}
  const half=f.thickness/2
  function surface(){
-  const {w,h,data,threshold}=liquidField(f,4,pool)
+  const shallow=f.restPolicy==='refined-rest'&&domain.particleIndex&&f.soil.outline?
+   flatPuddles(domain,rasterBed(domain,f.soil,pool),pool):null
+  const {w,h,data,threshold}=liquidField(f,4,pool,shallow?.owned.size?shallow.owned:null)
   const field=new Float32Array(w*h)
   for(let i=0;i<field.length;i++)field[i]=data[i]-threshold
   sealPinholes(field,w,h,f.cell/2,domain,f.soil)
@@ -19,7 +22,7 @@ export function worldSurface(domain,effects){
   if(!(f.remoteRest??f.rest.stats).all)relaxFreeSurface(field,w,h,f.cell/2,domain,f.soil,pool,calm)
   const surface=triangulateSurface(field,w,h,2)
   surface.calm=calm
-  const result=pixelBasins(surface,domain,f.soil,pool,triangulateSurface)
+  const result=pixelBasins(surface,domain,f.soil,pool,triangulateSurface,shallow)
   result.beads=pool.beads
   return result
  }
@@ -71,18 +74,22 @@ export function worldSurface(domain,effects){
   // Share endpoint normals across moving contour segments. Pixel-fitted
   // banks retain exact planes. Never average across a sharp reversal.
   const sums=new Map()
-  function addNormal(x,y,nx,ny){
+  // Thin patches follow the particles directly. Displacing both their
+  // bed and surface with the moving wave can lift them off the floor.
+  const movingEnd=s.puddleStart??dynamicEnd
+  function addNormal(x,y,nx,ny,move){
    const key=Math.round(x*65536)+Math.round(y*65536)*(f.nx+1)*65536
    const n=sums.get(key)
    if(n){n.x+=nx;n.y+=ny}
-   else sums.set(key,{x:nx,y:ny,strength:still?0:motion(x,y)})
+   else sums.set(key,{x:nx,y:ny,strength:move?motion(x,y):0})
   }
   for(let i=0;i<dynamicEnd;i+=4){
    const x=s.edges[i],y=s.edges[i+1],a=s.edges[i+2],b=s.edges[i+3]
    const length=Math.hypot(a-x,b-y)
    if(length<1e-8)continue
    const nx=(b-y)/length,ny=(a-x)/length
-   addNormal(x,y,nx,ny);addNormal(a,b,nx,ny)
+   const move=!still&&i<movingEnd
+   addNormal(x,y,nx,ny,move);addNormal(a,b,nx,ny,move)
   }
   function smooth(x,y,nx,ny){
    const n=sums.get(Math.round(x*65536)+Math.round(y*65536)*(f.nx+1)*65536)

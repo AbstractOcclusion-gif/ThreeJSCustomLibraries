@@ -1,6 +1,6 @@
 // Display density in XY grid units, sampled across physical depth. No changes
 // to the projected particle ledger. Resting particles occupy every slice.
-export function liquidField(f,layers=16,pool={}){
+export function liquidField(f,layers=16,pool={},excluded=null){
  const detail=2,w=f.nx*detail+1,h=f.ny*detail+1,size=w*h
  if(pool.data?.length!==size*layers||pool.weights?.length!==layers){
   pool.data=new Float32Array(size*layers)
@@ -19,9 +19,12 @@ export function liquidField(f,layers=16,pool={}){
  }
  const {data,weights,bins,phaseY,base,cosine,sine}=pool
  data.fill(0);base.fill(0);cosine.fill(0);sine.fill(0);bins.fill(0)
+ const count=f.particles.length-(excluded?.size??0)
+ const target=excluded?.size?count*f.unit:f.volume
  let speedSum=0
  const radius=1.28*detail,normalization=3*detail*detail/(Math.PI*radius*radius*f.ppc)
  for(const p of f.particles){
+  if(excluded?.has(p))continue
   const x=p.x*detail,y=p.y*detail
   const speed=Math.hypot(p.vx,p.vy)*f.cell
   speedSum+=speed*speed
@@ -58,7 +61,7 @@ export function liquidField(f,layers=16,pool={}){
    base[k]*=gain;cosine[k]*=gain;sine[k]*=gain
   }
  }
- const quiet=Math.max(0,1-speedSum/(Math.max(1,f.particles.length)*.12**2))
+ const quiet=Math.max(0,1-speedSum/(Math.max(1,count)*.12**2))
  if(quiet)calmSurface(base,w,h,pool.top,f.soil,step,quiet*quiet*(3-2*quiet))
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
   const index=i+j*w,solid=!base[index]||onRock(f.soil,i,j,step)
@@ -75,7 +78,7 @@ export function liquidField(f,layers=16,pool={}){
  for(let n=0;n<10;n++){
   threshold=(low+high)*.5;filled=0
   for(let i=1;i<=256;i++)filled+=bins[i]*Math.min(1,Math.max(0,(i/256-threshold)*3+.5))
-  if(filled*unit>f.volume)low=threshold
+  if(filled*unit>target)low=threshold
   else high=threshold
  }
  return {w,h,data,layers,step,threshold,volume:filled*step*step*f.thickness/layers}

@@ -21,6 +21,13 @@ export function createFlowCourse(mode='steady',rate=.4){
  }
  doc.fluidAnchors={spring:{x:-2.95,y:2.6,radius:.12},
   drain:cascade?{x:3,y:-2.15,radius:.32}:{x:-.75,y:-.62,radius:.34}}
- for(const b of doc.boundaries){b.open=atRim?0:1;b.rate=rate}
+ if(mode==='puddles'){
+  doc.terrain=[[-6,1.8],[-5,1.8],[-4.4,-.96],[4.4,-.96],[5,1.8],[6,1.8]]
+  doc.water=[{id:'reservoir',kind:'basin',x:[-3.2,-2.79],level:-.8},
+   {id:'film',kind:'basin',x:[-.3,.3],level:-.8},
+   {id:'shallow',kind:'basin',x:[2.6,3.4],level:-.8}]
+  doc.fluidAnchors.drain={x:-3,y:-.88,radius:.34}
+ }
+ for(const b of doc.boundaries){b.open=atRim||mode==='puddles'?0:1;b.rate=rate}
  return doc
 }

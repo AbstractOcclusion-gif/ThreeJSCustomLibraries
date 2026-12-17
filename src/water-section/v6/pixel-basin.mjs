@@ -1,7 +1,8 @@
+import {appendPuddles} from './puddles.mjs'
 import {spillEdges,fitWindow,visibleHead} from './spill-edge.mjs'
 // Fixed world-space pixels, independent of screen resolution and camera.
 // Sample the very same segments that form the visible terrain side walls.
-function rasterBed(domain,soil,cache){
+export function rasterBed(domain,soil,cache){
  const {cell,nx}=domain.fluid,dx=cell/16
  if(cache.bed?.version===soil.version&&cache.bed.soil===soil)return cache.bed
  const columns=Array.from({length:nx*16+1},()=>[])
@@ -34,7 +35,7 @@ function bedKey(bed,domain,l,r,level){
 // threshold. Require sustained motion for two packet intervals at nominal
 // flow, but release violent motion, drainage and capacity failures at once.
 const ACTIVE_SHARE=.65, BREAK_SHARE=.85, BURST_SECONDS=.1, LOCAL_SHARE=.1
-function fitBasin(domain,bed,span,blend,old){
+function fitBasin(domain,bed,span,blend,old,excluded){
  const {left,top,fluid:f}=domain,{columns,segments,dx}=bed
  const {cell,thickness}=f,seed=(span.x[0]+span.x[1])/2
  function banks(y){
@@ -69,6 +70,7 @@ function fitBasin(domain,bed,span,blend,old){
  let approach=old?.approach
  if(approach&&now>approach.expires)approach=null
  for(const p of f.particles){
+  if(excluded?.has(p))continue
   const x=left+p.x*cell,y=top-p.y*cell
   if(x<l||x>r)continue
   const down=p.vy*cell
@@ -214,7 +216,8 @@ function fitEase(elapsed,duration){
  return t*t*t*(10+t*(6*t-15))
 }
 // Substitute only closed, single-bed basins. Keep all other V6 contours.
-export function pixelBasins(surface,domain,soil,cache,triangulate){
+export function pixelBasins(surface,domain,soil,cache,triangulate,shallow){
+ const puddles=shallow?.strips,excluded=puddles?.length?shallow.owned:null
  if(!soil.outline||!domain.fluid.particles.length)return surface
  const spans=poolSpans(surface,domain,soil)
 
@@ -241,7 +244,7 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
   // physical boundary or adding any predicted water to the ledger.
   const source=q.locked&&q.level>q.source.level-f.cell*.22?
    {x:q.x,level:Math.min(q.level+f.cell*.38,q.lip??Infinity),bedAt:q.bedAt}:q.source
-  const candidate=fitBasin(domain,bed,source,q.locked?1:fitEase(now-track.start,FIT_EASE),q)
+  const candidate=fitBasin(domain,bed,source,q.locked?1:fitEase(now-track.start,FIT_EASE),q,excluded)
   if(!visible&&now-track.seen>.4&&!candidate?.receiver)continue
   // A local draw can briefly split the calm mask before the first
   // impact. Bridge just that sample if the missing water was metered.
@@ -253,8 +256,7 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
   spans.push({...source,held:candidate,seen:visible||candidate.receiver?now:track.seen})
  }
  cache.tracks=[]
- if(!spans.length)return movingBed(surface,domain,bed)
- const remaining=field.slice()
+ const remaining=spans.length?field.slice():null
  for(const span of spans){
   const old=tracks.find(t=>t.version===domain.terrainVersion&&
     t.x[0]<span.x[1]&&t.x[1]>span.x[0]&&Math.abs(t.level-span.level)<f.cell)
@@ -267,7 +269,7 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
   const duration=eased?FIT_EASE:.62
   const t=settled&&!old?1:Math.min(1,Math.max(0,(now-start)/duration))
   if(t===1)track.start=Math.min(start,now-duration)
-  const fit=span.held??fitBasin(domain,bed,span,fitEase(t,1),old?.fit)
+  const fit=span.held??fitBasin(domain,bed,span,fitEase(t,1),old?.fit,excluded)
   if(!fit||fits.some(q=>q.r>fit.l&&q.l<fit.r&&Math.abs(q.level-fit.level)<f.cell)){
    optical.push(span);continue
   }
@@ -289,9 +291,10 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
    }
   }
  }
- if(!fits.length)return movingBed(surface,domain,bed)
- const mesh=movingBed(triangulate(remaining,w,h,detail),domain,bed)
+ const mesh=movingBed(fits.length?triangulate(remaining,w,h,detail):surface,domain,bed)
+ if(!fits.length&&!puddles?.length)return mesh
  const front=Array.from(mesh.front),edges=Array.from(mesh.edges)
+ if(puddles?.length)appendPuddles(puddles,front,edges)
  for(const {level,points} of fits){
   const y=(top-level)/f.cell
   for(let i=1;i<points.length;i++){
@@ -301,7 +304,7 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
    edges.push(a,y,b,y,b,v,a,u)
   }
  }
- return {...surface,calm,front:new Float32Array(front),edges:new Float32Array(edges),optical,fits}
+ return {...surface,calm,puddleStart:mesh.edges.length,front:new Float32Array(front),edges:new Float32Array(edges),optical,fits}
 }
 // Read upward crossings in the reconstructed V6 field. Keep each scan
 // line independent so a cave and a lake can occupy the same X interval.
