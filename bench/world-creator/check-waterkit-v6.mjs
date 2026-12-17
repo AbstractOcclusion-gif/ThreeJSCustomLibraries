@@ -28,7 +28,23 @@ assert.equal(lower(),0)
 advance(60);assert.equal(lower(),0)
 advance(420);assert.ok(lower()>0)
 advance(960);assert.ok(f.rest.stats.all)
-const {field,width}=view.surface(),heights=[]
+const settled=view.surface(),{field,width,front}=settled,heights=[]
+// Integrate the actual lower cap triangles independently of the scan.
+const basin=settled.fits.find(q=>q.level<-2)
+assert.ok(basin)
+let area=0
+for(let k=0;k<front.length;k+=6){
+ const [x,y,a,b,c,d]=front.subarray(k,k+6)
+ if(top-y*cell<-2)area+=Math.abs((a-x)*(d-y)-(c-x)*(b-y))*cell*cell/2
+}
+const expected=f.particles.filter(p=>top-p.y*cell<-2).length*f.volume/f.particles.length/f.thickness
+assert.ok(Math.abs(area-expected)<.001)
+for(let tick=0;tick<10;tick++){
+ water.step(1/120)
+ const current=view.surface().fits.find(q=>q.level<-2)
+ assert.deepEqual(current.x,basin.x)
+ assert.equal(current.level,basin.level)
+}
 // Interior of the lower pool, excluding the sloping bank and the tunnel.
 for(let x=73;x<=94;x++){
  let k=48*width+x

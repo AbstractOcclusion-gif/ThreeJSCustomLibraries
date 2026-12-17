@@ -1,3 +1,4 @@
+import {pixelBasins} from './pixel-basin.mjs'
 import {liquidField} from './volume.mjs'
 import {waveMap} from './surface-wave.mjs'
 import {triangulateSurface,extrudeSurface} from '../experimental-fluid/surface.js'
@@ -15,7 +16,7 @@ export function worldSurface(domain,effects){
   const calm=levelRestingField(field,w,h,f.cell/2,domain,f.soil,pool)
   const surface=triangulateSurface(field,w,h,2)
   surface.calm=calm
-  return surface
+  return pixelBasins(surface,domain,f.soil,pool,triangulateSurface)
  }
  function geometry(s){
   const still=(f.remoteRest??f.rest.stats).all

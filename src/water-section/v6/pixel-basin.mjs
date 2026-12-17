@@ -1,0 +1,158 @@
+// Fixed world-space pixels, independent of screen resolution and camera.
+// Sample the very same segments that form the visible terrain side walls.
+function rasterBed(domain,soil,cache){
+ const {cell,nx}=domain.fluid,dx=cell/16
+ if(cache.bed?.version===soil.version&&cache.bed.soil===soil)return cache.bed
+ const columns=Array.from({length:nx*16+1},()=>[])
+ const segments=[]
+ soil.outline((a,b,c,d)=>{
+  segments.push([a,b,c,d])
+  if(a===c)return
+  const start=Math.ceil((Math.min(a,c)-domain.left)/dx)
+  const end=Math.floor((Math.max(a,c)-domain.left)/dx)
+  for(let i=start;i<=end;i++){
+   columns[i]?.push(b+(d-b)*(domain.left+i*dx-a)/(c-a))
+  }
+ })
+ for(const ys of columns)ys.sort((a,b)=>b-a)
+ return cache.bed={columns,segments,dx,version:soil.version,soil}
+}
+
+function fitBasin(domain,bed,span){
+ const {left,top,fluid:f}=domain,{columns,segments,dx}=bed
+ const {cell,thickness}=f,seed=(span.x[0]+span.x[1])/2
+ function banks(y){
+  let l=-Infinity,r=Infinity
+  for(const [a,b,c,d] of segments){
+   if((b>y)===(d>y))continue
+   const x=a+(c-a)*(y-b)/(d-b)
+   if(x<seed)l=Math.max(x,l)
+   else r=Math.min(x,r)
+  }
+  return [l,r]
+ }
+ const [l,r]=banks(span.level)
+ // Keep open channels, waterfalls and shelves with large dry gaps dynamic.
+ if(!Number.isFinite(r-l)||Math.abs(span.x[0]-l)>cell*4||Math.abs(span.x[1]-r)>cell*4)return
+ const start=Math.ceil((l-left)/dx),end=Math.floor((r-left)/dx)
+ const floor=[]
+ for(let i=start;i<=end;i++){
+  const y=columns[i]?.find(v=>v<=span.level)
+  if(y===undefined||span.level-y>span.level-span.bedAt(left+i*dx)+cell*2)return
+  floor.push(y)
+ }
+ if(!floor.length)return
+ const bedAt=x=>floor[Math.max(0,Math.min(floor.length-1,Math.round((x-left)/dx)-start))]
+ let count=0
+ for(const p of f.particles){
+  const x=left+p.x*cell,y=top-p.y*cell
+  if(x>=l&&x<=r&&y<=span.level+cell&&y>=bedAt(x)-dx)count++
+ }
+ if(!count)return
+ const area=count*f.volume/(f.particles.length*thickness)
+ let low=span.level-cell,high=span.level
+ function capacity(y){
+  let sum=0
+  for(const v of floor)sum+=Math.max(0,y-v)
+  return sum*dx
+ }
+ if(capacity(low)>area||capacity(high)<area*.995)return
+ for(let k=0;k<16;k++){
+  const mid=(low+high)/2
+  if(capacity(mid)<area)low=mid
+  else high=mid
+ }
+ const level=(low+high)/2,[a,b]=banks(level)
+ if(a<l-dx||b>r+dx||b-a<(r-l)*.65)return
+ const points=[[a,level]]
+ for(let i=start;i<=end;i++){
+  const x=left+i*dx
+  if(x<=a||x>=b)continue
+  if(floor[i-start]>level+dx)return
+  points.push([x,Math.min(level,floor[i-start])])
+ }
+ points.push([b,level])
+ if(points.length<3)return
+ return {x:[a,b],level,bedAt,points,area,l,r,source:span}
+}
+
+// Substitute only closed, single-bed basins. Keep all other V6 contours.
+export function pixelBasins(surface,domain,soil,cache,triangulate){
+ if(!soil.outline||!domain.fluid.particles.length)return surface
+ const spans=poolSpans(surface,domain,soil)
+ if(!spans.length)return surface
+ const bed=rasterBed(domain,soil,cache),fits=[],optical=[]
+ const {width:w,height:h,field,detail,calm}=surface
+ const {left,top,fluid:f}=domain,step=f.cell/detail
+ const remaining=field.slice()
+ for(const span of spans){
+  const fit=fitBasin(domain,bed,span)
+  if(!fit||fits.some(q=>q.r>fit.l&&q.l<fit.r&&Math.abs(q.level-fit.level)<f.cell)){
+   optical.push(span);continue
+  }
+  fits.push(fit);optical.push(fit)
+  for(let i=Math.max(0,Math.floor((fit.l-left)/step));i<=Math.min(w-1,Math.ceil((fit.r-left)/step));i++){
+   const x=left+i*step,bottom=fit.bedAt(x)
+   for(let j=Math.max(0,Math.floor((top-span.level)/step)-2);j<h&&top-j*step>=bottom-step;j++){
+    const k=j*w+i,y=top-j*step
+    remaining[k]=-1
+    field[k]=x<fit.x[0]||x>fit.x[1]?-1:Math.min(fit.level-y,y-bottom)/step
+   }
+  }
+ }
+ if(!fits.length)return surface
+ const mesh=triangulate(remaining,w,h,detail)
+ const front=Array.from(mesh.front),edges=Array.from(mesh.edges)
+ for(const {level,points} of fits){
+  const y=(top-level)/f.cell
+  for(let i=1;i<points.length;i++){
+   const a=(points[i-1][0]-left)/f.cell,b=(points[i][0]-left)/f.cell
+   const u=(top-points[i-1][1])/f.cell,v=(top-points[i][1])/f.cell
+   front.push(a,y,b,y,b,v,a,y,b,v,a,u)
+   edges.push(a,y,b,y,b,v,a,u)
+  }
+ }
+ return {...surface,calm,front:new Float32Array(front),edges:new Float32Array(edges),optical,fits}
+}
+// Read upward crossings in the reconstructed V6 field. Keep each scan
+// line independent so a cave and a lake can occupy the same X interval.
+export function poolSpans(surface,domain,soil){
+ if(surface.optical)return surface.optical
+ const {width:w,height:h,detail,field}=surface
+ const step=domain.fluid.cell/detail,tolerance=.45*step
+ const result=[]
+ let previous=[]
+ for(let i=0;i<w;i++){
+  const x=domain.left+i*step,current=[]
+  for(let j=1,k=w+i;j<h-1;j++,k+=w){
+   if(field[k]<0||field[k-w]>=0||(surface.calm&&!surface.calm[k]))continue
+   const y=domain.top-step*(j-field[k]/(field[k]-field[k-w]))
+   if(soil.isGround(x,y+step*.6)||soil.isGround(x,y))continue
+   let end=k+w
+   while(end<field.length&&field[end]>=0)end+=w
+   const bottom=domain.top-step*((end-i)/w-1)
+   let run=previous.find(r=>!current.includes(r)&&Math.abs(y-r.first)<tolerance)
+   if(!run){run={first:y,x0:x,levels:[],beds:[]};result.push(run)}
+   run.levels.push(y);run.beds.push(bottom);current.push(run)
+  }
+  previous=current
+ }
+ return result.filter(r=>r.levels.length>=6).map(r=>{
+  const n=r.levels.length,level=r.levels.reduce((a,b)=>a+b)/n
+  // Refine sub-grid contact without extending over open air.
+  function bank(x,dir){
+   let a=x,b=x+dir*step
+   if(!soil.isGround(b,level))return a
+   for(let i=0;i<8;i++){
+    const mid=(a+b)/2
+    if(soil.isGround(mid,level))b=mid
+    else a=mid
+   }
+   return a
+  }
+  return {x:[bank(r.x0,-1),bank(r.x0+step*(n-1),1)],level,bedAt(x){
+   return r.beds[Math.max(0,Math.min(n-1,Math.round((x-r.x0)/step)))]
+  }}
+ }).sort((a,b)=>(b.x[1]-b.x[0])-(a.x[1]-a.x[0]))
+}
+

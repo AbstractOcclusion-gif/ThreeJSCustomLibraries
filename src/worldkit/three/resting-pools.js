@@ -1,47 +1,8 @@
 import {surfaceImpacts} from './surface-impacts.js'
 import {createSectionView} from './section-view.js'
 
-// Read upward crossings in the reconstructed V6 field. Keep each scan
-// line independent so a cave and a lake can occupy the same X interval.
-export function poolSpans(surface,domain,soil){
- const {width:w,height:h,detail,field}=surface
- const step=domain.fluid.cell/detail,tolerance=.45*step
- const result=[]
- let previous=[]
- for(let i=0;i<w;i++){
-  const x=domain.left+i*step,current=[]
-  for(let j=1,k=w+i;j<h-1;j++,k+=w){
-   if(field[k]<0||field[k-w]>=0||(surface.calm&&!surface.calm[k]))continue
-   const y=domain.top-step*(j-field[k]/(field[k]-field[k-w]))
-   if(soil.isGround(x,y+step*.6)||soil.isGround(x,y))continue
-   let end=k+w
-   while(end<field.length&&field[end]>=0)end+=w
-   const bottom=domain.top-step*((end-i)/w-1)
-   let run=previous.find(r=>!current.includes(r)&&Math.abs(y-r.first)<tolerance)
-   if(!run){run={first:y,x0:x,levels:[],beds:[]};result.push(run)}
-   run.levels.push(y);run.beds.push(bottom);current.push(run)
-  }
-  previous=current
- }
- return result.filter(r=>r.levels.length>=6).map(r=>{
-  const n=r.levels.length,level=r.levels.reduce((a,b)=>a+b)/n
-  // Refine sub-grid contact without extending over open air.
-  function bank(x,dir){
-   let a=x,b=x+dir*step
-   if(!soil.isGround(b,level))return a
-   for(let i=0;i<8;i++){
-    const mid=(a+b)/2
-    if(soil.isGround(mid,level))b=mid
-    else a=mid
-   }
-   return a
-  }
-  return {x:[bank(r.x0,-1),bank(r.x0+step*(n-1),1)],level,bedAt(x){
-   return r.beds[Math.max(0,Math.min(n-1,Math.round((x-r.x0)/step)))]
-  }}
- }).sort((a,b)=>(b.x[1]-b.x[0])-(a.x[1]-a.x[0]))
-}
-
+import {poolSpans} from '../../water-section/v6/pixel-basin.mjs'
+export {poolSpans}
 // One independent optical capture per level. Limit the number of captures
 // on mobile. All remaining spans keep their existing V6 material.
 export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
@@ -71,11 +32,14 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
       !previous.some(b=>matches(b,basin)))continue
    const section=createSectionView({renderer,scene,camera,sky,basins:[basin],z,cell,rippleMode:'enhanced',causticSegmentsMax:96})
    const mesh=section.water.surface
-   layers.push({section,basin,mesh,blend:0,misses:0})
+   
    // Use only the original ribbon. The V6 cut already includes the cave
    // bed, vertical faces and any occluded pockets beneath this surface.
    const columns=Math.max(1,Math.ceil((basin.x[1]-basin.x[0])/cell))
    const rows=Math.max(1,Math.ceil((z[1]-z[0])/cell))
+   const count=(columns+1)*(rows+1),pos=mesh.geometry.attributes.position
+   const weights=Float32Array.from({length:count},(_,i)=>(pos.getX(i)-basin.x[0])/(basin.x[1]-basin.x[0]))
+   layers.push({section,basin,mesh,weights,blend:0,misses:0})
    mesh.geometry.setDrawRange(0,columns*rows*6)
    mesh.renderOrder=4
    const mat=mesh.material
@@ -105,10 +69,15 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
     // Taper displacement to zero along all four seams.
     section.update(dt,0)
     const pos=mesh.geometry.attributes.position
-    const columns=Math.max(1,Math.ceil((basin.x[1]-basin.x[0])/cell))
-    const rows=Math.max(1,Math.ceil((z[1]-z[0])/cell))
+    // Keep the original tessellation and ripple state. Refit the two
+    // endpoints to the same scan as the front cap on each new snapshot.
+    const live=view.surface.optical?.find(q=>q.points&&Math.abs(q.level-basin.level)<cell&&
+     Math.abs(q.x[0]-basin.x[0])<2*cell&&Math.abs(q.x[1]-basin.x[1])<2*cell)
+    if(live){basin.level=live.level;basin.x=live.x}
     let changed=false
-    for(let i=0;i<(columns+1)*(rows+1);i++){
+    for(let i=0;i<layer.weights.length;i++){
+     const x=basin.x[0]+layer.weights[i]*(basin.x[1]-basin.x[0])
+     if(Math.abs(x-pos.getX(i))>1e-6){pos.setX(i,x);changed=true}
      const y=impacts.height(basin,pos.getX(i),pos.getZ(i))
      if(Math.abs(y-pos.getY(i))>1e-6){pos.setY(i,y);changed=true}
     }
