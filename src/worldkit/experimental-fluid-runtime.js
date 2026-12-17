@@ -1,3 +1,4 @@
+import {surfaceKick} from '../water-section/v6/impact.mjs';
 // Opt-in adapter for the existing WorldKit signed soil and finite pond docs.
 // This does not install a second solver in createWorldRuntime. The caller must
 // choose ONE water backend, and route all terrain edits through this adapter.
@@ -20,7 +21,7 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
  if(!WORLD_FLUID_REST.includes(restPolicy))throw Error('Unknown fluid rest policy '+restPolicy);
  const f=new TerrainFluid(nx,ny,cell,thickness),domain=new FluidDomain(f,{left,top});f.gravity=gravity/cell;
  f.attach(soil);f.project=projector({relax:restPolicy==='refined-rest'});
- const rest=poolSleep(f,{settleContacts:true}),damp=poolDrag(f),fixed=f.dt;
+ const rest=poolSleep(f,{settleContacts:true}),fixed=f.dt;
  f.rest=rest;f.time=0;f.restPolicy=restPolicy;
  if(!domain.syncSoil(soil))throw Error('Initial soil synchronization failed');
  // The authored basin spans seed initial water, not walls or runtime owners.
@@ -34,6 +35,7 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
  f.sealInitial();
  for(const b of doc.boundaries){const a=anchors[b.id];domain.addBoundary({id:b.id,kind:b.kind,x:a.x,y:a.y,radius:a.radius,rate:b.rate*b.open,enabled:b.open>0});}
  const effects=new Whitewater(domain);
+ const damp=poolDrag(f,restPolicy==='refined-rest'?effects:null);
  function edit(kind,x,y,r=digRadius){
    // Preview with the same signed-field implementation; no second terrain
    // algorithm, and no mutations to authoritative soil on rejected fill.
@@ -55,7 +57,11 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
  const api={domain,fluid:f,effects,soil,bed,restPolicy,
    dig:(x,y,r)=>edit('dig',x,y,r),fill:(x,y,r)=>edit('fill',x,y,r),
       setBoundaryOpen(id,open){const authored=doc.boundaries.find(b=>b.id===id),b=domain.boundaries.get(id);if(!authored||!b)throw Error('Unknown fluid boundary '+id);b.rate=authored.rate;b.enabled=!!open;b.carry=0;return b.enabled;},
-      splash(x,y,strength=1){if(![x,y,strength].every(Number.isFinite)||strength<=0)return false;const d=domain,[gx,gy]=d.toGrid(x,y),radius=2.2,kick=1.6/f.cell;let touched=false;for(const p of f.particles){const dx=p.x-gx,dy=p.y-gy,r=Math.hypot(dx,dy);if(r>=radius)continue;const w=(1-r/radius)*Math.min(strength,3);p.vx+=dx/Math.max(r,.35)*kick*w;p.vy-=kick*w;touched=true;}if(touched){f.rest.wake();effects.rebuild();effects.deposit(gx,gy,radius,Math.min(strength,1));}return touched;},
+   splash(x,y,strength=1){
+    if(![x,y,strength].every(Number.isFinite)||strength<=0)return false;
+    const [gx,gy]=domain.toGrid(x,y);
+    return surfaceKick(f,effects,gx,gy,strength);
+   },
    step(dt=fixed){
     if(!Number.isFinite(dt)||dt<=0||dt>1/30)throw Error('Invalid fluid timestep');
     const steps=Math.ceil(dt/fixed),h=dt/steps;

@@ -100,5 +100,5 @@ export function surfaceImpacts(scene,fluid,view,z){
    attr.clearUpdateRanges();attr.addUpdateRange(0,used*attr.itemSize);attr.needsUpdate=true
   }
  }
- return {emit,update,height,clear,dispose(){mesh.removeFromParent();geom.dispose();material.dispose()}}
+ return {emit,surfaceAt,update,height,clear,dispose(){mesh.removeFromParent();geom.dispose();material.dispose()}}
 }

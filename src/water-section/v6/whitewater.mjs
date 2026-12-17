@@ -2,7 +2,7 @@ import {FluidEffects} from '../experimental-fluid/effects.js'
 
 // Cell velocities use grid units, positive down. Only the effects clock owns
 // these tracers. They never enter source, sink or liquid-volume accounting.
-const WATER_FX={impact:1.55,fall:1.2,foamRadius:1.9,maxAir:220,maxRipples:42,airRise:.48}
+const WATER_FX={impact:1.55,fall:1.2,foamRadius:1.9,maxAir:220,maxRipples:42,airRise:.48,diveLength:.14,submergedDecay:6}
 export class Whitewater extends FluidEffects{
  constructor(domain){
   super(domain,{foamDecay:.64,foamGain:2.8,sprayRate:32})
@@ -26,7 +26,7 @@ export class Whitewater extends FluidEffects{
    const side=r()*2-1,z=(r()-.5)*f.thickness
    const ax=x+side*.4,ay=y+.2
    if(this.air.length<WATER_FX.maxAir&&!f.blocked(ax,ay)&&this.mass[this.index(ax,ay)])
-    this.air.push({x:ax,y:ay,z,radius:.009+r()*.02,life:.65+r()*1.25,down:power*(.5+r())})
+    this.air.push({x:ax,y:ay,entryY:ay,z,radius:.009+r()*.02,life:.65+r()*1.25,down:power*(.5+r())})
    // Eject from a nearby air interface. Never launch through a roof.
    const lip=x+Math.sign(side)*(1+r()*1.7)
    let sy=y
@@ -40,9 +40,12 @@ export class Whitewater extends FluidEffects{
   // Track an incoming jet even when the pressure solve brakes it abruptly.
   this.inflow.set(this.vy)
   super.step(dt)
+  const refined=f.restPolicy==='refined-rest'
+  const submerged=refined?Math.exp(-dt*WATER_FX.submergedDecay):1
   this.ripple.fill(0);this.fall.fill(0)
   for(let k=N;k<this.n-N;k++){
    if(!this.mass[k])continue
+   if(!this.interface[k])this.foam[k]*=submerged
    const speed=this.vy[k]*h
    const above=Math.max(this.inflow[k-N],this.vy[k-N])*h
    if(this.interface[k]&&speed>WATER_FX.fall)
@@ -62,7 +65,14 @@ export class Whitewater extends FluidEffects{
   for(let i=this.air.length-1;i>=0;i--){
    const p=this.air[i],k=this.index(p.x,p.y)
    p.life-=dt;p.down*=Math.exp(-dt*5)
-   const x=p.x+this.vx[k]*dt,y=p.y+dt*(this.vy[k]+(p.down-WATER_FX.airRise)/h)
+   // Bubbles slip out of the downward jet as they descend. Preserve
+   // lateral advection and the full rising current on their return.
+   let down=this.vy[k]*h+p.down
+   if(refined&&down>0){
+    const depth=Math.max(0,p.y-p.entryY)*h/WATER_FX.diveLength
+    down/=1+depth*depth
+   }
+   const x=p.x+this.vx[k]*dt,y=p.y+dt*(down-WATER_FX.airRise)/h
    const m=this.index(x,y)
    if(p.life<=0||m<0||!this.mass[m]||f.blocked(x,y)){
     if(this.mass[k]&&this.interface[k])this.foam[k]=Math.min(1,this.foam[k]+.055)

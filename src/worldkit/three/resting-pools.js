@@ -4,6 +4,7 @@ import {createSectionView} from './section-view.js'
 
 import {poolSpans} from '../../water-section/v6/pixel-basin.mjs'
 export {poolSpans}
+const SWIM_REACH_CELLS=1.4
 // One independent optical capture per level. Limit the number of captures
 // on mobile. All remaining spans keep their existing V6 material.
 export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
@@ -176,7 +177,17 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
  }
  function swim(x,y,depth,entering,speed=0,exiting=false){
   const impact=entering||exiting
-  const power=Math.min(1,(impact?.62:.28)+speed*.13)
+  let power=Math.min(1,(impact?.62:.28)+speed*.13)
+  if(f.restPolicy==='refined-rest'){
+   // Fade the stroke as the swimmer submerges. Entry and exit still
+   // reach full strength at the air contact. A consumed deep stroke
+   // must not fall through to the physical splash on an entry event.
+   const h=impacts.surfaceAt(x,y)
+   if(h===undefined)return true
+   const t=Math.max(0,Math.min(1,(h-y)/(SWIM_REACH_CELLS*f.cell)))
+   power*=1-t*t*(3-2*t)
+   if(power<=0)return true
+  }
   if(tap(x,y,depth,power,impact))return true
   impacts.emit(x,y,depth,power,impact)
   return false

@@ -93,5 +93,48 @@ for(const rate of [.2,.6,.8]){
  const {f,play}=run('steady',rate)
  const s=play(6,5)
  assert.ok(f.input>0&&f.input===f.output)
- assert.equal(!!s.last,rate===.2)
+ // The 0.60 jet used to mobilise most of the bed. The surface fit
+ // now survives that load. The 0.80 stress case still releases it.
+ assert.equal(!!s.last,rate<=.6)
+ if(rate===.6){
+  const sustained=play(3,5)
+  assert.ok(sustained.hits>10&&sustained.fits===sustained.count)
+ }
+}
+
+
+// Measure physical velocity in the bottom 20 cm of the flat bed. The
+// fixed window excludes the airborne jet and the lower catch basin.
+for(const rate of [.4,.8]){
+ const {water,f}=run('steady',rate)
+ let n=0,energy=0,deepest=0
+ for(let tick=1;tick<=1200;tick++){
+  water.step()
+  if(tick<=240||tick%6)continue
+  for(const p of f.particles){
+   const [x,y]=water.domain.toWorld(p.x,p.y)
+   if(x>=-1.2||y>=-.8)continue
+   n++
+   energy+=(p.vx*p.vx+p.vy*p.vy)*f.cell*f.cell
+  }
+  for(const p of water.effects.air)deepest=Math.max(deepest,p.y*f.cell-water.domain.top)
+ }
+ const rms=Math.sqrt(energy/n)
+ console.log('Bed velocity and bubble depth',{rate,rms,deepest})
+ assert.ok(rms>0&&rms<(rate===.4 ? .26 : .55))
+ assert.ok(deepest>0&&deepest<(rate===.4 ? .5 : .75))
+ assert.ok(water.effects.impacts>20&&f.input===f.output&&Math.abs(water.balance)<1e-8)
+}
+
+// The physical fallback is used before the XZ ribbon exists. Check
+// the instantaneous kick separately from subsequent pressure transport.
+{
+ const {water,f}=run('steady')
+ const entry=-.03
+ assert.ok(water.splash(-2.95,entry,.52))
+ assert.ok(f.particles.some(p=>p.vy<0))
+ for(const p of f.particles){
+  const [,y]=water.domain.toWorld(p.x,p.y)
+  if(y<entry-.23)assert.equal(p.vx*p.vx+p.vy*p.vy,0)
+ }
 }
