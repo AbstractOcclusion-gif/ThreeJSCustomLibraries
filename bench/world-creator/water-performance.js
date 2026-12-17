@@ -1,3 +1,4 @@
+import {cavePlayer} from './cave-player.js'
 import InlineSolver from './fluid-thread.js?worker&inline'
 import {fluidClient} from './fluid-client.js'
 import {creatorTemporal} from './temporal.js'
@@ -14,7 +15,7 @@ export function waterPerformance(view,report,restart){
  box.innerHTML='<label><input type="checkbox" checked> Worker · resets cave</label><label><input type="checkbox" checked> Temporal + adaptive</label><small aria-live="off"></small>'
  document.getElementById('fluid-tools').append(box)
  const [thread,temporal]=box.querySelectorAll('input'),meter=box.querySelector('small')
- let client,fluid,frames=0,stamp=0,scale=1,pass
+ let player,client,fluid,frames=0,stamp=0,scale=1,pass
  const renderer=view.renderer
  const originalTransmission=renderer.transmissionResolutionScale
  const supported=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')
@@ -23,12 +24,14 @@ export function waterPerformance(view,report,restart){
  temporal.onchange=release
  function release(){pass?.dispose();pass=null;scale=1}
  function close(){
+  player?.dispose();player=null
   client?.close();client=null;release()
   if(fluid)delete fluid.temporalRender
   if(originalTransmission!==undefined)renderer.transmissionResolutionScale=originalTransmission
   fluid=null
  }
  function render(scene,camera,dt){
+  player?.show(scene)
   if(temporal.checked&&!renderer.getRenderTarget()&&!renderer.xr.isPresenting){
    try{
     pass??=creatorTemporal(renderer)
@@ -47,6 +50,7 @@ export function waterPerformance(view,report,restart){
   if(!fluid)return
   if(originalTransmission!==undefined)renderer.transmissionResolutionScale=Math.min(.5,originalTransmission)
   frames=0;stamp=performance.now();meter.textContent='Starting water…'
+  if(doc.id==='fluid-cave-course')player=cavePlayer(runtime,doc,view,()=>!!client?.active)
   fluid.temporalRender=render
   if(thread.checked){
    try{client=fluidClient(runtime,doc,()=>view.reshape(),report,spawnCreatorWorker)}
@@ -55,7 +59,7 @@ export function waterPerformance(view,report,restart){
  }
  function frame(){
   if(!fluid)return
-  client?.flush()
+  player?.update();client?.flush()
   if(client&&!client.active)thread.checked=false
   const now=performance.now()
   frames++
