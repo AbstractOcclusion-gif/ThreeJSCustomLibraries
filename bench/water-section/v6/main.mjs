@@ -18,8 +18,8 @@ function rendererName(){
 }
 const budget=waterBudget()
 const waterScale=()=>$('adaptive').checked?budget.scale:1
-const opticsLabel=()=>[Math.round(waterScale()*100)+'%',...['clearWater','reflections','shafts','combine','ripples'].filter(id=>$(id).checked)].join(' ')
-for(const id of ['adaptive','clearWater','reflections','shafts','combine','ripples'])$(id).onchange=()=>{
+const opticsLabel=()=>[Math.round(waterScale()*100)+'%',...['clearWater','reflections','shafts','combine','ripples','surfaceSmooth','waves'].filter(id=>$(id).checked)].join(' ')
+for(const id of ['adaptive','clearWater','reflections','shafts','combine','ripples','surfaceSmooth','waves'])$(id).onchange=()=>{
  if(id==='adaptive')budget.reset()
  meter.reset();dirty=true
 }
@@ -57,7 +57,7 @@ $('bench').onchange=()=>{
 $('cross').onchange=$('offset').onchange=()=>{run(false);gates.reset()}
 $('sideGate').onchange=()=>dirty=true
 for(const [id,title,min,max,step,value] of [
- ['bulk','Mean density · kg/m³',300,1250,10,720],['flex','Flexibility',0,1,.05,.54],['drive','Body wave',0,1,.05,.45],['threshold','Release · kPa',6,32,.5,16],['density','A · kg/m³',180,1300,10,460],['foamStrength','Foam intensity',0,2,.1,1.35],['clarity','Clarity',.4,2,.1,1],['yaw','Depth angle',-.8,.8,.05,.4],['pitch','Elevation',0,.85,.05,.45],['slice','Front cut',0,.85,.05,0],['radius','Brush radius · m',.24,1,.02,.46],['speed','Time scale',.1,1.5,.1,.7],['gravity','Gravity · m/s²',1,20,.1,9.8],
+ ['bulk','Mean density · kg/m³',300,1250,10,720],['flex','Flexibility',0,1,.05,.54],['drive','Body wave',0,1,.05,.45],['threshold','Release · kPa',6,32,.5,16],['density','A · kg/m³',180,1300,10,460],['foamStrength','Foam intensity',0,2,.1,1.35],['waveStrength','Wave strength',0,1.5,.05,1],['clarity','Clarity',.4,2,.1,1],['yaw','Depth angle',-.8,.8,.05,.4],['pitch','Elevation',0,.85,.05,.45],['slice','Front cut',0,.85,.05,0],['radius','Brush radius · m',.24,1,.02,.46],['speed','Time scale',.1,1.5,.1,.7],['gravity','Gravity · m/s²',1,20,.1,9.8],
  ['drag','Wall drag proxy · s⁻¹',0,1.5,.05,0],['nu','Viscosity proxy · m²/s',0,.3,.01,0],['spring','Spring · m³/s',0,3,.1,0],['drain','Drain · m³/s',0,3,.1,0]]){
  const div=document.createElement('div')
  div.innerHTML='<label for="'+id+'">'+title+'<output></output></label><input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'">'
@@ -327,7 +327,7 @@ function frame(now){
   display=camera==='volume'?volume:classic
   if(display!==volume&&renderInfo)volume.hide()
   renderInfo=display===volume?display.paint(shown,{ ...cfg,preset,
-   renderScale:waterScale(),ripples:$('ripples').checked,clearWater:$('clearWater').checked,shafts:$('shafts').checked,
+   surfaceSmooth:$('surfaceSmooth').checked,waveStrength:$('waves').checked?cfg.waveStrength:0,renderScale:waterScale(),ripples:$('ripples').checked,clearWater:$('clearWater').checked,shafts:$('shafts').checked,
    reflections:$('reflections').checked,combine:$('combine').checked,gpu:$('gpu').checked,temporal:$('temporal').checked,air:$('air').checked,wetness:$('wetness').checked,streaks:$('streaks').checked,foamStrength:$('froth').checked?cfg.foamStrength:0,quality:+$('quality').value},$('wire').checked,aim):null
   const count=renderInfo?renderInfo.saddles:display.paint(shown,camera,$('wire').checked,aim,preset)
   const actor=e.rig?.drawState
@@ -384,9 +384,9 @@ const suite=mobileSuite($,scene=>{
  dirty=true
 },()=>run(false),typeof Wormer!=='undefined')
 const startSuite=passes=>{
- const flags=['thread','sleep','gpu','temporal','adaptive','combine','actorGPU','smooth','clearWater','shafts','reflections','ripples','wire','hulls',...layers]
+ const flags=['thread','sleep','gpu','temporal','adaptive','combine','actorGPU','smooth','clearWater','shafts','reflections','ripples','surfaceSmooth','waves','wire','hulls',...layers]
  $('tapWater').checked=false
- suite.start(passes,{viewport:[canvas.clientWidth,canvas.clientHeight],dpr:devicePixelRatio,
+ suite.start(passes,{waveStrength:cfg.waveStrength,viewport:[canvas.clientWidth,canvas.clientHeight],dpr:devicePixelRatio,
   flags:Object.fromEntries(flags.map(id=>[id,$(id).checked]))})
 }
 $('quickRun').onclick=()=>startSuite(1)
