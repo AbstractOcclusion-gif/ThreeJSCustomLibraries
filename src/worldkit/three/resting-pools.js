@@ -1,3 +1,4 @@
+import {waterfallFX} from './waterfall-fx.js'
 import {poolDisplacement} from './pool-displacement.js'
 import {surfaceImpacts} from './surface-impacts.js'
 import {createSectionView} from './section-view.js'
@@ -14,7 +15,8 @@ function samePool(a,b,cell){
 // on mobile. All remaining spans keep their existing V6 material.
 export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
  const {domain,soil}=fluid,f=domain.fluid,cell=f.cell/2
- const state={enabled:true,xz:true,blend:0,count:0,failed:false}
+ const falls=waterfallFX(scene,fluid,view,z[1])
+ const state={waterfall:1,enabled:true,xz:true,blend:0,count:0,failed:false}
  const layers=[],impacts=surfaceImpacts(scene,fluid,view,z)
  let lastContactSurface,xz=state.xz
  let version=-1,elapsed=0,previous=[]
@@ -63,6 +65,7 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
   previous=next;state.count=layers.length
  }
  function update(dt,strength=1){
+  falls.update(state.waterfall)
   if(xz!==state.xz){clear();impacts.clear();xz=state.xz}
   view.coveredTops.fill(0)
   if(version!==domain.terrainVersion){
@@ -157,9 +160,9 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
  }
  function render(time,settings){
   if(!layers.length)return
-  const visible=view.shell.visible
+  const visible=view.shell.visible,showFalls=falls.mesh.visible
   try{
-   view.shell.visible=false
+   view.shell.visible=false;falls.mesh.visible=false
    for(const {mesh} of layers)mesh.visible=false
    for(const {section,mesh} of layers){
     if(!mesh.material.uniforms.poolBlend.value)continue
@@ -171,7 +174,7 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
    }
   }catch(error){fail(error)}
   finally{
-   view.shell.visible=visible
+   view.shell.visible=visible;falls.mesh.visible=showFalls
    for(const {mesh} of layers)mesh.visible=true
   }
  }
@@ -207,7 +210,7 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
   impacts.emit(x,y,depth,power,impact)
   return false
  }
- const api={state,update,render,tap,swim,dispose(){impacts.dispose();clear();delete fluid.pools}}
+ const api={state,update,render,tap,swim,dispose(){falls.dispose();impacts.dispose();clear();delete fluid.pools}}
  fluid.pools=api
  return api
 }
