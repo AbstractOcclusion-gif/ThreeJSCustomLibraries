@@ -1,0 +1,114 @@
+import {createSectionView} from './section-view.js'
+
+// Read upward crossings in the reconstructed V6 field. Keep each scan
+// line independent so a cave and a lake can occupy the same X interval.
+export function poolSpans(surface,domain,soil){
+ const {width:w,height:h,detail,field}=surface
+ const step=domain.fluid.cell/detail,tolerance=.45*step
+ const result=[]
+ let previous=[]
+ for(let i=0;i<w;i++){
+  const x=domain.left+i*step,current=[]
+  for(let j=1,k=w+i;j<h-1;j++,k+=w){
+   if(field[k]<0||field[k-w]>=0||field[k+w]<0)continue
+   const y=domain.top-step*(j-field[k]/(field[k]-field[k-w]))
+   if(soil.isGround(x,y+step*.6)||soil.isGround(x,y))continue
+   let end=k+w
+   while(end<field.length&&field[end]>=0)end+=w
+   const bottom=domain.top-step*((end-i)/w-1)
+   let run=previous.find(r=>!current.includes(r)&&Math.abs(y-r.first)<tolerance)
+   if(!run){run={first:y,x0:x,levels:[],beds:[]};result.push(run)}
+   run.levels.push(y);run.beds.push(bottom);current.push(run)
+  }
+  previous=current
+ }
+ return result.filter(r=>r.levels.length>=6).map(r=>{
+  const n=r.levels.length,level=r.levels.reduce((a,b)=>a+b)/n
+  return {x:[r.x0,r.x0+step*(n-1)],level,bedAt(x){
+   return r.beds[Math.max(0,Math.min(n-1,Math.round((x-r.x0)/step)))]
+  }}
+ }).sort((a,b)=>(b.x[1]-b.x[0])-(a.x[1]-a.x[0]))
+}
+
+// One independent optical capture per level. Limit the number of captures
+// on mobile. All remaining spans keep their existing V6 material.
+export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
+ const {domain,soil}=fluid,f=domain.fluid,cell=f.cell/2
+ const state={enabled:true,blend:0,count:0,failed:false}
+ const layers=[]
+ let version=-1,ready=false,stillTime=0
+ function clear(){
+  for(const entry of layers)entry.section.dispose()
+  layers.length=0;state.count=state.blend=stillTime=0;ready=false
+ }
+ function fail(error){clear();state.failed=true;console.warn('WaterKit resting surface unavailable',error)}
+ function install(){
+  view.refresh()
+  for(const basin of poolSpans(view.surface,domain,soil).slice(0,3)){
+   const section=createSectionView({renderer,scene,camera,sky,basins:[basin],z,cell,rippleMode:'enhanced',causticSegmentsMax:96})
+   const mesh=section.water.surface
+   layers.push({section,basin,mesh})
+   // Use only the original ribbon. The V6 cut already includes the cave
+   // bed, vertical faces and any occluded pockets beneath this surface.
+   const columns=Math.max(1,Math.ceil((basin.x[1]-basin.x[0])/cell))
+   const rows=Math.max(1,Math.ceil((z[1]-z[0])/cell))
+   mesh.geometry.setDrawRange(0,columns*rows*6)
+   mesh.renderOrder=4
+   const mat=mesh.material
+   mat.transparent=true;mat.depthWrite=false
+   mat.uniforms.poolBlend={value:0}
+   const end=mat.fragmentShader.lastIndexOf('}')
+   mat.fragmentShader='uniform float poolBlend;\n'+mat.fragmentShader.slice(0,end)+'\n gl_FragColor.a *= poolBlend;\n}'
+   mat.needsUpdate=true
+  }
+  state.count=layers.length;ready=true
+ }
+ function update(dt,strength=1){
+  if(version!==domain.terrainVersion){
+   clear();version=domain.terrainVersion
+  }
+  if(state.failed)return
+  const asleep=(f.remoteRest??f.rest.stats).all
+  const eligible=state.enabled&&asleep
+  stillTime=eligible?stillTime+dt:0
+  try{
+   if(!ready&&stillTime>=.15)install()
+   if(!ready)return
+   state.blend=Math.max(0,Math.min(1,state.blend+dt*(eligible?1.25:-8)))
+   if(!eligible&&!state.blend){clear();return}
+   const t=state.blend
+   for(const {section,mesh,basin} of layers){
+    section.update(dt,strength)
+    mesh.position.y=basin.level+.008
+    mesh.material.uniforms.poolBlend.value=t*t*(3-2*t)
+   }
+  }catch(error){fail(error)}
+ }
+ function render(time,settings){
+  if(!layers.length)return
+  const visible=view.shell.visible
+  try{
+   view.shell.visible=false
+   for(const {mesh} of layers)mesh.visible=false
+   for(const {section,mesh} of layers){
+    mesh.visible=true
+    section.render(time,{...settings,waveTime:time})
+    mesh.visible=false
+   }
+  }catch(error){fail(error)}
+  finally{
+   view.shell.visible=visible
+   for(const {mesh} of layers)mesh.visible=true
+  }
+ }
+ function tap(x,y,depth,power){
+  if(!state.enabled||state.blend<.2||version!==domain.terrainVersion)return false
+  const hit=layers.find(({basin:b})=>x>=b.x[0]&&x<=b.x[1]&&Math.abs(y-b.level)<.32)
+  if(!hit)return false
+  hit.section.ripples.splash(x,Math.max(z[0]+cell,Math.min(z[1]-cell,depth)),Math.min(1,power)*.45,.3)
+  return true
+ }
+ const api={state,update,render,tap,dispose(){clear();delete fluid.pools}}
+ fluid.pools=api
+ return api
+}

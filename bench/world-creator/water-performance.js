@@ -12,14 +12,15 @@ export function spawnCreatorWorker(){
 export function waterPerformance(view,report,restart){
  const box=document.createElement('div')
  box.style.cssText='display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0'
- box.innerHTML='<label><input type="checkbox" checked> Worker · resets cave</label><label><input type="checkbox" checked> Temporal + adaptive</label><small aria-live="off"></small>'
+ box.innerHTML='<label><input type="checkbox" checked> Worker · resets cave</label><label><input type="checkbox" checked> Temporal + adaptive</label><label><input type="checkbox" checked> Hybrid pools</label><small aria-live="off"></small>'
  document.getElementById('fluid-tools').append(box)
- const [thread,temporal]=box.querySelectorAll('input'),meter=box.querySelector('small')
+ const [thread,temporal,hybrid]=box.querySelectorAll('input'),meter=box.querySelector('small')
  let player,client,fluid,frames=0,stamp=0,scale=1,pass
  const renderer=view.renderer
  const originalTransmission=renderer.transmissionResolutionScale
  const supported=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')
  if(!supported){temporal.disabled=true;temporal.checked=false;temporal.parentElement.title='Floating point render targets unavailable'}
+ hybrid.onchange=()=>{if(fluid?.pools)fluid.pools.state.enabled=hybrid.checked}
  thread.onchange=restart
  temporal.onchange=release
  function release(){pass?.dispose();pass=null;scale=1}
@@ -51,6 +52,7 @@ export function waterPerformance(view,report,restart){
   if(originalTransmission!==undefined)renderer.transmissionResolutionScale=Math.min(.5,originalTransmission)
   frames=0;stamp=performance.now();meter.textContent='Starting water…'
   if(doc.id==='fluid-cave-course')player=cavePlayer(runtime,doc,view,()=>!!client?.active)
+  if(fluid.pools)fluid.pools.state.enabled=hybrid.checked
   fluid.temporalRender=render
   if(thread.checked){
    try{client=fluidClient(runtime,doc,()=>view.reshape(),report,spawnCreatorWorker)}
@@ -66,6 +68,8 @@ export function waterPerformance(view,report,restart){
   if(now-stamp<600)return
   meter.textContent=Math.round(1000*frames/(now-stamp))+' FPS · '+(client?.active?'worker':'main')+' · '+(pass?'temporal '+Math.round(scale*100)+'%':'direct')
   if((fluid.fluid.remoteRest??fluid.fluid.rest.stats).all)meter.textContent+=' · asleep'
+  const pools=fluid.pools?.state
+  if(pools)meter.textContent+=pools.failed?' · V6 fallback':pools.count?' · WaterKit ×'+pools.count+' '+Math.round(pools.blend*100)+'%':' · V6'
   stamp=now;frames=0
  }
  return {close,frame,attach,get asyncEdits(){return !!client?.active}}
