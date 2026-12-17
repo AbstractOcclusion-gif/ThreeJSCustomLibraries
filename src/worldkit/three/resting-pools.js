@@ -11,7 +11,7 @@ export function poolSpans(surface,domain,soil){
  for(let i=0;i<w;i++){
   const x=domain.left+i*step,current=[]
   for(let j=1,k=w+i;j<h-1;j++,k+=w){
-   if(field[k]<0||field[k-w]>=0)continue
+   if(field[k]<0||field[k-w]>=0||(surface.calm&&!surface.calm[k]))continue
    const y=domain.top-step*(j-field[k]/(field[k]-field[k-w]))
    if(soil.isGround(x,y+step*.6)||soil.isGround(x,y))continue
    let end=k+w
@@ -48,18 +48,30 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
  const {domain,soil}=fluid,f=domain.fluid,cell=f.cell/2
  const state={enabled:true,blend:0,count:0,failed:false}
  const layers=[],impacts=surfaceImpacts(scene,fluid,view,z)
- let version=-1,ready=false,stillTime=0,input=0,output=0
+ let version=-1,elapsed=0,previous=[]
  function clear(){
   for(const entry of layers)entry.section.dispose()
-  layers.length=0;state.count=state.blend=stillTime=0;ready=false
+  layers.length=0;state.count=state.blend=elapsed=0;previous=[]
  }
  function fail(error){clear();state.failed=true;console.warn('WaterKit resting surface unavailable',error)}
- function install(){
-  view.refresh()
-  for(const basin of poolSpans(view.surface,domain,soil).slice(0,3)){
+ // Confirm stable position twice before allocating an optical capture.
+ function reconcile(){
+  const next=poolSpans(view.surface,domain,soil).slice(0,3)
+  const matches=(a,b)=>Math.abs(a.level-b.level)<cell*.36&&
+   Math.abs(a.x[0]-b.x[0])<cell*1.6&&Math.abs(a.x[1]-b.x[1])<cell*1.6
+  for(let i=layers.length-1;i>=0;i--){
+   const layer=layers[i],b=next.find(b=>matches(b,layer.basin))
+   if(b){layer.basin.level=b.level;layer.misses=0;continue}
+   if(++layer.misses<3)continue
+   layer.section.dispose();layers.splice(i,1)
+  }
+  for(const basin of next){
+   if(layers.length>=3||layers.some(l=>Math.abs(l.basin.level-basin.level)<cell*2&&
+      l.basin.x[0]<basin.x[1]&&l.basin.x[1]>basin.x[0])||
+      !previous.some(b=>matches(b,basin)))continue
    const section=createSectionView({renderer,scene,camera,sky,basins:[basin],z,cell,rippleMode:'enhanced',causticSegmentsMax:96})
    const mesh=section.water.surface
-   layers.push({section,basin,mesh})
+   layers.push({section,basin,mesh,blend:0,misses:0})
    // Use only the original ribbon. The V6 cut already includes the cave
    // bed, vertical faces and any occluded pockets beneath this surface.
    const columns=Math.max(1,Math.ceil((basin.x[1]-basin.x[0])/cell))
@@ -73,8 +85,7 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
    mat.fragmentShader='uniform float poolBlend;\n'+mat.fragmentShader.slice(0,end)+'\n gl_FragColor.a *= poolBlend;\n}'
    mat.needsUpdate=true
   }
-  input=f.input;output=f.output
-  state.count=layers.length;ready=true
+  previous=next;state.count=layers.length
  }
  function update(dt,strength=1){
   if(version!==domain.terrainVersion){
@@ -82,19 +93,15 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
   }
   impacts.update()
   if(state.failed)return
-  const asleep=(f.remoteRest??f.rest.stats).all
-  // Sleep is an admission condition. Local velocity changes and swimmer
-  // impacts do not invalidate a previously reconstructed basin.
-  const exchanged=ready&&(input!==f.input||output!==f.output)
-  const eligible=state.enabled&&!exchanged&&(ready||asleep)
-  stillTime=eligible?stillTime+dt:0
+  if(!state.enabled){clear();return}
   try{
-   if(!ready&&stillTime>=.15)install()
-   if(!ready)return
-   state.blend=Math.max(0,Math.min(1,state.blend+dt*(eligible?1.25:-8)))
-   if(!eligible&&!state.blend){clear();return}
-   const t=state.blend
-   for(const {section,mesh,basin} of layers){
+   elapsed+=dt
+   if(elapsed>=.16){elapsed=0;reconcile()}
+   state.blend=0
+   for(const layer of layers){
+    const {section,mesh,basin}=layer
+    const t=layer.blend=Math.min(1,layer.blend+dt*2.5)
+    state.blend=Math.max(state.blend,t)
     // Taper displacement to zero along all four seams.
     section.update(dt,0)
     const pos=mesh.geometry.attributes.position
@@ -142,7 +149,6 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
   const impact=entering||exiting
   const power=Math.min(1,(impact?.62:.28)+speed*.13)
   if(tap(x,y,depth,power,impact))return true
-  if(state.enabled&&layers.length&&version===domain.terrainVersion)return true
   impacts.emit(x,y,depth,power,impact)
   return false
  }

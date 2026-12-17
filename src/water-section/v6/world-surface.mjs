@@ -12,8 +12,10 @@ export function worldSurface(domain,effects){
   const {w,h,data,threshold}=liquidField(f,4,pool)
   const field=new Float32Array(w*h)
   for(let i=0;i<field.length;i++)field[i]=data[i]-threshold
-  if((f.remoteRest??f.rest.stats).all||quietColumns(f))levelRestingField(field,w,h,f.cell/2,domain,f.soil)
-  return triangulateSurface(field,w,h,2)
+  const calm=levelRestingField(field,w,h,f.cell/2,domain,f.soil,pool)
+  const surface=triangulateSurface(field,w,h,2)
+  surface.calm=calm
+  return surface
  }
  function geometry(s){
   const still=(f.remoteRest??f.rest.stats).all
@@ -59,28 +61,79 @@ export function worldSurface(domain,effects){
 // Unify only air-facing crossings of a stationary, connected horizontal
 // span. Average in grid units to preserve its integrated section area.
 // A separate run per vertical interval keeps stacked basins independent.
-export function levelRestingField(field,w,h,step,domain,soil){
+export function levelRestingField(field,w,h,step,domain,soil,cache={}){
+ const f=domain.fluid,size=w*h
+ // Flood the wet field rather than grouping X columns. Pools separated
+ // by a ceiling or connected through a submerged passage keep their topology.
+ if(cache.labels?.length!==size){
+  cache.labels=new Int32Array(size);cache.queue=new Int32Array(size)
+ }
+ const {labels,queue}=cache,calm=new Uint8Array(size),regions=[null]
+ labels.fill(0)
+ for(let k=0;k<size;k++){
+  if(field[k]<0||labels[k])continue
+  const id=regions.length
+  regions.push({n:0,energy:0,fast:0,groups:[]})
+  let end=1
+  queue[0]=k;labels[k]=id
+  function visit(m){
+   if(field[m]>=0&&!labels[m]){labels[m]=id;queue[end++]=m}
+  }
+  for(let n=0;n<end;n++){
+   const m=queue[n]
+   if(m%w)visit(m-1)
+   if(m%w<w-1)visit(m+1)
+   if(m>=w)visit(m-w)
+   if(m<size-w)visit(m+w)
+  }
+ }
+ for(const p of f.particles){
+  const k=Math.round(p.y*2)*w+Math.round(p.x*2)
+  const r=regions[labels[k]]
+  if(!r)continue
+  const v2=(p.vx*p.vx+p.vy*p.vy)*f.cell*f.cell
+  r.n++;r.energy+=Math.min(.36,v2)
+  if(v2>.6**2)r.fast++
+ }
+ const asleep=(f.remoteRest??f.rest.stats).all
+ for(let id=1;id<regions.length;id++){
+  const r=regions[id]
+  r.quiet=asleep||(r.n>=4&&r.energy<r.n*.145**2&&r.fast<=r.n*.025)
+ }
+
  const runs=[]
  let last=[]
  for(let i=0;i<w;i++){
   const column=[],x=domain.left+i*step
   for(let j=1,k=w+i;j<h-1;j++,k+=w){
    if(field[k]<0||field[k-w]>=0||field[k+w]<0)continue
+   const region=regions[labels[k]]
+   if(!region?.quiet)continue
    const y=j-field[k]/(field[k]-field[k-w])
    if(soil.isGround(x,domain.top-(y-.5)*step))continue
-   let run=last.find(r=>!column.includes(r)&&Math.abs(y-r.tail)<1.65&&Math.max(y,r.max)-Math.min(y,r.min)<3.2)
-   if(!run){run={first:i,sum:0,min:y,max:y,n:0};runs.push(run)}
+   let run=last.find(r=>r.region===region&&!column.includes(r)&&Math.abs(y-r.tail)<1.65&&Math.max(y,r.max)-Math.min(y,r.min)<3.2)
+   if(!run){run={region,first:i,sum:0,min:y,max:y,n:0};runs.push(run)}
    run.min=Math.min(y,run.min);run.max=Math.max(y,run.max)
    run.sum+=y;run.n++;run.tail=y;column.push(run)
   }
   last=column
  }
+ // One area-weighted head for nearby free faces of a connected pool.
+ // Exclude isolated contact specks and distant roof crossings.
+ runs.sort((a,b)=>b.n-a.n)
+ for(const r of runs){
+  if(r.n<3)continue
+  const groups=r.region.groups,head=r.sum/r.n
+  let g=groups.find(g=>Math.abs(g.anchor-head)<4)
+  if(!g){g={anchor:head,sum:0,n:0};groups.push(g)}
+  g.sum+=r.sum;g.n+=r.n;r.group=g
+ }
  // Longest span sets the level across thin, poorly sampled shorelines.
  const claimed=new Uint8Array(field.length)
  const rock=(i,j)=>soil.isGround(domain.left+i*step,domain.top-j*step)
- for(const r of runs.sort((a,b)=>b.n-a.n)){
+ for(const r of runs){
   if(r.n<3)continue
-  const y=r.sum/r.n,lo=Math.floor(y),hi=lo+1
+  const y=r.group.sum/r.group.n,lo=Math.floor(y),hi=lo+1
   if(hi>=h-1||claimed[lo*w+r.first])continue
   function flatten(i){
    if(rock(i,y)||claimed[lo*w+i])return false
@@ -93,14 +146,14 @@ export function levelRestingField(field,w,h,step,domain,soil){
    for(let j=top+1;j<bottom;j++)if(rock(i,j))return false
    for(let j=top;j<=bottom;j++){
     if(rock(i,j))continue
-    claimed[j*w+i]=1
+    calm[j*w+i]=1;claimed[j*w+i]=1
     field[j*w+i]=.5*(j-y)
    }
    return true
   }
   for(let i=r.first;i<r.first+r.n;i++)flatten(i)
   if(r.n<6)continue
-  // Permit at most two physical cells of unsupported sampling per gap.
+  // Permit at most three physical cells of unsupported sampling per gap.
   // Commit a gap only once another wet column or a bank closes it.
   for(const dir of [-1,1]){
    let pending=[]
@@ -109,11 +162,12 @@ export function levelRestingField(field,w,h,step,domain,soil){
     if(!bank){
      if(claimed[lo*w+i])break
      let j=hi
-     while(j<h&&j<=y+4&&!rock(i,j)&&field[j*w+i]<0)j++
-     if(j>=h||j>y+4)break
+     while(j<h&&j<=y+5&&!rock(i,j)&&field[j*w+i]<0)j++
+     if(j>=h||j>y+5)break
+     if(labels[j*w+i]&&!regions[labels[j*w+i]].quiet)break
      pending.push(i)
      if(rock(i,j)){
-      if(pending.length>4)break
+      if(pending.length>6)break
       continue
      }
     }
@@ -123,16 +177,5 @@ export function levelRestingField(field,w,h,step,domain,soil){
    }
   }
  }
-}
-
-// Contact jitter may persist at a shelf after the free surface is quiet.
-// Only filter the display mesh. Never change particle positions or mass.
-function quietColumns(f){
- let energy=0
- for(const p of f.particles){
-  const v2=(p.vx*p.vx+p.vy*p.vy)*f.cell*f.cell
-  if(v2>.32**2)return false
-  energy+=v2
- }
- return energy<.070**2*f.particles.length
+ return calm
 }
