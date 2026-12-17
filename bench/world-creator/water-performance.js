@@ -1,3 +1,4 @@
+import {flowMarkers} from './flow-controls.js'
 import {cavePlayer} from './cave-player.js'
 import InlineSolver from './fluid-thread.js?worker&inline'
 import {fluidClient} from './fluid-client.js'
@@ -12,10 +13,10 @@ export function spawnCreatorWorker(){
 export function waterPerformance(view,report,restart){
  const box=document.createElement('div')
  box.style.cssText='display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0'
- box.innerHTML='<label><input type="checkbox" checked> Worker · resets cave</label><label><input type="checkbox" checked> Temporal + adaptive</label><label><input type="checkbox" checked> Hybrid pools</label><label><input type="checkbox" checked> Refined rest · resets cave</label><label><input type="checkbox" checked> XZ waves</label><small aria-live="off"></small>'
+ box.innerHTML='<label><input type="checkbox" checked> Worker · resets scene</label><label><input type="checkbox" checked> Temporal + adaptive</label><label><input type="checkbox" checked> Hybrid pools</label><label><input type="checkbox" checked> Refined rest · resets scene</label><label><input type="checkbox" checked> XZ waves</label><small aria-live="off"></small>'
  document.getElementById('fluid-tools').append(box)
  const [thread,temporal,hybrid,refined,xz]=box.querySelectorAll('input'),meter=box.querySelector('small')
- let player,client,fluid,frames=0,stamp=0,scale=1,pass
+ let markers,player,client,fluid,frames=0,stamp=0,scale=1,pass
  const renderer=view.renderer
  const originalTransmission=renderer.transmissionResolutionScale
  const supported=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')
@@ -26,6 +27,7 @@ export function waterPerformance(view,report,restart){
  temporal.onchange=release
  function release(){pass?.dispose();pass=null;scale=1}
  function close(){
+  markers?.dispose();markers=null
   player?.dispose();player=null
   client?.close();client=null;release()
   if(fluid)delete fluid.temporalRender
@@ -33,6 +35,7 @@ export function waterPerformance(view,report,restart){
   fluid=null
  }
  function render(scene,camera,dt){
+  markers?.update(camera)
   player?.show(scene)
   if(temporal.checked&&!renderer.getRenderTarget()&&!renderer.xr.isPresenting){
    try{
@@ -52,6 +55,7 @@ export function waterPerformance(view,report,restart){
   if(!fluid)return
   if(originalTransmission!==undefined)renderer.transmissionResolutionScale=Math.min(.5,originalTransmission)
   frames=0;stamp=performance.now();meter.textContent='Starting water…'
+  if(doc.id?.startsWith('fluid-flow-'))markers=flowMarkers(fluid)
   if(doc.id==='fluid-cave-course')player=cavePlayer(runtime,doc,view,()=>!!client?.active)
   if(fluid.pools)fluid.pools.state.enabled=hybrid.checked
   if(fluid.pools)fluid.pools.state.xz=xz.checked

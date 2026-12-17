@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict'
+import {createFlowCourse} from './flow-course.js'
+import {createExperimentalWorldFluid} from '../../src/worldkit/experimental-fluid-runtime.js'
+import {createBedProfile,createSoil} from '../../src/water-section/soil.js'
+import {createHeightProfile,validateWorldDocument} from '../../src/worldkit/document.js'
+import {worldSurface} from '../../src/water-section/v6/world-surface.mjs'
+import {spillEdges,fitWindow,visibleHead} from '../../src/water-section/v6/spill-edge.mjs'
+
+// A flat saddle, sharp peak and reversed ceiling. A nearby bank that
+// doesn't meet this sill mustn't inherit its head limit.
+const edges=spillEdges([[0,0,1,1],[1,1,2,1],[2,1,3,0],[3,0,4,1],[4,1,5,0],
+ [8,0,7,1],[7,1,6,0]],.2)
+assert.deepEqual(edges,[{left:1,right:2,y:1},{left:4,right:4,y:1}])
+for(const x of [[0,1],[2,3],[3,4],[4,5]])assert.equal(fitWindow(()=>x,edges,{x,level:.99},.2).lip,1)
+assert.equal(fitWindow(()=>[0,.4],edges,{x:[0,1],level:1},.2).lip,Infinity)
+assert.equal(visibleHead(1,1,.2,5,.01),.998)
+assert.equal(visibleHead(.9,1,.2,5,.01),.9)
+
+function run(mode,rate=.4){
+ const doc={...createFlowCourse(mode,rate),fluidRest:'refined-rest'}
+ validateWorldDocument(doc)
+ const soil=createSoil({origin:[-6,-4],size:[60,40],cell:doc.settings.cell,heightAt:createHeightProfile(doc.terrain)})
+ const water=createExperimentalWorldFluid({doc,soil,bed:createBedProfile(soil,4),createSoil,anchors:doc.fluidAnchors})
+ const f=water.fluid,view=worldSurface(water.domain,water.effects)
+ function play(seconds,frame=6){
+  const count=seconds*120/frame
+  let fits=0,hits=0,min=Infinity,max=-Infinity,last
+  for(let i=0;i<count;i++){
+   for(let j=0;j<frame;j++)water.step()
+   assert.ok(Math.abs(water.balance)<1e-8)
+   const s=view.surface()
+   last=s.fits?.find(q=>q.x[0]<-1)
+   if(!last)continue
+   fits++
+   if(last.impact)hits++
+   assert.ok(Number.isFinite(last.level)&&last.level<last.lip)
+   if(f.time>=2){min=Math.min(last.level,min);max=Math.max(last.level,max)}
+  }
+  return {last,fits,hits,count,min,max}
+ }
+ return {water,f,play}
+}
+for(const frame of [5,6,8]){
+ const {water,f,play}=run('steady')
+ const s=play(frame===5?60:12,frame)
+ console.log('Steady',120/frame,'Hz',s.fits,s.hits,'range mm',1000*(s.max-s.min),water.ledger)
+ assert.equal(s.fits,s.count)
+ assert.ok(s.max-s.min<.01&&s.hits>30)
+ assert.ok(f.input>4.7&&f.input===f.output&&water.volume===f.initial)
+ water.setBoundaryOpen('spring',false)
+ play(2)
+ assert.ok(f.output>f.input+.7)
+ water.setBoundaryOpen('drain',false)
+ const volume=water.volume
+ play(3)
+ assert.equal(water.volume,volume)
+}
+{
+ const {water,f,play}=run('rim')
+ const s=play(5)
+ assert.ok(s.last.locked&&Math.abs(s.last.lip-.38)<1e-6&&s.min>.377&&s.max-s.min<1e-5)
+ assert.ok(!f.particles.some(p=>p.x>35))
+ console.log('Freeboard mm',1000*(s.last.lip-s.last.level))
+ water.setBoundaryOpen('spring',true)
+ const flood=play(6)
+ assert.ok(!flood.last&&f.particles.some(p=>p.x>35))
+}
+{
+ const {water,f,play}=run('rim')
+ play(3)
+ assert.ok(water.dig(.8,.35,.45))
+ const cut=play(6)
+ assert.ok(!cut.last||cut.last.level<.35)
+ assert.ok(f.particles.some(p=>p.x>35)&&water.volume===f.initial)
+}
+{
+ const {water,f,play}=run('cascade')
+ const lowerVolume=f.particles.filter(p=>p.x>35).length*f.unit
+ play(25)
+ console.log('Cascade',water.ledger)
+ assert.ok(f.input>9.9&&f.input===f.output&&water.volume===f.initial)
+ assert.ok(f.output>lowerVolume&&f.particles.some(p=>p.x>35))
+}
+{
+ const {water,f,play}=run('dry')
+ play(1)
+ assert.equal(f.output,0)
+ play(11)
+ console.log('Dry start',water.ledger)
+ assert.ok(f.output>0&&f.output<f.input)
+}
+for(const rate of [.2,.6,.8]){
+ const {f,play}=run('steady',rate)
+ const s=play(6,5)
+ assert.ok(f.input>0&&f.input===f.output)
+ assert.equal(!!s.last,rate===.2)
+}
