@@ -91,12 +91,13 @@ export function worldSurface(domain,effects){
    const length=Math.hypot(n.x,n.y)
    return {x:n.x/length,y:n.y/length,strength:n.strength}
   }
-  let fitted=false
+  let fitted=false,dynamicOffset=offset
   for(let i=0;i<s.edges.length;i+=4){
    fitted=i>=dynamicEnd
    const x=s.edges[i],y=s.edges[i+1],a=s.edges[i+2],b=s.edges[i+3]
    const length=Math.hypot(a-x,b-y)
    if(length<1e-8)continue
+   if(!fitted)dynamicOffset=offset+levels*18
    const nx=(b-y)/length,ny=(a-x)/length
    const start=fitted?null:smooth(x,y,nx,ny),end=fitted?null:smooth(a,b,nx,ny)
    const sx=start?.x??nx,sy=start?.y??ny,ex=end?.x??nx,ey=end?.y??ny
@@ -106,7 +107,7 @@ export function worldSurface(domain,effects){
     vertex(x,y,j,sx,sy,from);vertex(a,b,j+1,ex,ey,to);vertex(x,y,j+1,sx,sy,from)
    }
   }
-  return {capLength:caps.positions.length,positions:positions.subarray(0,offset),normals:normals.subarray(0,offset)}
+  return {capLength:caps.positions.length,dynamicEnd:dynamicOffset,strip:levels*18,positions:positions.subarray(0,offset),normals:normals.subarray(0,offset)}
  }
  return {surface,geometry}
 }

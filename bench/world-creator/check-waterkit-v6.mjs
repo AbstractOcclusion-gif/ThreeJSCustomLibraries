@@ -77,22 +77,24 @@ function settledCave(){
  const initial=renderer.surface().fits.find(q=>q.level<-2)
  return {test,renderer,initial}
 }
-const {test,renderer,initial}=settledCave()
-const liquid=test.fluid
-for(let n=0;n<3;n++)liquid.add(39+n*.52,25)
-liquid.rest.wake()
-let contacts=0,latest
-for(let k=0;k<50;k++){
- for(let j=0;j<8;j++)test.step(1/120)
- latest=renderer.surface().fits.find(q=>q.level<-2)
- assert.ok(latest)
- if(latest.impact)contacts++
- if(latest.count===initial.count)assert.equal(latest.level,initial.level)
+for(const count of [1,3]){
+ const {test,renderer,initial}=settledCave()
+ const liquid=test.fluid
+ for(let n=0;n<count;n++)liquid.add(39+n*.52,25)
+ liquid.rest.wake()
+ let contacts=0,latest
+ for(let k=0;k<50;k++){
+  for(let j=0;j<8;j++)test.step(1/120)
+  latest=renderer.surface().fits.find(q=>q.level<-2)
+  assert.ok(latest)
+  if(latest.impact)contacts++
+  if(latest.count===initial.count)assert.equal(latest.level,initial.level)
+ }
+ assert.ok(contacts>0)
+ assert.equal(latest.count,initial.count+count)
+ assert.ok(latest.level>initial.level&&latest.level-initial.level<.01)
+ console.log('Drop contact and volume rise passed',contacts,latest.level-initial.level)
 }
-assert.ok(contacts>0)
-assert.equal(latest.count,initial.count+3)
-assert.ok(latest.level>initial.level&&latest.level-initial.level<.01)
-console.log('Drop contact and volume rise passed',contacts,latest.level-initial.level)
 
 // Independent authored source above an already settled lower basin.
 {

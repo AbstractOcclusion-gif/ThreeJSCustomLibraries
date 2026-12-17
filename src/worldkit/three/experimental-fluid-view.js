@@ -1,3 +1,4 @@
+import {surfaceHistory} from './surface-history.js';
 import {worldSurface} from '../../water-section/v6/world-surface.mjs';
 import {wetSection} from './wet-section.js';
 // Opt-in Three.js consumer of the experimental XY fluid domain. It does not
@@ -36,6 +37,7 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
   if(!scene||!domain||effects.domain!==domain)throw Error('Fluid view requires a scene and matching fluid domain');
   const v6=domain.fluid.rest?worldSurface(domain,effects):null;
   const wet=v6&&ground?wetSection(ground,domain,effects):null;
+  const history=v6?surfaceHistory(domain):null;
   let sampledAt=-1;
   const sleepingRefreshHz=4;
   const look={...FLUID_VIEW_DEFAULTS,...settings},group=new THREE.Group(),base=new THREE.Color(),foamColor=new THREE.Color('#dbf6ed'),mudColor=new THREE.Color('#846145'),color=new THREE.Color();
@@ -85,6 +87,7 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
     const split=mesh.capLength??surface.front.length*3;
     upload(cut,mesh,0,split,local,.24);
     upload(shell,mesh,split,mesh.positions.length,local,1);
+    history?.capture(mesh,surface);
     lastOptics=look.caustics>0?local.trace(look.lightX,look.lightY):{lit:0,hits:[]};
     const light=buildBedCausticMesh(lastOptics.hits,domain,{zSegments:v6?4:8});
     const a=streamGeometry(caustics,light.positions.length/3,{position:3,energy:1,lightUV:2});
@@ -106,6 +109,7 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
       const hz=(f.remoteRest??f.rest?.stats)?.all?Math.min(sleepingRefreshHz,look.refreshHz):look.refreshHz;
       const due=elapsed>=1/hz&&(!v6||sampledAt!==f.time||elapsed===Infinity);
       if(due)refresh();
+      history?.advance(dt,cut,shell);
       if(due||!v6)updateSpray();
     },
     dispose(){if(disposed)return;disposed=true;for(const m of [shell,cut,spray,caustics]){m.geometry.dispose();m.material.dispose();}group.removeFromParent();}
