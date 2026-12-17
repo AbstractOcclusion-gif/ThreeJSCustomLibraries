@@ -18,7 +18,7 @@ export function fluidClient(runtime,doc,reshape,report,spawn){
   closed=true;clearTimeout(timer);worker.terminate()
   Object.assign(runtime,original);delete f.remoteRest
  }
- function fail(){
+ function fail(reason){
   if(closed)return
   close()
   f.rest.wake()
@@ -27,10 +27,11 @@ export function fluidClient(runtime,doc,reshape,report,spawn){
    for(const [op,...args] of batch.commands)original[op](...args)
    for(let i=0;i<batch.steps;i++)original.step()
   }
-  reshape();report('Water worker unavailable. Continuing on the main thread.')
+  // Say why. A blocked worker, a script error and a slow reply need different fixes.
+  reshape();report('Water worker unavailable ('+reason+'). Continuing on the main thread.')
  }
- worker.onerror=event=>{event.preventDefault();fail()}
- worker.onmessageerror=fail
+ worker.onerror=event=>{event.preventDefault();fail(event.message?'error: '+event.message:'could not start')}
+ worker.onmessageerror=()=>fail('unreadable reply')
  worker.onmessage=({data:s})=>{
   if(closed)return
   clearTimeout(timer)
@@ -63,9 +64,9 @@ export function fluidClient(runtime,doc,reshape,report,spawn){
  function flush(){
   if(closed||flight||(!init&&!steps&&!queue.length))return
   flight={steps,commands:queue.splice(0)};steps=0
-  timer=setTimeout(fail,10000)
+  timer=setTimeout(fail,10000,'no reply in 10 s')
   try{worker.postMessage({...flight,init,buffer},buffer?[buffer]:[]);init=null;buffer=null}
-  catch{fail()}
+  catch(error){fail('send failed: '+error.message)}
  }
  return {close,flush,get active(){return !closed}}
 }

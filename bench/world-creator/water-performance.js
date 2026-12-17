@@ -57,7 +57,7 @@ export function waterPerformance(view,report,restart){
   fluid.temporalRender=render
   if(thread.checked){
    try{client=fluidClient(runtime,doc,()=>view.reshape(),report,spawnCreatorWorker)}
-   catch(error){console.warn(error);thread.checked=false;report('Worker unavailable. Using the main thread.')}
+   catch(error){console.warn(error);thread.checked=false;report('Worker unavailable ('+error.message+'). Using the main thread.')}
   }
  }
  function frame(){
