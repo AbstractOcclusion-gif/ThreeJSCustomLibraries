@@ -6,6 +6,7 @@ export function liquidField(f,layers=16,pool={}){
   pool.data=new Float32Array(size*layers)
   pool.weights=new Float64Array(layers)
   pool.phaseY=new Float64Array(layers)
+  pool.top=new Int32Array(w)
   pool.base=new Float64Array(size)
   pool.cosine=new Float64Array(size)
   pool.sine=new Float64Array(size)
@@ -18,10 +19,12 @@ export function liquidField(f,layers=16,pool={}){
  }
  const {data,weights,bins,phaseY,base,cosine,sine}=pool
  data.fill(0);base.fill(0);cosine.fill(0);sine.fill(0);bins.fill(0)
+ let speedSum=0
  const radius=1.28*detail,normalization=3*detail*detail/(Math.PI*radius*radius*f.ppc)
  for(const p of f.particles){
   const x=p.x*detail,y=p.y*detail
   const speed=Math.hypot(p.vx,p.vy)*f.cell
+  speedSum+=speed*speed
   // The transverse variation is visual. Two oblique modes are phase locked
   // to the moving interface. Renormalise the kernel across depth.
   const amp=Math.min(.18,speed*.06),phase=.9*p.x*f.cell+1.6*p.y*f.cell
@@ -44,6 +47,8 @@ export function liquidField(f,layers=16,pool={}){
  }
  let filled=0
  const step=f.cell/detail
+ const quiet=Math.max(0,1-speedSum/(Math.max(1,f.particles.length)*.12**2))
+ if(quiet)calmSurface(base,w,h,pool.top,f.soil,step,quiet*quiet*(3-2*quiet))
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
   const index=i+j*w,solid=!base[index]||f.soil.isGround(i*step,8-j*step)
   if(solid)continue
@@ -63,4 +68,37 @@ export function liquidField(f,layers=16,pool={}){
   else high=threshold
  }
  return {w,h,data,layers,step,threshold,volume:filled*step*step*f.thickness/layers}
+}
+
+// A stationary particle bed still has a grainy isosurface. Equalise only
+// the top band of a continuous, nearly level pool, preserving each row's
+// density sum. Stop at rock, dry gaps, steps or shallow isolated droplets.
+function calmSurface(base,w,h,top,soil,step,blend){
+ top.fill(-1)
+ for(let i=0;i<w;i++){
+  for(let j=2,k=i+2*w;j<h-3;j++,k+=w){
+   if(base[k]<.48)continue
+   if(base[k+w]>.65&&base[k+2*w]>.65&&!soil.isGround(i*step,8-j*step))top[i]=j
+   break
+  }
+ }
+ for(let a=0;a<w;){
+  if(top[a]<0){a++;continue}
+  let b=a+1,lo=top[a],hi=lo
+  while(b<w&&top[b]>=0&&Math.max(hi,top[b])-Math.min(lo,top[b])<=2){
+   lo=Math.min(lo,top[b]);hi=Math.max(hi,top[b]);b++
+  }
+  if(b-a>=6)for(let j=lo-2;j<=hi+2;j++){
+   let total=0,clear=true
+   for(let i=a;i<b;i++){
+    if(soil.isGround(i*step,8-j*step)){clear=false;break}
+    total+=base[j*w+i]
+   }
+   if(clear)for(let i=a;i<b;i++){
+    const k=j*w+i
+    base[k]+=blend*(total/(b-a)-base[k])
+   }
+  }
+  a=b
+ }
 }
