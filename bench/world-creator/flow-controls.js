@@ -28,7 +28,7 @@ export function flowMarkers(water){
 export function installFlowControls(load){
  const byId=id=>document.getElementById(id)
  const panel=document.createElement('section')
- panel.innerHTML=`<h2>Flow test · V6.9P3a</h2>
+ panel.innerHTML=`<h2>Flow test · V6.9P3b</h2>
  <div class="buttons"><button id="flow-steady">Steady</button><button id="flow-rim">At rim</button><button id="flow-cascade">Cascade</button><button id="flow-dry">Dry start</button><button id="flow-puddles">Puddles</button><button id="flow-pockets">Pockets</button></div>
  <div class="buttons"><button id="flow-wall">Wall fall</button><button id="flow-ledge">Sharp lip</button><button id="flow-curve">Round lip</button></div>
  <div class="buttons"><button id="flow-deep">Deep ports</button><button id="flow-linked">Linked</button><button id="flow-reverse">Backflow</button><button id="flow-plug">Plug</button></div>

@@ -5,6 +5,7 @@ import * as THREE from 'three'
 const MAX_MARKS=512, MIN_DESCENT=.75, MAX_GAP=4.5, MAX_SIDE=.85
 const TRAIL_SECONDS=.155, PROBE=.25, FRONT_BIAS=.003, MIST_LIMIT=12
 const TRACE_LIFE=.38, TRACE_STEP=1/30, TRACE_COUNT=240, TRACE_PER_STEP=20
+const SPARSE_LIFE=.64, POOL_LIFE=.52, NEAR_RADIUS=3
 const saturate=x=>Math.min(1,Math.max(0,x))
 
 export function waterfallFX(scene,fluid,view,front){
@@ -30,6 +31,13 @@ export function waterfallFX(scene,fluid,view,front){
     float fade=smoothstep(0.,.55,t)*(1.-smoothstep(.76,1.,t));
     float core=1.-smoothstep(.0,.32,abs(u+.16));
     float white=clamp(mark.w+.32*core+.13*t,0.,1.);
+    // Values above one select a soft oval in the same batch.
+    if(mark.w>1.){
+     vec2 p=vec2(mark.x,2.*t-1.);
+     edge=1.-smoothstep(.04,1.,dot(p,p));
+     fade=1.;
+     white=mark.w-1.;
+    }
     vec3 tint=mix(vec3(.055,.38,.43),vec3(.84,1.,.98),white);
     gl_FragColor=vec4(tint,edge*fade*mark.z);
     #include <tonemapping_fragment>
@@ -73,8 +81,9 @@ export function waterfallFX(scene,fluid,view,front){
   return s.field[Math.round(y*s.detail)*s.width+Math.round(x*s.detail)]>=0
  }
  function air(x,y){return !f.blocked(x,y)&&!wet(x,y)}
- let drop,ux,uy,reach,upstream
+ let drop,ux,uy,reach,upstream,near
  function preceding(q,d2){
+  if(d2<NEAR_RADIUS*NEAR_RADIUS&&q.vy*cell>=MIN_DESCENT)near++
   if(q.y>=drop.y||q.vy*cell<MIN_DESCENT||d2>=reach)return
   const dx=drop.x-q.x,dy=drop.y-q.y
   if(dx*ux+dy*uy<.85*Math.sqrt(d2)||Math.abs(dx*uy-dy*ux)>MAX_SIDE)return
@@ -99,23 +108,45 @@ export function waterfallFX(scene,fluid,view,front){
   const q=traces[cursor]
   cursor=(cursor+1)%TRACE_COUNT
   q.x=p.x;q.y=p.y;q.vx=p.vx;q.vy=p.vy;q.at=f.time
+  // Count descending neighbours in the existing query, including p.
+  // Only extend the path where individual packets are far apart.
+  q.thin=saturate((6-near)/3)
  }
  function strands(gain){
   for(const q of traces){
    if(q.at===undefined)continue
    const age=f.time-q.at
-   if(age>TRACE_LIFE||age<=0)continue
-   const phase=age/TRACE_LIFE
+   const life=TRACE_LIFE+(SPARSE_LIFE-TRACE_LIFE)*q.thin
+   if(age>life||age<=0)continue
+   const phase=age/life
    const dt=TRACE_STEP*(.2+.65*phase)
    const x=q.x+dt*q.vx,y=q.y+dt*q.vy
    if(f.blocked(x,y)||(!air(x-1,y)&&!air(x+1,y)))continue
-   const opacity=gain*(1-phase*phase)*saturate(q.vy*cell/3)
+   const opacity=gain*(1-phase*phase*(1-q.thin*(1-phase)))*saturate(q.vy*cell/3)
    const bend=Math.sin(q.at*28+q.x*3)
-   const len=TRACE_STEP*3.1
+   const len=TRACE_STEP*(3.1+q.thin)
    streak(x,y,q.vx*len,q.vy*len,.24,opacity*.40,.02,front+FRONT_BIAS)
    streak(x+.14*bend,y,q.vx*len*.72,q.vy*len*.72,.074,opacity*.48,.6,front+FRONT_BIAS)
    if(used>=MAX_MARKS*6)break
   }
+ }
+ // Find the receiving waterline beside a fast jet. A fitted pool has
+ // an exact plane. Else require open air over slower water on one side.
+ function poolEdge(x,y){
+  const wx=left+x*cell
+  const fits=view.surface.fits
+  if(fits)for(const fit of fits){
+   const h=(top-fit.level)/cell
+   if(wx>=fit.x[0]&&wx<=fit.x[1]&&Math.abs(h-y)<.6)return h
+  }
+  // A single wet neighbour may just be the edge of a sloping sheet.
+  for(let sign=-1;sign<=1;sign+=2)
+   if(bank(x+sign,y)&&bank(x+2*sign,y))return y
+ }
+ function bank(x,y){
+  const k=effects.index(x,y)
+  return k>=0&&Math.abs(effects.vy[k])*cell<=.95&&wet(x,y)&&wet(x,y+.5)&&
+   !f.blocked(x,y+.5)&&air(x,y-.8)
  }
  function stream(p,gain){
   const down=p.vy*cell
@@ -125,9 +156,9 @@ export function waterfallFX(scene,fluid,view,front){
   const open=air(x+uy,y-ux)||air(x-uy,y+ux)
   // Reject submerged currents and the enclosed part of a pressure jet.
   if(!open&&!air(x,y-1))return
-  if(open&&vy>Math.abs(vx)&&down>1.1)remember(p)
-  drop=p;upstream=null;reach=MAX_GAP*MAX_GAP
+  drop=p;upstream=null;reach=MAX_GAP*MAX_GAP;near=0
   domain.particleIndex.visit(x,y,MAX_GAP,preceding)
+  if(open&&vy>Math.abs(vx)&&down>1.1)remember(p)
   const gap=Math.sqrt(reach)
   const sparse=saturate((gap-.5)/1.3)
   const energy=saturate((down-MIN_DESCENT)/2.8)
@@ -158,27 +189,45 @@ export function waterfallFX(scene,fluid,view,front){
    const a=x+ux*d,b=y+uy*d,k=effects.index(a,b)
    if(k<0)return
    const rock=f.blocked(a,b)
-   if(!rock&&(!wet(a,b)||!wet(a,b+.75)||effects.vy[k]*cell>.95||
-      !(wet(a-1,b)||wet(a+1,b))))continue
+   if(!rock&&(!wet(a,b)||!wet(a,b+.75)))continue
+   const level=rock?b:poolEdge(a,b)
+   if(level===undefined)continue
    if(!air(a-.8,b-.65)&&!air(a+.8,b-.65))return
    if(d>.6)streak(a-ux*PROBE,b-uy*PROBE,ux*d,uy*d,.17,strength*.5,.35,z)
-   let hit=contacts.find(q=>Math.abs(a-q.x)<1.4&&Math.abs(b-q.y)<1)
+   let hit=contacts.find(q=>q.rock===rock&&Math.abs(a-q.x)<1.4&&Math.abs(level-q.y)<1)
    if(!hit){
     if(contacts.length>=MIST_LIMIT)return
-    hit={x:a,y:b}
+    hit={x:a,y:level,rock,life:rock?TRACE_LIFE:POOL_LIFE}
     contacts.push(hit)
    }
    if(hit.at===f.time)return
    hit.at=f.time;hit.energy=energy
-   hit.x+=(a-hit.x)*.25;hit.y+=(b-hit.y)*.25
+   hit.x+=(a-hit.x)*.25;hit.y=level
    return
+  }
+ }
+ function foam(q,weight,z){
+  // Small scallops spread out along the interface. Retire each fleck
+  // where the pool drops away, the bank rises or the jet covers it.
+  for(let j=0;j<12;j++){
+   const t=(f.time*1.85+j*.381966)%1,sign=j%2?1:-1
+   const x=q.x+sign*(.09+t*(1+.2*(j%3))),y=q.y-.04
+   if(!wet(x,y+.35)||!air(x,y-.35))continue
+   const radius=.20+.16*(1-t)
+   streak(x+radius,y,2*radius,0,.09+.09*(1-t),weight*.76*(1-t*t),1.96,z)
+   if(j>=6)continue
+   const h=.25+.7*t*q.energy
+   if(air(x,y-h))streak(x+.56,y-h,.56*2,0,.32+.43*t,
+    weight*.18*4*t*(1-t),1.8,z)
   }
  }
  function mist(gain){
   for(const q of contacts){
-   const fade=1-(f.time-q.at)/TRACE_LIFE
+   const age=(f.time-q.at)/q.life
+   const fade=1-(q.rock?age:age*age)
    const weight=fade*q.energy*gain,z=front+FRONT_BIAS
-   if(!wet(q.x,q.y+.5)&&!f.blocked(q.x,q.y+.5))continue
+   if(q.rock?!f.blocked(q.x,q.y+.5):!wet(q.x,q.y+.5))continue
+   if(!q.rock)foam(q,weight,z)
    for(let j=0;j<8;j++){
     const t=(f.time*3+j*.381966)%1,sign=j%2?1:-1
     const dx=sign*(.32+t*(.65+.14*(j%3))),dy=.14+1.9*t*(1-t)*q.energy
@@ -202,7 +251,7 @@ export function waterfallFX(scene,fluid,view,front){
   if(record){seen.clear();lastTrace=f.time}
   stamp=f.time;terrain=domain.terrainVersion;priorGain=gain
   used=0
-  for(let i=contacts.length-1;i>=0;i--)if(f.time-contacts[i].at>TRACE_LIFE)contacts.splice(i,1)
+  for(let i=contacts.length-1;i>=0;i--)if(f.time-contacts[i].at>contacts[i].life)contacts.splice(i,1)
   for(const p of f.particles){
    if(used>=MAX_MARKS*6)break
    stream(p,gain)
