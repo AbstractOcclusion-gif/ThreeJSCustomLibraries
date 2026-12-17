@@ -1,3 +1,4 @@
+import {SECTION_RIPPLES} from './ripple-profile.js'
 import * as THREE from 'three'
 
 // One transparent batch for all expanding crests and ballistic drops.
@@ -35,12 +36,12 @@ export function surfaceImpacts(scene,fluid,view,z){
   }
   return best
  }
- function emit(x,y,depth,power,impact,basin){
+ function emit(x,y,depth,power,impact,basin,wave){
   const h=basin?.level??surfaceAt(x,y)
   if(h===undefined||Math.abs(y-h)>.42)return
   const q=Math.min(z[1]-.12,Math.max(z[0]+.12,depth))
   if(waves.length===maxWaves)waves.shift()
-  waves.push({x,y:h,z:q,start:f.time,power,basin})
+  waves.push({x,y:h,z:q,start:f.time,power,basin,wave})
   const n=impact?Math.ceil(12+power*12):Math.floor(power*7)
   for(let i=0;i<n&&drops.length<maxDrops;i++){
    const a=i*2.39996+f.time*5,s=(.7+Math.sin(7*i)*.34)*power
@@ -63,16 +64,20 @@ export function surfaceImpacts(scene,fluid,view,z){
   while(waves.length&&f.time-waves[0].start>=1.35)waves.shift()
   for(const w of waves){
    const age=f.time-w.start
-   for(let band=0;band<2;band++){
-    const r=age*1.72-band*.27
+   // The solver supplies the actual wave. Keep just a short contact
+   // highlight on the first front, with no second procedural height.
+   const life=w.wave ? .32 : 1.35
+   if(age>=life)continue
+   for(let band=0;band<(w.wave?1:2);band++){
+    const r=age*(w.wave?SECTION_RIPPLES.speed:1.72)-band*.27
     if(r<.055)continue
-    const a=(1-age/1.35)**2*w.power*(band?.49:.91)
+    const a=(1-age/life)**2*w.power*(band?.49:.91)
     let prev=null
     for(let i=0;i<=segments;i++){
      const angle=i*Math.PI*2/segments,dx=Math.cos(angle),dz=Math.sin(angle)
      const x=w.x+r*dx,d=w.z+r*dz,b=w.basin
      if(d<z[0]+.04||d>z[1]-.04||(b&&(x<b.x[0]||x>b.x[1]))){prev=null;continue}
-     const y=b?b.level+height(b,x,d):surfaceAt(x,w.y)
+     const y=b?b.level+(w.wave?w.wave.height(x,d):height(b,x,d)):surfaceAt(x,w.y)
      if(y===undefined||soil.isGround(x,y+.015)){prev=null;continue}
      const width=.018+.014*w.power
      const outer=[x+dx*width,y+.018,d+dz*width,a],inner=[x-dx*width,y+.018,d-dz*width,a*.24]

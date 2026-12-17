@@ -12,15 +12,16 @@ export function spawnCreatorWorker(){
 export function waterPerformance(view,report,restart){
  const box=document.createElement('div')
  box.style.cssText='display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0'
- box.innerHTML='<label><input type="checkbox" checked> Worker · resets cave</label><label><input type="checkbox" checked> Temporal + adaptive</label><label><input type="checkbox" checked> Hybrid pools</label><label><input type="checkbox" checked> Refined rest · resets cave</label><small aria-live="off"></small>'
+ box.innerHTML='<label><input type="checkbox" checked> Worker · resets cave</label><label><input type="checkbox" checked> Temporal + adaptive</label><label><input type="checkbox" checked> Hybrid pools</label><label><input type="checkbox" checked> Refined rest · resets cave</label><label><input type="checkbox" checked> XZ waves</label><small aria-live="off"></small>'
  document.getElementById('fluid-tools').append(box)
- const [thread,temporal,hybrid,refined]=box.querySelectorAll('input'),meter=box.querySelector('small')
+ const [thread,temporal,hybrid,refined,xz]=box.querySelectorAll('input'),meter=box.querySelector('small')
  let player,client,fluid,frames=0,stamp=0,scale=1,pass
  const renderer=view.renderer
  const originalTransmission=renderer.transmissionResolutionScale
  const supported=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')
  if(!supported){temporal.disabled=true;temporal.checked=false;temporal.parentElement.title='Floating point render targets unavailable'}
  hybrid.onchange=()=>{if(fluid?.pools)fluid.pools.state.enabled=hybrid.checked}
+ xz.onchange=()=>{if(fluid?.pools)fluid.pools.state.xz=xz.checked}
  thread.onchange=refined.onchange=restart
  temporal.onchange=release
  function release(){pass?.dispose();pass=null;scale=1}
@@ -53,6 +54,7 @@ export function waterPerformance(view,report,restart){
   frames=0;stamp=performance.now();meter.textContent='Starting water…'
   if(doc.id==='fluid-cave-course')player=cavePlayer(runtime,doc,view,()=>!!client?.active)
   if(fluid.pools)fluid.pools.state.enabled=hybrid.checked
+  if(fluid.pools)fluid.pools.state.xz=xz.checked
   refined.checked=fluid.restPolicy==='refined-rest'
   fluid.temporalRender=render
   if(thread.checked){

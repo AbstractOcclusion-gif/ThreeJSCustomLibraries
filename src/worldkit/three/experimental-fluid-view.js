@@ -42,7 +42,8 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
   const sleepingRefreshHz=4;
   const look={...FLUID_VIEW_DEFAULTS,...settings},group=new THREE.Group(),base=new THREE.Color(),foamColor=new THREE.Color('#dbf6ed'),mudColor=new THREE.Color('#846145'),color=new THREE.Color();
   const shellMaterial=new THREE.MeshPhysicalMaterial({color:0xffffff,vertexColors:true,roughness:.13,metalness:0,ior:1.333,transmission:.65,thickness:.25,side:THREE.FrontSide});
-  const reflectFlow=v6?flowReflection(shellMaterial,domain.fluid):null;
+  const coveredTops=new Float32Array(6); // up to three hybrid pool captures
+  const reflectFlow=v6?flowReflection(shellMaterial,domain.fluid,coveredTops):null;
   const cutMaterial=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.32,transparent:true,opacity:.77,depthWrite:false,side:THREE.FrontSide});
   const shell=new THREE.Mesh(new THREE.BufferGeometry(),shellMaterial),cut=new THREE.Mesh(new THREE.BufferGeometry(),cutMaterial);
   const spray=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({color:0xc9f5ff,size:.045,transparent:true,opacity:.85,depthWrite:false}));
@@ -81,7 +82,7 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
     if(disposed)return;
     wet?.();sampledAt=domain.fluid.time;
     const f=domain.fluid,surface=v6?v6.surface():reconstructSurface(f,{detail:look.detail});
-    lastSurface=surface;
+    coveredTops.fill(0);lastSurface=surface;
     const local=createLocalOptics(surface,domain,{falloff:look.causticFalloff});
     const mesh=v6?v6.geometry(surface):extrudeSurface(surface,{cell:f.cell,thickness:f.thickness,left:domain.left,top:domain.top});
     const split=mesh.capLength??surface.front.length*3;
@@ -101,7 +102,7 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
     for(const p of particles){const [x,y]=domain.toWorld(p.x,p.y);a.position.setXYZ(i++,x,y,p.z);}
   }
   setSettings();refresh();
-  return {group,shell,cut,spray,caustics,effects,settings:look,setSettings,refresh,get surface(){return lastSurface;},get optics(){return lastOptics;},
+  return {group,shell,cut,spray,caustics,effects,coveredTops,settings:look,setSettings,refresh,get surface(){return lastSurface;},get optics(){return lastOptics;},
     // Host calls this at each fixed step, AFTER domain.step. Do not call it a
     // second time if effects are already advanced by a different consumer.
     stepEffects(dt){if(disposed)return;effects.step(dt);if(onImpact&&effects.serial!==lastSpraySerial){lastSpraySerial=effects.serial;const p=effects.spray.at(-1);if(p){const [x,y]=domain.toWorld(p.x,p.y);onImpact({x,y,z:p.z});}}},
@@ -118,10 +119,23 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
 
 // The moving shell uses the existing normal and view direction. Its
 // procedural sky and dark shoreline require no mirror texture or capture.
-function flowReflection(material,fluid){
+function flowReflection(material,fluid,coveredTops){
  const gain={value:0}
  material.onBeforeCompile=shader=>{
   shader.uniforms.flowGlint=gain
+  // An opaque, displaced ribbon owns the surface during a wave. Clip
+  // only its flat lid so negative displacements are visible. CPU geometry
+  // stays available to the Creator for pointer picking and rollback.
+  shader.uniforms.coveredTops={value:coveredTops}
+  shader.vertexShader='uniform vec2 coveredTops[3];\n'+shader.vertexShader.replace('#include <project_vertex>',`
+   #include <project_vertex>
+   if(normal.y > 0.999){
+    float id=float(gl_VertexID);
+    for(int slot=0;slot<3;slot++){
+     vec2 span=coveredTops[slot];
+     if(id>=span.x && id<span.y)gl_Position=vec4(2.,2.,2.,1.);
+    }
+   }`)
   shader.fragmentShader='uniform float flowGlint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 flowEye=normalize(vViewPosition);
    vec3 flowN=inverseTransformDirection(normal,viewMatrix);

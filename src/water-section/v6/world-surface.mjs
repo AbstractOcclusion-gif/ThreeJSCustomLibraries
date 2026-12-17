@@ -91,9 +91,17 @@ export function worldSurface(domain,effects){
    const length=Math.hypot(n.x,n.y)
    return {x:n.x/length,y:n.y/length,strength:n.strength}
   }
+  // Ranges in the non-indexed shell, excluding the two cap buffers.
+  // Bed strips are interleaved with tops and have downward normals.
+  let fitIndex=0,fitStart=dynamicEnd
   let fitted=false,dynamicOffset=offset
   for(let i=0;i<s.edges.length;i+=4){
    fitted=i>=dynamicEnd
+   if(i===fitStart&&fitted){
+    const fit=s.fits[fitIndex++]
+    fit.shellFirst=(offset-caps.positions.length)/3
+    fitStart+=8*(fit.points.length-1)
+   }
    const x=s.edges[i],y=s.edges[i+1],a=s.edges[i+2],b=s.edges[i+3]
    const length=Math.hypot(a-x,b-y)
    if(length<1e-8)continue
@@ -105,6 +113,13 @@ export function worldSurface(domain,effects){
    for(let j=0;j<levels;j++){
     vertex(x,y,j,sx,sy,from);vertex(a,b,j,ex,ey,to);vertex(a,b,j+1,ex,ey,to)
     vertex(x,y,j,sx,sy,from);vertex(a,b,j+1,ex,ey,to);vertex(x,y,j+1,sx,sy,from)
+   }
+  }
+  if(fitIndex){
+   let end=(offset-caps.positions.length)/3
+   while(fitIndex){
+    const fit=s.fits[--fitIndex]
+    fit.shellEnd=end;end=fit.shellFirst
    }
   }
   return {capLength:caps.positions.length,dynamicEnd:dynamicOffset,strip:levels*18,positions:positions.subarray(0,offset),normals:normals.subarray(0,offset)}
