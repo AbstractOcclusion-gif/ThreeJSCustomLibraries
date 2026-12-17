@@ -12,7 +12,7 @@ export function worldSurface(domain,effects){
   const {w,h,data,threshold}=liquidField(f,4,pool)
   const field=new Float32Array(w*h)
   for(let i=0;i<field.length;i++)field[i]=data[i]-threshold
-  if((f.remoteRest??f.rest.stats).all)levelRestingField(field,w,h,f.cell/2,domain,f.soil)
+  if((f.remoteRest??f.rest.stats).all||quietColumns(f))levelRestingField(field,w,h,f.cell/2,domain,f.soil)
   return triangulateSurface(field,w,h,2)
  }
  function geometry(s){
@@ -68,7 +68,7 @@ export function levelRestingField(field,w,h,step,domain,soil){
    if(field[k]<0||field[k-w]>=0||field[k+w]<0)continue
    const y=j-field[k]/(field[k]-field[k-w])
    if(soil.isGround(x,domain.top-(y-.5)*step))continue
-   let run=last.find(r=>!column.includes(r)&&Math.abs(y-r.tail)<1.1&&Math.max(y,r.max)-Math.min(y,r.min)<2.5)
+   let run=last.find(r=>!column.includes(r)&&Math.abs(y-r.tail)<1.65&&Math.max(y,r.max)-Math.min(y,r.min)<3.2)
    if(!run){run={first:i,sum:0,min:y,max:y,n:0};runs.push(run)}
    run.min=Math.min(y,run.min);run.max=Math.max(y,run.max)
    run.sum+=y;run.n++;run.tail=y;column.push(run)
@@ -76,14 +76,29 @@ export function levelRestingField(field,w,h,step,domain,soil){
   last=column
  }
  for(const r of runs){
-  if(r.n<6)continue
+  if(r.n<3)continue
   const y=r.sum/r.n,lo=Math.floor(r.min),hi=Math.ceil(r.max)
-  let clear=true
-  for(let i=r.first;i<r.first+r.n&&clear;i++){
-   if(field[hi*w+i]<0||field[lo*w+i]>0){clear=false;break}
-   for(let j=lo;j<=hi;j++)if(soil.isGround(domain.left+i*step,domain.top-j*step))clear=false
+  // A single sloped bank must not veto levelling the whole interior.
+  for(let i=r.first;i<r.first+r.n;i++){
+   let from=lo,to=hi
+   while(from<to&&field[from*w+i]>0)from++
+   while(to>from&&field[to*w+i]<0)to--
+   if(from>=to||y<from||y>to)continue
+   let clear=true
+   for(let j=from;j<=to;j++)if(soil.isGround(domain.left+i*step,domain.top-j*step))clear=false
+   if(clear)for(let j=from;j<=to;j++)field[j*w+i]=(j-y)*.5
   }
-  if(!clear)continue
-  for(let j=lo;j<=hi;j++)for(let i=r.first;i<r.first+r.n;i++)field[j*w+i]=(j-y)*.5
  }
+}
+
+// Contact jitter may persist at a shelf after the free surface is quiet.
+// Only filter the display mesh. Never change particle positions or mass.
+function quietColumns(f){
+ let energy=0
+ for(const p of f.particles){
+  const v2=(p.vx*p.vx+p.vy*p.vy)*f.cell*f.cell
+  if(v2>.22**2)return false
+  energy+=v2
+ }
+ return energy<.035**2*f.particles.length
 }

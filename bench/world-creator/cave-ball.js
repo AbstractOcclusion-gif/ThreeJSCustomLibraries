@@ -53,11 +53,13 @@ export function caveBall(runtime,doc,reshape,asyncEdits){
   }
   if(wet>0){fx/=wet;fy/=wet}
   wet/=probes.length
-  if(wet>.12&&now>=nextWake&&(p.wet<=.12||length>.3&&Math.abs(p.vx)+Math.abs(p.vy)>1)){
-   const entering=p.wet<=.12
+  const entering=wet>.12&&p.wet<=.12,exiting=wet<=.12&&p.wet>.12
+  const speed=Math.hypot(p.vx,p.vy)
+  if(entering||exiting||(wet>.12&&now>=nextWake&&length>.2&&speed>.45)){
    const depth=doc.settings.thickness*.5-radius-.025
-   if(!water.pools?.swim(p.x,p.y,depth,entering))runtime.splash(p.x,p.y,entering?.52:.105)
-   nextWake=now+.22
+   const handled=water.pools?.swim(p.x,p.y,depth,entering,speed,exiting)
+   if(!handled&&entering)runtime.splash(p.x,p.y,.52)
+   nextWake=now+.17
   }
   p.wet=wet
   while(acc>=step-1e-8){

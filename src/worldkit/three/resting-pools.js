@@ -1,3 +1,4 @@
+import {surfaceImpacts} from './surface-impacts.js'
 import {createSectionView} from './section-view.js'
 
 // Read upward crossings in the reconstructed V6 field. Keep each scan
@@ -35,7 +36,7 @@ export function poolSpans(surface,domain,soil){
 export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
  const {domain,soil}=fluid,f=domain.fluid,cell=f.cell/2
  const state={enabled:true,blend:0,count:0,failed:false}
- const layers=[]
+ const layers=[],impacts=surfaceImpacts(scene,fluid,view,z)
  let version=-1,ready=false,stillTime=0,input=0,output=0
  function clear(){
   for(const entry of layers)entry.section.dispose()
@@ -66,8 +67,9 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
  }
  function update(dt,strength=1){
   if(version!==domain.terrainVersion){
-   clear();version=domain.terrainVersion
+   clear();impacts.clear();version=domain.terrainVersion
   }
+  impacts.update()
   if(state.failed)return
   const asleep=(f.remoteRest??f.rest.stats).all
   // Sleep is an admission condition. Local velocity changes and swimmer
@@ -82,9 +84,17 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
    if(!eligible&&!state.blend){clear();return}
    const t=state.blend
    for(const {section,mesh,basin} of layers){
-    // Keep the ribbon sealed against the V6 face. The channel shader
-    // still reads ripple gradients, but vertices stay at rest height.
+    // Taper displacement to zero along all four seams.
     section.update(dt,0)
+    const pos=mesh.geometry.attributes.position
+    const columns=Math.max(1,Math.ceil((basin.x[1]-basin.x[0])/cell))
+    const rows=Math.max(1,Math.ceil((z[1]-z[0])/cell))
+    let changed=false
+    for(let i=0;i<(columns+1)*(rows+1);i++){
+     const y=impacts.height(basin,pos.getX(i),pos.getZ(i))
+     if(Math.abs(y-pos.getY(i))>1e-6){pos.setY(i,y);changed=true}
+    }
+    if(changed)pos.needsUpdate=true
     mesh.position.y=basin.level+.001
     mesh.material.uniforms.poolBlend.value=t*t*(3-2*t)
    }
@@ -109,21 +119,23 @@ export function restingPools({renderer,scene,camera,sky,z,fluid,view}){
    for(const {mesh} of layers)mesh.visible=true
   }
  }
- function tap(x,y,depth,power){
+ function tap(x,y,depth,power,impact=true){
   if(!state.enabled||!layers.length||version!==domain.terrainVersion)return false
   const hit=layers.find(({basin:b})=>x>=b.x[0]&&x<=b.x[1]&&Math.abs(y-b.level)<.32)
   if(!hit)return false
+  impacts.emit(x,y,depth,Math.min(1,power),impact,hit.basin)
   hit.section.ripples.splash(x,Math.max(z[0]+cell,Math.min(z[1]-cell,depth)),Math.min(1,power)*.45,.3)
   return true
  }
- function swim(x,y,depth,entering){
-  if(!state.enabled||!layers.length||version!==domain.terrainVersion)return false
-  // A submerged stroke must not fall through to a physical splash just
-  // because its centre lies beyond the narrow surface interaction band.
-  tap(x,y,depth,entering?1:.4)
-  return true
+ function swim(x,y,depth,entering,speed=0,exiting=false){
+  const impact=entering||exiting
+  const power=Math.min(1,(impact?.62:.28)+speed*.13)
+  if(tap(x,y,depth,power,impact))return true
+  if(state.enabled&&layers.length&&version===domain.terrainVersion)return true
+  impacts.emit(x,y,depth,power,impact)
+  return false
  }
- const api={state,update,render,tap,swim,dispose(){clear();delete fluid.pools}}
+ const api={state,update,render,tap,swim,dispose(){impacts.dispose();clear();delete fluid.pools}}
  fluid.pools=api
  return api
 }
