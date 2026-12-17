@@ -47,6 +47,17 @@ export function liquidField(f,layers=16,pool={}){
  }
  let filled=0
  const step=f.cell/detail
+ // Rock holds no particles, so the kernel sum fades toward every bank
+ // and bed. Divide by the open share of the support, for this policy only.
+ if(f.restPolicy==='refined-rest'){
+  if(pool.openVersion!==f.soil.version||pool.open?.length!==size){
+   pool.open=openSupport(f.soil,w,h,step,radius);pool.openVersion=f.soil.version
+  }
+  for(let k=0;k<size;k++)if(base[k]){
+   const gain=1/Math.max(MIN_OPEN,pool.open[k])
+   base[k]*=gain;cosine[k]*=gain;sine[k]*=gain
+  }
+ }
  const quiet=Math.max(0,1-speedSum/(Math.max(1,f.particles.length)*.12**2))
  if(quiet)calmSurface(base,w,h,pool.top,f.soil,step,quiet*quiet*(3-2*quiet))
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
@@ -101,6 +112,25 @@ function calmSurface(base,w,h,top,soil,step,blend){
   }
   a=b
  }
+}
+
+const MIN_OPEN=.3
+// Kernel-weighted share of each sample's support that is not rock.
+function openSupport(soil,w,h,step,radius){
+ const reach=Math.floor(radius),rock=new Uint8Array(w*h),open=new Float32Array(w*h)
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++)rock[i+j*w]=+onRock(soil,i,j,step)
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+  let all=0,free=0
+  for(let b=-reach;b<=reach;b++)for(let a=-reach;a<=reach;a++){
+   const r=1-(a*a+b*b)/(radius*radius)
+   if(r<=0)continue
+   all+=r*r
+   const x=i+a,y=j+b
+   if(x>=0&&y>=0&&x<w&&y<h&&!rock[x+y*w])free+=r*r
+  }
+  open[i+j*w]=free/all
+ }
+ return open
 }
 
 function onRock(soil,i,j,step){return soil.isGround(soil.origin[0]+i*step,soil.origin[1]+soil.size[1]*soil.cell-j*step)}

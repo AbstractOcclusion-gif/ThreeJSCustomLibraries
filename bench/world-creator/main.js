@@ -15,7 +15,7 @@ const $=id=>document.getElementById(id),copy=d=>JSON.parse(JSON.stringify(d));
 const view=createWorldView($('canvas'),$('appearance')),fixed=createFixedStep(),history=[],future=[];
 const HISTORY_LIMIT=40;let doc=createWorldDocument(),runtime=null,playing=false,traversing=false,readAt=0,loading=false,interaction=null,rippleGesture=null;
 const fluidPerf=waterPerformance(view,report,()=>attempt(()=>{
- const resume=playing;rebuild(doc);updateButtons();setPlaying(resume)
+ const resume=playing;rebuild(doc.waterBackend==='experimental-fluid'?{...doc,fluidRest:fluidPerf.rest}:doc);updateButtons();setPlaying(resume)
 }));
 function report(message=''){$('error').textContent=message;$('error').hidden=!message;}
 function setTraversing(value){if(value===traversing)return;if(value){view.startTraversal();traversing=true;$('workspace').classList.add('hide-inspector');setPlaying(true);}else{view.stopTraversal();traversing=false;$('workspace').classList.remove('hide-inspector');setPlaying(false);}$('traverse').textContent=traversing?'Exit explore':'Explore';$('traverse').classList.toggle('active',traversing);$('hint').textContent=traversing?'Arrows / stick: move and swim · Space / Jump · E / Dig: carve · R: respawn':'Tap the cross-section to edit · pan and zoom with the controls.';}
@@ -34,8 +34,8 @@ $('play').onclick=()=>setPlaying(!playing);
 $('traverse').onclick=()=>attempt(()=>setTraversing(!traversing));
 $('reset').onclick=()=>attempt(()=>{rebuild(doc);updateButtons();});
 $('ice-course').onclick=()=>attempt(()=>{commit(createFrozenPondCourse());$('hint').textContent='Frozen pond · Explore, jump onto ice, or choose Break ice and Simulate.';});
-$('fluid-course').textContent='WaterKit V6.9M · Fluid cave';
-$('fluid-course').onclick=()=>attempt(()=>{commit(createFluidCaveCourse());$('tool').value='dig';$('tool').dispatchEvent(new Event('change'));setPlaying(true);$('hint').textContent='V6.9M · Steer to swim. Hold DIG to burrow. Up jumps on land. R respawns.';});
+$('fluid-course').textContent='WaterKit V6.9N · Fluid cave';
+$('fluid-course').onclick=()=>attempt(()=>{commit({...createFluidCaveCourse(),fluidRest:fluidPerf.rest});$('tool').value='dig';$('tool').dispatchEvent(new Event('change'));setPlaying(true);$('hint').textContent='V6.9N · Steer to swim. Hold DIG to burrow. Up jumps on land. R respawns.';});
 function fluidStroke(points,kind='dig',radius=doc.settings.digRadius){if(!runtime?.experimentalFluid)return;let changed=false;for(const [x,y] of points){const [l,r]=doc.bounds.x,[b,t]=doc.bounds.y;if(x<l||x>r||y<b||y>t)continue;changed=runtime[kind](x,y,radius)||changed;}if(changed){if(!fluidPerf.asyncEdits)view.reshape();}else if(kind==='fill')report('No fill applied (occupied by water or already solid).');}
 for(const [id,key] of [['fluid-open','tunnel'],['fluid-skylight','skylight']])$(id).onclick=()=>attempt(()=>{if(!runtime?.experimentalFluid||doc.id!=='fluid-cave-course')return;fluidStroke(FLUID_CAVE_STAMPS[key].map(p=>p.slice(0,2)),'dig',FLUID_CAVE_STAMPS[key][0][2]);setPlaying(true);});
 for(const [id,key] of [['fluid-source','spring'],['fluid-drain','drain']])$(id).onclick=()=>attempt(()=>{const b=runtime?.experimentalFluid?.domain.boundaries.get(key);if(!b)return;runtime.setBoundaryOpen(key,!b.enabled);syncFluidButtons();setPlaying(true);});

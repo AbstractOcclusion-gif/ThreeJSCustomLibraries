@@ -114,6 +114,10 @@ export function worldSurface(domain,effects){
 // Unify only air-facing crossings of a stationary, connected horizontal
 // span. Average in grid units to preserve its integrated section area.
 // A separate run per vertical interval keeps stacked basins independent.
+// Share of a region's particles above 0.6 m/s: quiet below, raw above.
+const FAST_QUIET=.025,FAST_LIMIT=.06
+// Seconds for levelling to fade in or out when a stream joins or leaves a pool.
+const LEVEL_EASE=.25
 export function levelRestingField(field,w,h,step,domain,soil,cache={}){
  const f=domain.fluid,size=w*h
  // Flood the wet field rather than grouping X columns. Pools separated
@@ -159,7 +163,7 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
  const asleep=(f.remoteRest??f.rest.stats).all
  for(let id=1;id<regions.length;id++){
   const r=regions[id]
-  r.quiet=asleep||(r.n>=4&&r.energy<r.n*.145**2&&r.fast<=r.n*.025)
+  r.quiet=asleep||(r.n>=4&&r.energy<r.n*.145**2&&r.fast<=r.n*FAST_QUIET)
  }
 
  // Replace compact, detached remnants only. Long filaments keep their
@@ -176,6 +180,16 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
  }
  for(let k=0;k<size;k++)if(labels[k]&&regions[labels[k]].bead)field[k]=-1
 
+ // One weight per column. A stream that connects to a pool changes the
+ // region statistics in a single frame, so the weight may only slew.
+ // shortcut: stacked pools in one column share a weight, key by run if that shows.
+ const eased=f.restPolicy==='refined-rest'
+ let slew=0
+ if(eased){
+  if(cache.ease?.length!==w){cache.ease=new Float32Array(w);cache.easeSeen=new Uint8Array(w);cache.easeTime=f.time}
+  slew=Math.max(0,f.time-cache.easeTime)/LEVEL_EASE;cache.easeTime=f.time
+  cache.easeSeen.fill(0)
+ }
  const runs=[]
  let last=[]
  for(let i=0;i<w;i++){
@@ -183,8 +197,9 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
   for(let j=1,k=w+i;j<h-1;j++,k+=w){
    if(field[k]<0||field[k-w]>=0||field[k+w]<0)continue
    const region=regions[labels[k]]
-   if(!region||region.bead||(!region.quiet&&
-      (region.n<8||region.fast>region.n*.06||region.energy>=region.n*.32**2)))continue
+   // The eased policy keeps moving pools as runs and fades their weight.
+   if(!region||region.bead||(!region.quiet&&(region.n<8||
+      (!eased&&(region.fast>region.n*FAST_LIMIT||region.energy>=region.n*.32**2)))))continue
    const y=j-field[k]/(field[k]-field[k-w])
    if(soil.isGround(x,domain.top-(y-.5)*step))continue
    let run=last.find(r=>r.region===region&&!column.includes(r)&&Math.abs(y-r.tail)<1.65&&Math.max(y,r.max)-Math.min(y,r.min)<3.2)
@@ -214,7 +229,12 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
   // Ease small residual waves into a common head before the optical handoff.
   const speed=Math.sqrt(r.region.energy/Math.max(1,r.region.n))
   const t=r.region.quiet?1:Math.max(0,Math.min(.95,(.32-speed)/(.32-.145)))
-  const weight=t*t*(3-2*t)
+  // The fast share used to switch levelling on and off in one frame.
+  // Fade between the two existing limits instead, for this policy only.
+  const steady=r.region.quiet||!eased?1:
+   Math.max(0,Math.min(1,(FAST_LIMIT-r.region.fast/r.region.n)/(FAST_LIMIT-FAST_QUIET)))
+  const target=t*t*(3-2*t)*steady*steady*(3-2*steady)
+  let weight=target
   function flatten(i){
    if(rock(i,y)||claimed[lo*w+i])return false
    let top=lo,bottom=hi
@@ -224,12 +244,28 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
    if(y-top>5||bottom-y>5)return false
    if(rock(i,hi))return false
    for(let j=top+1;j<bottom;j++)if(rock(i,j))return false
+   if(eased){
+    const held=cache.ease[i]
+    // A sleeping world is level from the first frame. A pool that turns
+    // quiet because its stream broke off still has to slew.
+    weight=asleep?1:held+Math.max(-slew,Math.min(slew,target-held))
+    cache.ease[i]=weight;cache.easeSeen[i]=1
+   }
+   // Blending field values moves a shallow crossing most of the way at a
+   // small weight. Blend the head itself so the motion follows the weight.
+   let head=y
+   if(eased&&weight<1)for(let j=top+1;j<=bottom;j++){
+    const below=field[j*w+i],above=field[(j-1)*w+i]
+    if(below<0||above>=0)continue
+    head=j-below/(below-above);head+=weight*(y-head)
+    break
+   }
    for(let j=top;j<=bottom;j++){
     if(rock(i,j))continue
     const k=j*w+i
     if(r.region.quiet)calm[k]=1
     claimed[k]=1
-    field[k]+=weight*(.5*(j-y)-field[k])
+    field[k]=eased?.5*(j-head):field[k]+weight*(.5*(j-y)-field[k])
    }
    return true
   }
@@ -259,6 +295,7 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
    }
   }
  }
+ if(eased)for(let i=0;i<w;i++)if(!cache.easeSeen[i])cache.ease[i]=Math.max(0,cache.ease[i]-slew)
  return calm
 }
 // Repair only pinholes completely enclosed by liquid. A dry pixel must

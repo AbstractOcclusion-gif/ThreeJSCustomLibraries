@@ -9,7 +9,7 @@ import {FluidDomain} from '../water-section/experimental-fluid/domain.js';
 import {Whitewater} from '../water-section/v6/whitewater.mjs';
 export const WORLD_FLUID_DEFAULTS=Object.freeze({maxCells:250000,drag:.65});
 // Opt-in rest policies, chosen by doc.fluidRest. 'legacy' is the documented baseline.
-export const WORLD_FLUID_REST=Object.freeze(['legacy','interior-relax']);
+export const WORLD_FLUID_REST=Object.freeze(['legacy','refined-rest']);
 export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}}){
  if(!doc||!soil?.valueAt||!bed?.bedAt||typeof createSoil!=='function')throw Error('World fluid needs authored doc, soil, bed and the existing createSoil factory');
  const {cell,thickness,gravity,digRadius}=doc.settings,[nx,ny]=soil.size,[left,bottom]=soil.origin,top=bottom+ny*cell;
@@ -19,9 +19,9 @@ export function createExperimentalWorldFluid({doc,soil,bed,createSoil,anchors={}
  const restPolicy=doc.fluidRest??'legacy';
  if(!WORLD_FLUID_REST.includes(restPolicy))throw Error('Unknown fluid rest policy '+restPolicy);
  const f=new TerrainFluid(nx,ny,cell,thickness),domain=new FluidDomain(f,{left,top});f.gravity=gravity/cell;
- f.attach(soil);f.project=projector({relax:restPolicy==='interior-relax'});
+ f.attach(soil);f.project=projector({relax:restPolicy==='refined-rest'});
  const rest=poolSleep(f,{settleContacts:true}),damp=poolDrag(f),fixed=f.dt;
- f.rest=rest;f.time=0;
+ f.rest=rest;f.time=0;f.restPolicy=restPolicy;
  if(!domain.syncSoil(soil))throw Error('Initial soil synchronization failed');
  // The authored basin spans seed initial water, not walls or runtime owners.
  // Existing sky-facing bed semantics are preserved at initialization only.

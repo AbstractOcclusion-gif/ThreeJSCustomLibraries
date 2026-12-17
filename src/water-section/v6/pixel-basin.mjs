@@ -18,6 +18,17 @@ function rasterBed(domain,soil,cache){
  return cache.bed={columns,segments,dx,version:soil.version,soil}
 }
 
+// Every outline crossing in the basin's columns up to one cell above its
+// level. An edit that reshapes the basin changes it; one elsewhere, or in
+// the air or roof above, does not.
+function bedKey(bed,domain,l,r,level){
+ let key=0
+ const start=Math.ceil((l-domain.left)/bed.dx),end=Math.floor((r-domain.left)/bed.dx)
+ const top=level+domain.fluid.cell
+ for(let i=start;i<=end;i++)for(const y of bed.columns[i]??[])if(y<=top)key+=y+1
+ return key
+}
+
 function fitBasin(domain,bed,span,blend,old){
  const {left,top,fluid:f}=domain,{columns,segments,dx}=bed
  const {cell,thickness}=f,seed=(span.x[0]+span.x[1])/2
@@ -118,7 +129,8 @@ function fitBasin(domain,bed,span,blend,old){
  }
  points.push([b,level])
  if(points.length<3)return
- return {x:[a,b],level,bedAt,points,area,l,r,source:span,count,fast,shown,filtered,receiver,column,lastJet,lastHit,stream,approach,impact,small,time:now}
+ return {x:[a,b],level,bedAt,points,area,l,r,source:span,count,fast,shown,filtered,receiver,column,lastJet,lastHit,stream,approach,impact,small,time:now,
+  bedKey:f.restPolicy==='refined-rest'?bedKey(bed,domain,l,r,level):0}
 }
 
 // Use the nearest raster bed below downward-facing wet edges. Apply
@@ -179,7 +191,15 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
  const bed=rasterBed(domain,soil,cache),fits=[],optical=[]
  const {width:w,height:h,field,detail,calm}=surface
  const {left,top,fluid:f}=domain,step=f.cell/detail
- const now=f.time,tracks=(cache.tracks??[]).filter(q=>q.version===domain.terrainVersion)
+ // A dig anywhere used to drop every fit and restart its blend from the
+ // particle shell. The eased policy keeps basins whose own bed is intact.
+ const eased=f.restPolicy==='refined-rest'
+ const now=f.time,tracks=(cache.tracks??[]).filter(q=>{
+  if(q.version===domain.terrainVersion)return true
+  if(!eased||!q.fit||q.fit.bedKey!==bedKey(bed,domain,q.fit.l,q.fit.r,q.fit.level))return false
+  q.version=domain.terrainVersion
+  return true
+ })
  // Bridge a short break in the reconstructed waterline at contact.
  // Edits, sustained flow and larger volume changes invalidate the hold.
  for(const track of tracks){
