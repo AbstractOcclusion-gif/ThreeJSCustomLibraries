@@ -1,3 +1,4 @@
+import {dampShader} from './damp.mjs'
 // Reconstruct into a full-size history pair. Alpha records the current
 // water footprint. Never carry samples into air, rock or a newly cut void.
 export const resolveWater=`#version 300 es
@@ -6,6 +7,7 @@ precision highp sampler2D;
 uniform sampler2D current,history,motion,rock,limits,damp;
 uniform vec4 grid;
 uniform vec4 timing;
+${dampShader}
 out vec4 color;
 void main(){
  vec2 uv=gl_FragCoord.xy/timing.xy;
@@ -14,8 +16,7 @@ void main(){
  vec4 now=texture(current,uv);
  if(span.x>=span.y||now.a<.005){
   vec3 base=texture(rock,st).rgb;
-  float wet=span.b==1.?0.:texelFetch(damp,ivec2(round(span.ba*255.)),0).r;
-  color=vec4(base*vec3(1.-.46*wet,1.-.23*wet,1.)+vec3(0.,0.,.031*wet),0.);
+  color=vec4(dampRock(base,span.ba),0.);
   return;
  }
  color=now;
