@@ -92,7 +92,7 @@ export function createExperimentalFluidView({scene,domain,ground,effects=new Flu
     elapsed=0;
   }
   function updateSpray(){
-    const particles=v6?effects.spray.concat(effects.air):effects.spray;
+    const particles=v6?effects.spray.concat(effects.air,lastSurface?.beads??[]):effects.spray;
     const a=streamGeometry(spray,particles.length,{position:3});
     let i=0;
     for(const p of particles){const [x,y]=domain.toWorld(p.x,p.y);a.position.setXYZ(i++,x,y,p.z);}

@@ -39,3 +39,19 @@ domain.terrainVersion++
 rest.solve(domain,true)
 assert.equal(active,2)
 console.log('Shared level, stacked stream, independent sleep and edit wake passed')
+
+// Equally small footprints, one compact and one a thin moving stream.
+const samples=new Float32Array(w*h).fill(-1),cache={}
+for(let i=0;i<9;i++){
+ samples[(3+Math.floor(i/3))*w+3+i%3]=1
+ samples[12*w+3+i]=1
+}
+const drops=[{x:2,y:2,vx:1,vy:4},{x:3,y:6,vx:6,vy:0}]
+const original=structuredClone(drops)
+levelRestingField(samples,w,h,.1,{fluid:{...fluid,thickness:2,particles:drops},left:0,top:0},soil,cache)
+assert.equal(cache.beads.length,1)
+assert.ok(Number.isFinite(cache.beads[0].z))
+assert.ok(samples[4*w+4]<0)
+assert.ok(samples[12*w+6]>0)
+assert.deepEqual(drops,original)
+console.log('Detached droplet converted, thin stream and particle ledger preserved')

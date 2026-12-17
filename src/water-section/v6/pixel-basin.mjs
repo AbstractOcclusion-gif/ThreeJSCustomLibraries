@@ -18,7 +18,7 @@ function rasterBed(domain,soil,cache){
  return cache.bed={columns,segments,dx,version:soil.version,soil}
 }
 
-function fitBasin(domain,bed,span){
+function fitBasin(domain,bed,span,blend){
  const {left,top,fluid:f}=domain,{columns,segments,dx}=bed
  const {cell,thickness}=f,seed=(span.x[0]+span.x[1])/2
  function banks(y){
@@ -62,7 +62,7 @@ function fitBasin(domain,bed,span){
   if(capacity(mid)<area)low=mid
   else high=mid
  }
- const level=(low+high)/2,[a,b]=banks(level)
+ const level=span.level+blend*((low+high)/2-span.level),[a,b]=banks(level)
  if(a<l-dx||b>r+dx||b-a<(r-l)*.65)return
  const points=[[a,level]]
  for(let i=start;i<=end;i++){
@@ -76,17 +76,75 @@ function fitBasin(domain,bed,span){
  return {x:[a,b],level,bedAt,points,area,l,r,source:span}
 }
 
+// Use the nearest raster bed below downward-facing wet edges. Apply
+// identical offsets to shared cap and shell vertices to keep seams closed.
+function movingBed(mesh,domain,bed){
+ const {cell}=domain.fluid,{top}=domain
+ const offsets=new Map(),edges=mesh.edges
+ function contact(x,y){
+  const column=bed.columns[Math.round(x*cell/bed.dx)]
+  if(!column)return
+  const height=top-y*cell
+  for(const floor of column){
+   const gap=(height-floor)/cell
+   if(gap<-.08)continue
+   if(gap>=.65)break
+   const t=Math.max(0,Math.min(1,(.65-gap)/.45))
+   let ys=offsets.get(x)
+   if(!ys){ys=new Map();offsets.set(x,ys)}
+   ys.set(y,y+gap*t*t*(3-2*t))
+   break
+  }
+ }
+ for(let k=0;k<edges.length;k+=4){
+  const x=edges[k],y=edges[k+1],b=edges[k+2],v=edges[k+3]
+  if(x-b<=Math.abs(y-v)*.25)continue
+  contact(x,y);contact(b,v)
+ }
+ // A steep bank may pull a short edge across the adjacent triangle.
+ // Reject unsafe offsets on all copies of the vertex, including the shell.
+ const a=mesh.front
+ const moved=i=>offsets.get(a[i])?.get(a[i+1])??a[i+1]
+ for(let pass=0;pass<4;pass++){
+  let unsafe=false
+  for(let i=0;i<a.length;i+=6){
+   const dx=a[i+2]-a[i],ex=a[i+4]-a[i]
+   const y=moved(i)
+   const area=dx*(moved(i+4)-y)-ex*(moved(i+2)-y)
+   const original=dx*(a[i+5]-a[i+1])-ex*(a[i+3]-a[i+1])
+   if(area>=original*.1)continue
+   for(let j=i;j<i+6;j+=2)offsets.get(a[j])?.delete(a[j+1])
+   unsafe=true
+  }
+  if(!unsafe)break
+  if(pass===3)return mesh
+ }
+ for(const array of [mesh.front,edges])for(let i=0;i<array.length;i+=2){
+  const y=offsets.get(array[i])?.get(array[i+1])
+  if(y!==undefined)array[i+1]=y
+ }
+ return mesh
+}
+
 // Substitute only closed, single-bed basins. Keep all other V6 contours.
 export function pixelBasins(surface,domain,soil,cache,triangulate){
  if(!soil.outline||!domain.fluid.particles.length)return surface
  const spans=poolSpans(surface,domain,soil)
- if(!spans.length)return surface
+
  const bed=rasterBed(domain,soil,cache),fits=[],optical=[]
  const {width:w,height:h,field,detail,calm}=surface
  const {left,top,fluid:f}=domain,step=f.cell/detail
+ const now=f.time,tracks=cache.tracks??[]
+ cache.tracks=[]
+ if(!spans.length)return movingBed(surface,domain,bed)
  const remaining=field.slice()
  for(const span of spans){
-  const fit=fitBasin(domain,bed,span)
+  const old=tracks.find(t=>t.version===domain.terrainVersion&&
+    t.x[0]<span.x[1]&&t.x[1]>span.x[0]&&Math.abs(t.level-span.level)<f.cell)
+  const start=old?.start??now
+  cache.tracks.push({x:span.x,level:span.level,start,version:domain.terrainVersion})
+  const t=(f.remoteRest??f.rest.stats).all?1:Math.min(1,Math.max(0,(now-start)/.48))
+  const fit=fitBasin(domain,bed,span,t*t*(3-2*t))
   if(!fit||fits.some(q=>q.r>fit.l&&q.l<fit.r&&Math.abs(q.level-fit.level)<f.cell)){
    optical.push(span);continue
   }
@@ -100,8 +158,8 @@ export function pixelBasins(surface,domain,soil,cache,triangulate){
    }
   }
  }
- if(!fits.length)return surface
- const mesh=triangulate(remaining,w,h,detail)
+ if(!fits.length)return movingBed(surface,domain,bed)
+ const mesh=movingBed(triangulate(remaining,w,h,detail),domain,bed)
  const front=Array.from(mesh.front),edges=Array.from(mesh.edges)
  for(const {level,points} of fits){
   const y=(top-level)/f.cell

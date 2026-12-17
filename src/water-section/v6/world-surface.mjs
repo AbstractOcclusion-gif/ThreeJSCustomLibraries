@@ -16,7 +16,9 @@ export function worldSurface(domain,effects){
   const calm=levelRestingField(field,w,h,f.cell/2,domain,f.soil,pool)
   const surface=triangulateSurface(field,w,h,2)
   surface.calm=calm
-  return pixelBasins(surface,domain,f.soil,pool,triangulateSurface)
+  const result=pixelBasins(surface,domain,f.soil,pool,triangulateSurface)
+  result.beads=pool.beads
+  return result
  }
  function geometry(s){
   const still=(f.remoteRest??f.rest.stats).all
@@ -87,6 +89,14 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
    if(m>=w)visit(m-w)
    if(m<size-w)visit(m+w)
   }
+  if(end<=12){
+   let x0=w,x1=0,y0=h,y1=0
+   for(let n=0;n<end;n++){
+    const x=queue[n]%w,y=Math.floor(queue[n]/w)
+    x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1)
+   }
+   regions[id].compact=Math.max(x1-x0,y1-y0)<=4
+  }
  }
  for(const p of f.particles){
   const k=Math.round(p.y*2)*w+Math.round(p.x*2)
@@ -102,6 +112,20 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
   r.quiet=asleep||(r.n>=4&&r.energy<r.n*.145**2&&r.fast<=r.n*.025)
  }
 
+ // Replace compact, detached remnants only. Long filaments keep their
+ // connected shell. The particle array remains authoritative.
+ const beads=cache.beads=[]
+ for(let id=1;id<regions.length;id++){
+  const r=regions[id]
+  r.bead=r.n>0&&r.n<=3&&r.compact
+  if(r.bead)r.quiet=false
+ }
+ for(let i=0;i<f.particles.length;i++){
+  const p=f.particles[i],k=Math.round(p.y*2)*w+Math.round(p.x*2)
+  if(regions[labels[k]]?.bead)beads.push({x:p.x,y:p.y,z:((i*.618034)%1-.5)*f.thickness*.72})
+ }
+ for(let k=0;k<size;k++)if(labels[k]&&regions[labels[k]].bead)field[k]=-1
+
  const runs=[]
  let last=[]
  for(let i=0;i<w;i++){
@@ -109,7 +133,8 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
   for(let j=1,k=w+i;j<h-1;j++,k+=w){
    if(field[k]<0||field[k-w]>=0||field[k+w]<0)continue
    const region=regions[labels[k]]
-   if(!region?.quiet)continue
+   if(!region||region.bead||(!region.quiet&&
+      (region.n<8||region.fast>region.n*.06||region.energy>=region.n*.32**2)))continue
    const y=j-field[k]/(field[k]-field[k-w])
    if(soil.isGround(x,domain.top-(y-.5)*step))continue
    let run=last.find(r=>r.region===region&&!column.includes(r)&&Math.abs(y-r.tail)<1.65&&Math.max(y,r.max)-Math.min(y,r.min)<3.2)
@@ -136,6 +161,10 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
   if(r.n<3)continue
   const y=r.group.sum/r.group.n,lo=Math.floor(y),hi=lo+1
   if(hi>=h-1||claimed[lo*w+r.first])continue
+  // Ease small residual waves into a common head before the optical handoff.
+  const speed=Math.sqrt(r.region.energy/Math.max(1,r.region.n))
+  const t=r.region.quiet?1:Math.max(0,Math.min(.95,(.32-speed)/(.32-.145)))
+  const weight=t*t*(3-2*t)
   function flatten(i){
    if(rock(i,y)||claimed[lo*w+i])return false
    let top=lo,bottom=hi
@@ -147,13 +176,15 @@ export function levelRestingField(field,w,h,step,domain,soil,cache={}){
    for(let j=top+1;j<bottom;j++)if(rock(i,j))return false
    for(let j=top;j<=bottom;j++){
     if(rock(i,j))continue
-    calm[j*w+i]=1;claimed[j*w+i]=1
-    field[j*w+i]=.5*(j-y)
+    const k=j*w+i
+    if(r.region.quiet)calm[k]=1
+    claimed[k]=1
+    field[k]+=weight*(.5*(j-y)-field[k])
    }
    return true
   }
   for(let i=r.first;i<r.first+r.n;i++)flatten(i)
-  if(r.n<6)continue
+  if(r.n<6||!r.region.quiet)continue
   // Permit at most three physical cells of unsupported sampling per gap.
   // Commit a gap only once another wet column or a bank closes it.
   for(const dir of [-1,1]){
