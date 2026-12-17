@@ -220,7 +220,7 @@ export function volumeView(canvas){
     if(pt)ctx[connected?'lineTo':'moveTo'](...pt)
     connected=!!pt
    }
-   ctx.lineWidth=1.6;ctx.strokeStyle='rgba(190,251,255,'+.8*Math.exp(-age*2)+')';ctx.stroke()
+   ctx.lineWidth=1.6;ctx.strokeStyle='rgba(190,251,255,'+.46*ring.power*Math.exp(-age*2.6)+')';ctx.stroke()
   }
   paintTracers(ctx,e,look,project,scale)
   paintBodies(ctx,e.rig,screen,scale)
