@@ -29,7 +29,7 @@ const SOLID_CLOUD_GLSL = /* glsl */ `
 
 // For the pass that lays the layer over the scene. That pass declares sceneDepth and inverseProjection.
 export const CLOUD_LAYER_GLSL = /* glsl */ `
-uniform sampler2D cloudLayer;   // rgb: cloud light, a: what the clouds let through
+uniform sampler2D cloudLayer;   // rgb: cloud light, a: what the clouds let through; 0 only where cloud close to the eye hides all behind it
 uniform vec2 cloudLayerSize;    // its size in pixels
 uniform bool hasCloudLayer;
 const float CLOUD_EDGE_SHARPNESS = 30.0;   // how fast a layer pixel that saw another distance loses its say (per relative difference)
@@ -44,10 +44,11 @@ vec3 underClouds(vec3 color, vec2 uv) {
  vec4 clouds = texture2D(cloudLayer, uv);
  return color * clouds.a + clouds.rgb;
 }
-// The same for the pixel being drawn. Each layer pixel marched up to the depth at its own centre, so along a
-// silhouette (a ridge against cloud) the four around a screen pixel disagree: those that saw this pixel's distance count.
-vec3 underCloudsAt(vec3 color, vec2 uv, float depth) {
- if (!hasCloudLayer) return color;
+// The layer at the pixel being drawn (no cloud without a layer). Each layer pixel marched up to the depth at its own
+// centre, so along a silhouette (a ridge against cloud) the four around a screen pixel disagree: those that saw this
+// pixel's distance count.
+vec4 cloudLayerAt(vec2 uv, float depth) {
+ if (!hasCloudLayer) return vec4(0.0, 0.0, 0.0, 1.0);
  vec2 texel = uv * cloudLayerSize - .5, cell = floor(texel), f = texel - cell;
  float here = cloudViewDepth(depth), total = 0.0;
  vec4 clouds = vec4(0.0);
@@ -59,9 +60,10 @@ vec3 underCloudsAt(vec3 color, vec2 uv, float depth) {
   clouds += texture2D(cloudLayer, centre) * weight;
   total += weight;
  }
- clouds /= total;
- return color * clouds.a + clouds.rgb;
-}`;
+ return clouds / total;
+}
+// Cloud close to the eye hides the air behind it: its shafts, fog bank and rainbow are not worth drawing.
+bool cloudHidesAir(vec4 clouds) { return clouds.a <= 0.0; }`;
 
 // cloudUniforms, lightUniforms: the sky's (DynamicSky.cloudUniforms / .lightUniforms). skyUniforms: the capture without
 // the cloud layer and its fade ({tDynamicSky, tDynamicSkyPrev, uDynamicSkyBlend, uEnvI}): the sky's light on the clouds.
@@ -130,6 +132,8 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
    const vec3 LUMA = vec3(.2126, .7152, .0722);
    const int MAX_STEPS = ${MAX_STEPS};
    const int SUN_SHARE = 2;         // lit samples in a row that share one march toward the sun: its depth changes slowly along a view ray
+   const float SEEN_THROUGH = .0001; // least transmittance written for a ray not blocked close to the eye: 0 is kept for those that are
+   const float BLOCKED_NEAR = .05;   // a ray is blocked close to the eye when less than this is left of it at the reach around the eye
    const float LEVEL_RAY = .0001;   // view direction y under which a ray never leaves its height
    ${CLOUD_GLSL}
    ${CLOUD_LIGHT_GLSL}
@@ -166,9 +170,10 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     vec3 diffused = vec3(dot(skyAmbient, LUMA)) + uDynamicSunColor * (uCloudBrightness * sunGain * insideSunlight);
     float transmittance = 1.0, sunDepth = 0.0;
     int lit = 0;
+    float leftNear = 1.0;   // what is left of the ray at the reach around the eye
     vec3 light = vec3(0.0);
     for (int i = 0; i < MAX_STEPS; i++) {
-     if (float(i) >= flightSteps || transmittance < CLOUD_MIN_TRANSMITTANCE) break;
+     if (float(i) >= flightSteps) break;
      float from = nearRoot + rootSpan * float(i) / flightSteps, to = nearRoot + rootSpan * float(i + 1) / flightSteps;
      from *= from; to *= to;
      float stepLength = to - from, travelled = from + dither * stepLength;
@@ -183,8 +188,10 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
      lit++;
      light += transmittance * (1.0 - through) * cloudSampleLight(p, field, sunDepth, sunGain, mu, phases, mix(skyAmbient, diffused, around), cirrusShadow);
      transmittance *= through;
+     if (from < insideReach) leftNear = transmittance;
+     if (transmittance < CLOUD_MIN_TRANSMITTANCE) break;
     }
-    gl_FragColor = vec4(light * uEnvI, transmittance);
+    gl_FragColor = vec4(light * uEnvI, leftNear < BLOCKED_NEAR ? 0.0 : max(transmittance, SEEN_THROUGH));
    }`,
   });
   const quad = new THREE.Mesh(geometry, material);

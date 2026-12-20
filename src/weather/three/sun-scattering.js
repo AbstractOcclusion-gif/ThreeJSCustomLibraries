@@ -202,7 +202,8 @@ export function createSunScattering(cloudUniforms, sunDirection) {
 
    void main() {
     float depth = texture2D(sceneDepth, screenUV).r;
-    vec3 color = underCloudsAt(texture2D(sceneColor, screenUV).rgb, screenUV, depth);
+    vec4 clouds = cloudLayerAt(screenUV, depth);
+    vec3 color = texture2D(sceneColor, screenUV).rgb * clouds.a + clouds.rgb;
     vec4 view = inverseProjection * vec4(screenUV * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
     vec3 ray = mat3(cameraWorld) * (view.xyz / view.w);
     vec3 direction = normalize(ray);
@@ -231,7 +232,7 @@ export function createSunScattering(cloudUniforms, sunDirection) {
     }
     float airDistance = airEnd - airStart;
     origin += direction * airStart;
-    if (airDistance <= 0.0 || (shaftStrength <= 0.0 && bankSettings.x <= 0.0 && rainbow.x <= 0.0)) {
+    if (airDistance <= 0.0 || cloudHidesAir(clouds) || (shaftStrength <= 0.0 && bankSettings.x <= 0.0 && rainbow.x <= 0.0)) {
      gl_FragColor = vec4(color, 1.0);
      #include <tonemapping_fragment>
      #include <colorspace_fragment>
