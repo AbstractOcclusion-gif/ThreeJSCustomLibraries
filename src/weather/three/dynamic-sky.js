@@ -8,7 +8,14 @@
 // from the page's adapter each frame: this module imports no page -- renderer, camera, GPU timer and the environment sink are injected.
 import * as THREE from 'three';
 import {Sky} from 'three/addons/objects/Sky.js';
-import {createCloudUniforms, CLOUD_GLSL, CLOUD_DRIFT, loadCloudNoise} from './cloud-density.js';
+import {
+  createCloudUniforms,
+  createCloudLightUniforms,
+  CLOUD_GLSL,
+  CLOUD_LIGHT_GLSL,
+  CLOUD_DRIFT,
+  loadCloudNoise,
+} from './cloud-density.js';
 import {createCloudWeatherMap} from './cloud-weather-map.js';
 import {DYNAMIC_SKY_DEFAULTS} from './settings.js';
 export {DYNAMIC_SKY_DEFAULTS} from './settings.js';
@@ -23,10 +30,10 @@ export const CLOUD_QUALITY = Object.freeze({
 
 const SKY_SUN_DISC = 'float sundisk = smoothstep( sunAngularDiameterCos, sunAngularDiameterCos + 0.00002, cosTheta );'; // three r160 Sky.js: the capture drops the disc, the dome draws it sharp
 const CLOUD_RENDER_GLSL = /* glsl */ `
-uniform vec3 uCaptureOrigin,uDynamicSunColor,sunPosition; uniform float uDynamicDaylight,uNightBlend,uDynamicExposure;
+uniform vec3 uCaptureOrigin,sunPosition; uniform float uDynamicDaylight,uNightBlend,uDynamicExposure;
 uniform vec3 uNightAmbient; uniform float uNightIntensity,uDistantCloudDrop;
-uniform vec2 uFlashPosition; uniform float uFlashStrength;
 ${CLOUD_GLSL}
+${CLOUD_LIGHT_GLSL}
 float gSkyTransmittance=1.0;
 vec3 nightAmbient(vec3 d){ return uNightAmbient*uNightIntensity*smoothstep(-.05,.03,d.y); }
 vec3 renderCirrus(vec3 d,vec3 background){
@@ -37,21 +44,8 @@ vec3 renderCirrus(vec3 d,vec3 background){
   gSkyTransmittance*=1.0-opacity;
   return mix(background,colour,opacity);
 }
-const float CLOUD_PHASE_FORWARD=.8, CLOUD_PHASE_BACK=-.3, CLOUD_PHASE_BACK_WEIGHT=.35;
-const int   CLOUD_SCATTER_OCTAVES=3;
-const float CLOUD_SCATTER_ATTENUATION=.5, CLOUD_SCATTER_CONTRIBUTION=.5, CLOUD_POWDER_STRENGTH=.7, CLOUD_AMBIENT_BASE=.35, CLOUD_AMBIENT_CORE=.6, CLOUD_MIN_TRANSMITTANCE=.015;
-uniform float uCloudBrightness,uCloudAmbient,uSkySaturation;
+uniform float uSkySaturation;
 const vec3 SKY_LUMA=vec3(.2126,.7152,.0722);
-const float INV_FOUR_PI=.0795774715;
-float henyeyGreenstein(float mu,float g){float gg=g*g;return INV_FOUR_PI*(1.0-gg)/pow(max(1.0+gg-2.0*g*mu,.0001),1.5);}
-float cloudPhase(float mu,float scale){ return mix(henyeyGreenstein(mu,CLOUD_PHASE_FORWARD*scale),henyeyGreenstein(mu,CLOUD_PHASE_BACK*scale),CLOUD_PHASE_BACK_WEIGHT); }
-vec3 cloudOctavePhases(float mu){ vec3 phases;float attenuation=1.0; for(int k=0;k<CLOUD_SCATTER_OCTAVES;k++){phases[k]=cloudPhase(mu,attenuation);attenuation*=CLOUD_SCATTER_ATTENUATION;} return phases; }
-float cloudSunScattering(float tau,float mu,vec3 phases){
-  float sum=0.0,attenuation=1.0,contribution=1.0;
-  for(int k=0;k<CLOUD_SCATTER_OCTAVES;k++){ sum+=contribution*exp(-tau*attenuation)*phases[k]; attenuation*=CLOUD_SCATTER_ATTENUATION;contribution*=CLOUD_SCATTER_CONTRIBUTION; }
-  float powder=mix(1.0,1.0-exp(-2.0*tau),CLOUD_POWDER_STRENGTH*clamp(-mu,0.0,1.0));
-  return sum*powder;
-}
 vec3 renderCloudLayer(vec3 direction,vec3 background){
   if(uCloudOn<.5 || direction.y<=.001) return background;
   vec3 origin=uCaptureOrigin;
@@ -60,7 +54,7 @@ vec3 renderCloudLayer(vec3 direction,vec3 background){
   float drop=min(uDistantCloudDrop,max(0.0,uCloudBottom-origin.y));
   origin.y+=drop*smoothstep(450.0,1100.0,baseDistance);
   float start=max(0.0,(uCloudBottom-origin.y)/direction.y);
-  float end=min(22000.0,(uCloudBottom+uCloudThickness-origin.y)/direction.y);
+  float end=min(CLOUD_FADE_RANGE.y,(uCloudBottom+uCloudThickness-origin.y)/direction.y);
   if(end<=start) return background;
   vec3 sun=normalize(sunPosition);
   float stepLen=(end-start)/uCloudSteps;
@@ -76,20 +70,21 @@ vec3 renderCloudLayer(vec3 direction,vec3 background){
     float density=cloudDensityAt(p);
     if(density<=0.0) continue;
     float localT=exp(-density*stepLen);
-    float h=clamp((p.y-uCloudBottom)/uCloudThickness,0.0,1.0);
-    float core=clamp(density/max(uCloudDensity,1e-5),0.0,1.0);
-    vec3 ambient=skyAmbient*mix(CLOUD_AMBIENT_BASE,1.0,h)*(1.0-CLOUD_AMBIENT_CORE*core);
-    vec3 direct=uDynamicSunColor*uCloudBrightness*cloudSunScattering(cloudSunOpticalDepth(p,sun),mu,phases)*cirrusShadow;
-    if(uFlashStrength>0.0){
-      vec3 offset=vec3(p.x-uFlashPosition.x,p.y-uCloudBottom-uCloudThickness*.4,p.z-uFlashPosition.y)/500.0;
-      direct+=vec3(.65,.78,1.0)*uFlashStrength*exp(-dot(offset,offset));
-    }
-    light+=trans*(1.0-localT)*(ambient+direct); trans*=localT;
+    light+=trans*(1.0-localT)*cloudSampleLight(p,density,sun,mu,phases,skyAmbient,cirrusShadow); trans*=localT;
   }
-  float horizonFade=smoothstep(.015,.12,direction.y)*(1.0-smoothstep(8000.0,22000.0,start));
+  float horizonFade=smoothstep(.015,.12,direction.y)*(1.0-smoothstep(CLOUD_FADE_RANGE.x,CLOUD_FADE_RANGE.y,start));
   gSkyTransmittance*=mix(1.0,trans,horizonFade);
   return mix(background,background*trans+light,horizonFade);
 }`;
+
+const createCaptureTarget = size =>
+  new THREE.WebGLCubeRenderTarget(size, {
+    type: THREE.HalfFloatType,
+    generateMipmaps: false,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+  });
+const createCaptureCamera = target => new THREE.CubeCamera(0.1, 100, target);
 
 export class DynamicSky {
   // settings: a DYNAMIC_SKY_DEFAULTS-shaped object the page owns; sky: the page's sky uniforms (sky-dome.js names: tDynamicSky,
@@ -97,6 +92,9 @@ export class DynamicSky {
   // tGalaxy, uSunCol, uNightBlend, uSkyDyn); deps: the page's renderer and camera, its GPU timer section hook, and `environment`,
   // the sink for the prefiltered capture (the scene's standard materials' lighting): { setDynamic(texture, previousTexture),
   // setBlend(t 0..1), clear(), active } -- the ocean's WeatherEnvironment, or the pond's scene.environment wrapper.
+  // domeSky: the capture a sky dome shows ({tDynamicSky, tDynamicSkyPrev}, to spread over the page's sky uniforms). It is the
+  // same capture as everyone's, except while update() is given liveClouds: then the dome gets a capture without the cloud
+  // layer (a pass draws the clouds per pixel, cloud-flight.js) while lighting and reflections keep the clouds.
   constructor(
     settings,
     sky,
@@ -111,6 +109,7 @@ export class DynamicSky {
     this.gpuSec = gpuSec;
     this.env = environment;
     this.cloudUniforms = createCloudUniforms();
+    this.domeSky = {tDynamicSky: {value: null}, tDynamicSkyPrev: {value: null}};
     this.disposed = false;
     this.abortController = new AbortController();
     this.ownedTextures = [];
@@ -118,26 +117,22 @@ export class DynamicSky {
     this.captureAge = Infinity;
     this.lightAge = Infinity;
     this.sunColor = new THREE.Color(1, 0.96, 0.9);
+    this.lightUniforms = createCloudLightUniforms(this.sunColor);
     this.nightColor = new THREE.Color();
     this.capture = new THREE.Scene();
     this.dome = new Sky();
     this.dome.scale.setScalar(10);
     this.capture.add(this.dome);
     const m = this.dome.material;
-    Object.assign(m.uniforms, this.cloudUniforms, {
+    Object.assign(m.uniforms, this.cloudUniforms, this.lightUniforms, {
       uCaptureOrigin: {value: new THREE.Vector3()},
-      uDynamicSunColor: {value: this.sunColor},
       uDynamicDaylight: {value: 1},
       uNightBlend: sky.uNightBlend,
       uDynamicExposure: {value: 0.18},
       uNightAmbient: {value: new THREE.Color()},
-      uCloudBrightness: {value: 1},
-      uCloudAmbient: {value: 1},
       uSkySaturation: {value: 1},
       uNightIntensity: sky.uNightIntensity,
       uDistantCloudDrop: {value: 0},
-      uFlashPosition: {value: new THREE.Vector2()},
-      uFlashStrength: {value: 0},
     });
     if (!m.fragmentShader.includes(SKY_SUN_DISC))
       throw new Error('DynamicSky: three Sky.js sun disc line not found (three version changed?)');
@@ -227,6 +222,7 @@ export class DynamicSky {
     if (this.envOn) this.env.clear();
     this.sky.uSkyDyn.value = 0;
     this.targets?.forEach(t => t.dispose());
+    this.disposeClearCapture();
     this.weatherMap?.dispose();
     this.ownedTextures.forEach(t => t.dispose());
     this.ownedTextures = [];
@@ -236,12 +232,22 @@ export class DynamicSky {
     this.dome.geometry.dispose();
     this.dome.material.dispose();
     for (const name of ['tMoon', 'tStars', 'tGalaxy', 'tDynamicSky', 'tDynamicSkyPrev']) this.sky[name].value = null;
+    this.domeSky.tDynamicSky.value = this.domeSky.tDynamicSkyPrev.value = null;
+  }
+  disposeClearCapture() {
+    this.clearTargets?.forEach(t => t.dispose());
+    this.clearTargets = this.clearCameras = null;
+  }
+  // True while the dome shows the capture without the cloud layer: the moment a per-pixel cloud pass may draw.
+  get domeCloudless() {
+    return Boolean(this.clearTargets) && this.domeSky.tDynamicSky.value === this.clearTargets[this.current].texture;
   }
   // active: the page shows the dynamic sky (its own switch / sky mode); sunDir: the page's sun (before any moon-light override);
   // weather: an atmosphere Weather (on, cloudProfile, weights, wind); day: an atmosphere Day (hour, daylight, moonDir, sunTint,
   // night light); windHeading: the weather wind's heading (deg); sunDim: what the page already baked into uSunCol (the pond's
   // LIGHT_MOD.sun) -- the clouds undo it and add the day's warm tint and daylight themselves (omit when uSunCol is already the day's sun)
-  update(dt, {active, sunDir, weather, day, windHeading = 0, sunDim, flashPosition, flashStrength = 0}) {
+  // liveClouds: a pass draws the cloud layer per pixel this frame, so the dome's capture leaves it out (see domeSky)
+  update(dt, {active, sunDir, weather, day, windHeading = 0, sunDim, flashPosition, flashStrength = 0, liveClouds = false}) {
     if (this.disposed) return;
     const s = this.s,
       sky = this.sky,
@@ -263,16 +269,9 @@ export class DynamicSky {
     if (!this.targets || this.size !== captureSize) {
       // two captures, cross-faded by the dome: a new capture becomes visible gradually instead of snapping
       this.targets?.forEach(t => t.dispose());
-      this.targets = [0, 1].map(
-        () =>
-          new THREE.WebGLCubeRenderTarget(captureSize, {
-            type: THREE.HalfFloatType,
-            generateMipmaps: false,
-            minFilter: THREE.LinearFilter,
-            magFilter: THREE.LinearFilter,
-          }),
-      );
-      this.cubeCameras = this.targets.map(t => new THREE.CubeCamera(0.1, 100, t));
+      this.disposeClearCapture();
+      this.targets = [0, 1].map(() => createCaptureTarget(captureSize));
+      this.cubeCameras = this.targets.map(createCaptureCamera);
       this.current = 0;
       this.size = captureSize;
       this.captureAge = Infinity;
@@ -283,6 +282,10 @@ export class DynamicSky {
     u.uCloudBottom.value = s.bottom;
     u.uCloudThickness.value = s.thickness;
     m.uDistantCloudDrop.value = s.distantDrop;
+    if (liveClouds && !this.clearTargets) {
+      this.clearTargets = [0, 1].map(() => createCaptureTarget(this.size));
+      this.clearCameras = this.clearTargets.map(createCaptureCamera);
+    } else if (!liveClouds && this.clearTargets) this.disposeClearCapture();
     const flashChanged = m.uFlashStrength.value > 0 !== flashStrength > 0;
     m.uFlashStrength.value = flashStrength;
     if (flashPosition) m.uFlashPosition.value.copy(flashPosition);
@@ -385,15 +388,29 @@ export class DynamicSky {
       s.quality,
       s.nightColor,
       s.nightLight,
+      liveClouds,
     ].join('|');
     const manual = key !== this.key;
     if (this.captureAge >= s.captureInterval || manual || flashChanged) {
       this.gpuSec('dynamic sky + clouds');
       const next = 1 - this.current;
       this.cubeCameras[next].update(this.renderer, this.capture);
+      if (liveClouds) {
+        // The same sky once more without the cloud layer, for the dome. Cheap: no cloud march.
+        const cloudOn = u.uCloudOn.value;
+        u.uCloudOn.value = 0;
+        try {
+          this.clearCameras[next].update(this.renderer, this.capture);
+        } finally {
+          u.uCloudOn.value = cloudOn;
+        }
+      }
       const snap = manual || this.resized || flashChanged || flashStrength > 0;
       if (sky.tDynamicSkyPrev) sky.tDynamicSkyPrev.value = this.targets[snap ? next : this.current].texture;
       sky.tDynamicSky.value = this.targets[next].texture;
+      const shown = liveClouds ? this.clearTargets : this.targets;
+      this.domeSky.tDynamicSkyPrev.value = shown[snap ? next : this.current].texture;
+      this.domeSky.tDynamicSky.value = shown[next].texture;
       this.current = next;
       this.captureAge = 0;
       this.key = key;

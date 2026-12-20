@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {loadCloudNoise,createCloudUniforms} from '../../src/weather/three/cloud-density.js';
+import {loadCloudNoise,createCloudUniforms,createCloudLightUniforms} from '../../src/weather/three/cloud-density.js';
+import {createCloudFlight,CLOUD_FLIGHT_QUALITY} from '../../src/weather/three/cloud-flight.js';
 import {createCloudWeatherMap} from '../../src/weather/three/cloud-weather-map.js';
 import {createCloudShadows} from '../../src/weather/three/cloud-shadows.js';
 import {createPrecipitation} from '../../src/weather/three/precipitation.js';
@@ -113,4 +114,20 @@ test('precipitation is bounded, isolated and releases its scene nodes/resources'
  rain.update(1,{windHeading:0,wind:6,rain:2,snow:.25},{daylight:1},new THREE.Vector3(2,3,4));
  assert.equal(rain.instanceCount,125);assert.equal(nodes[0].geometry.instanceCount,100);
  rain.dispose();assert.equal(group.children.length,0);assert.equal(disposed,4);
+});
+
+test('fly-through cloud layer draws at its quality share of the screen and rejects an unknown quality',()=>{
+ const drawn=[];let target=null;
+ const renderer={getDrawingBufferSize:out=>out.set(1001,500),setRenderTarget(next){target=next;},render(){drawn.push([target.width,target.height]);}};
+ const sky={tDynamicSky:{value:null},tDynamicSkyPrev:{value:null},uDynamicSkyBlend:{value:1},uEnvI:{value:1}};
+ const flight=createCloudFlight({cloudUniforms:createCloudUniforms(),lightUniforms:createCloudLightUniforms(new THREE.Color()),skyUniforms:sky,sunDirection:new THREE.Vector3(0,1,0)});
+ const camera=new THREE.PerspectiveCamera();camera.updateMatrixWorld();
+ for(const [quality,tier] of Object.entries(CLOUD_FLIGHT_QUALITY)){
+  flight.draw(renderer,camera,null,quality);
+  const expected=[Math.round(1001*tier.share),Math.round(500*tier.share)];
+  assert.deepEqual(drawn.at(-1),expected);assert.deepEqual(flight.size.toArray(),expected);
+ }
+ assert.deepEqual(Object.keys(CLOUD_FLIGHT_QUALITY),SKY_FIELDS['Capture & performance'].quality.options);
+ assert.throws(()=>flight.draw(renderer,camera,null,'ultra'),/Unknown cloud quality/);
+ flight.dispose();
 });

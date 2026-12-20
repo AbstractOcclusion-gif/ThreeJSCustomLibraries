@@ -4,6 +4,7 @@ import {createSkyUniforms, createSkyDome, skyDefines} from './sky-dome.js';
 import {createPrecipitation} from './precipitation.js';
 import {createWindStreaks, createWindDebris} from '../../particles/wind.js';
 import {createSunScattering} from './sun-scattering.js';
+import {createCloudFlight} from './cloud-flight.js';
 import {createLightning} from './lightning.js';
 import {createCloudShadows} from './cloud-shadows.js';
 import {resolveVisualConfig, APPEARANCE_DEFAULTS} from './settings.js';
@@ -123,13 +124,7 @@ export function createThreeWeather({
     nightColor = new THREE.Color(),
     white = new THREE.Color(1, 1, 1),
     sunTint = new THREE.Color();
-  const uniforms = createSkyUniforms(sunDir),
-    dome = createSkyDome(uniforms, {
-      radius: SKY_DOME_RADIUS,
-      defines: skyDefines({dynamic: true, celestial: true}),
-      atFarPlane: true,
-    });
-  group.add(dome);
+  const uniforms = createSkyUniforms(sunDir);
   const fogObject = new THREE.FogExp2();
   if (look.fog) scene.fog = fogObject;
   let ownedEnvironment = null,
@@ -158,9 +153,21 @@ export function createThreeWeather({
     fetch,
     loadTexture,
   });
+  // The dome shows the sky's dome capture: everyone's, or the one without the cloud layer while the clouds are drawn live.
+  const dome = createSkyDome(
+    {...uniforms, ...dynamic.domeSky},
+    {radius: SKY_DOME_RADIUS, defines: skyDefines({dynamic: true, celestial: true}), atFarPlane: true},
+  );
+  group.add(dome);
   const cloudShadows = createCloudShadows(dynamic.cloudUniforms);
   let scattering,
     coverUsed = false;
+  // Fly-through clouds (settings.flyThrough): the pass exists only while the setting is ticked. render() asks for it,
+  // the next update() takes the cloud layer off the dome, and from then on render() draws the layer.
+  let flight = null,
+    flightRequested = false;
+  const flightDraw = {layer: null, quality: settings.quality};
+  const flightWanted = () => settings.flyThrough && settings.clouds && dynamic.ready;
   const bankOffset = new THREE.Vector2(),
     bankSettings = new THREE.Vector4(),
     bankShape = new THREE.Vector4(),
@@ -402,6 +409,7 @@ export function createThreeWeather({
           windHeading: w.windHeading,
           flashPosition,
           flashStrength,
+          liveClouds: flightRequested,
         }),
       );
       cloudShadows.update(sun, dynamic.ready && !d.moonLit && sun.intensity > 0 ? look.cloudShadowStrength : 0);
@@ -422,7 +430,8 @@ export function createThreeWeather({
           system.weather.sunlight > 0 &&
           look.shaftStrength > 0) ||
         (look.heightFog && look.bankDensity > 0) ||
-        rainbowAmount() > 0
+        rainbowAmount() > 0 ||
+        flightWanted()
       );
     },
     // Optional final draw for a perspective camera. A host can supply its own captured layers; with input.airLit the
@@ -441,9 +450,15 @@ export function createThreeWeather({
           : 0;
       const bankDensity = look.heightFog ? look.bankDensity * Math.min(BANK.max, BANK.base + system.weather.bank) : 0;
       const bow = rainbowAmount();
+      const flying = flightWanted();
+      if (!flying && flight) {
+        flight.dispose();
+        flight = flightDraw.layer = null;
+      }
+      flightRequested = false; // stays so on the plain path below: with no final draw the dome keeps its clouds
       if (
         (!input || (input.output && !input.color)) &&
-        ((shafts === 0 && bankDensity === 0 && bow === 0) ||
+        ((shafts === 0 && bankDensity === 0 && bow === 0 && !flying) ||
           !camera.isPerspectiveCamera ||
           renderer.getRenderTarget() !== null ||
           renderer.capabilities.logarithmicDepthBuffer ||
@@ -460,6 +475,16 @@ export function createThreeWeather({
         return;
       }
       scattering ??= createSunScattering(dynamic.cloudUniforms, sunDir);
+      flightRequested = flying;
+      if (flying && dynamic.domeCloudless) {
+        flightDraw.layer = flight ??= createCloudFlight({
+          cloudUniforms: dynamic.cloudUniforms,
+          lightUniforms: dynamic.lightUniforms,
+          skyUniforms: {...dynamic.domeSky, uDynamicSkyBlend: uniforms.uDynamicSkyBlend, uEnvI: uniforms.uEnvI},
+          sunDirection: sunDir,
+        });
+        flightDraw.quality = settings.quality;
+      }
       bankSettings.set(bankDensity, look.bankHeight, look.bankScale, look.bankLevel);
       bankShape.set(look.bankCoverage, look.bankPuffiness, look.bankSunGlow, look.bankSteps);
       const bankSunStrength =
@@ -487,6 +512,7 @@ export function createThreeWeather({
         wakeTail,
         rainbowBows.set(bow, look.rainbowSecond ? bow * RAINBOW.secondShare : 0),
         input,
+        flying && dynamic.domeCloudless ? flightDraw : undefined,
       );
     },
     dispose() {
@@ -495,6 +521,7 @@ export function createThreeWeather({
       cloudShadows.dispose();
       bolt?.dispose();
       scattering?.dispose();
+      flight?.dispose();
       dynamic.dispose();
       rain?.dispose();
       windStreaks?.dispose();

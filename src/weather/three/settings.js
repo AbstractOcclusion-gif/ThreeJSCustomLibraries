@@ -20,6 +20,7 @@ export const DAY_FIELDS = Object.freeze({
 export const DYNAMIC_SKY_DEFAULTS = Object.freeze({
   quality: 'mobile',
   clouds: true,
+  flyThrough: false,
   coverage: 0.3,
   clearCoverage: 0,
   overcastCoverage: 0.95,
@@ -77,6 +78,7 @@ export const SKY_FIELDS = {
   },
   Clouds: {
     clouds: bool('Volumetric clouds'),
+    flyThrough: bool('Fly-through clouds · live pass, needs the weather final draw'),
     coverage: number('Manual coverage', 0, 1, 0.01, 'Used when weather profiles are disabled.'),
     clearCoverage: number('Clear coverage endpoint', 0, 1),
     overcastCoverage: number('Overcast coverage endpoint', 0, 1),

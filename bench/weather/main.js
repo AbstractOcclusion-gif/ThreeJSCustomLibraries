@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {FlyControls} from 'three/addons/controls/FlyControls.js';
 import {createWeatherSystem, DEFAULT_WEATHER_STATES, hourLabel} from '../../src/weather/index.js';
 import {createThreeWeather} from '../../src/weather/three/index.js';
 import {createWeatherDevPanel} from '../../src/weather/three/dev-panel.js';
@@ -26,6 +27,10 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, innerW
 camera.position.set(105, 22, -37);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 9, 0); controls.enableDamping = true; controls.minDistance = 12; controls.maxDistance = 350; controls.maxPolarAngle = Math.PI * .49;
+// Fly mode: three's FlyControls take the camera while the fly-through clouds are on. speed m/s, turn rad/s.
+const FLIGHT = Object.freeze({speed: 70, turn: .7});
+const flight = new FlyControls(camera, renderer.domElement);
+flight.movementSpeed = FLIGHT.speed; flight.rollSpeed = FLIGHT.turn; flight.enabled = false;
 
 const cloudShapes = {
   'cloudy 1': [.35, .52, .95, 1.25, .15],
@@ -122,6 +127,7 @@ $('preview-aurora').onclick = () => {
 };
 $('quality').onchange = () => view.configure({sky: {quality: $('quality').value}});
 $('clouds').onchange = () => view.configure({sky: {clouds: $('clouds').checked}});
+$('fly').onchange = () => view.configure({sky: {flyThrough: $('fly').checked}});
 $('cloud-shadows').onchange = () => view.configure({appearance: {cloudShadowStrength: Number($('cloud-shadows').checked)}});
 $('shafts').onchange = () => view.configure({appearance: {sunShafts: $('shafts').checked}});
 $('height-fog').onchange = () => view.configure({appearance: {heightFog: $('height-fog').checked}});
@@ -138,6 +144,7 @@ function syncControls() {
   $('aurora').checked = view.settings.aurora;
   $('shafts').checked = appearance.sunShafts; $('height-fog').checked = appearance.heightFog;
   $('rainbow').checked = appearance.rainbow; $('wind-streaks').checked = appearance.windStreaks; $('wind-debris').checked = appearance.windDebris;
+  $('fly').checked = view.settings.flyThrough; flight.enabled = view.settings.flyThrough; controls.enabled = !flight.enabled;
   $('quality').value = view.settings.quality; $('clouds').checked = view.settings.clouds; $('pause').textContent = system.paused ? 'Resume' : 'Pause';
   $('transition').max = Math.max(20, system.weather.defaultDuration); $('transition').value = system.weather.defaultDuration; $('transition-value').textContent = system.weather.defaultDuration + ' s';
   $('hour').value = system.day.hour; $('hour-value').textContent = hourLabel(system.day.hour);
@@ -163,7 +170,8 @@ const unbindResize = bindResize(renderer, camera);
 const FOG_WAKE_DEMO = Object.freeze({swing: 34, rate: .55, lag: 1.8, radius: 7});
 let lastUI = 0;
 startFrameLoop(renderer, (dt, now) => {
-  controls.update(); system.update(dt);
+  if (flight.enabled) flight.update(dt); else controls.update();
+  system.update(dt);
   wakeProbe.visible = $('fog-wake').checked;
   if (wakeProbe.visible) {
     if (!system.paused) wakeTime += dt;
@@ -182,5 +190,5 @@ startFrameLoop(renderer, (dt, now) => {
     syncControls(); if ($('developer').open) devPanel.refresh(); lastUI = now;
   }
 });
-onLeave(() => { renderer.setAnimationLoop(null); unbindResize(); devPanel.dispose(); view.dispose(); controls.dispose(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); soilMap.dispose(); renderer.dispose(); });
+onLeave(() => { renderer.setAnimationLoop(null); unbindResize(); devPanel.dispose(); view.dispose(); controls.dispose(); flight.dispose(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); soilMap.dispose(); renderer.dispose(); });
 window.weatherBench = {system, view, devPanel, renderer, scene, camera, events, errors};

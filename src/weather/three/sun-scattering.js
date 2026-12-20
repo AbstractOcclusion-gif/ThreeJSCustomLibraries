@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {CLOUD_GLSL} from './cloud-density.js';
+import {CLOUD_LAYER_GLSL} from './cloud-flight.js';
 
 // Cloud shadow map for the sun shafts: sun rays are parallel, so whether a point is in cloud shadow depends only on
 // where its ray crosses one horizontal plane. size texels cover a square of `cover` metres centred on the camera.
@@ -45,6 +46,9 @@ export function createSunScattering(cloudUniforms, sunDirection) {
   bankTime: {value: 0},
   wakeHead: {value: new THREE.Vector4()},
   wakeTail: {value: new THREE.Vector3()},
+  cloudLayer: {value: null},
+  cloudLayerSize: {value: new THREE.Vector2(1, 1)},
+  hasCloudLayer: {value: false},
  };
  const geometry = new THREE.PlaneGeometry(2, 2);
  const material = new THREE.ShaderMaterial({
@@ -82,6 +86,7 @@ export function createSunScattering(cloudUniforms, sunDirection) {
    uniform vec4 wakeHead;
    uniform vec3 wakeTail;
    ${CLOUD_GLSL}
+   ${CLOUD_LAYER_GLSL}
 
    float bankHash(vec3 p) {
     p = fract(p * .1031);
@@ -159,7 +164,7 @@ export function createSunScattering(cloudUniforms, sunDirection) {
      uv += stride;
      // Beyond the screen edge there is nothing to read: no light comes from there.
      if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
-     vec3 seen = texture2D(sceneColor, uv).rgb;
+     vec3 seen = underClouds(texture2D(sceneColor, uv).rgb, uv);   // cloud in front dims the glare
      float sky = step(1.0, texture2D(sceneDepth, uv).r);
      float glare = clamp(max(seen.r, max(seen.g, seen.b)) - rayGlare, 0.0, glareLimit) * sky;
      light += seen / max(max(seen.r, max(seen.g, seen.b)), .001) * glare * weight;
@@ -196,8 +201,8 @@ export function createSunScattering(cloudUniforms, sunDirection) {
    }
 
    void main() {
-    vec3 color = texture2D(sceneColor, screenUV).rgb;
     float depth = texture2D(sceneDepth, screenUV).r;
+    vec3 color = underCloudsAt(texture2D(sceneColor, screenUV).rgb, screenUV, depth);
     vec4 view = inverseProjection * vec4(screenUV * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
     vec3 ray = mat3(cameraWorld) * (view.xyz / view.w);
     vec3 direction = normalize(ray);
@@ -375,7 +380,8 @@ export function createSunScattering(cloudUniforms, sunDirection) {
    renderer.autoClear = true;
    try { drawCloudShadow(renderer, camera); } finally { renderer.autoClear = autoClear; }
   },
-  render(renderer, scene, camera, color, strength, haze, rays, glare, fogColor, sunColor, sunStrength, banks, shape, offset, time, wakeHead, wakeTail, bow, input) {
+  // clouds: {layer, quality} draws a fly-through cloud layer (cloud-flight.js) between the scene and the air; omit for none.
+  render(renderer, scene, camera, color, strength, haze, rays, glare, fogColor, sunColor, sunStrength, banks, shape, offset, time, wakeHead, wakeTail, bow, input, clouds) {
    if (!input?.color) {
     renderer.getDrawingBufferSize(size);
     if (size.x === 0 || size.y === 0) return;
@@ -423,6 +429,12 @@ export function createSunScattering(cloudUniforms, sunDirection) {
     if (!input?.color) {
      renderer.setRenderTarget(target);
      renderer.render(scene, camera);
+    }
+    uniforms.hasCloudLayer.value = Boolean(clouds);
+    uniforms.cloudLayer.value = clouds?.layer.texture ?? null;
+    if (clouds) {
+     clouds.layer.draw(renderer, camera, uniforms.sceneDepth.value, clouds.quality);
+     uniforms.cloudLayerSize.value.copy(clouds.layer.size);
     }
     renderer.setRenderTarget(input?.output ?? null);
     renderer.render(composite, screenCamera);

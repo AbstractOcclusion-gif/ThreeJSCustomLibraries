@@ -10,6 +10,12 @@ export function createCloudUniforms(){return {
   uCloudCoverage:{value:.55}, uCloudDensity:{value:.012}, uCloudDetail:{value:.25},
   uCloudOffset:{value:new THREE.Vector2()}, uCloudDetailOffset:{value:new THREE.Vector2()}, uCloudLift:{value:0}, uCloudSteps:{value:16}
 };}
+// What lights a cloud sample (CLOUD_LIGHT_GLSL): the sun's colour as the clouds see it, the sky's settings and the storm flash.
+// One set per sky: the capture and the fly-through pass read the same objects. sunColor: the sky's own THREE.Color.
+export function createCloudLightUniforms(sunColor){return {
+  uDynamicSunColor:{value:sunColor}, uCloudBrightness:{value:1}, uCloudAmbient:{value:1},
+  uFlashPosition:{value:new THREE.Vector2()}, uFlashStrength:{value:0}
+};}
 // Layer drift ratios relative to the cloud wind: the weather map lags, the detail
 // erosion leads and the base noise rises slowly, so forms shear and boil instead of
 // sliding as one rigid sheet.
@@ -115,6 +121,45 @@ float cloudGroundTransmittance(vec3 p,vec3 sun){
 #endif
 `;
 
+// The light one cloud sample sends toward the eye. Shared by the sky capture (dynamic-sky.js) and the fly-through pass
+// (cloud-flight.js), so a cloud looks the same painted on the dome and marched around the camera. Needs CLOUD_GLSL first.
+export const CLOUD_LIGHT_GLSL = /* glsl */`
+#ifndef OCEAN_CLOUD_LIGHT
+#define OCEAN_CLOUD_LIGHT
+uniform vec3 uDynamicSunColor; uniform float uCloudBrightness,uCloudAmbient;
+uniform vec2 uFlashPosition; uniform float uFlashStrength;
+const float CLOUD_PHASE_FORWARD=.8, CLOUD_PHASE_BACK=-.3, CLOUD_PHASE_BACK_WEIGHT=.35;
+const int   CLOUD_SCATTER_OCTAVES=3;
+const float CLOUD_SCATTER_ATTENUATION=.5, CLOUD_SCATTER_CONTRIBUTION=.5, CLOUD_POWDER_STRENGTH=.7, CLOUD_AMBIENT_BASE=.35, CLOUD_AMBIENT_CORE=.6, CLOUD_MIN_TRANSMITTANCE=.015;
+const vec2  CLOUD_FADE_RANGE=vec2(8000.0,22000.0); // m from the eye: clouds fade out between the two, none is drawn past the second
+const vec3  CLOUD_FLASH_COLOR=vec3(.65,.78,1.0);   // storm flash seen through cloud
+const float CLOUD_FLASH_RADIUS=500.0;              // m the flash lights around its centre
+const float CLOUD_FLASH_HEIGHT=.4;                 // height of the flash in the layer, as a share of its thickness
+const float INV_FOUR_PI=.0795774715;
+float henyeyGreenstein(float mu,float g){float gg=g*g;return INV_FOUR_PI*(1.0-gg)/pow(max(1.0+gg-2.0*g*mu,.0001),1.5);}
+float cloudPhase(float mu,float scale){ return mix(henyeyGreenstein(mu,CLOUD_PHASE_FORWARD*scale),henyeyGreenstein(mu,CLOUD_PHASE_BACK*scale),CLOUD_PHASE_BACK_WEIGHT); }
+vec3 cloudOctavePhases(float mu){ vec3 phases;float attenuation=1.0; for(int k=0;k<CLOUD_SCATTER_OCTAVES;k++){phases[k]=cloudPhase(mu,attenuation);attenuation*=CLOUD_SCATTER_ATTENUATION;} return phases; }
+float cloudSunScattering(float tau,float mu,vec3 phases){
+  float sum=0.0,attenuation=1.0,contribution=1.0;
+  for(int k=0;k<CLOUD_SCATTER_OCTAVES;k++){ sum+=contribution*exp(-tau*attenuation)*phases[k]; attenuation*=CLOUD_SCATTER_ATTENUATION;contribution*=CLOUD_SCATTER_CONTRIBUTION; }
+  float powder=mix(1.0,1.0-exp(-2.0*tau),CLOUD_POWDER_STRENGTH*clamp(-mu,0.0,1.0));
+  return sum*powder;
+}
+// density: cloudDensityAt(p); mu: cosine between the view ray and the sun; phases: cloudOctavePhases(mu);
+// skyAmbient: the sky's light on the cloud; cirrusShadow: what the cirrus above lets through of the sun.
+vec3 cloudSampleLight(vec3 p,float density,vec3 sun,float mu,vec3 phases,vec3 skyAmbient,float cirrusShadow){
+  float h=clamp((p.y-uCloudBottom)/uCloudThickness,0.0,1.0);
+  float core=clamp(density/max(uCloudDensity,1e-5),0.0,1.0);
+  vec3 ambient=skyAmbient*mix(CLOUD_AMBIENT_BASE,1.0,h)*(1.0-CLOUD_AMBIENT_CORE*core);
+  vec3 direct=uDynamicSunColor*uCloudBrightness*cloudSunScattering(cloudSunOpticalDepth(p,sun),mu,phases)*cirrusShadow;
+  if(uFlashStrength>0.0){
+    vec3 offset=vec3(p.x-uFlashPosition.x,p.y-uCloudBottom-uCloudThickness*CLOUD_FLASH_HEIGHT,p.z-uFlashPosition.y)/CLOUD_FLASH_RADIUS;
+    direct+=CLOUD_FLASH_COLOR*uFlashStrength*exp(-dot(offset,offset));
+  }
+  return ambient+direct;
+}
+#endif
+`;
 export async function loadCloudNoise(baseUrl,{fetch:fetcher=globalThis.fetch,signal}={}){
  const results=await Promise.allSettled(['base-64','detail-32'].map(async name=>{
   const response=await fetcher(new URL('enviro-cloud-'+name+'.rgba',baseUrl).href,{signal});
