@@ -31,7 +31,7 @@ const PAGES = {
   'particles-webgpu': ['particles'],   // the WebGPU puffs experiment next to today's sprites
   pond: ['water', 'particles'], terrain: ['terrain', 'surface'], ui: ['ui'], vegetation: ['vegetation', 'trees'],
   rocks: ['rocks'],
-  water: ['water'], weather: ['weather'], sound: ['sound'],
+  water: ['water'], weather: ['weather'], cumulus: ['weather'], sound: ['sound'],
   interaction: ['interaction', 'puzzle'],
   save: ['save'],
   lighting: ['lighting'],

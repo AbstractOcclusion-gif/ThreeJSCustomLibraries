@@ -333,7 +333,14 @@ export function createSkyDome(
     side: THREE.BackSide,
     depthWrite: false,
     vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = ${atFarPlane ? 'p.xyww' : 'p'}; }`,
-    fragmentShader: `${glsl} varying vec3 vDir; void main(){ gl_FragColor = vec4(sky(normalize(vDir), 1.0), 1.0);
+    fragmentShader: `${glsl}
+    #ifdef SKY_HORIZON_HAZE
+    uniform vec3 uHorizonHaze;
+    #endif
+    varying vec3 vDir; void main(){ gl_FragColor = vec4(sky(normalize(vDir), 1.0), 1.0);
+      #ifdef SKY_HORIZON_HAZE
+      gl_FragColor.rgb = mix(uHorizonHaze, gl_FragColor.rgb, smoothstep(-.046, .225, normalize(vDir).y));
+      #endif
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
