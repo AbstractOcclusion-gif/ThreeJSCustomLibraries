@@ -73,29 +73,35 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     uniforms,
     depthTest: false,
     depthWrite: false,
-    vertexShader: `varying vec2 screenUV;
-   void main() { screenUV = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-    fragmentShader: /* glsl */ `
+    vertexShader: /* glsl */ `
    varying vec2 screenUV;
-   uniform highp sampler2D sceneDepth;
-   uniform mat4 inverseProjection, cameraWorld;
-   uniform vec3 sunDirection;
+   varying vec3 skyAmbient;
    uniform samplerCube tDynamicSky, tDynamicSkyPrev;
-   uniform float uDynamicSkyBlend, uEnvI, flightSteps;
-   const int MAX_STEPS = ${MAX_STEPS};
-   const float LEVEL_RAY = .0001;   // view direction y under which a ray never leaves its height
-   ${CLOUD_GLSL}
-   ${CLOUD_LIGHT_GLSL}
+   uniform float uDynamicSkyBlend, uCloudAmbient;
    const float SKY_LIGHT_LEAN = 1.0;   // how far the four side samples of the sky's light lean from straight up (1 = 45 degrees)
    vec3 skyAt(vec3 direction) {
-    return mix(textureCube(tDynamicSkyPrev, direction), textureCube(tDynamicSky, direction), uDynamicSkyBlend).rgb;
+    return mix(textureLod(tDynamicSkyPrev, direction, 0.0), textureLod(tDynamicSky, direction, 0.0), uDynamicSkyBlend).rgb;
    }
-   // The sky's light on a cloud: the dome above it, read straight up and four ways around. One colour for every ray:
-   // the capture tints each cloud with the sky behind it, which from inside a cloud would show the sky through it.
+   // The sky's light on a cloud: the dome above it, read straight up and four ways around. One colour for every ray
+   // (so read here, once per corner): the capture tints each cloud with the sky behind it, which from inside a cloud
+   // would show the sky through it.
    vec3 skyLight() {
     vec3 side = normalize(vec3(SKY_LIGHT_LEAN, 1.0, 0.0));
     return (skyAt(vec3(0.0, 1.0, 0.0)) + skyAt(side) + skyAt(side * vec3(-1.0, 1.0, 1.0)) + skyAt(side.zyx) + skyAt(side.zyx * vec3(1.0, 1.0, -1.0))) / 5.0;
    }
+   void main() { screenUV = uv; skyAmbient = skyLight() * uCloudAmbient; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: /* glsl */ `
+   varying vec2 screenUV;
+   varying vec3 skyAmbient;
+   uniform highp sampler2D sceneDepth;
+   uniform mat4 inverseProjection, cameraWorld;
+   uniform vec3 sunDirection;
+   uniform float uEnvI, flightSteps;
+   const int MAX_STEPS = ${MAX_STEPS};
+   const int SUN_SHARE = 2;         // lit samples in a row that share one march toward the sun: its depth changes slowly along a view ray
+   const float LEVEL_RAY = .0001;   // view direction y under which a ray never leaves its height
+   ${CLOUD_GLSL}
+   ${CLOUD_LIGHT_GLSL}
    // Interleaved gradient noise: a fixed dither per pixel that hides the steps of the march.
    float stepDither(vec2 pixel) { return fract(52.9829189 * fract(dot(pixel, vec2(.06711056, .00583715)))); }
    void main() {
@@ -118,14 +124,14 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     if (end <= start) return;
     float mu = dot(direction, sunDirection);
     vec3 phases = cloudOctavePhases(mu);
-    vec3 skyAmbient = skyLight() * uCloudAmbient;
     vec3 mid = origin + direction * (start + end) * .5;
     float cirrusShadow = 1.0 - cirrusOpacityAt(mid.xz + sunDirection.xz * max(0.0, (uCirrusAltitude - mid.y) / max(sunDirection.y, .005)));
     // Steps lengthen with the distance from the eye (even in its square root): the cloud around the camera keeps its
     // detail, the far one costs few samples.
     float nearRoot = sqrt(start), rootSpan = sqrt(end) - nearRoot;
     float dither = stepDither(floor(gl_FragCoord.xy));
-    float transmittance = 1.0;
+    float transmittance = 1.0, sunDepth = 0.0;
+    int lit = 0;
     vec3 light = vec3(0.0);
     for (int i = 0; i < MAX_STEPS; i++) {
      if (float(i) >= flightSteps || transmittance < CLOUD_MIN_TRANSMITTANCE) break;
@@ -136,7 +142,10 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
      float density = cloudDensityAt(p) * (1.0 - smoothstep(CLOUD_FADE_RANGE.x, CLOUD_FADE_RANGE.y, travelled));
      if (density <= 0.0) continue;
      float through = exp(-density * stepLength);
-     light += transmittance * (1.0 - through) * cloudSampleLight(p, density, sunDirection, mu, phases, skyAmbient, cirrusShadow);
+     // The march toward the sun is most of what a lit sample costs.
+     if (lit % SUN_SHARE == 0) sunDepth = cloudSunOpticalDepth(p, sunDirection);
+     lit++;
+     light += transmittance * (1.0 - through) * cloudSampleLight(p, density, sunDepth, mu, phases, skyAmbient, cirrusShadow);
      transmittance *= through;
     }
     gl_FragColor = vec4(light * uEnvI, transmittance);

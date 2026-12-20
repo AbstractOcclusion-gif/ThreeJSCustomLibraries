@@ -145,13 +145,14 @@ float cloudSunScattering(float tau,float mu,vec3 phases){
   float powder=mix(1.0,1.0-exp(-2.0*tau),CLOUD_POWDER_STRENGTH*clamp(-mu,0.0,1.0));
   return sum*powder;
 }
-// density: cloudDensityAt(p); mu: cosine between the view ray and the sun; phases: cloudOctavePhases(mu);
-// skyAmbient: the sky's light on the cloud; cirrusShadow: what the cirrus above lets through of the sun.
-vec3 cloudSampleLight(vec3 p,float density,vec3 sun,float mu,vec3 phases,vec3 skyAmbient,float cirrusShadow){
+// density: cloudDensityAt(p); sunDepth: cloudSunOpticalDepth(p,sun), handed in so a march may share it between samples;
+// mu: cosine between the view ray and the sun; phases: cloudOctavePhases(mu); skyAmbient: the sky's light on the cloud;
+// cirrusShadow: what the cirrus above lets through of the sun.
+vec3 cloudSampleLight(vec3 p,float density,float sunDepth,float mu,vec3 phases,vec3 skyAmbient,float cirrusShadow){
   float h=clamp((p.y-uCloudBottom)/uCloudThickness,0.0,1.0);
   float core=clamp(density/max(uCloudDensity,1e-5),0.0,1.0);
   vec3 ambient=skyAmbient*mix(CLOUD_AMBIENT_BASE,1.0,h)*(1.0-CLOUD_AMBIENT_CORE*core);
-  vec3 direct=uDynamicSunColor*uCloudBrightness*cloudSunScattering(cloudSunOpticalDepth(p,sun),mu,phases)*cirrusShadow;
+  vec3 direct=uDynamicSunColor*uCloudBrightness*cloudSunScattering(sunDepth,mu,phases)*cirrusShadow;
   if(uFlashStrength>0.0){
     vec3 offset=vec3(p.x-uFlashPosition.x,p.y-uCloudBottom-uCloudThickness*CLOUD_FLASH_HEIGHT,p.z-uFlashPosition.y)/CLOUD_FLASH_RADIUS;
     direct+=CLOUD_FLASH_COLOR*uFlashStrength*exp(-dot(offset,offset));
