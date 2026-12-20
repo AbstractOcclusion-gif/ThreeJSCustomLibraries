@@ -71,7 +71,7 @@ const view = createThreeWeather({system, scene, renderer, camera, ...(privateBas
     const scale = Math.min(1, 160 / Math.hypot(x, z));
     return surfaceAt(x * scale, z * scale, [terrain]);
   },
-  sky: {quality: 'low', bottom: 460, thickness: 540, scale: 5600, mapScale: 12000, mapVariation: .48, detail: .32, aurora: true, auroraHeading: 160},
+  sky: {quality: 'low', bottom: 460, thickness: 540, density: .03, scale: 5600, mapScale: 12000, mapVariation: .48, detail: .32, aurora: true, auroraHeading: 160},
   appearance: {sunShafts: true, shaftStrength: 1.4, heightFog: true, windStreaks: true, windDebris: true, rainCurtains: true, lensRain: true}, precipitation: {count: 800, radius: 30, height: 30}});
 view.sun.castShadow = true; view.sun.shadow.mapSize.set(1024, 1024); Object.assign(view.sun.shadow.camera, {left: -180, right: 180, top: 180, bottom: -180, near: 1, far: 400});
 

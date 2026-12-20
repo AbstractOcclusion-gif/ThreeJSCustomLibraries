@@ -135,6 +135,12 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
    const float SEEN_THROUGH = .0001; // least transmittance written for a ray not blocked close to the eye: 0 is kept for those that are
    const float BLOCKED_NEAR = .05;   // a ray is blocked close to the eye when less than this is left of it at the reach around the eye
    const float LEVEL_RAY = .0001;   // view direction y under which a ray never leaves its height
+   const vec2 FINE_RANGE = vec2(500.0, 3000.0);   // m from the eye: the fine erosion is whole up to the first, gone past the second
+   const vec2 FINE_STRIDE = vec2(10.0, .035);     // m: shortest stride in cloud, and its growth per metre from the eye
+   const float FINE_DEEPEN = .12;    // how much longer each stride gets, per stride already taken in the cloud: its face gets the detail
+   const float FINE_SHARE = .6;      // most of a ray's samples that may be short strides in cloud; the rest still reach the end of the ray
+   const float REFINE_FROM = 2.0;    // a long stride that finds cloud is gone over again when it is this many short ones
+   const int FINE_LEAVE = 2;         // empty samples in a row after which the march is out of the cloud
    const float LOW_SUN = .005;      // sun direction y under which the shadow of the cirrus stops lengthening (as in the capture)
    ${CLOUD_GLSL}
    ${CLOUD_LIGHT_GLSL}
@@ -163,24 +169,35 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     vec3 phases = cloudOctavePhases(mu);
     vec3 mid = origin + direction * (start + end) * .5;
     float cirrusShadow = 1.0 - cirrusOpacityAt(mid.xz + sunDirection.xz * max(0.0, (uCirrusAltitude - mid.y) / max(sunDirection.y, LOW_SUN)));
-    // Steps lengthen with the distance from the eye (even in its square root): the cloud around the camera keeps its
-    // detail, the far one costs few samples.
-    float nearRoot = sqrt(start), rootSpan = sqrt(end) - nearRoot;
+    // Clear air is crossed in long strides, even in the square root of the distance: few samples reach far, and the
+    // rest of a ray is always shared out over the samples it has left. A long stride that finds cloud is gone over
+    // again in short ones, so the face of the cloud, which is what the eye sees, keeps its detail.
     float dither = stepDither(floor(gl_FragCoord.xy));
     // Around an eye inside a cloud the light is the sunlight diffused in it: no colour of the sky left.
     vec3 diffused = vec3(dot(skyAmbient, LUMA)) + uDynamicSunColor * (uCloudBrightness * sunGain * insideSunlight);
-    float transmittance = 1.0, sunDepth = 0.0;
-    int lit = 0;
+    float transmittance = 1.0, sunDepth = 0.0, travelledTo = start;
     float leftNear = 1.0;   // what is left of the ray at the reach around the eye
+    int lit = 0, shortTaken = 0, shortInCloud = 0, empty = 0;
+    bool inCloudStride = false;
     vec3 light = vec3(0.0);
     for (int i = 0; i < MAX_STEPS; i++) {
-     if (float(i) >= flightSteps) break;
-     float from = nearRoot + rootSpan * float(i) / flightSteps, to = nearRoot + rootSpan * float(i + 1) / flightSteps;
-     from *= from; to *= to;
-     float stepLength = to - from, travelled = from + dither * stepLength;
+     if (float(i) >= flightSteps || travelledTo >= end) break;
+     float rootStep = (sqrt(end) - sqrt(travelledTo)) / (flightSteps - float(i));
+     float longStride = (2.0 * sqrt(travelledTo) + rootStep) * rootStep;
+     float shortStride = max(FINE_STRIDE.x, travelledTo * FINE_STRIDE.y) * (1.0 + FINE_DEEPEN * float(shortInCloud));
+     bool mayRefine = float(shortTaken) < flightSteps * FINE_SHARE && shortStride * REFINE_FROM < longStride;
+     float stepLength = inCloudStride && mayRefine ? shortStride : longStride;
+     float travelled = travelledTo + dither * stepLength;
      vec3 p = origin + direction * travelled;
-     float field = cloudDensityAt(p) * (1.0 - smoothstep(CLOUD_FADE_RANGE.x, CLOUD_FADE_RANGE.y, travelled));
-     if (field <= 0.0) continue;
+     float field = cloudDensityNear(p, 1.0 - smoothstep(FINE_RANGE.x, FINE_RANGE.y, travelled)) * (1.0 - smoothstep(CLOUD_FADE_RANGE.x, CLOUD_FADE_RANGE.y, travelled));
+     if (field <= 0.0) {
+      if (inCloudStride && ++empty >= FINE_LEAVE) { inCloudStride = false; shortInCloud = 0; }
+      travelledTo += stepLength;
+      continue;
+     }
+     empty = 0;
+     if (!inCloudStride && mayRefine) { inCloudStride = true; continue; }   // the same stretch again, in short strides
+     if (inCloudStride && mayRefine) { shortTaken++; shortInCloud++; }
      // Around an eye inside a cloud: 1 at the eye, 0 past the reach and for an eye in clear air.
      float around = inCloud * (1.0 - smoothstep(0.0, insideReach, travelled));
      float through = exp(-(field + around * insideExtinction * solidCloud(field)) * stepLength);
@@ -189,7 +206,8 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
      lit++;
      light += transmittance * (1.0 - through) * cloudSampleLight(p, field, sunDepth, sunGain, mu, phases, mix(skyAmbient, diffused, around), cirrusShadow);
      transmittance *= through;
-     if (from < insideReach) leftNear = transmittance;
+     if (travelledTo < insideReach) leftNear = transmittance;
+     travelledTo += stepLength;
      if (transmittance < CLOUD_MIN_TRANSMITTANCE) break;
     }
     gl_FragColor = vec4(light * uEnvI, leftNear < BLOCKED_NEAR ? 0.0 : max(transmittance, SEEN_THROUGH));

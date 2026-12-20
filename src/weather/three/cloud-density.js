@@ -46,6 +46,8 @@ const float CLOUD_DETAIL_FREQUENCY=4.0; // detail noise octaves per base noise p
 const float CLOUD_WISP_HEIGHT=.2;       // normalised height below which erosion makes wisps, above it billows
 const float CLOUD_CORE_EROSION=.5;      // erosion kept inside dense cores so bodies stay solid
 const float CLOUD_FAR_EROSION=.5;       // mean erosion assumed by the cheap far shadow samples
+const float CLOUD_FINE_FREQUENCY=5.0;   // fine detail periods per detail noise period: the grain a close view needs
+const float CLOUD_FINE_EROSION=1.5;     // strength of the fine erosion over the detail erosion (uCloudDetail)
 const int   CLOUD_SUN_SAMPLES=6;        // geometric sun segments; the first half use full detail
 const float CLOUD_SUN_RANGE=4000.0;     // maximum sun path considered for self-shadowing (m)
 // Low-frequency shape without detail erosion: empty-space skipping and far shadow samples.
@@ -63,20 +65,32 @@ float cloudShapeAt(vec3 p,out float h,out vec3 uv){
   shape*=smoothstep(0.0,CLOUD_BASE_SOFTNESS,h)*(1.0-smoothstep(top*CLOUD_TOP_TAPER,top,h));
   return clamp((shape-(1.0-coverage))/max(coverage,.01),0.0,1.0);
 }
-// detailed=false skips the erosion fetch: far shadow samples and empty-space tests.
-float cloudDensityAt(vec3 p,bool detailed){
+// The shape eaten into by one read of the detail noise, at strength times the detail setting. noise: the three Worley
+// octaves of the detail volume, which it keeps in g, b and a (r is empty).
+float cloudEroded(float density,float h,vec3 noise,float strength){
+  float detail=dot(noise,vec3(.625,.25,.125));
+  // Wispy near the base, billowing cauliflower higher up.
+  float modifier=mix(detail,1.0-detail,clamp(h/CLOUD_WISP_HEIGHT,0.0,1.0));
+  float erosion=min(modifier*uCloudDetail*strength,1.0)*mix(1.0,CLOUD_CORE_EROSION,density);
+  return clamp((density-erosion)/max(1.0-erosion,.01),0.0,1.0);
+}
+// The detailed density with a second, finer erosion on top: fine 0..1 is how much of it (0 = cloudDensityAt). A dome
+// seen from under the layer never needs it; a march close to the clouds does (the fly-through pass).
+float cloudDensityNear(vec3 p,float fine){
   float h;vec3 uv;float density=cloudShapeAt(p,h,uv);
   if(density<=0.0) return 0.0;
-  if(!detailed) return density*(1.0-uCloudDetail*CLOUD_FAR_EROSION)*uCloudDensity;
   if(uCloudDetail>0.0){
     vec3 duv=(uv+vec3(-uCloudDetailOffset.x,0.0,-uCloudDetailOffset.y)/uCloudScale)*CLOUD_DETAIL_FREQUENCY;
-    float detail=dot(texture(tCloudDetail,duv).rgb,vec3(.625,.25,.125));
-    // Wispy near the base, billowing cauliflower higher up.
-    float modifier=mix(detail,1.0-detail,clamp(h/CLOUD_WISP_HEIGHT,0.0,1.0));
-    float erosion=modifier*uCloudDetail*mix(1.0,CLOUD_CORE_EROSION,density);
-    density=clamp((density-erosion)/max(1.0-erosion,.01),0.0,1.0);
+    density=cloudEroded(density,h,texture(tCloudDetail,duv).gba,1.0);
+    if(fine>0.0 && density>0.0) density=cloudEroded(density,h,texture(tCloudDetail,duv*CLOUD_FINE_FREQUENCY).gba,fine*CLOUD_FINE_EROSION);
   }
   return density*uCloudDensity;
+}
+// detailed=false skips the erosion fetch: far shadow samples and empty-space tests.
+float cloudDensityAt(vec3 p,bool detailed){
+  if(detailed) return cloudDensityNear(p,0.0);
+  float h;vec3 uv;float density=cloudShapeAt(p,h,uv);
+  return density<=0.0 ? 0.0 : density*(1.0-uCloudDetail*CLOUD_FAR_EROSION)*uCloudDensity;
 }
 float cloudDensityAt(vec3 p){return cloudDensityAt(p,true);}
 // Optical depth toward the sun. Segment i covers L0*2^i so the near creases get
