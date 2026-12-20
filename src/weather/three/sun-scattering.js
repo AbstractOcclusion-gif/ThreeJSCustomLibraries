@@ -49,6 +49,9 @@ export function createSunScattering(cloudUniforms, sunDirection) {
   rainExtinction: {value: 0},
   rainSlant: {value: new THREE.Vector2()},
   rainColor: {value: new THREE.Color()},
+  lensDrops: {value: 0},
+  lensTime: {value: 0},
+  lensAspect: {value: 1},
   cloudLayer: {value: null},
   cloudLayerSize: {value: new THREE.Vector2(1, 1)},
   hasCloudLayer: {value: false},
@@ -60,6 +63,7 @@ export function createSunScattering(cloudUniforms, sunDirection) {
    void main() { screenUV = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
   fragmentShader: `
    varying vec2 screenUV;
+   vec2 viewUV;   // where this pixel looks: screenUV, or beside it through a drop on the lens
    uniform sampler2D sceneColor;
    uniform highp sampler2D sceneDepth;
    uniform highp sampler2D waterDistance;
@@ -160,6 +164,37 @@ export function createSunScattering(cloudUniforms, sunDirection) {
     return texture2D(cloudShadowMap, (crossing - shadowCentre.xz) / shadowCover + .5).r;
    }
 
+   uniform float lensDrops;          // share of the lens cells that hold a drop (0 = a dry lens)
+   uniform float lensTime, lensAspect;   // seconds of rain on the lens; width / height of the view
+   const vec2 LENS_CELLS = vec2(7.0, 24.0);   // cells over the height of the view: large sliding drops, small beads
+   const float LENS_SLIDE = .25;     // cells per second the large drops slide down
+   const float LENS_LIFE = .1;       // lives per second: a drop dries and another forms in its cell
+   const vec2 LENS_RADIUS = vec2(.14, .32);   // radius of a drop in its cell, smallest and largest
+   const float LENS_PLACE = .18;     // how far from the middle of its cell a drop may sit
+   const float LENS_BEND = 2.2;      // how far a drop bends the view: 1 leaves it in place, 2 turns it upside down
+   const float LENS_RIM = .3;        // light a drop loses at its rim
+   const vec2 LENS_EDGE = vec2(.75, .45);   // share of a drop's radius from which it thins out, and from which its rim darkens
+   const vec2 LENS_AGE = vec2(.08, .6);     // share of a drop's life it takes to form, and from which it dries
+   vec3 lensHash(vec2 cell) {
+    vec3 p = fract(vec3(cell.xyx) * vec3(.1031, .1030, .0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.xxy + p.yzz) * p.zyx);
+   }
+   // One layer of drops on the lens, one drop a cell: xy = where the pixel sits in its drop (view heights, from the
+   // drop's middle), z = how much of a drop is there, w = how near its rim. slide: cells per second the layer runs down.
+   vec4 lensLayer(float cells, float slide) {
+    vec2 grid = vec2(screenUV.x * lensAspect, screenUV.y) * cells;
+    grid.y += lensTime * slide;
+    vec3 seed = lensHash(floor(grid));
+    float life = fract(seed.z + lensTime * LENS_LIFE);
+    // Light rain leaves most cells dry. A drop forms fast and dries slowly.
+    float present = step(seed.x, lensDrops) * smoothstep(0.0, LENS_AGE.x, life) * (1.0 - smoothstep(LENS_AGE.y, 1.0, life));
+    vec2 offset = fract(grid) - .5 - (fract(seed.xy * 7.31) - .5) * 2.0 * LENS_PLACE;
+    float reach = length(offset) / mix(LENS_RADIUS.x, LENS_RADIUS.y, seed.y);
+    float drop = (1.0 - smoothstep(LENS_EDGE.x, 1.0, reach)) * present;
+    return vec4(offset / cells, drop, smoothstep(LENS_EDGE.y, 1.0, reach) * drop);
+   }
+
    // How much of a rain curtain stands at p (0..1). Rain falls slanted by the wind: follow it back up to the cloud
    // cell it left. Only the dense cells rain, so curtains hang under them with clear air between.
    // After the rain shafts of Tailfin (MIT, (c) 2026 Felix Yang): the same trace back to the source cell.
@@ -178,9 +213,9 @@ export function createSunScattering(cloudUniforms, sunDirection) {
     const float reach = .85;          // share of the way to the sun each pixel gathers light from
     const float falloff = .955;       // weight kept per step away from the pixel
     const float glareLimit = 10.0;    // brightest glare counted, so the bare disc does not swamp the rays
-    vec2 stride = (sunScreen.xy - screenUV) * (reach / float(RAY_STEPS));
+    vec2 stride = (sunScreen.xy - viewUV) * (reach / float(RAY_STEPS));
     float jitter = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))));
-    vec2 uv = screenUV + stride * jitter;
+    vec2 uv = viewUV + stride * jitter;
     vec3 light = vec3(0.0);
     float weight = 1.0, total = 0.0;
     for (int i = 0; i < RAY_STEPS; i++) {
@@ -224,16 +259,25 @@ export function createSunScattering(cloudUniforms, sunDirection) {
    }
 
    void main() {
-    float depth = texture2D(sceneDepth, screenUV).r;
-    vec4 clouds = cloudLayerAt(screenUV, depth);
-    vec3 color = texture2D(sceneColor, screenUV).rgb * clouds.a + clouds.rgb;
-    vec4 view = inverseProjection * vec4(screenUV * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    viewUV = screenUV;
+    float lensLight = 1.0;
+    if (lensDrops > 0.0) {
+     // Each drop is a small lens: through it the pixel looks at the scene beside it, and the whole pass follows.
+     vec4 large = lensLayer(LENS_CELLS.x, LENS_SLIDE), beads = lensLayer(LENS_CELLS.y, 0.0);
+     vec4 drop = large.z > 0.0 ? large : beads;
+     viewUV = clamp(screenUV - vec2(drop.x / lensAspect, drop.y) * (LENS_BEND * drop.z), 0.0, 1.0);
+     lensLight = 1.0 - LENS_RIM * drop.w;
+    }
+    float depth = texture2D(sceneDepth, viewUV).r;
+    vec4 clouds = cloudLayerAt(viewUV, depth);
+    vec3 color = texture2D(sceneColor, viewUV).rgb * clouds.a + clouds.rgb;
+    vec4 view = inverseProjection * vec4(viewUV * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
     vec3 ray = mat3(cameraWorld) * (view.xyz / view.w);
     vec3 direction = normalize(ray);
     vec3 origin = cameraWorld[3].xyz;
     float distanceToSurface = length(ray);
     if (hasWaterDistance) {
-     float water = texture2D(waterDistance, screenUV).a;
+     float water = texture2D(waterDistance, viewUV).a;
      if (water > 0.0) distanceToSurface = min(distanceToSurface, water);
     }
     float airStart = 0.0, airEnd = distanceToSurface;
@@ -256,7 +300,7 @@ export function createSunScattering(cloudUniforms, sunDirection) {
     float airDistance = airEnd - airStart;
     origin += direction * airStart;
     if (airDistance <= 0.0 || cloudHidesAir(clouds) || (shaftStrength <= 0.0 && bankSettings.x <= 0.0 && rainbow.x <= 0.0 && rainExtinction <= 0.0)) {
-     gl_FragColor = vec4(color, 1.0);
+     gl_FragColor = vec4(color * lensLight, 1.0);
      #include <tonemapping_fragment>
      #include <colorspace_fragment>
      return;
@@ -351,7 +395,7 @@ export function createSunScattering(cloudUniforms, sunDirection) {
      float aboveHorizon = smoothstep(horizon.x, horizon.y, direction.y);
      glow += rainbowLight(direction) * inRain * aboveHorizon * horizonFade * (1.0 - brightSkyLoss * brightness);
     }
-    gl_FragColor = vec4(fogged + glow * (1.0 - clamp(fogged, 0.0, 1.0)), 1.0);
+    gl_FragColor = vec4((fogged + glow * (1.0 - clamp(fogged, 0.0, 1.0))) * lensLight, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`,
@@ -419,8 +463,9 @@ export function createSunScattering(cloudUniforms, sunDirection) {
    try { drawCloudShadow(renderer, camera); } finally { renderer.autoClear = autoClear; }
   },
   // clouds: {layer, ...look} draws a fly-through cloud layer (cloud-flight.js draw()) between the scene and the air; omit for none.
-  // curtains: {extinction (per metre inside a curtain), slant (Vector2), color} draws rain curtains under the clouds; omit for none.
-  render(renderer, scene, camera, color, strength, haze, rays, glare, fogColor, sunColor, sunStrength, banks, shape, offset, time, wakeHead, wakeTail, bow, input, clouds, curtains) {
+  // rain: {curtainExtinction (per metre inside a rain curtain, 0 = none), slant (Vector2), color, lensDrops (share of
+  // the lens cells that hold a drop, 0 = a dry lens), lensTime (s)}: what the rain adds to the picture; omit for none.
+  render(renderer, scene, camera, color, strength, haze, rays, glare, fogColor, sunColor, sunStrength, banks, shape, offset, time, wakeHead, wakeTail, bow, input, clouds, rain) {
    if (!input?.color) {
     renderer.getDrawingBufferSize(size);
     if (size.x === 0 || size.y === 0) return;
@@ -458,10 +503,13 @@ export function createSunScattering(cloudUniforms, sunDirection) {
    uniforms.bankTime.value = time;
    uniforms.wakeHead.value.copy(wakeHead);
    uniforms.wakeTail.value.copy(wakeTail);
-   uniforms.rainExtinction.value = curtains?.extinction ?? 0;
-   if (curtains) {
-    uniforms.rainSlant.value.copy(curtains.slant);
-    uniforms.rainColor.value.copy(curtains.color);
+   uniforms.rainExtinction.value = rain?.curtainExtinction ?? 0;
+   uniforms.lensDrops.value = rain?.lensDrops ?? 0;
+   if (rain) {
+    uniforms.rainSlant.value.copy(rain.slant);
+    uniforms.rainColor.value.copy(rain.color);
+    uniforms.lensTime.value = rain.lensTime;
+    uniforms.lensAspect.value = camera.aspect;
    }
    const previousTarget = renderer.getRenderTarget();
    const scissorTest = renderer.getScissorTest();

@@ -72,7 +72,7 @@ const view = createThreeWeather({system, scene, renderer, camera, ...(privateBas
     return surfaceAt(x * scale, z * scale, [terrain]);
   },
   sky: {quality: 'low', bottom: 460, thickness: 540, scale: 5600, mapScale: 12000, mapVariation: .48, detail: .32, aurora: true, auroraHeading: 160},
-  appearance: {sunShafts: true, shaftStrength: 1.4, heightFog: true, windStreaks: true, windDebris: true, rainCurtains: true}, precipitation: {count: 800, radius: 30, height: 30}});
+  appearance: {sunShafts: true, shaftStrength: 1.4, heightFog: true, windStreaks: true, windDebris: true, rainCurtains: true, lensRain: true}, precipitation: {count: 800, radius: 30, height: 30}});
 view.sun.castShadow = true; view.sun.shadow.mapSize.set(1024, 1024); Object.assign(view.sun.shadow.camera, {left: -180, right: 180, top: 180, bottom: -180, near: 1, far: 400});
 
 // Neutral test valley: ground, hills, trees, blocks, three roughness spheres.
@@ -143,6 +143,7 @@ $('shafts').onchange = () => view.configure({appearance: {sunShafts: $('shafts')
 $('height-fog').onchange = () => view.configure({appearance: {heightFog: $('height-fog').checked}});
 $('rainbow').onchange = () => view.configure({appearance: {rainbow: $('rainbow').checked}});
 $('rain-curtains').onchange = () => view.configure({appearance: {rainCurtains: $('rain-curtains').checked}});
+$('lens-rain').onchange = () => view.configure({appearance: {lensRain: $('lens-rain').checked}});
 $('wind-streaks').onchange = () => view.configure({appearance: {windStreaks: $('wind-streaks').checked}});
 $('wind-debris').onchange = () => view.configure({appearance: {windDebris: $('wind-debris').checked}});
 $('heading').oninput = () => { system.weather.windHeading = Number($('heading').value); $('heading-value').textContent = $('heading').value + '°'; };
@@ -154,7 +155,7 @@ function syncControls() {
   $('cloud-shadows').checked = appearance.cloudShadowStrength > 0;
   $('aurora').checked = view.settings.aurora;
   $('shafts').checked = appearance.sunShafts; $('height-fog').checked = appearance.heightFog;
-  $('rainbow').checked = appearance.rainbow; $('rain-curtains').checked = appearance.rainCurtains; $('wind-streaks').checked = appearance.windStreaks; $('wind-debris').checked = appearance.windDebris;
+  $('rainbow').checked = appearance.rainbow; $('rain-curtains').checked = appearance.rainCurtains; $('lens-rain').checked = appearance.lensRain; $('wind-streaks').checked = appearance.windStreaks; $('wind-debris').checked = appearance.windDebris;
   $('fly').checked = view.settings.flyThrough; syncFlight(view.settings.flyThrough);
   $('quality').value = view.settings.quality; $('clouds').checked = view.settings.clouds; $('pause').textContent = system.paused ? 'Resume' : 'Pause';
   $('transition').max = Math.max(20, system.weather.defaultDuration); $('transition').value = system.weather.defaultDuration; $('transition-value').textContent = system.weather.defaultDuration + ' s';

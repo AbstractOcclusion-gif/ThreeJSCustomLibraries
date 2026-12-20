@@ -36,14 +36,20 @@ const BANK = Object.freeze({base: 0.55, max: 2, churn: [0.6, 0.07], sunShare: 0.
 // and the second bow is secondShare as bright as the primary.
 const RAINBOW = Object.freeze({drySeconds: 90, wetness: [0.03, 0.35], sunlight: [0.25, 0.7], secondShare: 0.3});
 const SHAFT_MIN_SUN = 0.01; // sun direction y: below this no sun shafts or bank glow
+const LENS_RAIN_FULL = 0.6; // share of the lens cells that hold a drop in full rain, at a lens rain amount of 1
 const TOP_SUN_GAIN_MAX = 20; // fly-through clouds: most the sun over the layer exceeds the weather's sunlight at the ground (a state with none)
 // Lightning: automatic flashes above stormFrom storm weight, distance [min, span] m, interval x [min, span], flash seconds;
 // a strike starts strikeAbove m over the hit or cloudShare into the cloud layer; the bolt strength is divided by boltScale.
+// A flash is a few strokes down the same channel: restrikes [fewest, span] more after the first, each flashSeconds long,
+// restrikeGap [min, span] s after the one before ended and restrikeDecay as strong.
 const LIGHTNING = Object.freeze({
   stormFrom: 0.55,
   distance: [1200, 900],
   interval: [0.65, 0.7],
   flashSeconds: 0.18,
+  restrikes: [0, 3],
+  restrikeGap: [0.04, 0.08],
+  restrikeDecay: 0.65,
   strikeAbove: 30,
   cloudShare: 0.4,
   boltScale: 3,
@@ -169,13 +175,16 @@ export function createThreeWeather({
     flightRequested = false;
   const flightDraw = {layer: null, quality: settings.quality, sunAbove: 1, insideVisibility: 1, insideExtinction: 0, insideSunlight: 0};
   const flightWanted = () => settings.flyThrough && settings.clouds && dynamic.ready;
-  // Rain curtains (look.rainCurtains): rain or snow hanging under the cloud cells it falls from, seen from a distance.
-  const curtains = {extinction: 0, slant: new THREE.Vector2(), color: fogObject.color};
+  // What the rain adds to the final draw. Curtains (look.rainCurtains): rain or snow hanging under the cloud cells it
+  // falls from, seen from a distance. Lens (look.lensRain): drops on the lens, bending the view.
+  const rainDraw = {curtainExtinction: 0, slant: new THREE.Vector2(), color: fogObject.color, lensDrops: 0, lensTime: 0};
   function curtainExtinction() {
     const w = system.weather;
     if (!look.rainCurtains || !settings.clouds || !dynamic.ready) return 0;
     return (Math.max(w.rain, w.snow) * -Math.log(VISIBILITY_TRANSMITTANCE)) / look.rainCurtainVisibility;
   }
+  const lensDrops = () =>
+    look.lensRain ? Math.min(1, system.weather.rain * look.lensRainAmount * LENS_RAIN_FULL) : 0;
   const bankOffset = new THREE.Vector2(),
     bankSettings = new THREE.Vector4(),
     bankShape = new THREE.Vector4(),
@@ -214,6 +223,16 @@ export function createThreeWeather({
   let untilFlash = 1,
     flashRemaining = 0,
     flashStrength = 0;
+  let restrikesLeft = 0,
+    untilRestrike = 0,
+    strokeStrength = 1;
+  const restrikeGap = () => LIGHTNING.restrikeGap[0] + Math.random() * LIGHTNING.restrikeGap[1];
+  function beginFlash() {
+    flashRemaining = LIGHTNING.flashSeconds;
+    strokeStrength = 1;
+    restrikesLeft = LIGHTNING.restrikes[0] + Math.floor(Math.random() * (LIGHTNING.restrikes[1] + 1));
+    untilRestrike = restrikeGap();
+  }
   let bolt,
     pendingHit,
     groundStrike = false;
@@ -233,7 +252,7 @@ export function createThreeWeather({
     bolt ??= createLightning(group);
     bolt.strike(strikeStart, point);
     flashPosition.set(strikeStart.x, strikeStart.z);
-    flashRemaining = LIGHTNING.flashSeconds;
+    beginFlash();
     groundStrike = true;
   }
   const view = {
@@ -372,6 +391,7 @@ export function createThreeWeather({
         bankOffset.y += Math.sin(heading) * drift;
       }
       airWetness = Math.max(Math.min(1, w.rain), airWetness - dt / RAINBOW.drySeconds);
+      if (look.lensRain) rainDraw.lensTime += dt;
       rain?.update(dt, shared, worldPosition);
       windStreaks = syncWindEffect(windStreaks, look.windStreaks, createWindStreaks);
       windStreaks?.update(dt, shared, worldPosition, look.windStreakAmount);
@@ -379,31 +399,41 @@ export function createThreeWeather({
       windDebris?.update(dt, shared, worldPosition, look.windDebrisAmount);
       const stormWeight = w.weights[w.names.indexOf('stormy')] ?? 0;
       flashRemaining = Math.max(0, flashRemaining - dt);
+      if (flashRemaining === 0 && restrikesLeft > 0) {
+        untilRestrike -= dt;
+        if (untilRestrike <= 0) {
+          restrikesLeft--;
+          strokeStrength *= LIGHTNING.restrikeDecay;
+          flashRemaining = LIGHTNING.flashSeconds;
+          untilRestrike = restrikeGap();
+        }
+      }
       const lightningEnabled = settings.lightningStrength > 0 && !reducedMotion?.matches;
       const automatic = w.on && stormWeight >= LIGHTNING.stormFrom && settings.clouds && lightningEnabled;
       if (pendingHit && lightningEnabled) {
         startStrike(pendingHit);
       } else if (automatic) {
         untilFlash -= dt;
-        if (untilFlash <= 0 && flashRemaining === 0) {
+        if (untilFlash <= 0 && flashRemaining === 0 && restrikesLeft === 0) {
           const angle = Math.random() * Math.PI * 2,
             distance = LIGHTNING.distance[0] + Math.random() * LIGHTNING.distance[1];
           flashPosition.set(worldPosition.x + Math.cos(angle) * distance, worldPosition.z + Math.sin(angle) * distance);
           const hit = resolveLightningHit?.(flashPosition.x, flashPosition.y);
           groundStrike = false;
-          flashRemaining = LIGHTNING.flashSeconds;
+          beginFlash();
           if (finitePoint(hit)) startStrike(hit);
           untilFlash = settings.lightningInterval * (LIGHTNING.interval[0] + Math.random() * LIGHTNING.interval[1]);
         }
       } else {
         untilFlash = 1;
-        if (!groundStrike || !lightningEnabled) flashRemaining = 0;
+        if (!groundStrike || !lightningEnabled) flashRemaining = restrikesLeft = 0;
       }
       pendingHit = null;
-      flashStrength = flashRemaining > 0 ? settings.lightningStrength * (groundStrike ? 1 : stormWeight) : 0;
+      flashStrength =
+        flashRemaining > 0 ? settings.lightningStrength * strokeStrength * (groundStrike ? 1 : stormWeight) : 0;
       bolt?.update(
         groundStrike && flashStrength > 0
-          ? ((flashRemaining / LIGHTNING.flashSeconds) * settings.lightningStrength) / LIGHTNING.boltScale
+          ? ((flashRemaining / LIGHTNING.flashSeconds) * settings.lightningStrength * strokeStrength) / LIGHTNING.boltScale
           : 0,
       );
       // Offscreen captures may be invoked within a host render pass. Restore its target,
@@ -440,7 +470,8 @@ export function createThreeWeather({
         (look.heightFog && look.bankDensity > 0) ||
         rainbowAmount() > 0 ||
         flightWanted() ||
-        curtainExtinction() > 0
+        curtainExtinction() > 0 ||
+        lensDrops() > 0
       );
     },
     // Optional final draw for a perspective camera. A host can supply its own captured layers; with input.airLit the
@@ -460,7 +491,9 @@ export function createThreeWeather({
       const bankDensity = look.heightFog ? look.bankDensity * Math.min(BANK.max, BANK.base + system.weather.bank) : 0;
       const bow = rainbowAmount();
       const flying = flightWanted();
-      curtains.extinction = curtainExtinction();
+      rainDraw.curtainExtinction = curtainExtinction();
+      rainDraw.lensDrops = lensDrops();
+      const raining = rainDraw.curtainExtinction > 0 || rainDraw.lensDrops > 0;
       if (!flying && flight) {
         flight.dispose();
         flight = flightDraw.layer = null;
@@ -468,7 +501,7 @@ export function createThreeWeather({
       flightRequested = false; // stays so on the plain path below: with no final draw the dome keeps its clouds
       if (
         (!input || (input.output && !input.color)) &&
-        ((shafts === 0 && bankDensity === 0 && bow === 0 && !flying && curtains.extinction === 0) ||
+        ((shafts === 0 && bankDensity === 0 && bow === 0 && !flying && !raining) ||
           !camera.isPerspectiveCamera ||
           renderer.getRenderTarget() !== null ||
           renderer.capabilities.logarithmicDepthBuffer ||
@@ -485,13 +518,13 @@ export function createThreeWeather({
         return;
       }
       scattering ??= createSunScattering(dynamic.cloudUniforms, sunDir);
-      if (curtains.extinction > 0) {
+      if (rainDraw.curtainExtinction > 0) {
         // The falling rain or snow drifts with the wind's share (as the drops around the camera do), per metre fallen.
         const w = system.weather,
           fall = w.snow > w.rain ? PRECIPITATION_FALL.snow : PRECIPITATION_FALL.rain,
           drift = (w.wind * PRECIPITATION_FALL.windShare) / fall.speed,
           heading = THREE.MathUtils.degToRad(w.windHeading);
-        curtains.slant.set(Math.cos(heading) * drift, Math.sin(heading) * drift);
+        rainDraw.slant.set(Math.cos(heading) * drift, Math.sin(heading) * drift);
       }
       flightRequested = flying;
       if (flying && dynamic.domeCloudless) {
@@ -535,7 +568,7 @@ export function createThreeWeather({
         rainbowBows.set(bow, look.rainbowSecond ? bow * RAINBOW.secondShare : 0),
         input,
         flying && dynamic.domeCloudless ? flightDraw : undefined,
-        curtains.extinction > 0 ? curtains : undefined,
+        raining ? rainDraw : undefined,
       );
     },
     dispose() {

@@ -25,7 +25,7 @@ const INSIDE_REACH = 2; // visibilities from the eye over which the cloud around
 // thicken, from SOLID_FROM of the full density. Both shader stages use it.
 const SOLID_CLOUD_GLSL = /* glsl */ `
    const float SOLID_FROM = .35;
-   float solidCloud(float density) { return smoothstep(0.0, SOLID_FROM * uCloudDensity, density); }`;
+   float solidCloud(float density) { return smoothstep(0.0, max(SOLID_FROM * uCloudDensity, .000001), density); }`;
 
 // For the pass that lays the layer over the scene. That pass declares sceneDepth and inverseProjection.
 export const CLOUD_LAYER_GLSL = /* glsl */ `
@@ -135,6 +135,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
    const float SEEN_THROUGH = .0001; // least transmittance written for a ray not blocked close to the eye: 0 is kept for those that are
    const float BLOCKED_NEAR = .05;   // a ray is blocked close to the eye when less than this is left of it at the reach around the eye
    const float LEVEL_RAY = .0001;   // view direction y under which a ray never leaves its height
+   const float LOW_SUN = .005;      // sun direction y under which the shadow of the cirrus stops lengthening (as in the capture)
    ${CLOUD_GLSL}
    ${CLOUD_LIGHT_GLSL}
    ${SOLID_CLOUD_GLSL}
@@ -161,7 +162,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     float mu = dot(direction, sunDirection);
     vec3 phases = cloudOctavePhases(mu);
     vec3 mid = origin + direction * (start + end) * .5;
-    float cirrusShadow = 1.0 - cirrusOpacityAt(mid.xz + sunDirection.xz * max(0.0, (uCirrusAltitude - mid.y) / max(sunDirection.y, .005)));
+    float cirrusShadow = 1.0 - cirrusOpacityAt(mid.xz + sunDirection.xz * max(0.0, (uCirrusAltitude - mid.y) / max(sunDirection.y, LOW_SUN)));
     // Steps lengthen with the distance from the eye (even in its square root): the cloud around the camera keeps its
     // detail, the far one costs few samples.
     float nearRoot = sqrt(start), rootSpan = sqrt(end) - nearRoot;

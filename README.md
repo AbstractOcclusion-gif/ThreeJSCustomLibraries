@@ -87,13 +87,15 @@ Local hacking against a game: `npm link` here, `npm link @abstractocclusion/thre
 
 Register a standard or physical material with `view.addCloudShadowReceiver(material)` to shade it with the weather sun's cloud transmittance. The returned function detaches the material, and disposing the weather view detaches all receivers. Set `appearance.cloudShadowStrength` from `0` to `1` to blend the effect.
 
+Three weather effects are drawn by the weather's own final draw, `view.render()`, and are off by default. `sky.flyThrough` marches the cloud layer per pixel so the camera can climb to it, cross it and look down on it (`sky.insideVisibility` and `sky.insideSunlight` set the look with the camera inside a cloud); the sky dome then shows a capture without the cloud layer, while lighting and reflections keep the clouds. `appearance.rainCurtains` hangs rain or snow under the cloud cells it falls from (`appearance.rainCurtainVisibility`). `appearance.lensRain` puts drops on the lens while it rains (`appearance.lensRainAmount`). A host that draws the scene itself instead of calling `view.render()` gets none of the three.
+
 ## Modules
 
 | Module | Entry | Bench | Status |
 | --- | --- | --- | --- |
 | core (environment contract, lighting hook, sky, hash, value noise, fixed step, presets, validation) | `three-kit/core` | — | ✓ |
 | stage (basic sky, sun, ambient, ground and environment for standalone use) | `three-kit/stage` | every module page | ✓ |
-| weather & sky (sim + Three adapter + dev panel; height fog banks, cloud shadows, sun rays through cloud, rainbow, wind streaks and debris) | `three-kit/weather`, `/weather/three`, `/weather/dev-panel` | `bench/weather/` | ✓ |
+| weather & sky (sim + Three adapter + dev panel; height fog banks, cloud shadows, sun rays through cloud, rainbow, wind streaks and debris, fly-through clouds, rain curtains, rain on the lens) | `three-kit/weather`, `/weather/three`, `/weather/dev-panel` | `bench/weather/` | ✓ |
 | particles (puffs, chips, prefabs, wind streaks; water spray: sheets, sprites, droplets, impact splash, depth binding, precipitation) | `three-kit/particles`, `/particles/water` | `bench/particles/` | ✓ |
 | fire (ignition, heat spread, fuel; flames from a small 2D fluid solver) | `three-kit/fire`, `/fire/visual` | `bench/fire/` | ✓ |
 | water (channel and pond surfaces, waves, ripples, flow bake, foam layer, freezing and ice; ocean surface) | `three-kit/water` | `bench/water/`, `bench/pond/`, `bench/ocean/` | ✓ |
