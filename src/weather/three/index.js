@@ -173,7 +173,7 @@ export function createThreeWeather({
   // the next update() takes the cloud layer off the dome, and from then on render() draws the layer.
   let flight = null,
     flightRequested = false;
-  const flightDraw = {layer: null, quality: settings.quality, sunAbove: 1, insideVisibility: 1, insideExtinction: 0, insideSunlight: 0};
+  const flightDraw = {layer: null, quality: settings.quality, sunAbove: 1, insideVisibility: 1, insideExtinction: 0, insideSunlight: 0, smoothing: 0};
   const flightWanted = () => settings.flyThrough && settings.clouds && dynamic.ready;
   // What the rain adds to the final draw. Curtains (look.rainCurtains): rain or snow hanging under the cloud cells it
   // falls from, seen from a distance. Lens (look.lensRain): drops on the lens, bending the view.
@@ -539,6 +539,7 @@ export function createThreeWeather({
         flightDraw.insideVisibility = settings.insideVisibility;
         flightDraw.insideExtinction = -Math.log(VISIBILITY_TRANSMITTANCE) / settings.insideVisibility;
         flightDraw.insideSunlight = settings.insideSunlight;
+        flightDraw.smoothing = settings.flySmoothing;
       }
       bankSettings.set(bankDensity, look.bankHeight, look.bankScale, look.bankLevel);
       bankShape.set(look.bankCoverage, look.bankPuffiness, look.bankSunGlow, look.bankSteps);

@@ -23,6 +23,7 @@ export const DYNAMIC_SKY_DEFAULTS = Object.freeze({
   flyThrough: false,
   insideVisibility: 150,
   insideSunlight: 0.08,
+  flySmoothing: 0.8,
   coverage: 0.3,
   clearCoverage: 0,
   overcastCoverage: 0.95,
@@ -81,6 +82,13 @@ export const SKY_FIELDS = {
   Clouds: {
     clouds: bool('Volumetric clouds'),
     flyThrough: bool('Fly-through clouds · live pass, needs the weather final draw'),
+    flySmoothing: number(
+      'Fly-through smoothing',
+      0,
+      0.95,
+      0.05,
+      'Fly-through only: share of the frames before blended into each frame. It smooths the grain; 0 turns it off.',
+    ),
     insideVisibility: number('Visibility inside a cloud · m', 20, 2000, 10, 'Fly-through only: how far the eye sees once it is in solid cloud.'),
     insideSunlight: number(
       'Sunlight diffused inside a cloud',

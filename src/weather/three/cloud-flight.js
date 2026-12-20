@@ -21,6 +21,14 @@ export const CLOUD_FLIGHT_QUALITY = Object.freeze({
 });
 const MAX_STEPS = Math.max(...Object.values(CLOUD_FLIGHT_QUALITY).map(q => q.steps));
 const INSIDE_REACH = 2; // visibilities from the eye over which the cloud around it is thickened and lit from inside
+// Smoothing (look.smoothing): the dither moves every frame and each frame is blended with the ones before, found where
+// the clouds were seen last frame and held inside the range of this frame's 3 x 3 neighbourhood, so what moved leaves
+// no ghost. The method and these numbers are the volumetric light's (lighting/volumetric.js `temporal`).
+const DITHER_STEP = 5.588238,
+  DITHER_FRAMES = 64; // pixels the dither moves each frame, and the frames after which it starts over
+const CLAMP_EXPANSION = 0.5,
+  CLAMP_MARGIN = 0.001; // share of the neighbourhood's range, and a floor, added around it
+const REPROJECT_NEAR = 200; // m: where the cloud is taken to be along a ray that starts inside the layer
 // How solid the cloud is at a density (0 clear air .. 1): the eye counts as inside a cloud, and a sample as cloud to
 // thicken, from SOLID_FROM of the full density. Both shader stages use it.
 const SOLID_CLOUD_GLSL = /* glsl */ `
@@ -81,6 +89,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     cameraWorld: {value: new THREE.Matrix4()},
     sunDirection: {value: sunDirection},
     flightSteps: {value: CLOUD_FLIGHT_QUALITY.low.steps},
+    ditherShift: {value: 0},
     sunGain: {value: 1},
     insideExtinction: {value: 0},
     insideReach: {value: 1},
@@ -125,6 +134,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
    uniform mat4 inverseProjection, cameraWorld;
    uniform vec3 sunDirection;
    uniform float uEnvI, flightSteps;
+   uniform float ditherShift;        // pixels the dither is moved by this frame (0 without smoothing)
    uniform float sunGain;            // the sun on the clouds over the weather's sunlight at the ground, at the eye's height
    uniform float insideExtinction;   // per metre: what the cloud around an eye inside it adds, for the set visibility
    uniform float insideReach;        // m from the eye over which it is added
@@ -172,7 +182,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     // Clear air is crossed in long strides, even in the square root of the distance: few samples reach far, and the
     // rest of a ray is always shared out over the samples it has left. A long stride that finds cloud is gone over
     // again in short ones, so the face of the cloud, which is what the eye sees, keeps its detail.
-    float dither = stepDither(floor(gl_FragCoord.xy));
+    float dither = stepDither(floor(gl_FragCoord.xy) + ditherShift);
     // Around an eye inside a cloud the light is the sunlight diffused in it: no colour of the sky left.
     vec3 diffused = vec3(dot(skyAmbient, LUMA)) + uDynamicSunColor * (uCloudBrightness * sunGain * insideSunlight);
     float transmittance = 1.0, sunDepth = 0.0, travelledTo = start;
@@ -220,13 +230,65 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
   const screenCamera = new THREE.Camera();
   const size = new THREE.Vector2(),
     layerSize = new THREE.Vector2(1, 1);
+  // Smoothing: two targets in turn, this frame's blend and the last one; made on first use.
+  const history = {targets: null, latest: 0, valid: false, frame: 0, viewProjection: new THREE.Matrix4()};
+  const blendUniforms = {
+    layerNow: {value: target.texture},
+    layerBefore: {value: null},
+    layerSize: {value: layerSize},
+    inverseProjection: uniforms.inverseProjection,
+    cameraWorld: uniforms.cameraWorld,
+    viewProjectionBefore: {value: history.viewProjection},
+    uCloudBottom: uniforms.uCloudBottom,
+    uCloudThickness: uniforms.uCloudThickness,
+    kept: {value: 0},
+  };
+  const blend = new THREE.ShaderMaterial({
+    uniforms: blendUniforms,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: `varying vec2 screenUV;
+   void main() { screenUV = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: /* glsl */ `
+   varying vec2 screenUV;
+   uniform sampler2D layerNow, layerBefore;
+   uniform vec2 layerSize;
+   uniform mat4 inverseProjection, cameraWorld, viewProjectionBefore;
+   uniform float uCloudBottom, uCloudThickness;
+   uniform float kept;   // share of the frames before that is kept (0 on the first frame)
+   const float LEVEL_RAY = .0001;   // view direction y under which a ray never leaves its height
+   void main() {
+    vec4 now = texture2D(layerNow, screenUV), low = now, high = now;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+     vec4 beside = texture2D(layerNow, screenUV + vec2(float(x), float(y)) / layerSize);
+     low = min(low, beside); high = max(high, beside);
+    }
+    // Where this pixel's cloud was last frame: the point where its ray enters the layer, or a little way out along
+    // a ray that starts inside it.
+    vec4 view = inverseProjection * vec4(screenUV * 2.0 - 1.0, 1.0, 1.0);
+    vec3 direction = normalize(mat3(cameraWorld) * (view.xyz / view.w));
+    vec3 origin = cameraWorld[3].xyz;
+    float enter = 0.0;
+    if (abs(direction.y) > LEVEL_RAY) enter = max(0.0, min(uCloudBottom - origin.y, uCloudBottom + uCloudThickness - origin.y) / direction.y);
+    vec4 before = viewProjectionBefore * vec4(origin + direction * max(enter, ${REPROJECT_NEAR.toFixed(1)}), 1.0);
+    vec2 beforeUV = before.xy / before.w * .5 + .5;
+    if (kept <= 0.0 || before.w <= 0.0 || any(lessThan(beforeUV, vec2(0.0))) || any(greaterThan(beforeUV, vec2(1.0)))) { gl_FragColor = now; return; }
+    vec4 margin = (high - low) * ${CLAMP_EXPANSION.toFixed(3)} + ${CLAMP_MARGIN.toFixed(4)};
+    gl_FragColor = mix(now, clamp(texture2D(layerBefore, beforeUV), low - margin, high + margin), kept);
+   }`,
+  });
+  let output = target.texture;
   return {
-    texture: target.texture,
+    // The layer to lay over the scene: this frame's march, or its blend with the frames before. Read it after draw().
+    get texture() {
+      return output;
+    },
     size: layerSize,
     // Draws the layer for a camera, up to the scene depth it is handed. Leaves its own target bound: the caller, who
     // draws next, restores the renderer. look: {quality (CLOUD_FLIGHT_QUALITY), sunAbove (the sun above the layer over
     // the weather's sunlight at the ground), insideVisibility (m an eye inside a cloud sees), insideExtinction (the
-    // same per metre, by the host's fog convention), insideSunlight (share of the sun's cloud light diffused there)}.
+    // same per metre, by the host's fog convention), insideSunlight (share of the sun's cloud light diffused there),
+    // smoothing (share of the frames before kept, 0 = none)}.
     draw(renderer, camera, depth, look) {
       const tier = CLOUD_FLIGHT_QUALITY[look.quality];
       if (!tier) throw Error('Unknown cloud quality: ' + look.quality);
@@ -236,18 +298,46 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
       uniforms.insideReach.value = look.insideVisibility * INSIDE_REACH;
       uniforms.insideSunlight.value = look.insideSunlight;
       renderer.getDrawingBufferSize(size);
-      layerSize.set(Math.max(1, Math.round(size.x * tier.share)), Math.max(1, Math.round(size.y * tier.share)));
-      target.setSize(layerSize.x, layerSize.y);
+      const width = Math.max(1, Math.round(size.x * tier.share)),
+        height = Math.max(1, Math.round(size.y * tier.share));
+      if (width !== layerSize.x || height !== layerSize.y) history.valid = false;
+      layerSize.set(width, height);
+      target.setSize(width, height);
+      const smoothing = look.smoothing;
+      if (smoothing > 0) {
+        history.targets ??= [0, 1].map(
+          () => new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false}),
+        );
+        for (const kept of history.targets) kept.setSize(width, height);
+      } else history.valid = false;
+      history.frame++;
+      uniforms.ditherShift.value = smoothing > 0 ? DITHER_STEP * (history.frame % DITHER_FRAMES) : 0;
       uniforms.flightSteps.value = tier.steps;
       uniforms.sceneDepth.value = depth;
       uniforms.cameraWorld.value.copy(camera.matrixWorld);
       uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
+      quad.material = material;
       renderer.setRenderTarget(target);
       renderer.render(scene, screenCamera);
+      output = target.texture;
+      if (smoothing > 0) {
+        const write = 1 - history.latest;
+        blendUniforms.layerBefore.value = history.targets[history.latest].texture;
+        blendUniforms.kept.value = history.valid ? smoothing : 0;
+        quad.material = blend;
+        renderer.setRenderTarget(history.targets[write]);
+        renderer.render(scene, screenCamera);
+        history.latest = write;
+        history.valid = true;
+        output = history.targets[write].texture;
+      }
+      history.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     },
     dispose() {
       target.dispose();
+      for (const kept of history.targets ?? []) kept.dispose();
       material.dispose();
+      blend.dispose();
       geometry.dispose();
     },
   };

@@ -122,7 +122,7 @@ test('fly-through cloud layer draws at its quality share of the screen and rejec
  const sky={tDynamicSky:{value:null},tDynamicSkyPrev:{value:null},uDynamicSkyBlend:{value:1},uEnvI:{value:1}};
  const flight=createCloudFlight({cloudUniforms:createCloudUniforms(),lightUniforms:createCloudLightUniforms(new THREE.Color()),skyUniforms:sky,sunDirection:new THREE.Vector3(0,1,0)});
  const camera=new THREE.PerspectiveCamera();camera.updateMatrixWorld();
- const look={sunAbove:1,insideVisibility:150,insideExtinction:.026,insideSunlight:.08};
+ const look={sunAbove:1,insideVisibility:150,insideExtinction:.026,insideSunlight:.08,smoothing:0};
  for(const [quality,tier] of Object.entries(CLOUD_FLIGHT_QUALITY)){
   flight.draw(renderer,camera,null,{...look,quality});
   const expected=[Math.round(1001*tier.share),Math.round(500*tier.share)];
@@ -130,5 +130,14 @@ test('fly-through cloud layer draws at its quality share of the screen and rejec
  }
  assert.deepEqual(Object.keys(CLOUD_FLIGHT_QUALITY),SKY_FIELDS['Capture & performance'].quality.options);
  assert.throws(()=>flight.draw(renderer,camera,null,{...look,quality:'ultra'}),/Unknown cloud quality/);
+ // smoothing: the march, then its blend with the frames before, in a target of its own that the layer hands out
+ const raw=flight.texture,before=drawn.length;
+ flight.draw(renderer,camera,null,{...look,quality:'low',smoothing:.8});
+ assert.equal(drawn.length,before+2);assert.notEqual(flight.texture,raw);
+ const first=flight.texture;
+ flight.draw(renderer,camera,null,{...look,quality:'low',smoothing:.8});
+ assert.notEqual(flight.texture,first);assert.notEqual(flight.texture,raw);
+ flight.draw(renderer,camera,null,{...look,quality:'low'});
+ assert.equal(flight.texture,raw);
  flight.dispose();
 });

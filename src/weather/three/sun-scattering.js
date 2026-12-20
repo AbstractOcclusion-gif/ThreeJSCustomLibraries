@@ -523,11 +523,11 @@ export function createSunScattering(cloudUniforms, sunDirection) {
      renderer.render(scene, camera);
     }
     uniforms.hasCloudLayer.value = Boolean(clouds);
-    uniforms.cloudLayer.value = clouds?.layer.texture ?? null;
     if (clouds) {
      clouds.layer.draw(renderer, camera, uniforms.sceneDepth.value, clouds);
      uniforms.cloudLayerSize.value.copy(clouds.layer.size);
     }
+    uniforms.cloudLayer.value = clouds?.layer.texture ?? null;
     renderer.setRenderTarget(input?.output ?? null);
     renderer.render(composite, screenCamera);
    } finally {
