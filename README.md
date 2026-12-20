@@ -89,13 +89,31 @@ Register a standard or physical material with `view.addCloudShadowReceiver(mater
 
 Three weather effects are drawn by the weather's own final draw, `view.render()`, and are off by default. `sky.flyThrough` marches the cloud layer per pixel so the camera can climb to it, cross it and look down on it (`sky.insideVisibility` and `sky.insideSunlight` set the look with the camera inside a cloud); the sky dome then shows a capture without the cloud layer, while lighting and reflections keep the clouds. `appearance.rainCurtains` hangs rain or snow under the cloud cells it falls from (`appearance.rainCurtainVisibility`). `appearance.lensRain` puts drops on the lens while it rains (`appearance.lensRainAmount`). A host that draws the scene itself instead of calling `view.render()` gets none of the three.
 
+### Cumulus flight
+
+Open [Cumulus](bench/cumulus/) from the Weather menu. Fly the route from Vista to Exit or use Free flight. Auto adjusts the cloud resolution and march steps based on sustained frame rate. Eco and Fine lock the lowest and highest budgets. The meter shows FPS, cloud buffer size and altitude.
+
+The [bench setup](bench/cumulus/main.js) uses a separate import so the standard weather view never requests the two extra grids.
+
+```js
+import {loadCumulus} from '@abstractocclusion/three-kit/weather/cumulus';
+
+const cumulus = await loadCumulus();
+cumulus.setLight('daylight', system.day);
+const view = createThreeWeather({...options, system, cumulus, sky: {...options.sky, flyThrough: true}});
+```
+
+Continue to update and render the view normally. Sample `cumulus.budget.sample(fps)` once per second. It returns true on a tier change. The cloud pass follows the tier automatically. Hosts can also cap their drawing buffer to `cumulus.budget.tier.pixels`. Call `cumulus.resetHistory()` after camera cuts and dispose the view and then the caller-owned volume on teardown.
+
+The repeating field stores signed distance, ambient exposure and two baked sun directions. Switch between `daylight` and `sunset` with `setLight`, which fixes the day clock to the matching sun. Nearby turbulence comes from a second, smaller volume. Use the standard sky for continuous time of day or evolving cloud coverage. To regenerate the shipped assets offline, run `python tools/cumulus/rebuild.py` with NumPy, SciPy, g++ with OpenMP and gzip installed.
+
 ## Modules
 
 | Module | Entry | Bench | Status |
 | --- | --- | --- | --- |
 | core (environment contract, lighting hook, sky, hash, value noise, fixed step, presets, validation) | `three-kit/core` | — | ✓ |
 | stage (basic sky, sun, ambient, ground and environment for standalone use) | `three-kit/stage` | every module page | ✓ |
-| weather & sky (sim + Three adapter + dev panel; height fog banks, cloud shadows, sun rays through cloud, rainbow, wind streaks and debris, fly-through clouds, rain curtains, rain on the lens) | `three-kit/weather`, `/weather/three`, `/weather/dev-panel` | `bench/weather/` | ✓ |
+| weather & sky (sim + Three adapter + dev panel; height fog banks, cloud shadows, sun rays through cloud, rainbow, wind streaks and debris, fly-through clouds, rain curtains, rain on the lens) | `three-kit/weather`, `/weather/three`, `/weather/dev-panel`, `/weather/cumulus` | `bench/weather/`, `bench/cumulus/` | ✓ |
 | particles (puffs, chips, prefabs, wind streaks; water spray: sheets, sprites, droplets, impact splash, depth binding, precipitation) | `three-kit/particles`, `/particles/water` | `bench/particles/` | ✓ |
 | fire (ignition, heat spread, fuel; flames from a small 2D fluid solver) | `three-kit/fire`, `/fire/visual` | `bench/fire/` | ✓ |
 | water (channel and pond surfaces, waves, ripples, flow bake, foam layer, freezing and ice; ocean surface) | `three-kit/water` | `bench/water/`, `bench/pond/`, `bench/ocean/` | ✓ |

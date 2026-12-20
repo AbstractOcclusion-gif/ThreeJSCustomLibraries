@@ -240,6 +240,7 @@ export class DynamicSky {
   }
   // True while the dome shows the capture without the cloud layer: the moment a per-pixel cloud pass may draw.
   get domeCloudless() {
+    if (this.cachedClouds) return true;
     return Boolean(this.clearTargets) && this.domeSky.tDynamicSky.value === this.clearTargets[this.current].texture;
   }
   // active: the page shows the dynamic sky (its own switch / sky mode); sunDir: the page's sun (before any moon-light override);
@@ -247,7 +248,7 @@ export class DynamicSky {
   // night light); windHeading: the weather wind's heading (deg); sunDim: what the page already baked into uSunCol (the pond's
   // LIGHT_MOD.sun) -- the clouds undo it and add the day's warm tint and daylight themselves (omit when uSunCol is already the day's sun)
   // liveClouds: a pass draws the cloud layer per pixel this frame, so the dome's capture leaves it out (see domeSky)
-  update(dt, {active, sunDir, weather, day, windHeading = 0, sunDim, flashPosition, flashStrength = 0, liveClouds = false}) {
+  update(dt, {active, sunDir, weather, day, windHeading = 0, sunDim, flashPosition, flashStrength = 0, liveClouds = false, cachedClouds = false}) {
     if (this.disposed) return;
     const s = this.s,
       sky = this.sky,
@@ -282,10 +283,14 @@ export class DynamicSky {
     u.uCloudBottom.value = s.bottom;
     u.uCloudThickness.value = s.thickness;
     m.uDistantCloudDrop.value = s.distantDrop;
-    if (liveClouds && !this.clearTargets) {
+    // A cached volume owns the entire cloud layer. Use one clear capture for both
+    // lighting and the dome, avoiding an unrelated procedural cloud field.
+    this.cachedClouds = cachedClouds;
+    const separateDome = liveClouds && !cachedClouds;
+    if (separateDome && !this.clearTargets) {
       this.clearTargets = [0, 1].map(() => createCaptureTarget(this.size));
       this.clearCameras = this.clearTargets.map(createCaptureCamera);
-    } else if (!liveClouds && this.clearTargets) this.disposeClearCapture();
+    } else if (!separateDome && this.clearTargets) this.disposeClearCapture();
     const flashChanged = m.uFlashStrength.value > 0 !== flashStrength > 0;
     m.uFlashStrength.value = flashStrength;
     if (flashPosition) m.uFlashPosition.value.copy(flashPosition);
@@ -389,15 +394,21 @@ export class DynamicSky {
       s.nightColor,
       s.nightLight,
       liveClouds,
+      cachedClouds,
     ].join('|');
     const manual = key !== this.key;
     if (this.captureAge >= s.captureInterval || manual || flashChanged) {
       this.gpuSec('dynamic sky + clouds');
       const next = 1 - this.current;
-      this.cubeCameras[next].update(this.renderer, this.capture);
-      if (liveClouds) {
+      const cloudOn = u.uCloudOn.value;
+      if (cachedClouds) u.uCloudOn.value = 0;
+      try {
+        this.cubeCameras[next].update(this.renderer, this.capture);
+      } finally {
+        u.uCloudOn.value = cloudOn;
+      }
+      if (separateDome) {
         // The same sky once more without the cloud layer, for the dome. Cheap: no cloud march.
-        const cloudOn = u.uCloudOn.value;
         u.uCloudOn.value = 0;
         try {
           this.clearCameras[next].update(this.renderer, this.capture);
@@ -408,7 +419,7 @@ export class DynamicSky {
       const snap = manual || this.resized || flashChanged || flashStrength > 0;
       if (sky.tDynamicSkyPrev) sky.tDynamicSkyPrev.value = this.targets[snap ? next : this.current].texture;
       sky.tDynamicSky.value = this.targets[next].texture;
-      const shown = liveClouds ? this.clearTargets : this.targets;
+      const shown = separateDome ? this.clearTargets : this.targets;
       this.domeSky.tDynamicSkyPrev.value = shown[snap ? next : this.current].texture;
       this.domeSky.tDynamicSky.value = shown[next].texture;
       this.current = next;

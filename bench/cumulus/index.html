@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Cumulus · Cloud flight 02</title>
+  </head>
+  <body>
+    <div id="bar">
+      <strong
+        ><svg width="29" height="22" viewBox="0 0 34 24" fill="none" stroke="#ffd398" stroke-width="1.8">
+          <path d="M7 20a5 5 0 1 1 1-10 8.5 8.5 0 0 1 16.8-1 5.5 5.5 0 1 1 1 11Z" />
+          <path d="M2 16h15m-4-4 5 4-5 4" />
+        </svg>
+        Cumulus</strong
+      >
+      <div id="modes"><button id="auto">Auto</button><button id="eco">Eco</button><button id="fine">Fine</button></div>
+      <button id="sunset">Sunset</button><button id="settings">Settings</button>
+    </div>
+    <div id="meter"><span id="fps">— FPS</span><span id="resolution">—</span><span id="alt">— m</span></div>
+    <div id="splash" role="status">Preparing the cloud volume…</div>
+    <div id="dock">
+      <div id="nav">
+        <button id="play">Fly route</button>
+        <div id="stops">
+          <button data-stop="0">Vista</button><button data-stop="1">Edge</button><button data-stop="2">Core</button
+          ><button data-stop="3">Exit</button>
+        </div>
+        <button id="manual">Free flight</button>
+      </div>
+      <input type="range" id="track" min="0" max="3000" step="1" value="0" aria-label="Flight position" />
+      <div id="help">Choose a viewpoint or fly the route.</div>
+    </div>
+    <div id="climb">
+      <button id="ascend" aria-label="Climb">↑</button><button id="descend" aria-label="Descend">↓</button>
+    </div>
+    <aside class="closed">
+      <b>Cloud settings</b>
+      <div id="labPanel">
+        <p>Auto aims for 30 FPS. The middle reading shows the cloud buffer. Eco and Fine lock the resolution.</p>
+        <label>Moving turbulence<input type="checkbox" id="turb" checked /></label
+        ><label>Guide balloons<input type="checkbox" id="guides" checked /></label
+        ><label>Freeze wind and wisps<input type="checkbox" id="freeze" /></label>
+      </div>
+    </aside>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

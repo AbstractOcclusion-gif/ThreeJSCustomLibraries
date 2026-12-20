@@ -77,6 +77,7 @@ export function createThreeWeather({
   fetch,
   loadTexture,
   resolveLightningHit,
+  cumulus,   // optional caller-owned loadCumulus() result
 } = {}) {
   if (!system?.weather || !system?.day || !scene || !renderer || !camera)
     throw Error('Three weather needs system, scene, renderer and camera');
@@ -161,9 +162,11 @@ export function createThreeWeather({
     loadTexture,
   });
   // The dome shows the sky's dome capture: everyone's, or the one without the cloud layer while the clouds are drawn live.
+  const domeDefines = skyDefines({dynamic: true, celestial: true});
+  if (cumulus) domeDefines.SKY_HORIZON_HAZE = 1;
   const dome = createSkyDome(
-    {...uniforms, ...dynamic.domeSky},
-    {radius: SKY_DOME_RADIUS, defines: skyDefines({dynamic: true, celestial: true}), atFarPlane: true},
+    {...uniforms, ...dynamic.domeSky, ...(cumulus && {uHorizonHaze: cumulus.horizon})},
+    {radius: SKY_DOME_RADIUS, defines: domeDefines, atFarPlane: true},
   );
   group.add(dome);
   const cloudShadows = createCloudShadows(dynamic.cloudUniforms);
@@ -316,6 +319,7 @@ export function createThreeWeather({
         rain = replacement;
         precipitationConfig = next.precipitation;
       }
+      cumulus?.resetHistory();
       Object.assign(settings, next.sky);
       Object.assign(look, next.appearance);
       scene.fog = look.fog ? fogObject : saved.fog;
@@ -328,6 +332,7 @@ export function createThreeWeather({
       dt = system.paused ? 0 : dt;
       const w = system.weather,
         d = system.day;
+      if (cumulus && settings.flyThrough) cumulus.update(dt);
       camera.getWorldPosition(worldPosition);
       sunDir.copy(d.sunDir);
       nightColor.set(d.settings.nightColor);
@@ -448,6 +453,7 @@ export function createThreeWeather({
           flashPosition,
           flashStrength,
           liveClouds: flightRequested,
+          cachedClouds: Boolean(cumulus && flightRequested && flightWanted()),
         }),
       );
       cloudShadows.update(sun, dynamic.ready && !d.moonLit && sun.intensity > 0 ? look.cloudShadowStrength : 0);
@@ -529,6 +535,7 @@ export function createThreeWeather({
       flightRequested = flying;
       if (flying && dynamic.domeCloudless) {
         flightDraw.layer = flight ??= createCloudFlight({
+          cumulus,
           cloudUniforms: dynamic.cloudUniforms,
           lightUniforms: dynamic.lightUniforms,
           skyUniforms: {...dynamic.domeSky, uDynamicSkyBlend: uniforms.uDynamicSkyBlend, uEnvI: uniforms.uEnvI},

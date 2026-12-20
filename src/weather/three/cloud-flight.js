@@ -73,13 +73,22 @@ vec4 cloudLayerAt(vec2 uv, float depth) {
 // Cloud close to the eye hides the air behind it: its shafts, fog bank and rainbow are not worth drawing.
 bool cloudHidesAir(vec4 clouds) { return clouds.a <= 0.0; }`;
 
+const CAMERA_CUT = 65; // metres between frames
+const CACHED_CLAMP = {expansion: 0.18, margin: 0.0008};
+
 // cloudUniforms, lightUniforms: the sky's (DynamicSky.cloudUniforms / .lightUniforms). skyUniforms: the capture without
 // the cloud layer and its fade ({tDynamicSky, tDynamicSkyPrev, uDynamicSkyBlend, uEnvI}): the sky's light on the clouds.
-export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, sunDirection}) {
-  const target = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false});
+export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, sunDirection, cumulus}) {
+  const target = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType, depthBuffer: false, count: cumulus ? 2 : 1,
+  });
+  if (cumulus) target.textures[1].format = THREE.RedFormat;
+  const lastEye = new THREE.Vector3(), eye = new THREE.Vector3(), lastWind = new THREE.Vector2();
+  let revision = -1;
   const uniforms = {
     ...cloudUniforms,
     ...lightUniforms,
+    ...cumulus?.uniforms,
     tDynamicSky: skyUniforms.tDynamicSky,
     tDynamicSkyPrev: skyUniforms.tDynamicSkyPrev,
     uDynamicSkyBlend: skyUniforms.uDynamicSkyBlend,
@@ -100,7 +109,9 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     uniforms,
     depthTest: false,
     depthWrite: false,
-    vertexShader: /* glsl */ `
+    vertexShader: cumulus
+      ? 'varying vec2 screenUV; void main(){screenUV=uv; gl_Position=vec4(position.xy,0.,1.);}'
+      : /* glsl */ `
    varying vec2 screenUV;
    varying vec3 skyAmbient;
    varying float inCloud;   // 0 with the eye in clear air, 1 with it in solid cloud
@@ -126,7 +137,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     inCloud = uCloudOn < .5 ? 0.0 : solidCloud(cloudDensityAt(cameraWorld[3].xyz));
     gl_Position = vec4(position.xy, 0.0, 1.0);
    }`,
-    fragmentShader: /* glsl */ `
+    fragmentShader: cumulus?.fragmentShader ?? /* glsl */ `
    varying vec2 screenUV;
    varying vec3 skyAmbient;
    varying float inCloud;
@@ -234,6 +245,8 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
   const history = {targets: null, latest: 0, valid: false, frame: 0, viewProjection: new THREE.Matrix4()};
   const blendUniforms = {
     layerNow: {value: target.texture},
+    hitNow: {value: target.textures[1]},
+    motion: {value: new THREE.Vector3()},
     layerBefore: {value: null},
     layerSize: {value: layerSize},
     inverseProjection: uniforms.inverseProjection,
@@ -245,6 +258,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
   };
   const blend = new THREE.ShaderMaterial({
     uniforms: blendUniforms,
+    defines: cumulus ? {CACHED_CLOUDS: 1, CLOUD_RANGE: cumulus.maxDistance.toFixed(1)} : {},
     depthTest: false,
     depthWrite: false,
     vertexShader: `varying vec2 screenUV;
@@ -252,6 +266,10 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     fragmentShader: /* glsl */ `
    varying vec2 screenUV;
    uniform sampler2D layerNow, layerBefore;
+   #ifdef CACHED_CLOUDS
+   uniform highp sampler2D hitNow;
+   uniform vec3 motion;
+   #endif
    uniform vec2 layerSize;
    uniform mat4 inverseProjection, cameraWorld, viewProjectionBefore;
    uniform float uCloudBottom, uCloudThickness;
@@ -268,12 +286,17 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     vec4 view = inverseProjection * vec4(screenUV * 2.0 - 1.0, 1.0, 1.0);
     vec3 direction = normalize(mat3(cameraWorld) * (view.xyz / view.w));
     vec3 origin = cameraWorld[3].xyz;
+    #ifdef CACHED_CLOUDS
+    float distanceNow = texture2D(hitNow, screenUV).r * CLOUD_RANGE;
+    vec4 before = viewProjectionBefore * vec4(origin + direction * max(18., distanceNow) - motion, 1.);
+    #else
     float enter = 0.0;
     if (abs(direction.y) > LEVEL_RAY) enter = max(0.0, min(uCloudBottom - origin.y, uCloudBottom + uCloudThickness - origin.y) / direction.y);
     vec4 before = viewProjectionBefore * vec4(origin + direction * max(enter, ${REPROJECT_NEAR.toFixed(1)}), 1.0);
+    #endif
     vec2 beforeUV = before.xy / before.w * .5 + .5;
     if (kept <= 0.0 || before.w <= 0.0 || any(lessThan(beforeUV, vec2(0.0))) || any(greaterThan(beforeUV, vec2(1.0)))) { gl_FragColor = now; return; }
-    vec4 margin = (high - low) * ${CLAMP_EXPANSION.toFixed(3)} + ${CLAMP_MARGIN.toFixed(4)};
+    vec4 margin = (high - low) * ${(cumulus ? CACHED_CLAMP.expansion : CLAMP_EXPANSION).toFixed(3)} + ${(cumulus ? CACHED_CLAMP.margin : CLAMP_MARGIN).toFixed(4)};
     gl_FragColor = mix(now, clamp(texture2D(layerBefore, beforeUV), low - margin, high + margin), kept);
    }`,
   });
@@ -290,7 +313,16 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     // same per metre, by the host's fog convention), insideSunlight (share of the sun's cloud light diffused there),
     // smoothing (share of the frames before kept, 0 = none)}.
     draw(renderer, camera, depth, look) {
-      const tier = CLOUD_FLIGHT_QUALITY[look.quality];
+      const tier = cumulus?.budget.tier ?? CLOUD_FLIGHT_QUALITY[look.quality];
+      if (cumulus) {
+        const wind = cloudUniforms.uCloudOffset.value;
+        eye.setFromMatrixPosition(camera.matrixWorld);
+        blendUniforms.motion.value.set(wind.x - lastWind.x, 0, wind.y - lastWind.y);
+        if (eye.distanceToSquared(lastEye) > CAMERA_CUT ** 2 || revision !== cumulus.revision) history.valid = false;
+        revision = cumulus.revision;
+        lastEye.copy(eye);
+        lastWind.copy(wind);
+      }
       if (!tier) throw Error('Unknown cloud quality: ' + look.quality);
       const eyeHeight = (camera.matrixWorld.elements[13] - uniforms.uCloudBottom.value) / uniforms.uCloudThickness.value;
       uniforms.sunGain.value = THREE.MathUtils.lerp(1, look.sunAbove, THREE.MathUtils.clamp(eyeHeight, 0, 1));
@@ -302,6 +334,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
         height = Math.max(1, Math.round(size.y * tier.share));
       if (width !== layerSize.x || height !== layerSize.y) history.valid = false;
       layerSize.set(width, height);
+      cumulus?.size.copy(layerSize);
       target.setSize(width, height);
       const smoothing = look.smoothing;
       if (smoothing > 0) {
