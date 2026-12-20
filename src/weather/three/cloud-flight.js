@@ -5,6 +5,12 @@ import {CLOUD_GLSL, CLOUD_LIGHT_GLSL} from './cloud-density.js';
 // it. This pass marches the same density field with the same light along every view ray, up to what the scene put in
 // front, so the camera can climb to the layer, cross it and look down on it. It runs at a share of the screen and keeps
 // premultiplied light with the matching transmittance; sun-scattering.js lays that over the scene (CLOUD_LAYER_GLSL).
+// Two things the capture never needs, since it only sees the layer from under it:
+// - with the eye inside a cloud, the cloud around it is as thick as a real one (a visibility in metres: the field alone
+//   lets the eye see a kilometre) and is lit by the sunlight diffused in it, grey-white, not by the blue of the sky;
+// - the sun on the clouds grows with the eye's height in the layer, from the weather's sunlight at the ground (under
+//   the base: exactly the capture) to the full sun (over the top), so a storm is dark from under it and bright from
+//   over it, and the light comes up while climbing through it.
 
 // Per sky quality (settings.quality): share of the screen the march runs at, each way, and samples per ray.
 export const CLOUD_FLIGHT_QUALITY = Object.freeze({
@@ -14,6 +20,12 @@ export const CLOUD_FLIGHT_QUALITY = Object.freeze({
   high: {share: 0.5, steps: 72},
 });
 const MAX_STEPS = Math.max(...Object.values(CLOUD_FLIGHT_QUALITY).map(q => q.steps));
+const INSIDE_REACH = 2; // visibilities from the eye over which the cloud around it is thickened and lit from inside
+// How solid the cloud is at a density (0 clear air .. 1): the eye counts as inside a cloud, and a sample as cloud to
+// thicken, from SOLID_FROM of the full density. Both shader stages use it.
+const SOLID_CLOUD_GLSL = /* glsl */ `
+   const float SOLID_FROM = .35;
+   float solidCloud(float density) { return smoothstep(0.0, SOLID_FROM * uCloudDensity, density); }`;
 
 // For the pass that lays the layer over the scene. That pass declares sceneDepth and inverseProjection.
 export const CLOUD_LAYER_GLSL = /* glsl */ `
@@ -67,6 +79,10 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     cameraWorld: {value: new THREE.Matrix4()},
     sunDirection: {value: sunDirection},
     flightSteps: {value: CLOUD_FLIGHT_QUALITY.low.steps},
+    sunGain: {value: 1},
+    insideExtinction: {value: 0},
+    insideReach: {value: 1},
+    insideSunlight: {value: 0},
   };
   const geometry = new THREE.PlaneGeometry(2, 2);
   const material = new THREE.ShaderMaterial({
@@ -76,8 +92,12 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     vertexShader: /* glsl */ `
    varying vec2 screenUV;
    varying vec3 skyAmbient;
+   varying float inCloud;   // 0 with the eye in clear air, 1 with it in solid cloud
    uniform samplerCube tDynamicSky, tDynamicSkyPrev;
    uniform float uDynamicSkyBlend, uCloudAmbient;
+   uniform mat4 cameraWorld;
+   ${CLOUD_GLSL}
+   ${SOLID_CLOUD_GLSL}
    const float SKY_LIGHT_LEAN = 1.0;   // how far the four side samples of the sky's light lean from straight up (1 = 45 degrees)
    vec3 skyAt(vec3 direction) {
     return mix(textureLod(tDynamicSkyPrev, direction, 0.0), textureLod(tDynamicSky, direction, 0.0), uDynamicSkyBlend).rgb;
@@ -89,19 +109,31 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     vec3 side = normalize(vec3(SKY_LIGHT_LEAN, 1.0, 0.0));
     return (skyAt(vec3(0.0, 1.0, 0.0)) + skyAt(side) + skyAt(side * vec3(-1.0, 1.0, 1.0)) + skyAt(side.zyx) + skyAt(side.zyx * vec3(1.0, 1.0, -1.0))) / 5.0;
    }
-   void main() { screenUV = uv; skyAmbient = skyLight() * uCloudAmbient; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+   void main() {
+    screenUV = uv;
+    skyAmbient = skyLight() * uCloudAmbient;
+    inCloud = uCloudOn < .5 ? 0.0 : solidCloud(cloudDensityAt(cameraWorld[3].xyz));
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+   }`,
     fragmentShader: /* glsl */ `
    varying vec2 screenUV;
    varying vec3 skyAmbient;
+   varying float inCloud;
    uniform highp sampler2D sceneDepth;
    uniform mat4 inverseProjection, cameraWorld;
    uniform vec3 sunDirection;
    uniform float uEnvI, flightSteps;
+   uniform float sunGain;            // the sun on the clouds over the weather's sunlight at the ground, at the eye's height
+   uniform float insideExtinction;   // per metre: what the cloud around an eye inside it adds, for the set visibility
+   uniform float insideReach;        // m from the eye over which it is added
+   uniform float insideSunlight;     // share of the sun's cloud light that reaches the eye diffused, from all around
+   const vec3 LUMA = vec3(.2126, .7152, .0722);
    const int MAX_STEPS = ${MAX_STEPS};
    const int SUN_SHARE = 2;         // lit samples in a row that share one march toward the sun: its depth changes slowly along a view ray
    const float LEVEL_RAY = .0001;   // view direction y under which a ray never leaves its height
    ${CLOUD_GLSL}
    ${CLOUD_LIGHT_GLSL}
+   ${SOLID_CLOUD_GLSL}
    // Interleaved gradient noise: a fixed dither per pixel that hides the steps of the march.
    float stepDither(vec2 pixel) { return fract(52.9829189 * fract(dot(pixel, vec2(.06711056, .00583715)))); }
    void main() {
@@ -130,6 +162,8 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     // detail, the far one costs few samples.
     float nearRoot = sqrt(start), rootSpan = sqrt(end) - nearRoot;
     float dither = stepDither(floor(gl_FragCoord.xy));
+    // Around an eye inside a cloud the light is the sunlight diffused in it: no colour of the sky left.
+    vec3 diffused = vec3(dot(skyAmbient, LUMA)) + uDynamicSunColor * (uCloudBrightness * sunGain * insideSunlight);
     float transmittance = 1.0, sunDepth = 0.0;
     int lit = 0;
     vec3 light = vec3(0.0);
@@ -139,13 +173,15 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
      from *= from; to *= to;
      float stepLength = to - from, travelled = from + dither * stepLength;
      vec3 p = origin + direction * travelled;
-     float density = cloudDensityAt(p) * (1.0 - smoothstep(CLOUD_FADE_RANGE.x, CLOUD_FADE_RANGE.y, travelled));
-     if (density <= 0.0) continue;
-     float through = exp(-density * stepLength);
+     float field = cloudDensityAt(p) * (1.0 - smoothstep(CLOUD_FADE_RANGE.x, CLOUD_FADE_RANGE.y, travelled));
+     if (field <= 0.0) continue;
+     // Around an eye inside a cloud: 1 at the eye, 0 past the reach and for an eye in clear air.
+     float around = inCloud * (1.0 - smoothstep(0.0, insideReach, travelled));
+     float through = exp(-(field + around * insideExtinction * solidCloud(field)) * stepLength);
      // The march toward the sun is most of what a lit sample costs.
      if (lit % SUN_SHARE == 0) sunDepth = cloudSunOpticalDepth(p, sunDirection);
      lit++;
-     light += transmittance * (1.0 - through) * cloudSampleLight(p, density, sunDepth, mu, phases, skyAmbient, cirrusShadow);
+     light += transmittance * (1.0 - through) * cloudSampleLight(p, field, sunDepth, sunGain, mu, phases, mix(skyAmbient, diffused, around), cirrusShadow);
      transmittance *= through;
     }
     gl_FragColor = vec4(light * uEnvI, transmittance);
@@ -162,10 +198,17 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     texture: target.texture,
     size: layerSize,
     // Draws the layer for a camera, up to the scene depth it is handed. Leaves its own target bound: the caller, who
-    // draws next, restores the renderer.
-    draw(renderer, camera, depth, quality) {
-      const tier = CLOUD_FLIGHT_QUALITY[quality];
-      if (!tier) throw Error('Unknown cloud quality: ' + quality);
+    // draws next, restores the renderer. look: {quality (CLOUD_FLIGHT_QUALITY), sunAbove (the sun above the layer over
+    // the weather's sunlight at the ground), insideVisibility (m an eye inside a cloud sees), insideExtinction (the
+    // same per metre, by the host's fog convention), insideSunlight (share of the sun's cloud light diffused there)}.
+    draw(renderer, camera, depth, look) {
+      const tier = CLOUD_FLIGHT_QUALITY[look.quality];
+      if (!tier) throw Error('Unknown cloud quality: ' + look.quality);
+      const eyeHeight = (camera.matrixWorld.elements[13] - uniforms.uCloudBottom.value) / uniforms.uCloudThickness.value;
+      uniforms.sunGain.value = THREE.MathUtils.lerp(1, look.sunAbove, THREE.MathUtils.clamp(eyeHeight, 0, 1));
+      uniforms.insideExtinction.value = look.insideExtinction;
+      uniforms.insideReach.value = look.insideVisibility * INSIDE_REACH;
+      uniforms.insideSunlight.value = look.insideSunlight;
       renderer.getDrawingBufferSize(size);
       layerSize.set(Math.max(1, Math.round(size.x * tier.share)), Math.max(1, Math.round(size.y * tier.share)));
       target.setSize(layerSize.x, layerSize.y);

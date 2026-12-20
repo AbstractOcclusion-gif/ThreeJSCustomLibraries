@@ -11,6 +11,7 @@ import '../bench.css';
 import '../ui-demo.js';
 import {detectAssets} from '../kit/assets.js';
 import {bindResize, startFrameLoop, STATUS_REFRESH_MS, onLeave} from '../kit/page.js';
+import {createTouchControls} from '../kit/touch-controls.js';
 
 const $ = id => document.getElementById(id), errors = [], events = [];
 function showError(error) { errors.push(String(error)); $('error').hidden = false; $('error').textContent = String(error); console.error(error); }
@@ -31,6 +32,15 @@ controls.target.set(0, 9, 0); controls.enableDamping = true; controls.minDistanc
 const FLIGHT = Object.freeze({speed: 70, turn: .7});
 const flight = new FlyControls(camera, renderer.domElement);
 flight.movementSpeed = FLIGHT.speed; flight.rollSpeed = FLIGHT.turn; flight.enabled = false;
+// On a touch screen the kit's stick moves the camera (ahead / back, sideways) and a finger on the view steers it. The
+// stick is on screen only while flying; ?touch shows it on any screen, to try it with a mouse.
+const forceTouch = new URLSearchParams(location.search).has('touch'), noKey = () => {};
+let touch = null;
+function syncFlight(on) {
+  flight.enabled = on; controls.enabled = !on;
+  if (on && !touch) { touch = createTouchControls({onPress: noKey, onRelease: noKey, force: forceTouch}); flight.dragToLook = touch.active; }
+  else if (!on && touch) { touch.dispose(); touch = null; }
+}
 
 const cloudShapes = {
   'cloudy 1': [.35, .52, .95, 1.25, .15],
@@ -144,7 +154,7 @@ function syncControls() {
   $('aurora').checked = view.settings.aurora;
   $('shafts').checked = appearance.sunShafts; $('height-fog').checked = appearance.heightFog;
   $('rainbow').checked = appearance.rainbow; $('wind-streaks').checked = appearance.windStreaks; $('wind-debris').checked = appearance.windDebris;
-  $('fly').checked = view.settings.flyThrough; flight.enabled = view.settings.flyThrough; controls.enabled = !flight.enabled;
+  $('fly').checked = view.settings.flyThrough; syncFlight(view.settings.flyThrough);
   $('quality').value = view.settings.quality; $('clouds').checked = view.settings.clouds; $('pause').textContent = system.paused ? 'Resume' : 'Pause';
   $('transition').max = Math.max(20, system.weather.defaultDuration); $('transition').value = system.weather.defaultDuration; $('transition-value').textContent = system.weather.defaultDuration + ' s';
   $('hour').value = system.day.hour; $('hour-value').textContent = hourLabel(system.day.hour);
@@ -170,7 +180,11 @@ const unbindResize = bindResize(renderer, camera);
 const FOG_WAKE_DEMO = Object.freeze({swing: 34, rate: .55, lag: 1.8, radius: 7});
 let lastUI = 0;
 startFrameLoop(renderer, (dt, now) => {
-  if (flight.enabled) flight.update(dt); else controls.update();
+  if (flight.enabled) {
+    flight.update(dt);
+    // the stick's x is to the left and its y ahead; the camera looks down its -z
+    if (touch?.active) { camera.translateX(-touch.move.x * FLIGHT.speed * dt); camera.translateZ(-touch.move.y * FLIGHT.speed * dt); }
+  } else controls.update();
   system.update(dt);
   wakeProbe.visible = $('fog-wake').checked;
   if (wakeProbe.visible) {
@@ -190,5 +204,5 @@ startFrameLoop(renderer, (dt, now) => {
     syncControls(); if ($('developer').open) devPanel.refresh(); lastUI = now;
   }
 });
-onLeave(() => { renderer.setAnimationLoop(null); unbindResize(); devPanel.dispose(); view.dispose(); controls.dispose(); flight.dispose(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); soilMap.dispose(); renderer.dispose(); });
+onLeave(() => { renderer.setAnimationLoop(null); unbindResize(); devPanel.dispose(); view.dispose(); controls.dispose(); flight.dispose(); touch?.dispose(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); soilMap.dispose(); renderer.dispose(); });
 window.weatherBench = {system, view, devPanel, renderer, scene, camera, events, errors};

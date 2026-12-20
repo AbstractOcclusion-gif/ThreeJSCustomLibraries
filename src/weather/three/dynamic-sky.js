@@ -70,7 +70,7 @@ vec3 renderCloudLayer(vec3 direction,vec3 background){
     float density=cloudDensityAt(p);
     if(density<=0.0) continue;
     float localT=exp(-density*stepLen);
-    light+=trans*(1.0-localT)*cloudSampleLight(p,density,cloudSunOpticalDepth(p,sun),mu,phases,skyAmbient,cirrusShadow); trans*=localT;
+    light+=trans*(1.0-localT)*cloudSampleLight(p,density,cloudSunOpticalDepth(p,sun),1.0,mu,phases,skyAmbient,cirrusShadow); trans*=localT;
   }
   float horizonFade=smoothstep(.015,.12,direction.y)*(1.0-smoothstep(CLOUD_FADE_RANGE.x,CLOUD_FADE_RANGE.y,start));
   gSkyTransmittance*=mix(1.0,trans,horizonFade);

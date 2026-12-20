@@ -380,7 +380,7 @@ export function createSunScattering(cloudUniforms, sunDirection) {
    renderer.autoClear = true;
    try { drawCloudShadow(renderer, camera); } finally { renderer.autoClear = autoClear; }
   },
-  // clouds: {layer, quality} draws a fly-through cloud layer (cloud-flight.js) between the scene and the air; omit for none.
+  // clouds: {layer, ...look} draws a fly-through cloud layer (cloud-flight.js draw()) between the scene and the air; omit for none.
   render(renderer, scene, camera, color, strength, haze, rays, glare, fogColor, sunColor, sunStrength, banks, shape, offset, time, wakeHead, wakeTail, bow, input, clouds) {
    if (!input?.color) {
     renderer.getDrawingBufferSize(size);
@@ -433,7 +433,7 @@ export function createSunScattering(cloudUniforms, sunDirection) {
     uniforms.hasCloudLayer.value = Boolean(clouds);
     uniforms.cloudLayer.value = clouds?.layer.texture ?? null;
     if (clouds) {
-     clouds.layer.draw(renderer, camera, uniforms.sceneDepth.value, clouds.quality);
+     clouds.layer.draw(renderer, camera, uniforms.sceneDepth.value, clouds);
      uniforms.cloudLayerSize.value.copy(clouds.layer.size);
     }
     renderer.setRenderTarget(input?.output ?? null);

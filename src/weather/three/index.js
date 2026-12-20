@@ -36,6 +36,7 @@ const BANK = Object.freeze({base: 0.55, max: 2, churn: [0.6, 0.07], sunShare: 0.
 // and the second bow is secondShare as bright as the primary.
 const RAINBOW = Object.freeze({drySeconds: 90, wetness: [0.03, 0.35], sunlight: [0.25, 0.7], secondShare: 0.3});
 const SHAFT_MIN_SUN = 0.01; // sun direction y: below this no sun shafts or bank glow
+const TOP_SUN_GAIN_MAX = 20; // fly-through clouds: most the sun over the layer exceeds the weather's sunlight at the ground (a state with none)
 // Lightning: automatic flashes above stormFrom storm weight, distance [min, span] m, interval x [min, span], flash seconds;
 // a strike starts strikeAbove m over the hit or cloudShare into the cloud layer; the bolt strength is divided by boltScale.
 const LIGHTNING = Object.freeze({
@@ -166,7 +167,7 @@ export function createThreeWeather({
   // the next update() takes the cloud layer off the dome, and from then on render() draws the layer.
   let flight = null,
     flightRequested = false;
-  const flightDraw = {layer: null, quality: settings.quality};
+  const flightDraw = {layer: null, quality: settings.quality, sunAbove: 1, insideVisibility: 1, insideExtinction: 0, insideSunlight: 0};
   const flightWanted = () => settings.flyThrough && settings.clouds && dynamic.ready;
   const bankOffset = new THREE.Vector2(),
     bankSettings = new THREE.Vector4(),
@@ -484,6 +485,10 @@ export function createThreeWeather({
           sunDirection: sunDir,
         });
         flightDraw.quality = settings.quality;
+        flightDraw.sunAbove = Math.min(TOP_SUN_GAIN_MAX, 1 / Math.max(system.weather.sunlight, 1 / TOP_SUN_GAIN_MAX));
+        flightDraw.insideVisibility = settings.insideVisibility;
+        flightDraw.insideExtinction = -Math.log(VISIBILITY_TRANSMITTANCE) / settings.insideVisibility;
+        flightDraw.insideSunlight = settings.insideSunlight;
       }
       bankSettings.set(bankDensity, look.bankHeight, look.bankScale, look.bankLevel);
       bankShape.set(look.bankCoverage, look.bankPuffiness, look.bankSunGlow, look.bankSteps);

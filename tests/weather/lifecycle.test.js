@@ -122,12 +122,13 @@ test('fly-through cloud layer draws at its quality share of the screen and rejec
  const sky={tDynamicSky:{value:null},tDynamicSkyPrev:{value:null},uDynamicSkyBlend:{value:1},uEnvI:{value:1}};
  const flight=createCloudFlight({cloudUniforms:createCloudUniforms(),lightUniforms:createCloudLightUniforms(new THREE.Color()),skyUniforms:sky,sunDirection:new THREE.Vector3(0,1,0)});
  const camera=new THREE.PerspectiveCamera();camera.updateMatrixWorld();
+ const look={sunAbove:1,insideVisibility:150,insideExtinction:.026,insideSunlight:.08};
  for(const [quality,tier] of Object.entries(CLOUD_FLIGHT_QUALITY)){
-  flight.draw(renderer,camera,null,quality);
+  flight.draw(renderer,camera,null,{...look,quality});
   const expected=[Math.round(1001*tier.share),Math.round(500*tier.share)];
   assert.deepEqual(drawn.at(-1),expected);assert.deepEqual(flight.size.toArray(),expected);
  }
  assert.deepEqual(Object.keys(CLOUD_FLIGHT_QUALITY),SKY_FIELDS['Capture & performance'].quality.options);
- assert.throws(()=>flight.draw(renderer,camera,null,'ultra'),/Unknown cloud quality/);
+ assert.throws(()=>flight.draw(renderer,camera,null,{...look,quality:'ultra'}),/Unknown cloud quality/);
  flight.dispose();
 });

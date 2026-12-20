@@ -1,5 +1,10 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>three-kit · Weather</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>three-kit · Weather</title>
+<style>
+  /* Fly mode on a touch screen (bench/kit/touch-controls): the panel moves up, clear of the stick (136px + its 20px margin + a 20px gap). */
+  body.touch aside { bottom: 176px; }
+  body.touch canvas { touch-action: none; }
+</style></head>
 <body>
 <header><div><small>THREE-KIT / WEATHER</small><h1>Weather &amp; sky</h1></div><a href="../" target="_top">All modules ↗</a></header>
 <aside>
@@ -13,7 +18,7 @@
  <div class="buttons"><button id="preview-aurora">Preview aurora at night</button><button id="tune-aurora" aria-controls="developer">Aurora tweaks</button></div>
  <label>Cloud quality <select id="quality"><option value="mobile">Mobile</option><option value="low" selected>Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
  <label class="check"><input id="clouds" type="checkbox" checked> Volumetric clouds</label>
- <label class="check"><input id="fly" type="checkbox"> Fly through the clouds · hold to go forward, steer with the pointer (W A S D, R F on keys)</label>
+ <label class="check"><input id="fly" type="checkbox"> Fly through the clouds · touch: stick to move, drag to steer · mouse: hold to go forward · keys: W A S D, R F</label>
  <label class="check"><input id="cloud-shadows" type="checkbox" checked> Surface cloud shadows</label>
  <label class="check"><input id="shafts" type="checkbox" checked> Volumetric sunlight</label>
  <label class="check"><input id="height-fog" type="checkbox" checked> 3D height fog</label>
