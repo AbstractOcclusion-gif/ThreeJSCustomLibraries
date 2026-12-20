@@ -46,6 +46,9 @@ export function createSunScattering(cloudUniforms, sunDirection) {
   bankTime: {value: 0},
   wakeHead: {value: new THREE.Vector4()},
   wakeTail: {value: new THREE.Vector3()},
+  rainExtinction: {value: 0},
+  rainSlant: {value: new THREE.Vector2()},
+  rainColor: {value: new THREE.Color()},
   cloudLayer: {value: null},
   cloudLayerSize: {value: new THREE.Vector2(1, 1)},
   hasCloudLayer: {value: false},
@@ -75,6 +78,15 @@ export function createSunScattering(cloudUniforms, sunDirection) {
    const float BANK_TOP = 3.0;       // falloff heights above the base elevation where the bank ends
    const float BANK_OPAQUE = .02;    // light left through the bank below which the march stops
    const int SHAFT_STEPS = 40;       // haze samples per pixel for the sun shafts
+   uniform float rainExtinction;     // per metre inside a rain curtain (0 = none drawn)
+   uniform vec2 rainSlant;           // m the falling rain drifts with the wind, per metre fallen
+   uniform vec3 rainColor;
+   const int RAIN_STEPS = 16;        // most samples per pixel for the rain curtains
+   const float RAIN_RANGE = 8000.0;  // m of air the curtains are marched through
+   const float RAIN_STEP = 500.0;    // m between samples: a short stretch of air under the clouds takes fewer of them
+   const float RAIN_SOURCE = .3;     // height in the cloud layer of the water that rains, as a share of its thickness
+   const vec2 RAIN_CELL = vec2(.55, .9);   // cloud density (share of the full one) from which a cell starts to rain, and rains fully
+   const float RAIN_FRINGE = 120.0;  // m under the cloud base over which a curtain thickens
    uniform sampler2D cloudShadowMap;
    uniform vec3 sunScreen;      // xy = the sun's position on screen (uv), z = 1 facing the sun, 0 with it behind
    uniform vec2 rainbow;        // strength of the primary bow, strength of the second bow
@@ -146,6 +158,17 @@ export function createSunScattering(cloudUniforms, sunDirection) {
    float sunThroughClouds(vec3 p) {
     vec2 crossing = p.xz - sunDirection.xz * ((p.y - shadowCentre.y) / sunDirection.y);
     return texture2D(cloudShadowMap, (crossing - shadowCentre.xz) / shadowCover + .5).r;
+   }
+
+   // How much of a rain curtain stands at p (0..1). Rain falls slanted by the wind: follow it back up to the cloud
+   // cell it left. Only the dense cells rain, so curtains hang under them with clear air between.
+   // After the rain shafts of Tailfin (MIT, (c) 2026 Felix Yang): the same trace back to the source cell.
+   float rainCurtainAt(vec3 p) {
+    float fallen = uCloudBottom - p.y;
+    if (fallen <= 0.0) return 0.0;
+    vec2 source = p.xz - rainSlant * fallen;
+    float water = cloudDensityAt(vec3(source.x, uCloudBottom + uCloudThickness * RAIN_SOURCE, source.y), false) / max(uCloudDensity, .00001);
+    return smoothstep(RAIN_CELL.x, RAIN_CELL.y, water) * smoothstep(0.0, RAIN_FRINGE, fallen);
    }
 
    // Light streaks: the glare of the sun seen through gaps is smeared away from the sun across the screen.
@@ -232,7 +255,7 @@ export function createSunScattering(cloudUniforms, sunDirection) {
     }
     float airDistance = airEnd - airStart;
     origin += direction * airStart;
-    if (airDistance <= 0.0 || cloudHidesAir(clouds) || (shaftStrength <= 0.0 && bankSettings.x <= 0.0 && rainbow.x <= 0.0)) {
+    if (airDistance <= 0.0 || cloudHidesAir(clouds) || (shaftStrength <= 0.0 && bankSettings.x <= 0.0 && rainbow.x <= 0.0 && rainExtinction <= 0.0)) {
      gl_FragColor = vec4(color, 1.0);
      #include <tonemapping_fragment>
      #include <colorspace_fragment>
@@ -273,6 +296,20 @@ export function createSunScattering(cloudUniforms, sunDirection) {
       if (bankTransmittance < BANK_OPAQUE) break;   // nothing behind this much fog shows
      }
     }
+    // Rain curtains: the stretch of the ray under the cloud base, where rain can be.
+    float rainTransmittance = 1.0;
+    if (rainExtinction > 0.0 && uCloudOn > .5) {
+     float enter = 0.0, leave = min(airDistance, RAIN_RANGE);
+     if (origin.y > uCloudBottom) enter = direction.y < 0.0 ? (uCloudBottom - origin.y) / direction.y : leave;
+     else if (direction.y > 0.0) leave = min(leave, (uCloudBottom - origin.y) / direction.y);
+     float inRain = leave - enter, amount = 0.0;
+     int steps = inRain > 0.0 ? int(min(ceil(inRain / RAIN_STEP), float(RAIN_STEPS))) : 0;
+     float stepLength = inRain / float(max(steps, 1));
+     for (int i = 0; i < steps; i++) amount += rainCurtainAt(origin + direction * (enter + (float(i) + offset) * stepLength));
+     rainTransmittance = exp(-rainExtinction * amount * stepLength);
+     // Seen from over the layer, the curtains hang behind the clouds: they show as much as the clouds let through.
+     if (origin.y > uCloudBottom) rainTransmittance = mix(1.0, rainTransmittance, clouds.a);
+    }
     // Sun shafts: haze lit wherever the clouds let the sun through, marched far enough to reach the cloud shadows.
     float scattering = 0.0, unshadowed = 0.0;
     if (shaftStrength > 0.0) {
@@ -294,7 +331,7 @@ export function createSunScattering(cloudUniforms, sunDirection) {
       transmittance *= localT;
      }
     }
-    vec3 fogged = color * bankTransmittance + bankColor * bankShade;
+    vec3 fogged = mix(rainColor, color, rainTransmittance) * bankTransmittance + bankColor * bankShade;
     fogged += max(bankSunColor - bankColor, 0.0) * (bankSun * bankLight * bankShape.z * mix(.7, 1.0, smoothstep(-.2, .9, mu)));
     // Air in cloud shadow darkens what lies behind it; lit air glows. The glow is screened over the scene, so it
     // shows against terrain and cloud bases without washing out a sky that is already bright.
@@ -382,7 +419,8 @@ export function createSunScattering(cloudUniforms, sunDirection) {
    try { drawCloudShadow(renderer, camera); } finally { renderer.autoClear = autoClear; }
   },
   // clouds: {layer, ...look} draws a fly-through cloud layer (cloud-flight.js draw()) between the scene and the air; omit for none.
-  render(renderer, scene, camera, color, strength, haze, rays, glare, fogColor, sunColor, sunStrength, banks, shape, offset, time, wakeHead, wakeTail, bow, input, clouds) {
+  // curtains: {extinction (per metre inside a curtain), slant (Vector2), color} draws rain curtains under the clouds; omit for none.
+  render(renderer, scene, camera, color, strength, haze, rays, glare, fogColor, sunColor, sunStrength, banks, shape, offset, time, wakeHead, wakeTail, bow, input, clouds, curtains) {
    if (!input?.color) {
     renderer.getDrawingBufferSize(size);
     if (size.x === 0 || size.y === 0) return;
@@ -420,6 +458,11 @@ export function createSunScattering(cloudUniforms, sunDirection) {
    uniforms.bankTime.value = time;
    uniforms.wakeHead.value.copy(wakeHead);
    uniforms.wakeTail.value.copy(wakeTail);
+   uniforms.rainExtinction.value = curtains?.extinction ?? 0;
+   if (curtains) {
+    uniforms.rainSlant.value.copy(curtains.slant);
+    uniforms.rainColor.value.copy(curtains.color);
+   }
    const previousTarget = renderer.getRenderTarget();
    const scissorTest = renderer.getScissorTest();
    const autoClear = renderer.autoClear;

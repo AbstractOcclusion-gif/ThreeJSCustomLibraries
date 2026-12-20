@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {DynamicSky, DYNAMIC_SKY_DEFAULTS, CLOUD_QUALITY} from './dynamic-sky.js';
 import {createSkyUniforms, createSkyDome, skyDefines} from './sky-dome.js';
-import {createPrecipitation} from './precipitation.js';
+import {createPrecipitation, PRECIPITATION_FALL} from './precipitation.js';
 import {createWindStreaks, createWindDebris} from '../../particles/wind.js';
 import {createSunScattering} from './sun-scattering.js';
 import {createCloudFlight} from './cloud-flight.js';
@@ -169,6 +169,13 @@ export function createThreeWeather({
     flightRequested = false;
   const flightDraw = {layer: null, quality: settings.quality, sunAbove: 1, insideVisibility: 1, insideExtinction: 0, insideSunlight: 0};
   const flightWanted = () => settings.flyThrough && settings.clouds && dynamic.ready;
+  // Rain curtains (look.rainCurtains): rain or snow hanging under the cloud cells it falls from, seen from a distance.
+  const curtains = {extinction: 0, slant: new THREE.Vector2(), color: fogObject.color};
+  function curtainExtinction() {
+    const w = system.weather;
+    if (!look.rainCurtains || !settings.clouds || !dynamic.ready) return 0;
+    return (Math.max(w.rain, w.snow) * -Math.log(VISIBILITY_TRANSMITTANCE)) / look.rainCurtainVisibility;
+  }
   const bankOffset = new THREE.Vector2(),
     bankSettings = new THREE.Vector4(),
     bankShape = new THREE.Vector4(),
@@ -432,7 +439,8 @@ export function createThreeWeather({
           look.shaftStrength > 0) ||
         (look.heightFog && look.bankDensity > 0) ||
         rainbowAmount() > 0 ||
-        flightWanted()
+        flightWanted() ||
+        curtainExtinction() > 0
       );
     },
     // Optional final draw for a perspective camera. A host can supply its own captured layers; with input.airLit the
@@ -452,6 +460,7 @@ export function createThreeWeather({
       const bankDensity = look.heightFog ? look.bankDensity * Math.min(BANK.max, BANK.base + system.weather.bank) : 0;
       const bow = rainbowAmount();
       const flying = flightWanted();
+      curtains.extinction = curtainExtinction();
       if (!flying && flight) {
         flight.dispose();
         flight = flightDraw.layer = null;
@@ -459,7 +468,7 @@ export function createThreeWeather({
       flightRequested = false; // stays so on the plain path below: with no final draw the dome keeps its clouds
       if (
         (!input || (input.output && !input.color)) &&
-        ((shafts === 0 && bankDensity === 0 && bow === 0 && !flying) ||
+        ((shafts === 0 && bankDensity === 0 && bow === 0 && !flying && curtains.extinction === 0) ||
           !camera.isPerspectiveCamera ||
           renderer.getRenderTarget() !== null ||
           renderer.capabilities.logarithmicDepthBuffer ||
@@ -476,6 +485,14 @@ export function createThreeWeather({
         return;
       }
       scattering ??= createSunScattering(dynamic.cloudUniforms, sunDir);
+      if (curtains.extinction > 0) {
+        // The falling rain or snow drifts with the wind's share (as the drops around the camera do), per metre fallen.
+        const w = system.weather,
+          fall = w.snow > w.rain ? PRECIPITATION_FALL.snow : PRECIPITATION_FALL.rain,
+          drift = (w.wind * PRECIPITATION_FALL.windShare) / fall.speed,
+          heading = THREE.MathUtils.degToRad(w.windHeading);
+        curtains.slant.set(Math.cos(heading) * drift, Math.sin(heading) * drift);
+      }
       flightRequested = flying;
       if (flying && dynamic.domeCloudless) {
         flightDraw.layer = flight ??= createCloudFlight({
@@ -518,6 +535,7 @@ export function createThreeWeather({
         rainbowBows.set(bow, look.rainbowSecond ? bow * RAINBOW.secondShare : 0),
         input,
         flying && dynamic.domeCloudless ? flightDraw : undefined,
+        curtains.extinction > 0 ? curtains : undefined,
       );
     },
     dispose() {

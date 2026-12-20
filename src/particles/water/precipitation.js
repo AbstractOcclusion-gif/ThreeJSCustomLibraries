@@ -5,7 +5,7 @@ const MAX_COUNT = 6000,
   RENDER_ORDER = 10,
   MIN_AMOUNT = 0.001; // drops per type; drawn after the scene's transparent surfaces
 // Fall speed (m/s), opacity and colour per type; the wind carries windShare of its speed. Colour x (night + day x daylight).
-const FALL = Object.freeze({
+export const FALL = Object.freeze({
   rain: {speed: 22, opacity: 0.4, color: [0.55, 0.65, 0.75]},
   snow: {speed: 1.5, opacity: 0.7, color: [0.85, 0.9, 1]},
   windShare: 0.3,
