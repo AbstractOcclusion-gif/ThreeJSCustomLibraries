@@ -65,6 +65,10 @@ async function start() {
   const mixer = new T.AnimationMixer(craft.scene);
   mixer.clipAction(craft.animations[0]).play();
   const prop = craft.scene.getObjectByName('Prop');
+  const dayExposure = renderer.toneMappingExposure;
+  const warmFill = new T.Color(0xffba8b),
+    nightFill = new T.Color(0x99baff),
+    warmFog = new T.Color(0xf9aa8a);
   const fill = new T.DirectionalLight(0xffedcd, 1.55);
   fill.target = rig;
   foreground.add(fill);
@@ -319,8 +323,8 @@ async function start() {
     if (held) started = true;
     close();
     cam = 0;
-    const dir = system.day.sunDir;
-    const dusk = volume.uniforms.dusk.value;
+    const dir = system.day.isNight ? system.day.moonDir : system.day.sunDir;
+    const dusk = volume.uniforms.dusk.value > 0.5;
     const heading = Math.atan2(-dir.x, -dir.z) + (intro ? 0.2 : dusk ? 0.32 : 0.21);
     pos.set(wind.x + (dusk ? -3760 : 1680), height, wind.y + (dusk ? -2480 : 80));
     sim.reset(pos, air.mean);
@@ -371,7 +375,7 @@ async function start() {
   };
   canvas.onpointercancel = () => (drag = null);
   addEventListener('keydown', (e) => {
-    if (e.repeat) return;
+    if (e.repeat || (e.target instanceof HTMLInputElement && e.code !== 'Escape')) return;
     keys.add(e.code);
     if (e.code === 'Space') {
       e.preventDefault();
@@ -529,14 +533,23 @@ async function start() {
           scenery.mode === 'manual' ? 'Manual heights · Tap a sea state to reset.' : 'Hs combines wind waves and swell.';
       }
     }
-    const lit = air.sunAt(pos, shadows, volume.uniforms.dusk.value);
+    const weights = volume.uniforms.flightLight.value,
+      sunlight = weights.w,
+      dusk = volume.uniforms.dusk.value;
+    const lit = air.sunAt(pos, shadows, system.day.lightDir, weights);
+    // Allow the eye to adjust into twilight without chasing storm flashes.
+    const darkAdaptation = 1 - T.MathUtils.smoothstep(system.day.sunDir.y, -0.19, 0.03);
+    renderer.toneMappingExposure = dayExposure * (1 + 0.43 * darkAdaptation);
     exposure = damp(exposure, lit, 5, animation || 0.09);
     flash.value = view.lightningFlash;
     if (flash.value > 0 && !lastFlash) audio.thunder();
     lastFlash = flash.value;
     fill.position.copy(pos).add(offset.set(8, 12, 10).applyAxisAngle(up, yaw));
-    fill.intensity = 1.2 + 1.35 * exposure + flash.value * 4;
-    fill.color.set(volume.uniforms.dusk.value ? 0xffba8b : storm > 0.4 ? 0xbad9ff : 0xfff0cf);
+    fill.intensity = (1.2 + 1.35 * exposure) * (0.35 + 0.65 * sunlight) + flash.value * 4;
+    fill.color
+      .set(storm > 0.4 ? 0xbad9ff : 0xfff0cf)
+      .lerp(warmFill, dusk)
+      .lerp(nightFill, 1 - sunlight);
     audio.frame(cam === 2);
     if (hud && !$('opts').hidden) audio.refresh();
     const inside = air.mass;
@@ -545,14 +558,20 @@ async function start() {
     haze.density =
       0.0008 + mist * (0.031 + 0.004 * Math.sin(5.2 * t) + 0.002 * Math.sin(10.3 * t)) + fog * 0.009 + storm * 0.002;
     haze.color
-      .set(volume.uniforms.dusk.value ? 0xf9aa8a : 0xc2d6e8)
+      .set(0xc2d6e8)
+      .lerp(warmFog, dusk)
+      .lerp(volume.horizon.value, 1 - sunlight)
       .multiplyScalar(1 - 0.78 * storm - 0.41 * rain + flash.value * 0.2);
-    sun.position.copy(pos).addScaledVector(system.day.sunDir, 100);
+    sun.position.copy(pos).addScaledVector(system.day.lightDir, 100);
     sun.color.copy(view.sun.color);
-    sun.intensity = view.sun.intensity * (0.2 + 0.8 * exposure);
-    hemi.intensity = 2.15 - 0.8 * storm - 0.36 * rain - 0.5 * mist;
-    const image = rays.draw(scene, camera, budget.tier, $('rays').value * 0.01, air.mass, $('beams').checked);
-    if (image) post.draw(image, camera, system.day.sunDir, air.mass, volume.budget.tier.share);
+    const solarBeam = T.MathUtils.smoothstep(system.day.sunDir.y, 0.05, 0.13);
+    const moonBeam =
+      T.MathUtils.smoothstep(system.day.moonDir.y, 0.05, 0.35) * (1 - Math.abs(2 * system.day.moonPhase - 1));
+    const direct = system.day.moonLit ? moonBeam * (1 - sunlight) : solarBeam;
+    sun.intensity = view.sun.intensity * (0.2 + 0.8 * exposure) * direct;
+    hemi.intensity = (2.15 - 0.8 * storm - 0.36 * rain - 0.5 * mist) * (0.32 + 0.68 * sunlight);
+    const image = rays.draw(scene, camera, budget.tier, $('rays').value * 0.01 * solarBeam, air.mass, $('beams').checked);
+    if (image) post.draw(image, camera, system.day.sunDir, air.mass, volume.budget.tier.share, solarBeam);
     if (rig.visible || nearWeather.some((x) => x.visible)) {
       renderer.autoClear = false;
       renderer.clearDepth();
@@ -598,7 +617,7 @@ async function start() {
     budget.reset();
     audio.sync();
   };
-  const {skyControls, timeOfDay} = bindWeather({
+  const {skyControls} = bindWeather({
     system,
     weather,
     volume,
@@ -614,7 +633,6 @@ async function start() {
     },
   });
   drawMap = createMap($('scope'), air);
-  timeOfDay('sunset');
   lowPass(84, true);
   onLeave(() => {
     renderer.setAnimationLoop(null);

@@ -96,7 +96,7 @@ export function createFlightPost(renderer) {
       output.dispose();
     },
 
-    draw(input, eye, sun, inside, share) {
+    draw(input, eye, sun, inside, share, sunlight) {
       renderer.getDrawingBufferSize(size);
       const divisor = share <= 0.245 ? 7 : share < 0.4 ? 5 : 4;
       target.setSize(Math.ceil(size.x / divisor), Math.ceil(size.y / divisor));
@@ -113,7 +113,7 @@ export function createFlightPost(renderer) {
       u.sunScreen.value.set(
         point.x * 0.5 + 0.5,
         point.y * 0.5 + 0.5,
-        settings.shafts && facing > 0.1 ? 1.06 * fade * (1 - inside) : 0,
+        settings.shafts && facing > 0.1 ? 1.06 * sunlight * fade * (1 - inside) : 0,
       );
       u.uBloom.value = settings.bloom;
       u.uContrast.value = settings.film ? 1.075 : 1;

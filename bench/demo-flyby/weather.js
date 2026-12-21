@@ -34,17 +34,17 @@ export async function makeWeather({scene, camera, renderer, volume, signal}) {
   const flightStates = states.map((s) => ({...s, cloud: [s.cloud[0], s.cloud[1], 1.35, s.cloud[3], s.cloud[4]]}));
   const system = createWeatherSystem({
     weather: {states: flightStates, initial: 'cloudy 2', seed: 17, windHeading: 20},
-    day: CUMULUS_LIGHTS.daylight,
+    day: {...CUMULUS_LIGHTS.sunset, moonLight: true},
   });
   const weather = system.weather;
   // Extend the flight material with local extinction, front colour and in-cloud lightning.
   const front = {value: new T.Vector4()},
     flash = {value: 0};
-  Object.assign(volume.uniforms, {front, flash});
+  Object.assign(volume.uniforms, {front, flash, flightLight: {value: new T.Vector4()}});
   volume.fragmentShader = volume.fragmentShader
     .replace(
       'varying vec2 screenUV;',
-      'varying vec2 screenUV; uniform vec4 front; uniform float flash; uniform sampler2D tCloudWeather; uniform float uCloudMapScale;',
+      'varying vec2 screenUV; uniform vec4 front,flightLight; uniform float flash; uniform sampler2D tCloudWeather; uniform float uCloudMapScale;',
     )
     .replace(
       'd=c.r*870.-640.+noise*freq;',
@@ -58,6 +58,8 @@ export async function makeWeather({scene, camera, renderer, volume, signal}) {
  float veil=1.-exp(-visible*front.y);
  vec3 overcast=mix(vec3(.29,.40,.55),vec3(.044,.075,.137),front.z);
  overcast=mix(overcast,vec3(.53,.64,.76),front.w);
+ vec3 skyTint=mix(vec3(.065,.106,.205),vec3(1.),flightLight.w);
+ overcast*=skyTint;
  overcast+=vec3(.18,.24,.4)*flash;
  if(end<=t || uCloudDensity<=0.){gl_FragColor=vec4(overcast*veil,1.-veil);return;}`,
     )
@@ -66,7 +68,7 @@ export async function makeWeather({scene, camera, renderer, volume, signal}) {
       `
  float dist=mix(visible,moment/max(.001,1.-trans),1.-trans);
  veil=1.-exp(-dist*front.y);
- lit*=mix(vec3(1.),vec3(.16,.204,.30),front.x);
+ lit*=skyTint*mix(vec3(1.),vec3(.16,.204,.30),front.x);
  lit+=vec3(.21,.32,.56)*flash*(1.-trans);
  gl_FragColor=vec4(mix(lit,overcast,veil),trans*(1.-veil));`,
     );

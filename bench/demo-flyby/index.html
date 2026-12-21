@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby · Rustborn 09</title>
+    <title>Flyby · Rustborn 10</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -37,7 +37,7 @@
     </svg>
     <header class="hud">
       <div id="brand">
-        <svg><use href="#plane" /></svg><strong>RUSTBORN</strong><span id="fps">– FPS</span>
+        <svg><use href="#plane" /></svg><strong>RUSTBORN</strong><span id="fps">– FPS</span><time id="clock">17:33</time>
       </div>
       <nav>
         <button id="mapKey" aria-label="Cloud map" title="Cloud map">
@@ -58,8 +58,29 @@
     </header>
     <section class="hud" id="sky" hidden>
       <div class="tabs">
-        <button class="selected" id="presets">Weather</button><button id="optics">Light</button
-        ><button id="oceanTab">Ocean &amp; FX</button><button id="dismiss" aria-label="Close weather">×</button>
+        <button class="selected" id="presets">Weather</button><button id="timeTab">Time</button
+        ><button id="optics">Light</button><button id="oceanTab">Ocean &amp; FX</button
+        ><button id="dismiss" aria-label="Close weather">×</button>
+      </div>
+      <div id="automation">
+        <label>Auto time<input id="run-day" type="checkbox" /></label>
+        <label>Auto weather<input id="cycle" type="checkbox" /></label>
+      </div>
+      <div id="clockPanel" hidden>
+        <div class="row"><label for="hour">Time of day</label><output id="hour-value" for="hour">17:33</output></div>
+        <input class="slider" id="hour" type="range" min="0" max="23.95" step="0.05" value="17.55" />
+        <div id="timeOfDay" class="grid">
+          <button id="sunrise">Sunrise</button><button id="daylight">Daylight</button> <button id="sunset">Sunset</button
+          ><button id="midnight">Midnight</button>
+        </div>
+        <div class="row" id="durationRow">
+          <label for="cycleSeconds" id="durationLabel">Day duration · s</label>
+          <input type="number" id="cycleSeconds" inputmode="numeric" />
+        </div>
+        <div class="grid" id="durations">
+          <button value="120">2 min</button><button value="360">6 min</button><button value="720">12 min</button>
+        </div>
+        <p>Choose an hour to hold the light. Turn on Auto time to run a full day at the selected speed.</p>
       </div>
       <div id="coverBlock">
         <div class="row">
@@ -74,14 +95,10 @@
           ><button data-w="overcast">Overcast</button><button data-w="foggy">Fog</button
           ><button data-w="rainy">Rain</button><button data-w="stormy">Storm</button><button data-w="snowy">Snow</button>
         </div>
-        <label>Automatic weather<input id="cycle" type="checkbox" /></label>
         <label>Lightning flashes<input type="checkbox" id="strikes" checked /></label>
         <p>Presets restore automatic cover and seas. Storm can produce lightning flashes.</p>
       </div>
       <div id="lighting" hidden>
-        <div id="timeOfDay" class="grid">
-          <button id="daylight" class="selected">Daylight</button><button id="sunset">Sunset</button>
-        </div>
         <label>Volumetric sunlight<input id="beams" type="checkbox" checked /></label>
         <div class="row"><label for="rays">Shaft strength</label><output id="rayValue">100%</output></div>
         <input class="slider" type="range" id="rays" min="0" max="240" step="5" value="100" />

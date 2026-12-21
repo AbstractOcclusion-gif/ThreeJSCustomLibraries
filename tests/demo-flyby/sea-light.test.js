@@ -11,31 +11,27 @@ test('Sunset gaps transmit partial light across the wrap seam without brightenin
   for (let y = 0; y < width; y++) data[y * width * 4 + 2] = 0;
   const light = createSeaLight({data, width});
   const pixels = light.texture.image.data;
-  light.update(0, 0);
-  assert.ok(pixels.every((p) => p === 0));
-  light.update(0, 1);
-  assert.ok(pixels[1] > 0 && pixels[1] < 32);
-  assert.equal(pixels[3], pixels[2 * width - 1]);
-  assert.ok(pixels[3] > 0);
-  assert.equal(pixels[width + 1], 0);
-  assert.equal(pixels[2 * width + 1], pixels[1]);
-  assert.ok(pixels.every((p, i) => i % 2 || p === 0));
+  const sunset = (x, y = 0) => pixels[4 * (y * width + x) + 2];
+  light.update(0);
+  assert.ok(sunset(0) > 0 && sunset(0) < 32);
+  assert.equal(sunset(1), sunset(width - 1));
+  assert.ok(sunset(1) > 0);
+  assert.equal(sunset(width / 2), 0);
+  assert.equal(sunset(0, 1), sunset(0));
+  assert.ok(pixels.every((p, i) => i % 4 === 2 || p === 0));
 });
 
-test('Flyby cloud cache follows coverage and sun changes, reusing the map in steady flight', () => {
+test('All sun directions share one filtered map until coverage changes', () => {
   const data = gunzipSync(readFileSync(new URL('../../bench/demo-flyby/assets/shadows.gz', import.meta.url)));
   const light = createSeaLight({data, width: 112});
   const pixels = light.texture.image.data;
-  light.update(434, 1);
-  assert.ok(pixels.every((p) => p === 255));
-  light.update(-5.41, 1); // 40% cumulus
-  const dusk = pixels.slice();
+  light.update(434);
+  assert.ok(pixels.every((p, i) => i % 4 === 3 || p === 255));
+  light.update(-5.41); // 40% cumulus
   const version = light.texture.version;
-  light.update(-5.41, 1);
+  light.update(-5.41);
   assert.equal(light.texture.version, version);
-  light.update(-5.41, 0);
-  assert.ok(pixels.every((p, i) => i % 2 || p === dusk[i]));
-  assert.ok(pixels.some((p, i) => i % 2 && p > dusk[i]));
-  light.update(-562, 0);
+  assert.ok(pixels.some((p, i) => i % 4 === 1 && p > pixels[i + 1]));
+  light.update(-562);
   assert.ok(pixels.every((p) => p === 0));
 });
