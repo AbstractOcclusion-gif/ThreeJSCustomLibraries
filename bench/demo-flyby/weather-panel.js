@@ -31,7 +31,7 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
     coverPercent = 40,
     skyChanged = true,
     fadeFrom = 40;
-  const tabs = {presets: 'conditions', timeTab: 'clockPanel', optics: 'lighting', oceanTab: 'water'};
+  const tabs = {presets: 'conditions', timeTab: 'clockPanel', optics: 'lighting', oceanTab: 'water', fxTab: 'fx'};
   const refreshClock = bindClock({day: system.day, volume, view, rays});
   for (const name in tabs)
     $(name).onclick = () => {
@@ -39,8 +39,8 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
         $(tabs[id]).hidden = id !== name;
         $(id).classList.toggle('selected', id === name);
       }
-      $('coverBlock').hidden = name === 'oceanTab' || name === 'timeTab';
-      $('automation').hidden = name === 'optics' || name === 'oceanTab';
+      $('coverBlock').hidden = name !== 'presets' && name !== 'optics';
+      $('automation').hidden = name !== 'presets' && name !== 'timeTab';
       $('sky').scrollTop = 0;
     };
   $('dismiss').onclick = close;

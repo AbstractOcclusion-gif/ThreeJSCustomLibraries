@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {ORIGINAL, TONE_MAPS} from './looks.js';
 import {gradeShader} from '../../src/camera/grade-shader.js';
 import {sunRayShader} from '../../src/weather/three/sun-ray-shader.js';
 const shaftShader = sunRayShader({steps: 19, falloff: 0.94, sample: 'skyAt(uv)'});
@@ -12,7 +13,7 @@ export function createFlightPost(renderer) {
   const point = new T.Vector3(),
     forward = new T.Vector3(),
     size = new T.Vector2();
-  const settings = {shafts: true, film: true, bloom: 0.24};
+  const settings = {...ORIGINAL};
   const u = {
     tClouds: {value: null},
     hasClouds: {value: false},
@@ -24,6 +25,9 @@ export function createFlightPost(renderer) {
     texel: {value: new T.Vector2()},
     uBloom: {value: 0},
     uNight: {value: 0},
+    uThreshold: {value: ORIGINAL.threshold},
+    uRadius: {value: ORIGINAL.radius},
+    uNightGlow: {value: ORIGINAL.nightGlow},
     glowStep: {value: new T.Vector2()},
     tGlow: {value: target.texture},
     uExposure: {value: 1},
@@ -56,7 +60,7 @@ export function createFlightPost(renderer) {
  uniform highp sampler2D sceneDepth;
  uniform vec3 sunScreen;
  uniform vec2 texel;
- uniform float uBloom,uNight;
+ uniform float uBloom,uNight,uThreshold;
  uniform vec2 glowStep;
  const float rayGlare=.86;
  #define viewUV vUv
@@ -69,7 +73,7 @@ export function createFlightPost(renderer) {
    float peak=max(c.r,max(c.g,c.b));
    float warm=max(0.,c.r-c.b);
    float lamp=min(1.7,warm)*smoothstep(.065,.34,warm);
-   return vec4(min(vec3(4.),c)*smoothstep(.85,1.9,peak),lamp);
+   return vec4(min(vec3(4.),c)*smoothstep(uThreshold,uThreshold+1.05,peak),lamp);
  }
  void main(){
    vec4 glow=vec4(0.);
@@ -90,14 +94,14 @@ export function createFlightPost(renderer) {
   );
   const output = shader(
     sky +
-      `uniform sampler2D tGlow,tAir;uniform vec2 texel;uniform bool hasAir;uniform float uNight;
+      `uniform sampler2D tGlow,tAir;uniform vec2 texel;uniform bool hasAir;uniform float uNight,uRadius,uNightGlow;
  vec3 background(vec2 p){
    vec3 col=skyAt(p);
    if(hasAir){vec4 air=texture2D(tAir,p);col=col*air.a+air.rgb;}
    return col;
  }
  vec3 diffuseBloom(vec2 p){
-   vec2 delta=texel*4.;
+   vec2 delta=texel*4.*uRadius;
    vec4 center=texture2D(tGlow,p);
    vec4 pair=texture2D(tGlow,p+delta)+texture2D(tGlow,p-delta);
    vec3 c=(center.rgb+pair.rgb)/3.;
@@ -105,7 +109,7 @@ export function createFlightPost(renderer) {
      // The second diagonal rounds the halo. Retain a brighter core.
      delta.y=-delta.y;
      float ring=pair.a+texture2D(tGlow,p+delta).a+texture2D(tGlow,p-delta).a;
-     c+=vec3(1.,.435,.135)*uNight*(1.15*center.a+.49*ring);
+     c+=vec3(1.,.435,.135)*uNight*uNightGlow*(1.15*center.a+.49*ring);
    }
    return c;
  }` +
@@ -113,6 +117,7 @@ export function createFlightPost(renderer) {
   );
   return {
     settings,
+    compare: false,
     dispose() {
       target.dispose();
       quad.geometry.dispose();
@@ -134,18 +139,23 @@ export function createFlightPost(renderer) {
       const facing = eye.getWorldDirection(forward).dot(sun);
       point.copy(sun).multiplyScalar(9000).add(eye.position).project(eye);
       const fade = 1 - T.MathUtils.smoothstep(Math.max(Math.abs(point.x), Math.abs(point.y)), 0.92, 1.32);
+      const look = this.compare ? ORIGINAL : settings;
       u.sunScreen.value.set(
         point.x * 0.5 + 0.5,
         point.y * 0.5 + 0.5,
-        settings.shafts && facing > 0.1 ? 1.06 * sunlight * fade * (1 - inside) : 0,
+        look.shafts && facing > 0.1 ? 1.06 * look.rayGain * sunlight * fade * (1 - inside) : 0,
       );
-      u.uBloom.value = settings.bloom;
-      u.uNight.value = settings.bloom > 0 ? darkAdaptation : 0;
+      u.uBloom.value = look.bloom;
+      u.uThreshold.value = look.threshold;
+      u.uRadius.value = look.radius;
+      u.uNightGlow.value = look.nightGlow;
+      u.uMode.value = look.film ? TONE_MAPS[look.toneMap] : TONE_MAPS.ACES;
+      u.uNight.value = look.bloom > 0 ? darkAdaptation : 0;
       u.glowStep.value.set(1 / target.width, 1 / target.height);
-      u.uContrast.value = settings.film ? 1.075 : 1;
-      u.uSaturation.value = settings.film ? 1.105 : 1;
-      u.uVignette.value = settings.film ? 0.24 : 0;
-      u.uExposure.value = renderer.toneMappingExposure * (settings.film ? 0.94 : 1);
+      u.uContrast.value = look.film ? look.contrast : 1;
+      u.uSaturation.value = look.film ? look.saturation : 1;
+      u.uVignette.value = look.film ? look.vignette : 0;
+      u.uExposure.value = renderer.toneMappingExposure * (look.film ? look.exposure : 1);
       quad.material = gather;
       renderer.setRenderTarget(target);
       renderer.render(quad, camera);

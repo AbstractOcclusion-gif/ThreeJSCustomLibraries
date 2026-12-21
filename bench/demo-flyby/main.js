@@ -5,6 +5,7 @@ import {bindAudio} from './audio-panel.js';
 import {bindWavePanel} from './wave-panel.js';
 import {flightBudget} from './performance.js';
 import {createFlightPost} from './post.js';
+import {bindPostPanel} from './post-panel.js';
 import {Biplane, STEP} from './physics.mjs';
 import {Atmosphere} from './air.mjs';
 import {createMap} from './radar.js';
@@ -80,12 +81,12 @@ async function start() {
   const rays = sunlight(renderer, view, volume);
   const scenery = await createScenery(scene, view, volume, wind, weather);
   const post = createFlightPost(renderer);
+  const fx = bindPostPanel(post);
   const syncWaves = bindWavePanel($('waveControls'), scenery);
   $('seaDetail').ontoggle = syncWaves;
-  for (const id of ['shafts', 'film']) $(id).onchange = () => (post.settings[id] = $(id).checked);
-  for (const id of ['bloom', 'glint', 'foam'])
+  for (const id of ['glint', 'foam'])
     $(id).oninput = () => {
-      (id === 'bloom' ? post.settings : scenery.controls)[id] = +$(id).value / 100;
+      scenery.controls[id] = +$(id).value / 100;
       $(id + 'Val').textContent = $(id).value + '%';
     };
   for (const b of $('seaState').children)
@@ -304,6 +305,7 @@ async function start() {
   }
   $('camera').onclick = switchCam;
   function close() {
+    fx.endCompare();
     for (const id of ['sky', 'opts']) $(id).hidden = true;
   }
   for (const [id, menu] of [
@@ -410,7 +412,7 @@ async function start() {
     if (drag?.id === e.pointerId) drag = null;
   };
   addEventListener('keydown', (e) => {
-    if (e.repeat || (e.target instanceof HTMLInputElement && e.code !== 'Escape')) return;
+    if (e.repeat || (e.target.matches?.('input, select') && e.code !== 'Escape')) return;
     keys.add(e.code);
     if (e.code === 'Space') {
       e.preventDefault();
@@ -699,6 +701,7 @@ async function start() {
     audio.dispose();
     rays.dispose();
     scenery.dispose();
+    fx.dispose();
     post.dispose();
     view.dispose();
     volume.dispose();

@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby · Rustborn 13.1 · Collioure</title>
+    <title>Flyby · Rustborn 14 · Collioure</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -60,7 +60,7 @@
     <section class="hud" id="sky" hidden>
       <div class="tabs">
         <button class="selected" id="presets">Weather</button><button id="timeTab">Time</button
-        ><button id="optics">Light</button><button id="oceanTab">Ocean &amp; FX</button
+        ><button id="optics">Light</button><button id="oceanTab">Ocean</button><button id="fxTab">FX</button
         ><button id="dismiss" aria-label="Close weather">×</button>
       </div>
       <div id="automation">
@@ -138,11 +138,23 @@
         <input class="slider" type="range" min="0" max="200" value="100" step="5" id="foam" />
         <div class="row"><label for="glint">Sun glitter</label><output id="glintVal">100%</output></div>
         <input class="slider" type="range" min="0" max="200" value="100" step="5" id="glint" />
-        <label>God rays<input id="shafts" type="checkbox" checked /></label>
-        <label>Film colour &amp; vignette<input id="film" type="checkbox" checked /></label>
-        <div class="row"><label for="bloom">Bloom</label><output id="bloomVal">24%</output></div>
-        <input class="slider" type="range" min="0" max="80" step="2" value="24" id="bloom" />
         <p>Choosing weather or changing wind restores Auto. Adjust wind in Light.</p>
+      </div>
+      <div id="fx" hidden>
+        <div class="grid" id="lookPresets"></div>
+        <div class="grid" id="lookTools">
+          <button id="compareLook" aria-pressed="false">Compare</button>
+          <button id="saveLook">Save look</button>
+          <button id="loadLook" disabled>Load look</button>
+        </div>
+        <p id="lookStatus" role="status" hidden></p>
+        <fieldset id="fxSettings">
+          <legend class="fx-title">Colour</legend>
+          <div id="gradeControls"></div>
+          <div class="fx-title">Light</div>
+          <div id="glowControls"></div>
+        </fieldset>
+        <p>Compare previews Flight 13.1. Original resets all FX.</p>
       </div>
     </section>
     <section class="hud" id="opts" hidden>
