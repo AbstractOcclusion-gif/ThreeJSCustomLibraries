@@ -523,11 +523,16 @@ async function start() {
         u.uOffset.value.addScaledVector(vel, -animation);
       }
     scenery.update(camera, animation, !running);
-    if (hud && !$('sky').hidden && $('seaDetail').open) {
-      syncWaves();
-      $('waveMode').textContent = scenery.manual
-        ? 'Manual heights · Tap a sea state to reset.'
-        : 'Heights follow the selected sea state.';
+    if (hud && !$('sky').hidden && !$('water').hidden) {
+      choose('seaState', (b) => b.dataset.mode === scenery.mode);
+      const mode = scenery.mode === 'manual' ? 'Manual' : scenery.mode === 'auto' ? 'Auto' : 'Fixed';
+      $('seaLive').textContent =
+        mode + ' · Wind ' + weather.wind.toFixed(1) + ' m/s · Hs ' + scenery.heights.combined.toFixed(2) + ' m';
+      if ($('seaDetail').open) {
+        syncWaves();
+        $('waveMode').textContent =
+          scenery.mode === 'manual' ? 'Manual heights · Tap a sea state to reset.' : 'Hs combines wind waves and swell.';
+      }
     }
     const lit = air.sunAt(pos, shadows, volume.uniforms.dusk.value);
     exposure = damp(exposure, lit, 5, animation || 0.09);
@@ -602,6 +607,7 @@ async function start() {
     close,
     choose,
     isRunning: () => running,
+    followWind: () => scenery.setMode('auto'),
     onFront: () => {
       nextBolt = 2.7;
     },

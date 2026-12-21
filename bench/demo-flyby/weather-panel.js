@@ -12,7 +12,7 @@ const curve = [
   -247.65, -254.71, -262.14, -270.17, -277.92, -285.72, -295.41, -307.98, -322.59, -339.77, -359.26, -377.09, -403.68,
   -562.0,
 ];
-export function bindWeather({system, weather, volume, view, air, rays, close, choose, isRunning, onFront}) {
+export function bindWeather({system, weather, volume, view, air, rays, close, choose, isRunning, followWind, onFront}) {
   let wanted = weather.target;
   const fronts = [...$('front').children];
   const coverByState = {
@@ -47,6 +47,7 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
     $('label').textContent = fronts.find((b) => b.dataset.w === name).textContent;
   }
   function setWeather(name) {
+    followWind();
     manual = null;
     fadeFrom = coverPercent;
     weather.transitionTo(name, {seconds: isRunning() ? 3 : 0});
@@ -104,6 +105,7 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
   );
   setWeather('cloudy 2');
   $('cycle').onchange = () => {
+    if ($('cycle').checked) followWind();
     manual = null;
     skyChanged = true;
     weather.setAuto($('cycle').checked, {holdSeconds: [22, 42], transitionSeconds: [8, 14]});
@@ -120,6 +122,7 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
   };
   $('windScale').oninput = () => {
     const v = $('windScale').value * 0.01;
+    followWind();
     weather.setScales({wind: v});
     $('windValue').textContent = v.toFixed(1) + '×';
   };

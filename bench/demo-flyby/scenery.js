@@ -1,3 +1,4 @@
+import {seaTargets, advanceSea} from './sea-state.js';
 import {APERIODIC_GLSL} from '../../src/water/ocean/aperiodic.js';
 import {tileSizes} from './spectrum.js';
 import {bindWaves} from './waves.js';
@@ -30,7 +31,11 @@ const surface = `
   b=texture2D(waves,mid,-.72)-.5;
   if(breakTiling)fine+=.089*(b.ba+c.rg);
   vec4 a=texture2D(waves,fine,-.72)-.5;
-  float sea=clamp(sqrt(chop*.94),0.,1.8);
+  float sea=min(1.38,sqrt(chop*.94))*smoothstep(0.,.16,chop);
+  // Long steep faces need to stay readable through fine wind ripples.
+  float ridge=smoothstep(.35,4.6,vWorld.y);
+  float exposed=clamp(.65+.25*ridge+.3*dot(n.xz,wind),.33,1.);
+  sea*=mix(1.,exposed,breakingSea);
   vec2 s=sea*(.48*a.rg+.38*b.rg+.22*c.rg+.13*d.rg);
   vec2 slope=s.x*wind+s.y*crosswind;
   n=normalize(n+vec3(slope.x,0.,slope.y));
@@ -46,15 +51,26 @@ const surface = `
   vec3 rim=mix(seaHorizon,vec3(1.9,.63,.18),nearSun*dusk);
   reflected=mix(mix(rim,skyHue,smoothstep(.03,.58,R.y)),min(reflected,vec3(2.)),.24);
   reflected=mix(reflected,vec3(.095,.147,.21),.89*stormFront.x);
-  float height=.42*vWorld.y+min(1.,sea)*(c.b*.7+d.b*.65+b.b);
+  float height=mix(.42,.24,breakingSea)*vWorld.y+min(1.,sea)*(c.b*.7+d.b*.65+b.b);
   vec3 blue=mix(vec3(.004,.064,.125),vec3(.011,.026,.067),dusk);
   vec3 body=blue+vec3(.008,.094,.084)*smoothstep(-.8,1.5,height);
   vec3 col=mix(body*(.32+.8*daylight),reflected*(.58+.42*daylight),fresnel);
+  // Backlit crests and blue-black troughs under heavy sky.
+  float flank=clamp(.46+dot(n.xz,vec2(-.73,.69))*.85+.07*vWorld.y,.0,1.);
+  vec3 deep=mix(vec3(.002,.012,.027),vec3(.024,.158,.185),flank*flank);
+  col=mix(col,deep+reflected*fresnel*.47,.82*breakingSea);
   float flecks=texture2D(lace,p*vec2(.13,.21)-vec2(.17*clock,0.)+b.rg*.14).r;
   float spray=.71*crest+.13*smoothstep(1.,1.95,chop)*smoothstep(20.,96.,range)+.73*a.a+.48*b.a+.29*c.a+.21*d.a+.48*(flecks-.5);
   float foam=whitecaps*smoothstep(.33,.85,spray)*(.44+.51*flecks);
   foam+=smoothstep(.41,.69,b.a+.63*c.a+.4*d.a)*.34*whitecaps;
-  col=mix(col,vec3(.8,.96,1.)*(.23+daylight*.73),clamp(foam,0.,1.));
+  // Keep the foam on compressed crests, with torn leeward streaks.
+  // Reuse the four slope samples. No extra water passes or particle emitters.
+  float torn=.36*a.a+.44*b.a+.33*c.a+.27*(flecks-.5);
+  float curl=smoothstep(.36,.88,crest*.73+ridge*.39+torn);
+  float streak=smoothstep(.29,.64,c.a*.78+b.b*.52+d.a*.39+torn*.51);
+  float wash=breakingSea*whitecaps*(curl*(.44+.56*flecks)+streak*.56);
+  foam=clamp(foam*(1.-.52*breakingSea)+wash,0.,1.);
+  col=mix(col,vec3(.80,.96,1.)*(.23+daylight*.73+.44*breakingSea),foam);
   vec3 halfVector=normalize(V+uSkySun);
   float spec=max(dot(n,halfVector),0.);
   float sparkle=pow(spec,1050.)*9.+pow(spec,115.)*.48;
@@ -90,6 +106,7 @@ export async function createScenery(scene, view, volume, wind, weather) {
   Object.assign(material.uniforms, {
     flightTiles: {value: new T.Vector4(...tileSizes)},
     breakTiling: {value: true},
+    breakingSea: {value: 0},
     shadeGrid,
     cut,
     dusk,
@@ -118,6 +135,7 @@ export async function createScenery(scene, view, volume, wind, weather) {
  uniform sampler2D waves;
  uniform vec4 flightTiles;
  uniform bool breakTiling;
+ uniform float breakingSea;
  ${APERIODIC_GLSL}
  vec4 tile(vec2 q,ivec2 cell,vec2 dx,vec2 dy){
   return textureGrad(waves,oceanAperiodicSampleUv(q,cell),dx,dy)-.5;
@@ -125,52 +143,37 @@ export async function createScenery(scene, view, volume, wind, weather) {
     ) + surface;
   sea.setEnvironment(view.environment);
   scene.add(sea.mesh);
-  let mode = 'auto',
-    state = 1;
   const controls = {foam: 1, glint: 1};
   return {
     controls,
     waves,
-    manual: false,
+    mode: 'auto',
+    heights,
     dispose() {
       sea.dispose();
       slopes.dispose();
     },
     setMode(name) {
-      mode = name;
-      this.manual = false;
+      this.mode = name;
     },
     height: field.height,
     update(camera, dt, instant) {
-      const w = weather.weightsByName;
-      const target =
-        mode === 'auto'
-          ? T.MathUtils.clamp((weather.wind - 1) / 11 + 0.47 * w.stormy + 0.29 * w.rainy + 0.19 * w.overcast, 0, 2)
-          : ['calm', 'rolling', 'rough'].indexOf(mode);
-      state = instant ? target : T.MathUtils.damp(state, target, 1.25, dt);
-      const lo = state < 1 ? OCEAN_PRESETS.calm : OCEAN_PRESETS.rolling;
-      const hi = state < 1 ? OCEAN_PRESETS.rolling : OCEAN_PRESETS.rough;
-      const mix = (k) => T.MathUtils.lerp(lo[k], hi[k], state < 1 ? state : state - 1);
-      if (!this.manual) {
-        waves.significantWaveHeight = mix('chop') * 1.875;
-        waves.swellHeight = Math.min(4, mix('swell') * 3.65);
-      }
-      heights.wind = instant
-        ? waves.significantWaveHeight
-        : T.MathUtils.damp(heights.wind, waves.significantWaveHeight, 3, dt);
-      heights.swell = instant ? waves.swellHeight : T.MathUtils.damp(heights.swell, waves.swellHeight, 3, dt);
+      const speed = view.environment.wind.speed;
+      seaTargets(this.mode, speed, waves);
+      advanceSea(heights, waves, dt, instant);
       const roughness = heights.wind / 1.875;
-      const crestLimit = 1 / Math.max(1, roughness * 0.95);
       sea.apply({
         swell: heights.swell,
         chop: roughness,
-        choppiness: mix('choppiness') * crestLimit,
-        whitecaps: mix('whitecaps') * controls.foam * Math.min(roughness * 2, 1),
+        choppiness: 0.58 + 0.15 * heights.breakers,
+        whitecaps: controls.foam * T.MathUtils.smoothstep(heights.wind, 0.26, 2.1),
         glint: controls.glint,
       });
       material.uniforms.breakTiling.value = waves.aperiodic;
-      // Wind speed is already included in the target height above.
-      sea.update(dt, 0, camera.position, weather.windHeading);
+      material.uniforms.breakingSea.value = heights.breakers;
+      // Use the weather adapter's wind directly for small-scale chop. Fixed
+      // sea states and manual heights deliberately bypass that multiplier.
+      sea.update(dt, this.mode === 'auto' ? undefined : 0, camera.position, weather.windHeading);
       field.sync(heights);
     },
   };

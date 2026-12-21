@@ -709,3 +709,11 @@ p {
 #sky #waveControls .row label {
   min-height: 26px;
 }
+
+#seaLive {
+  color: #b4ecf1;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  text-align: center;
+  padding-top: 7px;
+}
