@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby · Rustborn 14 · Collioure</title>
+    <title>Flyby · Rustborn 15 · Collioure</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -41,14 +41,15 @@
         ><time id="clock">17:33</time>
       </div>
       <nav>
-        <button id="mapKey" aria-label="Cloud and terrain map" title="Cloud and terrain map">
+        <button id="mistKey" aria-label="Toggle height fog">Mist</button
+        ><button id="mapKey" aria-label="Cloud and terrain map" title="Cloud and terrain map">
           <svg viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="9" />
             <circle cx="12" cy="12" r="5" />
             <path d="M12 12 19 5" />
             <circle cx="8" cy="9" r="1" />
           </svg></button
-        ><button id="weather">
+        ><button id="weather" aria-label="Weather and fog">
           <svg><use href="#cloud" /></svg><span id="label">Cumulus</span></button
         ><button id="camera" aria-label="Change camera">
           <svg><use href="#cam" /></svg></button
@@ -60,8 +61,35 @@
     <section class="hud" id="sky" hidden>
       <div class="tabs">
         <button class="selected" id="presets">Weather</button><button id="timeTab">Time</button
-        ><button id="optics">Light</button><button id="oceanTab">Ocean</button><button id="fxTab">FX</button
-        ><button id="dismiss" aria-label="Close weather">×</button>
+        ><button id="optics">Light</button><button id="oceanTab">Ocean</button><button id="fogTab">Fog</button
+        ><button id="fxTab">FX</button><button id="dismiss" aria-label="Close weather">×</button>
+      </div>
+      <div id="fogPanel" hidden>
+        <div class="grid" id="fogModes"><button>Off</button><button>Auto</button><button>Manual</button></div>
+        <p id="fogState"></p>
+        <div class="grid" id="fogPresets"></div>
+        <details id="fogEdit">
+          <summary>Tune the bank</summary>
+          <div id="fogSliders"></div>
+        </details>
+        <button id="dive">Fly through the mist</button>
+        <details id="fogLab">
+          <summary>Performance lab</summary>
+          <div class="grid" id="fogPaths">
+            <button>A · Stock</button><button>B · Layer</button><button>C · Banks</button>
+          </div>
+          <p id="fogStats"></p>
+          <div id="fogBench">
+            <div class="grid">
+              <button id="lockBench">Uncapped · L4</button><button id="paceBench">Auto · 30</button>
+            </div>
+            <p>Holds this view and runs all four modes twice. L4 locks quality. Auto targets 30 FPS.</p>
+            <label>Quick test<input id="quickBench" type="checkbox" /></label>
+            <div id="fogProgress"></div>
+            <button hidden id="stopBench">Stop</button>
+            <div id="fogResults"></div>
+          </div>
+        </details>
       </div>
       <div id="automation">
         <label>Auto time<input id="run-day" type="checkbox" /></label>
@@ -160,8 +188,9 @@
     <section class="hud" id="opts" hidden>
       <h3>Côte Vermeille</h3>
       <div class="grid">
-        <button id="bay">Collioure</button><button id="cape">Cap Béar</button><button id="ridge">Albères</button>
-        <button id="town">Old town</button><button id="woods">Treetops</button><button id="surf">Surf</button>
+        <button id="dawn">Dawn pass</button><button id="bay">Collioure</button><button id="cape">Cap Béar</button
+        ><button id="ridge">Albères</button> <button id="town">Old town</button><button id="woods">Treetops</button
+        ><button id="surf">Surf</button>
       </div>
       <p>Choose a starting point. Climb after the low passes. The radar shows land in green.</p>
       <h3>Flight settings</h3>
@@ -231,7 +260,8 @@
       <span id="load">1.0 G</span><span id="aoa">0° AoA</span><span id="climb">0 m/s</span>
     </div>
     <div class="hud" id="warning" hidden></div>
-    <button class="hud" id="level" title="Roll upright and recover speed">Recover</button>
+    <button class="hud" hidden id="takeOver">Take control</button
+    ><button class="hud" id="level" title="Roll upright and recover speed">Recover</button>
     <div class="hud" id="power">
       <b>THR</b><input type="range" min="0" max="100" value="65" id="throttle" aria-label="Throttle" /><strong id="pct"
         >65%</strong

@@ -45,9 +45,9 @@ export function flightBudget() {
     quiet = 0;
     warm = 1;
   }
-  function setMode(name) {
+  function setMode(name, index = preset[name]) {
     mode = name;
-    setLevel(preset[name]);
+    setLevel(index);
     reset();
   }
   setMode('auto');
@@ -97,7 +97,7 @@ export function flightBudget() {
     },
     // Wait for sustained headroom before adding work. Avoid bouncing between tiers
     // on a 60 Hz display where both 17 ms and 33 ms of GPU work appear as 30 FPS.
-    sample() {
+    sample(fog, locked = false) {
       if (sum < 1050 && count < times.length) return false;
       p90 = times.subarray(0, count).sort()[Math.ceil(count * 0.9) - 1];
       fps = (count * 1000) / sum;
@@ -105,6 +105,8 @@ export function flightBudget() {
       const slow = fps < 28.6 || late / count > 0.13;
       const fast = cap ? idle / count > 0.9 && late === 0 && fps > 29.5 : fps > 39 && p90 < 31;
       resetWindow();
+      if (locked) return false;
+      if (fog?.active === 'C' && fog.adapt(slow || (!cap && fps < 55), fast && (cap || fps > 58))) return false;
       if (mode !== 'auto') return false;
       if (warm > 0 && !urgent) {
         warm--;
