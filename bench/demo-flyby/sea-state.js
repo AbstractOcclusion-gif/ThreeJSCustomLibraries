@@ -7,6 +7,8 @@ export const CLEAR_WIND = 1.5;
 const REFERENCE_SPEED = 9;
 const WIND_SEA_AT_REFERENCE = 1.23;
 const SWELL_AT_REFERENCE = 1.9;
+const LIGHT_WIND_RIPPLES = 0.22;
+const LIGHT_WIND_SWELL = 0.64;
 const FIXED_SEAS = {
   calm: [0, 0],
   rolling: [1.5, 2.4],
@@ -19,11 +21,15 @@ export function seaTargets(mode, speed, waves) {
     [waves.significantWaveHeight, waves.swellHeight] = FIXED_SEAS[mode];
     return;
   }
-  // An artistic fetch assumption. At the original 9 m/s breeze the tested
-  // cumulus scene has the same energy as 05. A dead calm has none.
   const energy = (speed / REFERENCE_SPEED) ** 2;
-  waves.significantWaveHeight = Math.min(HEIGHT_LIMITS.significantWaveHeight, WIND_SEA_AT_REFERENCE * energy);
-  waves.swellHeight = Math.min(HEIGHT_LIMITS.swellHeight, SWELL_AT_REFERENCE * energy);
+  // A light breeze can coexist with swell from distant winds. Ease in
+  // from glass and taper the extra height to zero at the Cumulus breeze.
+  const residual = MathUtils.smoothstep(speed, 0, CLEAR_WIND) * Math.max(0, 1 - energy) ** 2;
+  waves.significantWaveHeight = Math.min(
+    HEIGHT_LIMITS.significantWaveHeight,
+    WIND_SEA_AT_REFERENCE * energy + LIGHT_WIND_RIPPLES * residual,
+  );
+  waves.swellHeight = Math.min(HEIGHT_LIMITS.swellHeight, SWELL_AT_REFERENCE * energy + LIGHT_WIND_SWELL * residual);
 }
 
 export function advanceSea(heights, waves, dt, instant) {
