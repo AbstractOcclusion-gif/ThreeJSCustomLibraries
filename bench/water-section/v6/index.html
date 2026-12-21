@@ -1,0 +1,90 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WaterKit • Hydraulic lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#08151e;color:#edfaf9;font:14px system-ui}main{max-width:1280px;margin:auto;padding:16px}
+header,nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:16px}h1{font-size:23px;margin:0;font-weight:600;letter-spacing:-.7px}small,b{font-size:11px;letter-spacing:1.6px;color:#75decf;text-transform:uppercase}
+button,select{font:inherit;color:inherit;border:1px solid #33515f;background:#152a36;border-radius:9px;padding:10px;cursor:pointer}button:hover,select:hover{border-color:#8ae8da}button.primary{background:#83ecce;color:#0a312c;font-weight:700}
+section{display:grid;grid-template-columns:1fr 268px;gap:14px}article,aside{min-width:0;background:#10222e;border:1px solid #28414e;border-radius:16px;overflow:hidden}canvas{display:block;width:100%;height:clamp(280px,62vh,720px);touch-action:none;cursor:crosshair}nav,aside{padding:14px}nav{justify-content:space-between}label{display:flex;justify-content:space-between;align-items:center;gap:6px;color:#bdd1da;font-size:13px}input{accent-color:#74dfc9;min-width:0}aside input{width:100%;margin:5px 0 11px}output{color:white;font-variant-numeric:tabular-nums}p{color:#aac0ce;font-size:13px;line-height:1.55;margin:9px 0}#metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;padding:14px;border-top:1px solid #28414e;font:12px system-ui;color:#a6bbc9}strong{display:block;color:#ddfff8;font:15px monospace;margin-top:4px}#msg{color:#ffd69a}hr{border:0;border-bottom:1px solid #28414e;margin:14px 0}
+@media(max-width:850px){section{grid-template-columns:1fr}canvas{height:min(65vw,58vh)}main{padding:8px}#metrics{grid-template-columns:repeat(3,1fr)}nav,aside{padding:10px}button,select{font-size:13px;padding:9px}#controls{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}}
+
+[hidden]{display:none!important}
+#bench{background:#234b4a;font-weight:600}
+#gateInfo label{justify-content:flex-start;font-size:14px;padding:8px 0}
+#gateInfo input{width:auto;margin:0}
+main.gates #labInfo,main.gates #labTools,main.gates #drill,main.gates #open,main.gates #scene{display:none}
+main.gates canvas{height:clamp(411px,64vh,640px)}
+.looks{display:grid;grid-template-columns:1fr 1fr;gap:9px 5px;margin:12px 0 17px}.looks label{justify-content:flex-start}.looks input{width:auto;margin:0}
+#metrics strong{font-size:13px}#metrics{overflow-wrap:anywhere}
+#rigRead{color:#ffdc95;font:13px monospace;line-height:1.55}
+#bodyPanel{padding:10px;border-radius:10px;background:#193340;margin-bottom:12px}
+#bodyPanel hr{display:none}
+main.guided #brush,main.guided #hint,main.guided .brushSize{display:none}
+main.guided #metrics{grid-template-columns:repeat(auto-fit,minmax(99px,1fr))}
+#overlayLabel{justify-content:flex-start;padding:8px 0}#hulls{width:auto;margin:0}main.gates #species{display:none}
+main.gates #perf{display:none}
+#perf{padding:9px 12px;font-variant-numeric:tabular-nums;font-size:13px;color:#99eadd}
+#report{line-height:1.55;color:#f7d79c;user-select:text}
+#report:not(:empty){margin-top:8px}
+@media(max-width:850px){select,button{min-height:42px;max-width:100%}header{margin-bottom:6px}h1{font-size:18px}nav,.row{gap:5px}input[type=range]{min-height:30px}#controls>*{min-width:0}}
+#stage{position:relative;isolation:isolate}
+#actorGL{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+#motionTools label{min-height:34px}
+#waterGL{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#overlay{position:relative;z-index:1}
+#backend{color:#ffda92;font-size:12px}
+#gpuTools{margin-bottom:6px;gap:14px}
+#gpuTools label,#optics label{min-height:34px}#optics{gap:6px 14px;border-block:1px solid #33515f;padding:4px 0;margin:6px 0}
+#suite{border-top:1px solid #33515f;margin-top:12px;padding-top:10px}
+#suiteResults{font:12px/1.6 monospace;overflow:auto;color:#e0f9f4;margin:6px 0}
+#suiteStatus{color:#ffda92}#suite p{margin:6px 0}#suite button:disabled{opacity:.45}
+#waterTouch{flex-wrap:wrap;padding:5px 0 8px;gap:15px}#waterTouch label{min-height:36px}
+</style>
+<main><div id="startup" role="status">Starting WaterKit… If this stays visible, open the downloaded file in Chrome with JavaScript enabled.</div>
+<script>
+window.addEventListener('error',function(event){
+ const box=document.getElementById('startup')
+ box.hidden=false;box.textContent='WaterKit error · '+event.message+' · line '+event.lineno
+})
+</script>
+<header><div><small>Wormer &nbsp; / &nbsp; WaterKit V6.6j</small><h1>Wormer swim lab</h1></div>
+<div class="row"><select id="bench" aria-label="Lab"><option value="water">Water lab</option><option value="gates">Depth challenge</option></select><select id="scene" aria-label="Experiment"><option value="creature">Creature pool</option><option value="beam">Free rotation · ballast beam</option><option value="links">Articulated · seven links</option><option value="snail">Snail · pressure plug</option><option value="bodies">Buoyancy · two drums</option><option value="falls">Cascade · plunge pool</option><option value="cave">01 · Hanging reservoir</option><option value="dam">02 · Dam break</option><option value="vessels">03 · Communicating vessels</option><option value="tank">04 · Closed tank</option></select><button id="reset">↺ Reset</button></div></header>
+<section><article><nav><div class="row"><select aria-label="Creature" id="species"><option>Caterpillar</option><option>Worm</option><option>Snail study</option><option>Slug</option></select><button id="drill" class="primary">Drill</button><button id="open">Open tunnel</button><button id="play">▶ Run</button><button id="step">Step</button></div>
+<div class="row" id="labTools"><select id="camera" aria-label="View"><option value="volume">Volume · 3D</option><option value="perspective">V6.2 projection</option><option value="side">Side</option><option value="section">Particles + velocity</option><option value="pressure">Pressure · 0–40 kPa</option></select><select id="quality" aria-label="Depth quality"><option value="8">Full · 8 slices</option><option value="16">Full · 16 slices</option></select><label><input id="wire" type="checkbox"> Mesh</label></div></nav>
+<div id="stage"><canvas id="overlay"></canvas><canvas id="waterGL" hidden></canvas><canvas id="actorGL" hidden></canvas></div><div id="perf"><div id="waterTouch" class="row"><label><input id="ripples" type="checkbox" checked> Surface ripples</label><label><input id="surfaceSmooth" type="checkbox" checked> Smooth normals</label><label><input id="waves" type="checkbox" checked> Surface waves</label><label><input id="tapWater" type="checkbox"> Tap water instead of drag / dig</label></div><div class="row"><label><input id="thread" type="checkbox" checked> Worker · resets scene</label><label><input id="sleep" type="checkbox" checked> Sleep</label><span id="sleepInfo"></span></div>
+<div id="motionTools" class="row"><label><input id="smooth" type="checkbox" checked> Interpolate</label><label id="actorSwitch"><input id="actorGPU" type="checkbox" checked> GPU creature</label><span id="motionInfo"></span></div>
+<div id="optics" class="row"><label><input id="adaptive" type="checkbox" checked> Adaptive resolution</label><label><input id="clearWater" type="checkbox" checked> Transparency</label><label><input id="reflections" type="checkbox" checked> Reflections</label><label><input id="shafts" type="checkbox" checked> Light shafts</label><label id="combineSwitch"><input id="combine" type="checkbox" checked> Combine creature</label></div>
+<div id="gpuTools" class="row"><label><input id="gpu" type="checkbox" checked>WebGL2</label><label><input id="temporal" type="checkbox" checked>Temporal reconstruction</label><strong id="backend"></strong></div><div class="row"><select id="profile" aria-label="Render profile"><option value="auto">Auto · mobile base</option><option value="eco">Eco · 4 slices</option><option value="mobile">Mobile · 6 slices</option><option value="full">Full</option></select>
+<button id="test">Test 10 s</button><span id="hud"></span></div><div class="row" style="margin-top:8px"><span>Reset &amp; test dam</span><button id="tablet" class="primary">Tablet · 60×40 · 96 Hz</button><button id="reference">Reference · 75×50 · 120 Hz</button></div><div id="report"></div><div id="suite"><b>Mobile benchmark</b>
+<p>Resets scenes and uses Mobile at 0.70× with your effect switches. Keep the tab visible and orientation fixed.</p>
+<div class="row"><button id="quickRun" class="primary">Run 1 min</button><button id="longRun">Sustained · 5 min</button><button id="stopRun" hidden>Stop</button><button id="exportRun" disabled>Save JSON</button></div>
+<p id="suiteStatus"></p><pre id="suiteResults"></pre></div></div><div id="metrics"></div></article>
+<aside id="gateInfo" hidden><b>Two gates</b><p>Water travels left to right. The first gate opens at the front. Offset the second to make water cross to the rear.</p>
+<label><input id="offset" type="checkbox" checked>Offset second gate</label><label><input id="cross" type="checkbox" checked>Allow sideways flow</label>
+<label><input id="sideGate" type="checkbox">Side view</label>
+<hr><b>Try an impossible route</b><p>Turn off sideways flow and press Run. Which models still deliver water? Align the gates to restore a path. Changing either physics switch resets all three runs.</p>
+<p>Orange marks blocked faces. Half-tone orange is the averaged opening. Arrival requires 1 litre at the outlet plane. Across centre counts both directions.</p>
+<p>Closed cellular experiment · 60 Hz. The water lab uses PIC/FLIP.</p></aside>
+<aside id="labInfo"><div id="bodyPanel" hidden><b id="rigName"></b><label id="overlayLabel"><input type="checkbox" id="hulls"> Show physical hulls</label><p id="rigHint"></p><div id="rigSliders"></div><p id="rigRead"></p><hr></div><b>Volume effects</b>
+<div class="looks"><label><input id="air" type="checkbox" checked>Spray + air</label><label><input id="streaks" type="checkbox" checked>Flow trails</label><label><input id="wetness" type="checkbox" checked>Wet rock</label><label><input id="froth" type="checkbox" checked>Foam</label></div>
+<b>Experiment</b><p id="hint"></p><div class="row"><select id="brush" aria-label="Brush"><option value="dig">Dig</option><option value="plug">Grow plug</option><option value="fill">Dry fill</option></select><select id="cell" aria-label="Grid resolution"><option value=".2">60 × 40</option><option value=".16" selected>75 × 50</option><option value=".125">96 × 64</option></select></div><p id="msg"></p><div id="controls"></div>
+<hr><b>Field notes</b><p>Depth angle, elevation and front cut apply to Volume. Visual m³ estimates rendered occupancy. Pressure runs from blue to gold. Terrain editing is available outside the body tests. Drill uses the brush radius. Tap Grow plug near a wet floor to push water aside. Dry fill rejects water. In diagnostic views orange squares mark ambiguous cells in mesh view. Grid changes reset the scene.</p><p>Mint ring · spring<br>Amber ring · drain<br>All outer walls are closed.</p></aside></section></main>
+<script type="module" src="./main.mjs"></script></html>
+<!--
+Three.js r180
+Copyright © 2010-2025 Three.js Authors
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->

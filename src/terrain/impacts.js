@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {Body, Box, Material, Sphere, Vec3, World} from 'cannon-es';
 import {TERRAIN_LAYERS} from './terrain-rules.js';
+import {CONTACT_SURFACES,TERRAIN_CONTACT} from '../core/contact-deformation.js';
 import {createSurroundCollider, createTerrainCollider} from './colliders.js';
 
 const STEP = 1 / 120;
@@ -8,33 +9,18 @@ const STEP = 1 / 120;
 // On lying snow, load and impactLoad replace them: the share of the packable snow depth pressed out (field.compactSnow).
 // rimShare is the share of the displaced soil pushed up around the mark. Bare ground is 'mud'; where the field has
 // sand, the contact blends toward 'sand' by the sand weight.
-export const CONTACT_SURFACES = Object.freeze({
-  mud: {print: 0.06, impact: 0.29, rimShare: 0.35, chip: {color: 0x59412d, bounce: 0, groundMotion: {stick: true}}},
-  sand: {
-    print: 0.09,
-    impact: 0.24,
-    rimShare: 0.6,
-    chip: {color: 0xcdb78d, bounce: 0, groundMotion: {slope: 0.1, drag: 8, spin: 0.45}},
-  },
-  snow: {
-    print: 0.12,
-    impact: 0.45,
-    load: 0.7,
-    impactLoad: 1,
-    chip: {color: 0xd9e4e9, bounce: 0.12, groundMotion: {slope: 0.1, drag: 8, spin: 0.45}},
-  },
-});
+export {CONTACT_SURFACES};
 
 // Ground contact: an impact is a speed change over impactSpeed m/s, at most once per cooldown s; rolling prints are stamped
 // every printSpacing m and joined to the last print within joinDistance m. Dig radius (m) and print depth share per contact.
 const CONTACT = Object.freeze({
-  impactSpeed: 2.7,
-  cooldown: 0.24,
-  printSpacing: 0.24,
+  impactSpeed: TERRAIN_CONTACT.impactSpeed,
+  cooldown: TERRAIN_CONTACT.cooldown,
+  printSpacing: TERRAIN_CONTACT.printSpacing,
   joinDistance: 1.1,
   rollingStrength: 0.8,
   radius: {impact: 1.3, box: 0.85, sphere: 0.65},
-  printDepthShare: 0.36,
+  printDepthShare: TERRAIN_CONTACT.printDepthShare,
   sandChipShare: 0.5,
 }); // sand weight from which an impact throws sand chips instead of the base ground's
 // Radius (m) of the mark a body leaves in the track mask. The default is the narrow rut it presses into snow or mud.

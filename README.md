@@ -18,6 +18,7 @@ When adding a tweak, put its control in the module panel and pass scene settings
 | Grass and plants | `bench/vegetation/controls.js` | Vegetation (grass, planting, contact). The All tools demo shares Grass. |
 | Leaved Trees | `bench/trees/controls.js` | Vegetation trees and bushes, and Boundaries hedges |
 | Inland water | `bench/water/controls.js` | Channel, Pond and the All tools demo. Wind, freeze, and dive-height controls follow the capabilities supplied by the scene. |
+| Water section | `bench/water-section/controls.js` | Water section page: what is poured and drained, and the simulation's readings. The water's look, splash and spray use the Inland water and Particles panels. |
 | Ocean | `bench/ocean/controls.js` | Ocean page and Ocean coast demo: sea state, look, reflections, underwater optics, presets |
 | Boat, block, coast | `bench/demo-ocean/controls.js`, `bench/demo-ocean/trail-controls.js` | Ocean coast demo, around the shared ocean panels |
 | Particles and spray | `bench/particles/controls.js` | Particles. Pond and the two demos share the spray controls. |
@@ -126,12 +127,13 @@ The repeating field stores signed distance, ambient exposure and two baked sun d
 
 | Module | Entry | Bench | Status |
 | --- | --- | --- | --- |
-| core (environment contract, lighting hook, sky, hash, value noise, fixed step, presets, validation) | `three-kit/core` | — | ✓ |
+| core (environment contract, lighting hook, sky, hash, value noise, triplanar GLSL, fixed step, presets, validation) | `three-kit/core` | — | ✓ |
 | stage (basic sky, sun, ambient, ground and environment for standalone use) | `three-kit/stage` | every module page | ✓ |
 | weather & sky (sim + Three adapter + dev panel; height fog banks, cloud shadows, sun rays through cloud, rainbow, wind streaks and debris, fly-through clouds, rain curtains, rain on the lens) | `three-kit/weather`, `/weather/three`, `/weather/dev-panel`, `/weather/cumulus` | `bench/weather/`, `bench/cumulus/` | ✓ |
 | particles (puffs, chips, prefabs, wind streaks; water spray: sheets, sprites, droplets, impact splash, depth binding, precipitation) | `three-kit/particles`, `/particles/water` | `bench/particles/` | ✓ |
 | fire (ignition, heat spread, fuel; flames from a small 2D fluid solver) | `three-kit/fire`, `/fire/visual` | `bench/fire/` | ✓ |
 | water (channel and pond surfaces, waves, ripples, flow bake, foam layer, freezing and ice; ocean surface) | `three-kit/water` | `bench/water/`, `bench/pond/`, `bench/ocean/` | ✓ |
+| water section (water as volumes in a side-on section: basins, spills with their falling water, a volume ledger; pure simulation) | `three-kit/water-section` | `bench/water-section/` | batch 1 |
 | flocking (instanced fish and schooling) | `three-kit/flocking` | `bench/flocking/` | ✓ |
 | weathered surfaces (wetness, runoff streaks, snow, puddles, rain rings, tracks, albedo anti-tiling) | `three-kit/surface` | `bench/terrain/` | ✓ |
 | terrain (relief recipes, biomes, stitched worlds with water, camera-centred LOD rings, deformable field with 3D snow, terrain-driven texture layers, CC0 texture catalogue, footprints; Cannon colliders and the contacts tool in its own entry) | `three-kit/terrain`, `/terrain/textures`, `/terrain/physics` | `bench/terrain/` | ✓ |
@@ -158,6 +160,7 @@ everything in the last column is optional and has a calm, clear-noon default.
 | `particles/water` | — | three, passed in as `THREE` (motes and the spray pump import it) | `environment` (`spray.setEnvironment`, `precipitation.update`), `assets` |
 | `fire` | — | none | `environment` (option or `setEnvironment`): wind pushes the spread |
 | `water` | `particles/water` spray pump (the boat) | three | `sky` hook, `environment` (`ocean.setEnvironment`, `proceduralSky().setEnvironment`) |
+| `water-section` | — | none (pure simulation) | — |
 | `flocking` | — | three | `modelsUrl` / `models`, `surfaceHeight` / `floorHeight` callbacks |
 | `surface` | — | three | — |
 | `terrain` | `surface` | three (`/terrain/physics`: cannon-es) | `lighting` hook (coast), water `shoreBinding` |

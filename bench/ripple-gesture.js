@@ -18,7 +18,7 @@ export function bindRippleGesture(canvas, controls, pick, stamp, {spacing = .45,
   controls.enabled = false;
   canvas.setPointerCapture(pointer);
   event.stopImmediatePropagation();
-  last = {x: hit.x, z: hit.z};
+  last = {x: hit.x, z: hit.z, ...(Number.isFinite(hit.y)?{y:hit.y}:{})};
   next = elapsed + interval;
   stamp(last, 1);
  }
@@ -26,9 +26,9 @@ export function bindRippleGesture(canvas, controls, pick, stamp, {spacing = .45,
   if (event.pointerId !== pointer) return;
   const hit = pick(event);
   if (!hit) { release(event); return; }
-  const distance = Math.hypot(hit.x - last.x, hit.z - last.z);
+  const distance = Math.hypot(hit.x - last.x, hit.z - last.z, Number.isFinite(hit.y)&&Number.isFinite(last.y)?hit.y-last.y:0);
   if (distance < spacing) return;
-  last = {x: hit.x, z: hit.z};
+  last = {x: hit.x, z: hit.z, ...(Number.isFinite(hit.y)?{y:hit.y}:{})};
   next = elapsed + interval;
   stamp(last, Math.min(1, distance / (2 * spacing)));
  }

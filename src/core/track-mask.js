@@ -36,7 +36,7 @@ export function createTrackMask({origin = [-32, -32], size = [64, 64], resolutio
       if (column < 0 || row < 0 || column >= resolution || row >= resolution) return 0;
       return data[(row * resolution + column) * stride] / BYTE;
     },
-    stamp(from, to, radius, strength = 1) {
+    stamp(from, to, radius, strength = 1, accept = null) {
       if (
         ![from.x, from.z, to.x, to.z, radius, strength].every(Number.isFinite) ||
         radius <= 0 ||
@@ -45,6 +45,7 @@ export function createTrackMask({origin = [-32, -32], size = [64, 64], resolutio
       ) {
         throw Error('Track stamps need finite endpoints, a positive radius and strength from zero to one');
       }
+      if (accept!==null&&typeof accept!=='function') throw Error('Track accept must be a function');
       const dx = to.x - from.x,
         dz = to.z - from.z,
         lengthSquared = dx * dx + dz * dz;
@@ -60,6 +61,7 @@ export function createTrackMask({origin = [-32, -32], size = [64, 64], resolutio
         for (let x = minX; x <= maxX; x++) {
           const px = bounds.x + (x + 0.5) * cellX - from.x,
             pz = bounds.y + (z + 0.5) * cellZ - from.z;
+          if(accept&&!accept(px+from.x,pz+from.z))continue;
           const t = lengthSquared === 0 ? 0 : THREE.MathUtils.clamp((px * dx + pz * dz) / lengthSquared, 0, 1);
           const distance = Math.hypot(px - t * dx, pz - t * dz);
           const coverage = 1 - THREE.MathUtils.smoothstep(distance, radius * 0.55, radius);
