@@ -60,6 +60,7 @@ export function validateWorldDocument(doc) {
   for(const b of list(doc.boundaries,WORLD_LIMITS.parts,'boundaries')){claim(b);if(!['source','sink'].includes(b.kind)||!byId.has(b.target)||byId.get(b.target).kind==='sea')fail('Invalid source/sink target');range(b.rate,0,100,'Flow rate');range(b.open,0,1,'Opening');if(b.supply!==undefined){if(b.kind!=='source')fail('Only a source has a supply');range(b.supply,0,1e6,'Supply');}}
   if(doc.waterBackend==='experimental-fluid'){
     if(doc.water.some(w=>w.kind!=='basin'||w.ice?.frozen)||doc.links.length)fail('Experimental fluid currently supports finite ponds only');
+    if(doc.boundaries.some(b=>b.supply!==undefined))fail('Finite source supply requires the water section solver');
     const anchors=doc.fluidAnchors??{};if(!anchors||typeof anchors!=='object'||Array.isArray(anchors))fail('Invalid fluid anchors');
     if(doc.fluidRest!==undefined&&!['legacy','refined-rest'].includes(doc.fluidRest))fail('Unknown fluid rest policy');
     for(const b of doc.boundaries){const a=Object.hasOwn(anchors,b.id)?anchors[b.id]:null;if(!a)fail('Explicit fluid source/drain coordinates required: '+b.id);range(a.x,left,right,'Fluid anchor x');range(a.y,bottom,top,'Fluid anchor y');range(a.radius,s.cell/2,3,'Fluid anchor radius');}

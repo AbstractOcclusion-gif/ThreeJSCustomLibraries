@@ -31,7 +31,7 @@ for(const scene of ['tank','falls','feed']){
 // Compare with a solver-only replay at identical gravity.
 const a=experiment('falls'),b=experiment('falls')
 for(let i=0;i<240;i++){
- a.step();b.domain.step(); 
+ a.step();b.domain.step();
 }
 assert.deepEqual(a.f.particles,b.f.particles)
 console.log('Liquid particle positions and velocities match the solver-only run')

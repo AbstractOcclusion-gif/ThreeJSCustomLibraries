@@ -90,6 +90,12 @@ Register a standard or physical material with `view.addCloudShadowReceiver(mater
 
 Three weather effects are drawn by the weather's own final draw, `view.render()`, and are off by default. `sky.flyThrough` marches the cloud layer per pixel so the camera can climb to it, cross it and look down on it (`sky.insideVisibility` and `sky.insideSunlight` set the look with the camera inside a cloud); the sky dome then shows a capture without the cloud layer, while lighting and reflections keep the clouds. `appearance.rainCurtains` hangs rain or snow under the cloud cells it falls from (`appearance.rainCurtainVisibility`). `appearance.lensRain` puts drops on the lens while it rains (`appearance.lensRainAmount`). A host that draws the scene itself instead of calling `view.render()` gets none of the three.
 
+### World Creator
+
+Open [World Creator](bench/world-creator/) to author and explore a side view of the world. The editor starts with authored basins. Choose a **Water experiment** and a **Water solver**, then press **Simulate** to inspect the volume balance. Rain and solver choices stay in the session. **Fluid cave** and the flow presets use the experimental WaterKit V6 solver with their own controls. Switching courses leaves the original document available through Undo.
+
+Run `npm run build:world-creator` to create `dist/world-creator-offline/World-Creator.html`. Offline builds belong in `dist/`. The older V6.9O tablet snapshot remains available at commit `e4325a6`.
+
 ### Flyby
 
 Open [Demo · Flyby](bench/demo-flyby/) for free flight over the ocean. Press Fly and use the stick or arrow keys. Drag to orbit. The 120 Hz flight model supports rolls, loops, stalls and recovery. The surface stops the flight on contact.
@@ -133,6 +139,8 @@ The repeating field stores signed distance, ambient exposure and two baked sun d
 | particles (puffs, chips, prefabs, wind streaks; water spray: sheets, sprites, droplets, impact splash, depth binding, precipitation) | `three-kit/particles`, `/particles/water` | `bench/particles/` | ✓ |
 | fire (ignition, heat spread, fuel; flames from a small 2D fluid solver) | `three-kit/fire`, `/fire/visual` | `bench/fire/` | ✓ |
 | water (channel and pond surfaces, waves, ripples, flow bake, foam layer, freezing and ice; ocean surface) | `three-kit/water` | `bench/water/`, `bench/pond/`, `bench/ocean/` | ✓ |
+| WorldKit (world documents, simulation and Three.js presentation) | `three-kit/worldkit`, `/worldkit/three` | `bench/world-creator/` | V6 fluid optional |
+| sound (streaming music, positional emitters and mixing) | `three-kit/sound`, `/sound/three` | `bench/sound/` | ✓ |
 | water section (water as volumes in a side-on section: basins, spills with their falling water, a volume ledger; pure simulation) | `three-kit/water-section` | `bench/water-section/` | batch 1 |
 | flocking (instanced fish and schooling) | `three-kit/flocking` | `bench/flocking/` | ✓ |
 | weathered surfaces (wetness, runoff streaks, snow, puddles, rain rings, tracks, albedo anti-tiling) | `three-kit/surface` | `bench/terrain/` | ✓ |

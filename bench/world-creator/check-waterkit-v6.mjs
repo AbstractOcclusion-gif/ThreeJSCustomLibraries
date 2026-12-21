@@ -114,7 +114,7 @@ for(const count of [1,3]){
    jump=Math.max(jump,Math.abs(change))
    prev=q.level
   }
- 
+
  }
  console.log({lost,hits,prev,jump,balance:test.balance,volume:jet.volume})
  assert.equal(lost,0)

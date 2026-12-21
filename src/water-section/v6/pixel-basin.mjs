@@ -377,4 +377,3 @@ export function poolSpans(surface,domain,soil){
   }}
  }).sort((a,b)=>(b.x[1]-b.x[0])-(a.x[1]-a.x[0]))
 }
-

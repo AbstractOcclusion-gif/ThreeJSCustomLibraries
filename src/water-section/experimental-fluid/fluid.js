@@ -45,4 +45,3 @@ export class Fluid {
     this.maxDivergence=0;for(let y=1;y<M-1;y++)for(let x=1;x<N-1;x++){let k=y*N+x;if(kind[k]===1)this.maxDivergence=Math.max(this.maxDivergence,Math.abs(u[y*U+x+1]-u[y*U+x]+v[k+N]-v[k]));}
   }
 }
-

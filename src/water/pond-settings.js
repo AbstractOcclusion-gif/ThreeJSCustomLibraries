@@ -20,4 +20,3 @@ export function createBenchPondSettings() {
     shadowStrength: .7, shaftSoftness: 4, shadowEvery: 2,
   };
 }
-

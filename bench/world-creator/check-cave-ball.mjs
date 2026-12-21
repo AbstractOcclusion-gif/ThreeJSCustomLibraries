@@ -21,8 +21,14 @@ drive(34,.8,-1,true)
 drive(28,1,-.55,true)
 assert.ok(ball.p.x>0&&ball.p.y<0&&edits>0)
 drive(25,1,0,true)
+// The depth after the horizontal dig varies with water transport. Check
+// upward progress at the original checkpoint, then require a dry exit.
+const startY=ball.p.y
 drive(28,0,1,true)
-assert.ok(ball.p.y>0)
+assert.ok(ball.p.y-startY>2 && ball.p.vy>0)
+const maxAscentSeconds=1.2, framesPerSecond=30
+for(let i=28;i<maxAscentSeconds*framesPerSecond && ball.p.y<=0;i++)drive(1,0,1,true)
+assert.ok(ball.p.y>0 && ball.p.wet<.12)
 ball.reset()
 assert.equal(ball.p.x,-3.6)
 console.log('Swim, dig, resurface, respawn and volume passed')

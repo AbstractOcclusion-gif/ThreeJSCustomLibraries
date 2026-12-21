@@ -154,4 +154,3 @@ export function createBedProfile(soil, top = soil.origin[1] + soil.size[1] * soi
     },
   };
 }
-

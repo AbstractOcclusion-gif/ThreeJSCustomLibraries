@@ -25,15 +25,36 @@ const fluidPerf=waterPerformance(view,report,()=>attempt(()=>{
 function report(message=''){$('error').textContent=message;$('error').hidden=!message;}
 function setTraversing(value){if(value===traversing)return;if(value){view.startTraversal();traversing=true;$('workspace').classList.add('hide-inspector');setPlaying(true);}else{view.stopTraversal();traversing=false;$('workspace').classList.remove('hide-inspector');setPlaying(false);}$('traverse').textContent=traversing?'Exit explore':'Explore';$('traverse').classList.toggle('active',traversing);$('hint').textContent=traversing?'Arrows / stick: move and swim · Space / Jump · E / Dig: carve · R: respawn':'Tap the cross-section to edit · pan and zoom with the controls.';}
 function setPlaying(value){rippleGesture?.cancel();interaction?.cancel();playing=value;$('play').textContent=playing?'Pause':'Simulate';$('play').classList.toggle('active',playing);fixed.reset();}
-function rebuild(next){rippleGesture?.cancel();interaction?.cancel();const candidate=createWorldRuntime(next,{storePassages:waterSolver!=='legacy',derivePools:waterSolver==='pools'});if(candidate.weather)candidate.weather.rain=rainRate();view.replace(candidate,next);setTraversing(false);runtime=candidate;doc=next;setPlaying(false);report();fluidPerf.attach(runtime,doc);}
+function rebuild(next){
+  rippleGesture?.cancel();
+  interaction?.cancel();
+  const candidate=createWorldRuntime(next,{
+    storePassages:waterSolver!=='legacy',
+    derivePools:waterSolver==='pools',
+  });
+  if(candidate.weather)candidate.weather.rain=rainRate();
+  view.replace(candidate,next);
+  setTraversing(false);
+  runtime=candidate;
+  doc=next;
+  setPlaying(false);
+  report();
+  fluidPerf.attach(runtime,doc);
+}
 function syncLook(){const a=resolveWorldAppearance(doc.appearance);for(const key of ['theme','density','depth'])$(key).value=a[key];for(const key of ['foreground','textures'])$(key).checked=a[key];}
 function syncEnvironment(){const a=resolveWorldEnvironment(doc.environment);$('physical-surface').value=a.surface;$('wind-speed').value=a.windSpeed;$('wind-heading').value=a.windHeading;}
 for(const [id,s] of Object.entries(WORLD_SURFACES))$('physical-surface').add(new Option(s.label,id));
-function updateButtons(){syncLook();syncEnvironment();$('undo').disabled=!history.length;$('redo').disabled=!future.length;const exp=!!runtime?.experimentalFluid;$('fluid-tools').hidden=!exp;
- $('water-solver').disabled=exp;
- $('rain').disabled=exp;
- $('water-experiment').value=Object.hasOwn(WATER_EXPERIMENTS,doc.id)?doc.id:'';
- $('traverse').disabled=exp;$('water-quality').disabled=exp;$('ripple-mode').disabled=exp;syncFluidButtons();}
+function updateButtons(){
+  syncLook();
+  syncEnvironment();
+  $('undo').disabled=!history.length;
+  $('redo').disabled=!future.length;
+  const exp=!!runtime.experimentalFluid;
+  $('fluid-tools').hidden=!exp;
+  for(const id of ['water-solver','rain','traverse','water-quality','ripple-mode'])$(id).disabled=exp;
+  $('water-experiment').value=Object.hasOwn(WATER_EXPERIMENTS,doc.id)?doc.id:'';
+  syncFluidButtons();
+}
 function syncFluidButtons(){for(const [id,b] of [['fluid-source','spring'],['fluid-drain','drain']]){const v=runtime?.experimentalFluid?.domain.boundaries.get(b);$(id).disabled=!v;$(id).textContent=(b==='spring'?'Spring':'Drain')+' '+(v?.enabled?'on':'off');}const course=doc.id==='fluid-cave-course'&&!!runtime?.experimentalFluid;$('fluid-open').disabled=!course;$('fluid-skylight').disabled=!course;}
 function commit(next){const previous=doc;rebuild(next);history.push(previous);if(history.length>HISTORY_LIMIT)history.shift();future.length=0;editor.refresh();updateButtons();}
 const editor=createEditor({getDoc:()=>doc,commit,registry:view.library,report,onSelection:view.selectAsset});
@@ -103,7 +124,19 @@ startFrameLoop(view.renderer,(dt,now)=>{
   if(playing)fixed.advance(dt,step=>{runtime.step(step);if(traversing)view.stepTraversal(step);});
   if(traversing)view.flushTerrainContacts();
   fluidPerf.frame();view.render(dt);
-  if(now-readAt>200){readAt=now;flowPanel(runtime,doc);const l=runtime.water.ledger;$('status').textContent=(traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT')+' · Stored '+l.stored.toFixed(3)+' m³'+(runtime.experimentalFluid?' · V6.9P3b · '+runtime.experimentalFluid.fluid.particles.length+' particles':' · Cavities '+l.cavities.toFixed(3)+' m³')+' · In '+l.input.toFixed(3)+' · Out '+l.output.toFixed(3)+' · Error '+(l.balance*1e6).toFixed(3)+' mL'+(traversing?' · '+(view.surfaceReading()??''):'')+' · Ripples '+view.activeRipples+' · Tracks '+runtime.getSurfaceContactStats().stamps+(view.iceReading()?' · '+view.iceReading():'');}
+  if(now-readAt>200){
+    readAt=now;
+    flowPanel(runtime,doc);
+    const l=runtime.water.ledger;
+    $('status').textContent=[
+      traversing?(playing?'EXPLORING':'PAUSED'):playing?'SIMULATING':'EDIT',
+      'Stored '+l.stored.toFixed(3)+' m³',
+      runtime.experimentalFluid?'V6.9P3b · '+runtime.experimentalFluid.fluid.particles.length+' particles':'Cavities '+l.cavities.toFixed(3)+' m³',
+      'In '+l.input.toFixed(3),'Out '+l.output.toFixed(3),'Error '+(l.balance*1e6).toFixed(3)+' mL',
+      traversing&&view.surfaceReading(),
+      'Ripples '+view.activeRipples,'Tracks '+runtime.getSurfaceContactStats().stamps,view.iceReading()
+    ].filter(Boolean).join(' · ');
+  }
 });
 document.body.dataset.ready='true';
 onLeave(()=>{fluidPerf.close();rippleGesture.dispose();interaction.dispose();view.renderer.setAnimationLoop(null);view.dispose();});

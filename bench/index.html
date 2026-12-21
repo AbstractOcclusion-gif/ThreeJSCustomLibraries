@@ -99,7 +99,15 @@ else {
   const last = readWorkspace();
   if (last.open && last.demo) load(last.demo, false);
 }
-// Entries with data-scene open an app served from private-assets/ (never deployed): show them only when it answers.
-for (const a of links.filter(a => a.dataset.scene)) fetch(import.meta.env.BASE_URL + 'webaquarium/' + a.dataset.scene.split('?')[0], {method: 'HEAD'}).then(r => { if (!r.ok || !(r.headers.get('content-type') || '').includes('html')) a.remove(); }).catch(() => a.remove());
+// Private scenes are only staged on the development server.
+for (const a of links.filter(a => a.dataset.scene)) {
+  if (!import.meta.env.DEV) {
+    a.remove();
+    continue;
+  }
+  fetch(import.meta.env.BASE_URL + 'webaquarium/' + a.dataset.scene.split('?')[0], {method: 'HEAD'})
+    .then(r => { if (!r.ok || !(r.headers.get('content-type') || '').includes('html')) a.remove(); })
+    .catch(() => a.remove());
+}
 </script>
 </body></html>
