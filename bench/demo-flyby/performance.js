@@ -107,7 +107,7 @@ export function flightBudget() {
       resetWindow();
       if (locked) return false;
       if (
-        (fog?.active === 'C' || fog?.active === 'D') &&
+        (fog?.active === 'C' || fog?.active === 'D' || (fog?.active === 'E' && fog.zones.zoneSteps.value > 0)) &&
         fog.adapt(slow || (!cap && fps < 55), fast && (cap || fps > 58))
       )
         return false;
@@ -126,6 +126,36 @@ export function flightBudget() {
         return true;
       }
       return false;
+    },
+  };
+}
+
+// Both canvas dimensions clear the drawing buffer when assigned. Events,
+// quality changes and completed lab legs can all occur after the last draw.
+// Coalesce them and apply only when we are about to render another frame.
+export function flightViewport(renderer, camera, budget, reset) {
+  let pending = true,
+    width = 0,
+    height = 0,
+    ratio = 0;
+  return {
+    request() {
+      pending = true;
+    },
+    begin(w, h, dpr) {
+      if (!pending || w <= 0 || h <= 0) return;
+      pending = false;
+      const scale = Math.min(dpr, 1.4, Math.sqrt(budget.tier.pixels / (w * h)));
+      if (w === width && h === height && ratio === scale) return;
+      width = w;
+      height = h;
+      ratio = scale;
+      renderer.setDrawingBufferSize(w, h, scale);
+      renderer.domElement.style.width = w + 'px';
+      renderer.domElement.style.height = h + 'px';
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      reset();
     },
   };
 }

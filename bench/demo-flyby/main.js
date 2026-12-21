@@ -7,7 +7,7 @@ import {sunlight} from './light.js';
 import {makeWeather} from './weather.js';
 import {bindAudio} from './audio-panel.js';
 import {bindWavePanel} from './wave-panel.js';
-import {flightBudget} from './performance.js';
+import {flightBudget, flightViewport} from './performance.js';
 import {createFlightPost} from './post.js';
 import {bindPostPanel} from './post-panel.js';
 import {Biplane, STEP} from './physics.mjs';
@@ -83,7 +83,7 @@ async function start() {
   for (const mesh of nearWeather) foreground.add(mesh);
   const wind = view.sky.cloudUniforms.uCloudOffset.value;
   const rays = sunlight(renderer, view, volume);
-  const banks = createFog(view, volume, wind);
+  const banks = createFog(view, volume, wind, weather);
   const scenery = await createScenery(scene, view, volume, wind, weather, banks);
   const post = createFlightPost(renderer);
   const fx = bindPostPanel(post);
@@ -253,17 +253,12 @@ async function start() {
     ['Nose', 0, 0.0],
     ['Fly-by', 2.62, 0.06],
   ];
-  function resize() {
-    const budget = volume.budget.tier.pixels;
-    const ratio = Math.min(devicePixelRatio, 1.4, Math.sqrt(budget / (innerWidth * innerHeight)));
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(innerWidth, innerHeight);
-    camera.aspect = innerWidth / innerHeight;
-    camera.updateProjectionMatrix();
+  const viewport = flightViewport(renderer, camera, budget, () => {
     volume.resetHistory();
-  }
-  addEventListener('resize', resize);
-  resize();
+    rays.reset();
+  });
+  const resize = viewport.request;
+  addEventListener('resize', resize, {signal});
   function power(value) {
     $('throttle').value = clamp(value, 0, 100);
     $('pct').textContent = $('throttle').value + '%';
@@ -344,6 +339,7 @@ async function start() {
     for (const b of $(group).children) b.classList.toggle('selected', pick(b));
   }
   const routes = {
+    basin: [-3010, 365, 1800, -2.56],
     valleys: [-2600, 420, 3560, -0.095],
     overlook: [-325, 320, -625, -2.63],
     dawn: [-640, 185, -540, -2.44],
@@ -367,20 +363,22 @@ async function start() {
     sim.vel.copy(prevForward).multiplyScalar(92).add(air.mean);
     orbit = intro ? 0.23 : 0;
     lift =
-      id === 'valleys'
-        ? 0.44
-        : id === 'overlook'
-          ? 0.37
-          : intro
-            ? 0.235
-            : id === 'town' || id === 'woods' || id === 'surf'
-              ? 0.38
-              : 0.265;
+      id === 'basin'
+        ? 0.285
+        : id === 'valleys'
+          ? 0.44
+          : id === 'overlook'
+            ? 0.37
+            : intro
+              ? 0.235
+              : id === 'town' || id === 'woods' || id === 'surf'
+                ? 0.38
+                : 0.265;
     rays.reset();
     volume.resetHistory();
     if (!intro) say($(id).textContent + ' · ' + y + ' m');
   }
-  for (const id of Object.keys(routes)) $(id).onclick = () => route(id, id === 'dawn');
+  for (const id of Object.keys(routes)) $(id).onclick = () => route(id, id === 'dawn' || id === 'basin');
   $('beamRun').onclick = () => lowPass(335);
   $('skim').onclick = () => lowPass(32);
   $('coast').onclick = () => lowPass(180);
@@ -488,11 +486,12 @@ async function start() {
   ].map(([name, side]) => [craft.scene.getObjectByName(name), side]);
   const lab = createLab(banks, {renderer, budget, volume, resize, reset: () => rays.reset()});
   function frame(dt, now) {
+    viewport.begin(innerWidth, innerHeight, devicePixelRatio);
     if (lab.active) dt = 0;
     const hud = now - lastHUD >= 96 || dt === 0;
     if (hud) lastHUD = now;
     const tick = running ? dt : 0,
-      animation = started ? tick : dt;
+      animation = started && !clock.previewing() ? tick : dt;
     t += animation;
 
     system.update(animation);
@@ -503,6 +502,7 @@ async function start() {
       fog = w.foggy;
     skyControls(w);
     const bankActive = banks.prepare(w, system.day);
+    if (hud && !$('sky').hidden && !$('fogPanel').hidden && !lab.active) updateClimatePanel();
     front.value.set(
       storm + 0.67 * rain + 0.3 * snow + 0.35 * fog + 0.48 * w.overcast + 0.14 * w['cloudy 3'],
       0.00027 * rain + 0.0005 * storm + 0.00039 * snow + 0.0028 * (bankActive ? 0 : fog) + 0.00015 * w.overcast,
@@ -692,7 +692,7 @@ async function start() {
         volume.budget.tier.share,
         solarBeam,
         darkAdaptation,
-        !lab.active && (banks.active === 'C' || banks.active === 'D') && $('softEdges').checked,
+        !lab.active && (banks.active === 'C' || banks.active === 'D' || banks.active === 'E') && $('softEdges').checked,
       );
     if (rig.visible || nearWeather.some((x) => x.visible)) {
       renderer.autoClear = false;
@@ -743,7 +743,7 @@ async function start() {
     budget.reset();
     audio.sync();
   };
-  const {skyControls} = bindWeather({
+  const {skyControls, clock} = bindWeather({
     system,
     weather,
     volume,
@@ -759,11 +759,17 @@ async function start() {
     },
   });
   drawMap = createMap($('scope'), air, scenery.ground);
-  banks.path = 'D';
-  bindFog(banks, {volume, choose});
+  banks.path = 'E';
+  const updateClimatePanel = bindFog(banks, {volume, choose});
+  $('watchDawn').onclick = () => {
+    if (running) run(false);
+    close();
+    clock.watchDawn();
+    say('Dawn · 05:00 to 09:00');
+  };
   $('sunrise').click();
   document.querySelector('[data-w="cloudy 1"]').click();
-  route('overlook', true);
+  route('basin', true);
   onLeave(() => {
     renderer.setAnimationLoop(null);
     touch.dispose();

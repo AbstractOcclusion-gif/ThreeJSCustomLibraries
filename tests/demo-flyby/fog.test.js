@@ -15,7 +15,7 @@ import {resolveVisualConfig} from '../../src/weather/three/settings.js';
 
 const day = {sunDir: new Vector3(1, 0.12, 0)};
 const w = {stormy: 0, rainy: 0, foggy: 0, overcast: 0};
-function fixture() {
+function fixture(weather) {
   const sky = {
     renderOrder: -1000,
     material: {uniforms: {uHorizonHaze: {}}, fragmentShader: '#include <tonemapping_fragment>'},
@@ -31,7 +31,7 @@ function fixture() {
     fragmentShader: 'void main(){ vec3 dir=normalize(ray); float dist=mix(visible,',
   };
   const wind = new Vector2(1, 2);
-  return {fog: createFog(view, volume, wind), changes, sky, volume, wind};
+  return {fog: createFog(view, volume, wind, weather), changes, sky, volume, wind};
 }
 test('Soft cap agrees with 65,536 numerical slices in both directions and at grazing incidence', () => {
   const base = 7,
@@ -244,4 +244,44 @@ test('D reuses its terrain map, sheds steps first, and exits without residual fo
   fog.zones.zoneMap.value.addEventListener('dispose', () => (disposed = true));
   fog.dispose();
   assert.ok(disposed);
+});
+
+test('E shares the cloud pass, reuses its terrain map and disables marching in dry air', () => {
+  const weather = {temperature: 16, weightsByName: {'cloudy 1': 1}, wind: 7};
+  const {fog} = fixture(weather);
+  const eye = new Vector3(0, 40, 0);
+  const sunrise = {hour: 6.45, sunDir: new Vector3(0.54, 0.13, 0.83)};
+  let calls = 0;
+  const scene = {
+    ground: (x) => {
+      calls++;
+      return Math.min(200, 0.3 * Math.abs(x));
+    },
+  };
+  function render(path) {
+    fog.path = path;
+    fog.prepare(w, sunrise);
+    fog.update(scene, null, eye, 0, 0, 0);
+    return fog.zones.zoneMap.value;
+  }
+  const valley = render('E');
+  assert.ok(fog.near > 0);
+  assert.equal(fog.uniforms.fogProfile.value.x, 0);
+  assert.equal(fog.zones.zoneSteps.value, 20);
+  const fixed = render('D');
+  assert.notEqual(fixed, valley);
+  const old = calls;
+  assert.equal(render('E'), valley);
+  fog.climate.humidity = 35;
+  render('E');
+  assert.equal(fog.zones.zoneSteps.value, 0);
+  assert.equal(fog.near, 0);
+  fog.climate.humidity = null;
+  render('E');
+  assert.equal(fog.zones.zoneSteps.value, 20);
+  assert.equal(calls, old);
+  let disposed = 0;
+  for (const tex of [fixed, valley]) tex.addEventListener('dispose', () => disposed++);
+  fog.dispose();
+  assert.equal(disposed, 2);
 });

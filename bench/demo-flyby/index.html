@@ -67,18 +67,35 @@
       <div id="fogPanel" hidden>
         <div class="grid" id="fogModes"><button>Off</button><button>Auto</button><button>Manual</button></div>
         <p id="fogState"></p>
-        <div class="grid" id="fogPresets"></div>
         <div class="grid" id="fogPaths">
-          <button>A · Stock</button><button>B · Layer</button><button>C · Banks</button><button>D · 3D</button>
+          <button>A · Stock</button><button>B · Layer</button><button>C · Banks</button> <button>D · Zones</button
+          ><button>E · Climate</button>
+        </div>
+        <div id="climatePanel" hidden>
+          <button id="watchDawn">Watch dawn · 36 s</button>
+          <p id="thermometer"></p>
+          <div class="fx-slider">
+            <label for="humidity">Base humidity</label>
+            <input id="humidity" class="slider" type="range" min="35" max="100" step="1" />
+            <output id="humidityOut" for="humidity"></output>
+          </div>
+          <div class="fx-slider">
+            <label for="tempDelta">Air temp. Δ</label>
+            <input id="tempDelta" class="slider" type="range" min="-6" max="9" step=".5" value="0" />
+            <output id="tempOut" for="tempDelta"></output>
+          </div>
+          <div class="row"><button id="localWeather">Follow weather</button><small id="climateState"></small></div>
         </div>
         <div id="pockets">
           <p>Terrain zones · Tap to isolate or combine</p>
           <div class="grid" id="zoneKeys"></div>
-          <div class="grid" id="zoneViews">
-            <button id="valleys">Valley view</button><button id="overlook">Sea inlet</button>
-          </div>
         </div>
-        <label>Smooth scenery edges · C / D<input id="softEdges" type="checkbox" /></label>
+        <div class="grid" id="zoneViews">
+          <button id="basin">Basin</button><button id="valleys">Valley view</button
+          ><button id="overlook">Sea inlet</button>
+        </div>
+        <div class="grid" id="fogPresets"></div>
+        <label>Smooth scenery edges · C / D / E<input id="softEdges" type="checkbox" /></label>
         <details id="fogEdit">
           <summary>Tune the bank</summary>
           <div id="fogSliders"></div>
@@ -92,7 +109,7 @@
               <button id="lockBench">Uncapped · L4</button><button id="paceBench">Auto · 30</button>
             </div>
             <p>
-              Holds this view and runs all five modes twice. Edge smoothing off. L4 locks quality. Auto targets 30 FPS.
+              Holds this view and runs all six modes twice. Edge smoothing off. L4 locks quality. Auto targets 30 FPS.
             </p>
             <label>Quick test<input id="quickBench" type="checkbox" /></label>
             <div id="fogProgress"></div>
@@ -270,6 +287,7 @@
       <span id="load">1.0 G</span><span id="aoa">0° AoA</span><span id="climb">0 m/s</span>
     </div>
     <div class="hud" id="warning" hidden></div>
+    <button class="hud" hidden id="holdDawn">Hold · 05:00</button>
     <button class="hud" hidden id="takeOver">Take control</button
     ><button class="hud" id="level" title="Roll upright and recover speed">Recover</button>
     <div class="hud" id="power">

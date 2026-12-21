@@ -1,4 +1,5 @@
 import {Vector2, Vector3, Vector4, Color, MathUtils} from 'three';
+import {newClimate, updateClimate, bakeValleys, localMist} from './valley-climate.js';
 import {zoneUniforms, bakeZones, zoneStrength} from './fog-zones.js';
 import {addZoneMarch} from './zone-shader.js';
 import {bankShader} from './bank-shader.js';
@@ -34,7 +35,7 @@ export function automatic(w, dusk, day) {
     0.7,
   );
 }
-export function createFog(view, volume, wind) {
+export function createFog(view, volume, wind, weather) {
   const u = {
     fogProfile: {value: new Vector4()},
     fogShape: {value: new Vector4()},
@@ -47,7 +48,9 @@ export function createFog(view, volume, wind) {
     fogField: {value: null},
     fogLight: {value: null},
   };
-  const zones = zoneUniforms();
+  const climate = newClimate();
+  const zones = {...zoneUniforms(), valleys: {value: false}, thermal: {value: climate.forcing}};
+  let fixedMap, valleyMap;
   Object.assign(volume.uniforms, u, zones);
   // Only modify the demo's sky instance and its own cumulus extension.
   const sky = view.group.children.find((m) => m.material?.uniforms?.uHorizonHaze);
@@ -85,6 +88,7 @@ export function createFog(view, volume, wind) {
   const fog = {
     uniforms: u,
     zones,
+    climate,
     mode: 'Auto',
     path: 'C',
     preset: 'Valley dawn',
@@ -111,7 +115,12 @@ export function createFog(view, volume, wind) {
       this.active = this.mode === 'Off' ? 'Off' : this.path;
       const d = volume.uniforms.dusk.value,
         s = volume.uniforms.flightLight.value.w;
-      const p = (this.values = this.mode === 'Auto' ? automatic(w, d, s) : this.manual);
+      const procedural = this.active === 'E';
+      zones.valleys.value = procedural;
+      if (procedural) updateClimate(climate, weather, day);
+      // The thermal model already handles coverage and evaporation.
+      const p = (this.values =
+        this.mode === 'Auto' ? (procedural ? BANKS['Valley dawn'] : automatic(w, d, s)) : this.manual);
       const stock = this.active === 'A';
       const key = stock ? JSON.stringify(p, (_, v) => (typeof v === 'number' ? +v.toFixed(4) : v)) : '';
       if (reference !== key) {
@@ -134,18 +143,23 @@ export function createFog(view, volume, wind) {
         p.bankSunGlow,
       );
       u.fogVector.value.copy(day.sunDir);
-      const volumetric = this.active === 'D';
+      const volumetric = this.active === 'D' || (procedural && climate.possible);
       zones.zoneSteps.value = volumetric ? (this.detail === 2 ? 20 : 12) : 0;
       zones.zoneSigma.value = volumetric ? p.bankDensity * 2.35 : 0;
-      return enabled || volumetric;
+      return enabled || volumetric || procedural;
     },
     update(scenery, air, eye, storm, rain, flash) {
       const p = this.values,
         v = u.fogProfile.value;
       this.near = 0;
-      const zone = this.active === 'D';
+      const procedural = this.active === 'E';
+      const zone = this.active === 'D' || procedural;
+      if (procedural && !climate.possible) return;
       if ((!v.x && !zone) || !v.w) return;
-      if (zone && !zones.zoneMap.value) zones.zoneMap.value = bakeZones(scenery.ground);
+      if (zone)
+        zones.zoneMap.value = procedural
+          ? (valleyMap ??= bakeValleys(scenery.ground))
+          : (fixedMap ??= bakeZones(scenery.ground));
       if (this.active === 'C' && !u.fogField.value) {
         // Undo the cloud drift in region() to keep the initial bake independent of first use.
         u.fogField.value = makeField(scenery.ground, (x, z) => air.region(x + wind.x * 0.6, z + wind.y * 0.6));
@@ -172,16 +186,19 @@ export function createFog(view, volume, wind) {
         .lerp(gold, d)
         .multiplyScalar(smoothstep(dir.y, 0.005, 0.14) * (1 - 0.96 * storm - 0.74 * rain));
       // Match the near FogExp2 attenuation at chase distance without touching HUD or lens.
-      const sigma = zone
-        ? zones.zoneSigma.value *
-          zoneStrength(zones.zoneMap.value, eye, zones.zoneMask.value, p.bankLevel, p.bankHeight) *
-          v.w
-        : v.x * v.w * column(eye.y, eye.y, 1, v.y, v.z);
+      const sigma = procedural
+        ? zones.zoneSigma.value * localMist(valleyMap, eye, climate.forcing, p.bankLevel, p.bankHeight) * v.w
+        : zone
+          ? zones.zoneSigma.value *
+            zoneStrength(zones.zoneMap.value, eye, zones.zoneMask.value, p.bankLevel, p.bankHeight) *
+            v.w
+          : v.x * v.w * column(eye.y, eye.y, 1, v.y, v.z);
       this.near = Math.sqrt(sigma / 24);
     },
     dispose() {
       u.fogField.value?.dispose();
-      zones.zoneMap.value?.dispose();
+      fixedMap?.dispose();
+      valleyMap?.dispose();
     },
   };
   return fog;

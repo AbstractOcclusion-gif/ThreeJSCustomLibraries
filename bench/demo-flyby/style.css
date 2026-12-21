@@ -1025,11 +1025,11 @@ p {
   }
 }
 #fogPaths {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   margin: 10px 0;
 }
 #zoneViews {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   margin: 6px 0;
 }
 #sky #fogPaths button,
@@ -1041,4 +1041,50 @@ p {
 }
 #pockets {
   border-top: var(--edge);
+}
+
+#fogPaths button {
+  grid-column: span 2;
+}
+#fogPaths button:nth-child(n + 4) {
+  grid-column: span 3;
+}
+#sky #climatePanel #watchDawn {
+  width: 100%;
+  background: #96e1d2;
+  color: #12333d;
+  margin-bottom: 5px;
+}
+#sky #climatePanel .fx-slider {
+  grid-template-columns: 86px minmax(0, 1fr) 48px;
+}
+#sky #climatePanel #localWeather {
+  background: #21435a;
+  color: #cbe1eb;
+  font-size: 12px;
+  padding: 0 10px;
+}
+#sky #climatePanel #localWeather.selected {
+  color: #96e1d2;
+}
+#climateState {
+  font-size: 11px;
+  color: #cbe1eb;
+}
+#sky #thermometer {
+  color: #ffe2af;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+#holdDawn {
+  top: calc(var(--gap) + 60px);
+  left: var(--gap);
+  background: var(--ink);
+  color: #96e1d2;
+  padding: 0 12px;
+  border: var(--edge);
+  font-size: 13px;
+}
+#holdDawn:not([hidden]) + #takeOver {
+  top: calc(var(--gap) + 110px);
 }

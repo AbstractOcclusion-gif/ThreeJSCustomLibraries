@@ -13,8 +13,32 @@ export function bindFog(fog, {volume, choose}) {
     };
     $('zoneKeys').append(b);
   });
+  const c = fog.climate;
+  function readings() {
+    if ($('climatePanel').hidden || c.air == null) return;
+    $('thermometer').textContent =
+      c.air.toFixed(1) + ' °C air · ' + c.dew.toFixed(1) + ' °C dew point · ' + Math.round(c.rh) + '% RH';
+    if (c.humidity === null) $('humidity').value = Math.round(c.referenceRH);
+    $('humidityOut').value = Math.round(c.referenceRH) + '%';
+    $('tempOut').value = (c.offset > 0 ? '+' : '') + c.offset + ' °C';
+    $('climateState').textContent = c.possible ? 'Mist possible' : 'Below saturation';
+    $('localWeather').classList.toggle('selected', c.humidity === null && c.offset === 0);
+  }
+  $('humidity').oninput = (e) => {
+    c.humidity = e.target.valueAsNumber;
+  };
+  $('tempDelta').oninput = (e) => {
+    c.offset = e.target.valueAsNumber;
+  };
+  $('localWeather').onclick = () => {
+    c.humidity = null;
+    c.offset = 0;
+    $('tempDelta').value = 0;
+    volume.resetHistory();
+  };
   let previous = 'Auto';
   const refresh = () => {
+    $('climatePanel').hidden = fog.path !== 'E' || fog.mode === 'Off';
     $('pockets').hidden = fog.path !== 'D' || fog.mode === 'Off';
     [...$('zoneKeys').children].forEach((b, i) => {
       b.classList.toggle('selected', !!mask.getComponent(i));
@@ -34,7 +58,9 @@ export function bindFog(fog, {volume, choose}) {
       fog.mode === 'Off'
         ? 'Flight 14 · Original haze'
         : fog.mode === 'Auto'
-          ? 'Following weather and daylight'
+          ? fog.path === 'E'
+            ? 'Terrain · Weather · Daylight'
+            : 'Following weather and daylight'
           : fog.preset || 'Custom bank';
     volume.resetHistory();
   };
@@ -91,4 +117,5 @@ export function bindFog(fog, {volume, choose}) {
     };
   }
   refresh();
+  return readings;
 }
