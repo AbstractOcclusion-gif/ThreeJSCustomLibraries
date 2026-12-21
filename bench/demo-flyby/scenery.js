@@ -1,0 +1,177 @@
+import {APERIODIC_GLSL} from '../../src/water/ocean/aperiodic.js';
+import {tileSizes} from './spectrum.js';
+import {bindWaves} from './waves.js';
+import * as T from 'three';
+import {createOceanSurface, OCEAN_PRESETS} from '../../src/water/ocean-surface.js';
+import {skyFromWeather} from '../../src/water/sky-binding.js';
+
+// Keep kit displacement and replace its close-range shading with four bands of
+// band-limited slope data. The broad bands stay legible from above cloud base.
+const surface = `
+  vec2 p=vec2(dot(vSource,wind),dot(vSource,crosswind));
+  vec2 largeUv=p/flightTiles.w;
+  vec4 d=texture2D(waves,largeUv-vec2(clock*12./flightTiles.w,0.))-.5;
+  vec2 driftUV=vec2(clock,0.);
+  vec2 uv=(mat2(.96,-.28,.28,.96)*p-driftUV*7.5)/flightTiles.z;
+  vec4 c;
+  vec2 mid=(mat2(.91,.42,-.42,.91)*p-driftUV*4.)/flightTiles.y;
+  vec2 fine=(p-driftUV*1.6)/flightTiles.x;
+  vec4 b;
+  if(breakTiling){
+    // Three taps on one band. Use the resulting slope to displace the finer
+    // patterns instead of taking three taps per band. Keep the lattice still.
+    vec2 grid=p/flightTiles.z;
+    OceanAperiodicTriangle tri=oceanAperiodicTriangleAt(grid,1.42);
+    vec3 w=oceanAperiodicVarianceWeights(tri.weights);
+    vec2 dx=dFdx(uv)*.74,dy=dFdy(uv)*.74;
+    c=tile(uv,tri.vertex0,dx,dy)*w.x+tile(uv,tri.vertex1,dx,dy)*w.y+tile(uv,tri.vertex2,dx,dy)*w.z;
+    mid+=.057*(c.ba+d.rg);
+  }else c=texture2D(waves,uv,-.55)-.5;
+  b=texture2D(waves,mid,-.72)-.5;
+  if(breakTiling)fine+=.089*(b.ba+c.rg);
+  vec4 a=texture2D(waves,fine,-.72)-.5;
+  float sea=clamp(sqrt(chop*.94),0.,1.8);
+  vec2 s=sea*(.48*a.rg+.38*b.rg+.22*c.rg+.13*d.rg);
+  vec2 slope=s.x*wind+s.y*crosswind;
+  n=normalize(n+vec3(slope.x,0.,slope.y));
+  vec3 R=reflect(-V,n);R.y=abs(R.y);
+  vec2 drift=uSkySun.xz*(520./max(.08,uSkySun.y));
+  vec4 sh=textureLod(shadeGrid,vec3((vWorld.xz-flightWind+drift)/8960.+.5,.5/36.),0.);
+  float lit=amount<=0.?1.:1.-smoothstep(-36.,78.,mix(sh.g,sh.b,dusk)*1030.-720.-cut);
+  float daylight=lit*(1.-.91*stormFront.x);
+  float fresnel=.025+.82*pow(1.-clamp(dot(n,V),0.,1.),4.5);
+  vec3 reflected=sky(R,0.);
+  vec3 skyHue=mix(vec3(.16,.42,.8),vec3(.18,.18,.38),dusk);
+  float nearSun=pow(max(0.,dot(R,uSkySun)),10.);
+  vec3 rim=mix(seaHorizon,vec3(1.9,.63,.18),nearSun*dusk);
+  reflected=mix(mix(rim,skyHue,smoothstep(.03,.58,R.y)),min(reflected,vec3(2.)),.24);
+  reflected=mix(reflected,vec3(.095,.147,.21),.89*stormFront.x);
+  float height=.42*vWorld.y+min(1.,sea)*(c.b*.7+d.b*.65+b.b);
+  vec3 blue=mix(vec3(.004,.064,.125),vec3(.011,.026,.067),dusk);
+  vec3 body=blue+vec3(.008,.094,.084)*smoothstep(-.8,1.5,height);
+  vec3 col=mix(body*(.32+.8*daylight),reflected*(.58+.42*daylight),fresnel);
+  float flecks=texture2D(lace,p*vec2(.13,.21)-vec2(.17*clock,0.)+b.rg*.14).r;
+  float spray=.71*crest+.13*smoothstep(1.,1.95,chop)*smoothstep(20.,96.,range)+.73*a.a+.48*b.a+.29*c.a+.21*d.a+.48*(flecks-.5);
+  float foam=whitecaps*smoothstep(.33,.85,spray)*(.44+.51*flecks);
+  foam+=smoothstep(.41,.69,b.a+.63*c.a+.4*d.a)*.34*whitecaps;
+  col=mix(col,vec3(.8,.96,1.)*(.23+daylight*.73),clamp(foam,0.,1.));
+  vec3 halfVector=normalize(V+uSkySun);
+  float spec=max(dot(n,halfVector),0.);
+  float sparkle=pow(spec,1050.)*9.+pow(spec,115.)*.48;
+  float shine=pow(max(dot(R,uSkySun),0.),150.)*.53;
+  vec3 sunTint=mix(vec3(1.,.92,.74),vec3(1.,.46,.136),dusk);
+  col+=sunTint*(sparkle+shine)*glint*daylight;
+  col+=lightning*vec3(.14,.21,.38)*(.5+fresnel);
+  float haze=1.-exp(-range*.000092)*(1.-smoothstep(10000.,19400.,range));
+  vec3 mist=mix(seaHorizon,vec3(.044,.075,.137),stormFront.z);
+  col=mix(col,mist,haze);
+  gl_FragColor=vec4(col,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+ }`;
+export async function createScenery(scene, view, volume, wind, weather) {
+  const bytes = await fetch(new URL('./assets/spectrum.rgba', import.meta.url)).then((r) => r.arrayBuffer());
+  const slopes = new T.DataTexture(new Uint8Array(bytes), 256, 256, T.RGBAFormat);
+  slopes.wrapS = slopes.wrapT = T.RepeatWrapping;
+  slopes.generateMipmaps = true;
+  slopes.minFilter = T.LinearMipmapLinearFilter;
+  slopes.magFilter = T.LinearFilter;
+  slopes.needsUpdate = true;
+  const sea = createOceanSurface({
+    sky: skyFromWeather(view, {celestial: false, water: true}),
+    fft: false,
+    clipmap: {gridResolution: 40, finestCellMeters: 0.72, outerRadiusMeters: 25000},
+    settings: {...OCEAN_PRESETS.rolling, swellLength: 76},
+  });
+  const {material} = sea;
+  const {shadeGrid, cut, dusk, amount, front, flash} = volume.uniforms;
+  const heights = {wind: 0, swell: 0};
+  const waves = {significantWaveHeight: 1.5, swellHeight: 2.4, aperiodic: true};
+  Object.assign(material.uniforms, {
+    flightTiles: {value: new T.Vector4(...tileSizes)},
+    breakTiling: {value: true},
+    shadeGrid,
+    cut,
+    dusk,
+    amount,
+    flightWind: {value: wind},
+    waves: {value: slopes},
+    seaHorizon: volume.horizon,
+    stormFront: front,
+    lightning: flash,
+  });
+  material.vertexShader = material.vertexShader
+    .replace('float range = length(vSource);', 'float range = distance(cameraPosition.xz,vSource);')
+    .replace('max(distance(vSource, cameraPosition.xz) * .032, range * .047)', 'max(cameraPosition.y*.042, range*.172)');
+  const field = bindWaves(material);
+  const base = material.fragmentShader.split('  float fold =')[0];
+  if (base === material.fragmentShader) throw Error('Ocean shader version');
+  material.fragmentShader =
+    base.replace(
+      'uniform float clock, heading, chop, whitecaps;',
+      `
+ uniform float clock, heading, chop, whitecaps, cut, dusk, amount, lightning;
+ uniform highp sampler3D shadeGrid;
+ uniform vec2 flightWind;
+ uniform vec3 seaHorizon;
+ uniform vec4 stormFront;
+ uniform sampler2D waves;
+ uniform vec4 flightTiles;
+ uniform bool breakTiling;
+ ${APERIODIC_GLSL}
+ vec4 tile(vec2 q,ivec2 cell,vec2 dx,vec2 dy){
+  return textureGrad(waves,oceanAperiodicSampleUv(q,cell),dx,dy)-.5;
+ }`,
+    ) + surface;
+  sea.setEnvironment(view.environment);
+  scene.add(sea.mesh);
+  let mode = 'auto',
+    state = 1;
+  const controls = {foam: 1, glint: 1};
+  return {
+    controls,
+    waves,
+    manual: false,
+    dispose() {
+      sea.dispose();
+      slopes.dispose();
+    },
+    setMode(name) {
+      mode = name;
+      this.manual = false;
+    },
+    height: field.height,
+    update(camera, dt, instant) {
+      const w = weather.weightsByName;
+      const target =
+        mode === 'auto'
+          ? T.MathUtils.clamp((weather.wind - 1) / 11 + 0.47 * w.stormy + 0.29 * w.rainy + 0.19 * w.overcast, 0, 2)
+          : ['calm', 'rolling', 'rough'].indexOf(mode);
+      state = instant ? target : T.MathUtils.damp(state, target, 1.25, dt);
+      const lo = state < 1 ? OCEAN_PRESETS.calm : OCEAN_PRESETS.rolling;
+      const hi = state < 1 ? OCEAN_PRESETS.rolling : OCEAN_PRESETS.rough;
+      const mix = (k) => T.MathUtils.lerp(lo[k], hi[k], state < 1 ? state : state - 1);
+      if (!this.manual) {
+        waves.significantWaveHeight = mix('chop') * 1.875;
+        waves.swellHeight = Math.min(4, mix('swell') * 3.65);
+      }
+      heights.wind = instant
+        ? waves.significantWaveHeight
+        : T.MathUtils.damp(heights.wind, waves.significantWaveHeight, 3, dt);
+      heights.swell = instant ? waves.swellHeight : T.MathUtils.damp(heights.swell, waves.swellHeight, 3, dt);
+      const roughness = heights.wind / 1.875;
+      const crestLimit = 1 / Math.max(1, roughness * 0.95);
+      sea.apply({
+        swell: heights.swell,
+        chop: roughness,
+        choppiness: mix('choppiness') * crestLimit,
+        whitecaps: mix('whitecaps') * controls.foam * Math.min(roughness * 2, 1),
+        glint: controls.glint,
+      });
+      material.uniforms.breakTiling.value = waves.aperiodic;
+      // Wind speed is already included in the target height above.
+      sea.update(dt, 0, camera.position, weather.windHeading);
+      field.sync(heights);
+    },
+  };
+}

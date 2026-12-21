@@ -67,6 +67,10 @@ uniform vec2 uVolumeLightAir; // air the rig's lights bring with them: density (
 uniform vec4 uVolumeWater;    // plane of the water: normal and offset, under it below zero
 uniform highp sampler2D tVolumeWater;   // a: distance from the camera to the water along the view ray, 0 = none
 uniform vec2 uVolumeHasWater; // 1: there is a plane; 1: there is a distance texture
+#ifdef VOLUME_CLOUD_DEPTH
+uniform sampler2D tCloudHit;
+uniform float uCloudRange;
+#endif
 uniform float uVolumeShift;   // pixels the dither is moved by this frame (0 without the temporal setting)
 ${sunGLSL}
 ${rigGLSL}
@@ -181,6 +185,9 @@ void main() {
       if (water > 0.0) end = min(end, water);
     }
   }
+  #ifdef VOLUME_CLOUD_DEPTH
+  if (uCloudRange > 0.0) end = max(begin, min(end, texture2D(tCloudHit, vUv).r * uCloudRange));
+  #endif
   float jitter = volumeNoise(gl_FragCoord.xy + uVolumeShift);
   vec3 sunInAir = uVolumeSun * (uVolumeSunStrength * volumePhase(dot(ray, uVolumeSunDirection), uVolumeMedium.w));
   vec3 scattered = vec3(0.0);
@@ -277,7 +284,7 @@ function validate(settings) {
 // (optional). Every setting is live in `settings` (set(name, value) checks them).
 // Returns {settings, set(name, value), render(scene, camera, environment, input?),
 // capture(scene, camera, environment, input?) -> {color, depth}, dispose()}.
-export function createVolumetricLight({renderer, sun, rig, ...overrides} = {}) {
+export function createVolumetricLight({renderer, sun, rig, cloudDepth = false, ...overrides} = {}) {
   if (typeof renderer?.render !== 'function') throw new TypeError('Volumetric light needs a renderer');
   const covers = sunCovers(sun);
   if (rig !== undefined && typeof rig?.lights?.glsl !== 'string') throw new TypeError('Volumetric light takes the rig of createLightRig');
@@ -286,7 +293,8 @@ export function createVolumetricLight({renderer, sun, rig, ...overrides} = {}) {
   const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   depth.minFilter = depth.magFilter = THREE.NearestFilter;
   const sceneTarget = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthTexture: depth});
-  const volumeTarget = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false});
+  const filter = cloudDepth ? THREE.LinearFilter : THREE.NearestFilter;
+  const volumeTarget = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, minFilter: filter, magFilter: filter, depthBuffer: false});
   let outputTarget = null;   // the scene with its lit air, for capture(): made on first use
   // `temporal`: two targets in turn, this frame's blend and the last one; made on first use.
   const history = {targets: null, latest: 0, valid: false, frame: 0, viewProjection: new THREE.Matrix4()};
@@ -302,6 +310,11 @@ export function createVolumetricLight({renderer, sun, rig, ...overrides} = {}) {
   const sunRead = covers.map(cover => `(${cover.air ?? cover.read})`).join(' * ');
   const compositeUniforms = {...view, tScene: {value: sceneTarget.texture}, tVolume: {value: volumeTarget.texture}, uVolumeSize: {value: new THREE.Vector2(1, 1)}};
   const march = new THREE.ShaderMaterial({uniforms: marchUniforms, vertexShader: QUAD_VERTEX, fragmentShader: marchFragment(covers.map(cover => cover.glsl).join('\n'), sunRead, rig?.lights.glsl ?? ''), depthTest: false, depthWrite: false, toneMapped: false});
+  if (cloudDepth) {
+    march.defines.VOLUME_CLOUD_DEPTH = 1;
+    marchUniforms.tCloudHit = {value: null};
+    marchUniforms.uCloudRange = {value: 0};
+  }
   const composite = new THREE.ShaderMaterial({uniforms: compositeUniforms, vertexShader: QUAD_VERTEX, fragmentShader: COMPOSITE_FRAGMENT, depthTest: false, depthWrite: false});
   const resolveUniforms = {...view, uCameraWorld: marchUniforms.uCameraWorld, uPreviousViewProjection: {value: history.viewProjection},
     tVolumeCurrent: {value: volumeTarget.texture}, tVolumeHistory: {value: null}, uVolumeSize: compositeUniforms.uVolumeSize, uVolumeTemporal: {value: 0}};
@@ -326,6 +339,13 @@ export function createVolumetricLight({renderer, sun, rig, ...overrides} = {}) {
     // waterPlane (THREE.Vector4: normal and offset, under it below zero), waterDistance (texture, a: distance from the
     // camera to the water along the view ray, 0 = none).
     render(scene, camera, environment, input) { draw(scene, camera, environment, input, renderer.getRenderTarget()); },
+    // Borrow just the scattering + transmittance for a custom composite.
+    // When cloudDepth is enabled, input.hit * input.cloudRange limits the march in metres.
+    captureAir(scene, camera, environment, input) {
+      if (disposed) return null;
+      draw(scene, camera, environment, input, null, true);
+      return compositeUniforms.tVolume.value;
+    },
     // The same into a texture of the pass, for the next pass of the frame: returns {color, depth, airLit: true}, the
     // input that pass takes (weather view.render(input), which then leaves the sun's shafts to this pass).
     capture(scene, camera, environment, input) {
@@ -344,7 +364,7 @@ export function createVolumetricLight({renderer, sun, rig, ...overrides} = {}) {
     },
   };
   const captured = {color: null, depth: null, airLit: true, waterPlane: undefined, waterDistance: undefined};
-  function draw(scene, camera, environment, input, destination) {
+  function draw(scene, camera, environment, input, destination, airOnly = false) {
     if (disposed) return;
     if (!camera?.isPerspectiveCamera) throw new TypeError('Volumetric light needs a perspective camera');
     if (!environment?.sun?.direction?.isVector3) throw new TypeError('Volumetric light needs an environment');
@@ -359,6 +379,10 @@ export function createVolumetricLight({renderer, sun, rig, ...overrides} = {}) {
       for (const target of history.targets) target.setSize(width, height);
     } else history.valid = false;
     history.frame++;
+    if (cloudDepth) {
+      marchUniforms.tCloudHit.value = input?.hit ?? null;
+      marchUniforms.uCloudRange.value = input?.hit ? input.cloudRange ?? 0 : 0;
+    }
     marchUniforms.uVolumeShift.value = temporal > 0 ? DITHER_STEP * (history.frame % DITHER_FRAMES) : 0;
     camera.updateMatrixWorld();
     view.uInverseProjection.value.copy(camera.projectionMatrixInverse); marchUniforms.uCameraWorld.value.copy(camera.matrixWorld);
@@ -386,6 +410,7 @@ export function createVolumetricLight({renderer, sun, rig, ...overrides} = {}) {
         history.latest = write; history.valid = true;
         compositeUniforms.tVolume.value = history.targets[write].texture;
       }
+      if (airOnly) return;
       quad.material = composite; renderer.setRenderTarget(destination); renderer.render(quadScene, quadCamera);
     });
     history.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

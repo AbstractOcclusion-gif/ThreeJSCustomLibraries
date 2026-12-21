@@ -306,6 +306,8 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     get texture() {
       return output;
     },
+    // Normalised hit distance, valid until the next draw.
+    hit: cumulus ? target.textures[1] : null,
     size: layerSize,
     // Draws the layer for a camera, up to the scene depth it is handed. Leaves its own target bound: the caller, who
     // draws next, restores the renderer. look: {quality (CLOUD_FLIGHT_QUALITY), sunAbove (the sun above the layer over

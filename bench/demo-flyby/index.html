@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <link rel="icon" href="data:," />
+    <title>Flyby · Rustborn 05</title>
+  </head>
+  <body>
+    <svg style="position: absolute; width: 0; height: 0">
+      <defs>
+        <symbol id="plane" viewBox="0 0 32 32">
+          <path
+            fill="currentColor"
+            stroke="none"
+            d="M14 4q2-6 4 0l.6 7L31 17v3L18.6 17 18 25l4 3v2l-6-1-6 1v-2l4-3-.6-8L1 20v-3l12.4-6z"
+          />
+        </symbol>
+        <symbol id="cloud" viewBox="0 0 24 24">
+          <path d="M6 19a4.5 4.5 0 0 1-.7-9A6.2 6.2 0 0 1 17.5 11a4 4 0 1 1 .5 8Z" />
+          <path d="M17 7l2-2m1 4h2M14 4V2" />
+        </symbol>
+        <symbol id="cam" viewBox="0 0 24 24">
+          <path d="M3 7h4l2-3h6l2 3h4q1 0 1 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 1-2Z" />
+          <circle cx="12" cy="13" r="4" />
+        </symbol>
+        <symbol id="gear" viewBox="0 0 24 24">
+          <path d="M3 6h7m4 0h7M3 12h1m5 0h12M3 18h11m4 0h3" />
+          <circle cx="12" cy="6" r="2" />
+          <circle cx="6.5" cy="12" r="2" />
+          <circle cx="16" cy="18" r="2" />
+        </symbol>
+      </defs>
+    </svg>
+    <header class="hud">
+      <div id="brand">
+        <svg><use href="#plane" /></svg><strong>RUSTBORN</strong><span id="fps">– FPS</span>
+      </div>
+      <nav>
+        <button id="mapKey" aria-label="Cloud map" title="Cloud map">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="12" r="5" />
+            <path d="M12 12 19 5" />
+            <circle cx="8" cy="9" r="1" />
+          </svg></button
+        ><button id="weather">
+          <svg><use href="#cloud" /></svg><span id="label">Cumulus</span></button
+        ><button id="camera" aria-label="Change camera">
+          <svg><use href="#cam" /></svg></button
+        ><button id="options" aria-label="Flight settings">
+          <svg><use href="#gear" /></svg>
+        </button>
+      </nav>
+    </header>
+    <section class="hud" id="sky" hidden>
+      <div class="tabs">
+        <button class="selected" id="presets">Weather</button><button id="optics">Light</button
+        ><button id="oceanTab">Ocean &amp; FX</button><button id="dismiss" aria-label="Close weather">×</button>
+      </div>
+      <div id="coverBlock">
+        <div class="row">
+          <label for="coverage">Cloud cover</label><output id="pctSky">40%</output><button id="follow">Auto</button>
+        </div>
+        <input class="slider" type="range" min="0" max="100" step="1" value="40" id="coverage" aria-label="Cloud cover" />
+      </div>
+      <div id="conditions">
+        <div class="grid" id="front">
+          <button data-w="clear">Clear</button><button data-w="cloudy 1">Few</button
+          ><button data-w="cloudy 2">Cumulus</button><button data-w="cloudy 3">Broken</button
+          ><button data-w="overcast">Overcast</button><button data-w="foggy">Fog</button
+          ><button data-w="rainy">Rain</button><button data-w="stormy">Storm</button><button data-w="snowy">Snow</button>
+        </div>
+        <label>Automatic weather<input id="cycle" type="checkbox" /></label>
+        <label>Lightning flashes<input type="checkbox" id="strikes" checked /></label>
+        <p>Choose a preset to restore its coverage. Storm can produce lightning flashes.</p>
+      </div>
+      <div id="lighting" hidden>
+        <div id="timeOfDay" class="grid">
+          <button id="daylight" class="selected">Daylight</button><button id="sunset">Sunset</button>
+        </div>
+        <label>Volumetric sunlight<input id="beams" type="checkbox" checked /></label>
+        <div class="row"><label for="rays">Shaft strength</label><output id="rayValue">100%</output></div>
+        <input class="slider" type="range" id="rays" min="0" max="240" step="5" value="100" />
+        <button id="beamRun">Low pass · 335 m</button>
+        <div class="row"><label for="windScale">Wind multiplier</label><output id="windValue">1.0×</output></div>
+        <input class="slider" type="range" id="windScale" min="0" max="200" value="100" step="10" />
+        <label>Rainbow after rain<input id="bow" type="checkbox" checked /></label>
+        <p>Try Cumulus at sunset for long shadows, or turn off volumetric sunlight to compare FPS.</p>
+      </div>
+      <div id="water" hidden>
+        <div class="grid" id="seaState">
+          <button class="selected" data-mode="auto">Auto</button><button data-mode="calm">Calm</button
+          ><button data-mode="rolling">Rolling</button><button data-mode="rough">Rough</button>
+        </div>
+        <div class="grid" id="passes">
+          <button id="skim">Sea skim · 32 m</button><button id="coast">Cruise · 180 m</button>
+        </div>
+        <details id="seaDetail">
+          <summary>Wave heights &amp; tiling</summary>
+          <div id="waveControls"></div>
+          <p id="waveMode">Heights follow the selected sea state.</p>
+        </details>
+        <div class="row"><label for="foam">Whitecaps</label><output id="foamVal">100%</output></div>
+        <input class="slider" type="range" min="0" max="200" value="100" step="5" id="foam" />
+        <div class="row"><label for="glint">Sun glitter</label><output id="glintVal">100%</output></div>
+        <input class="slider" type="range" min="0" max="200" value="100" step="5" id="glint" />
+        <label>God rays<input id="shafts" type="checkbox" checked /></label>
+        <label>Film colour &amp; vignette<input id="film" type="checkbox" checked /></label>
+        <div class="row"><label for="bloom">Bloom</label><output id="bloomVal">24%</output></div>
+        <input class="slider" type="range" min="0" max="80" step="2" value="24" id="bloom" />
+        <p>Auto follows wind and weather. Adjust volumetric sunlight in Light.</p>
+      </div>
+    </section>
+    <section class="hud" id="opts" hidden>
+      <h3>Flight settings</h3>
+      <div class="grid" id="quality"><button>Eco</button><button>Auto</button><button>Fine</button></div>
+      <label>30 FPS pacing<input type="checkbox" id="pace" checked /></label>
+      <p id="timing"></p>
+      <label>Engine &amp; weather audio<input type="checkbox" id="sound" /></label
+      ><label>Cloud turbulence<input type="checkbox" id="gusts" checked /></label
+      ><label>Rain on lens<input type="checkbox" id="lens" checked /></label>
+      <div class="grid">
+        <button id="reset">Reset</button><button id="core">Cloud core</button><button id="top">Above</button>
+      </div>
+      <label>Artificial horizon<input type="checkbox" id="gauge" checked /></label
+      ><label>Reverse pitch<input type="checkbox" id="invert" /></label><button id="edge">Approach cloud edge</button>
+      <p id="res"></p>
+      <p id="met"></p>
+      <p>
+        <strong>Loop</strong> · Start level at 330 km/h or more, use full power and hold the stick up. Ease off near the
+        horizon.
+      </p>
+      <p>
+        <strong>Roll</strong> · Move the stick sideways. Add a little climb before and during the roll to trace a barrel.
+      </p>
+      <p>
+        <strong>Stall</strong> · Cut power and hold the nose up. Release the stick, let the nose fall, then add power.
+        Recover uses the flight controls to return to level flight.
+      </p>
+      <p>
+        Stick or arrows to fly · Drag sky to orbit · Tap to hide controls · Space to pause · C for camera · Q/E for rudder
+        · L to recover · M for cloud map
+      </p>
+      <p>
+        <a
+          href="https://sketchfab.com/3d-models/stylized-interbellum-rustborn-plane-18148ea4dfec4038bf5c263d996a94c5"
+          target="_blank"
+          rel="noopener"
+          >Stylized Interbellum rustborn plane</a
+        >
+        by Alexander Verbruggen ·
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Materials,
+        orientation and animation adapted for flight.
+      </p>
+    </section>
+    <div class="hud" id="plot" hidden>
+      <canvas id="scope" width="92" height="92"></canvas><span>N ↑ · 1 km rings</span>
+    </div>
+    <div class="hud" id="attitude" aria-label="Artificial horizon">
+      <div id="gyro">
+        <div id="line"><i></i></div>
+      </div>
+      <div id="bars"></div>
+    </div>
+    <div class="hud" id="instruments">
+      <span id="load">1.0 G</span><span id="aoa">0° AoA</span><span id="climb">0 m/s</span>
+    </div>
+    <div class="hud" id="warning" hidden></div>
+    <button class="hud" id="level" title="Roll upright and recover speed">Recover</button>
+    <div class="hud" id="power">
+      <b>THR</b><input type="range" min="0" max="100" value="65" id="throttle" aria-label="Throttle" /><strong id="pct"
+        >65%</strong
+      >
+    </div>
+    <footer class="hud">
+      <div><b>AIRSPEED</b><strong id="speed">—</strong> <small>km/h</small></div>
+      <button id="play">Fly</button>
+      <div><b>ALTITUDE</b><strong id="alt">1460</strong> <small>m</small></div>
+    </footer>
+    <div id="msg" class="hud"></div>
+    <div id="splash">
+      <svg><use href="#plane" /></svg><strong>RUSTBORN</strong><span>Loading the aircraft, waves and sky…</span>
+    </div>
+    <script>
+      window.onerror = function (m) {
+        let e = document.getElementById('splash');
+        e.hidden = false;
+        e.textContent = String(m);
+      };
+    </script>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

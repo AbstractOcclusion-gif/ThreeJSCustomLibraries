@@ -1,3 +1,4 @@
+import {sunRayShader} from './sun-ray-shader.js';
 import * as THREE from 'three';
 import {CLOUD_GLSL} from './cloud-density.js';
 import {CLOUD_LAYER_GLSL} from './cloud-flight.js';
@@ -208,29 +209,7 @@ export function createSunScattering(cloudUniforms, sunDirection) {
 
    // Light streaks: the glare of the sun seen through gaps is smeared away from the sun across the screen.
    // Clouds, terrain and trees are darker than the glare, so they cut the smear into rays.
-   vec3 sunRays() {
-    const int RAY_STEPS = 36;
-    const float reach = .85;          // share of the way to the sun each pixel gathers light from
-    const float falloff = .955;       // weight kept per step away from the pixel
-    const float glareLimit = 10.0;    // brightest glare counted, so the bare disc does not swamp the rays
-    vec2 stride = (sunScreen.xy - viewUV) * (reach / float(RAY_STEPS));
-    float jitter = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))));
-    vec2 uv = viewUV + stride * jitter;
-    vec3 light = vec3(0.0);
-    float weight = 1.0, total = 0.0;
-    for (int i = 0; i < RAY_STEPS; i++) {
-     uv += stride;
-     // Beyond the screen edge there is nothing to read: no light comes from there.
-     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
-     vec3 seen = underClouds(texture2D(sceneColor, uv).rgb, uv);   // cloud in front dims the glare
-     float sky = step(1.0, texture2D(sceneDepth, uv).r);
-     float glare = clamp(max(seen.r, max(seen.g, seen.b)) - rayGlare, 0.0, glareLimit) * sky;
-     light += seen / max(max(seen.r, max(seen.g, seen.b)), .001) * glare * weight;
-     total += weight;
-     weight *= falloff;
-    }
-    return light / total;
-   }
+${sunRayShader()}
 
    // Pure spectral colour: 0 violet, 1 red.
    vec3 spectrum(float t) {
@@ -469,6 +448,7 @@ export function createSunScattering(cloudUniforms, sunDirection) {
    if (!input?.color) {
     renderer.getDrawingBufferSize(size);
     if (size.x === 0 || size.y === 0) return;
+    if (input?.layers && input.output) size.set(input.output.width, input.output.height);
     target.setSize(size.x, size.y);
    }
    camera.updateMatrixWorld();
@@ -528,6 +508,18 @@ export function createSunScattering(cloudUniforms, sunDirection) {
      uniforms.cloudLayerSize.value.copy(clouds.layer.size);
     }
     uniforms.cloudLayer.value = clouds?.layer.texture ?? null;
+    // A host may consume the layers directly when no further weather work remains.
+    // Keep the normal composite for rain, rainbows, fog and shaft effects.
+    if (input?.layers && input.output) {
+     const merge = !rain && !strength && !banks.x && !bow.x;
+     Object.assign(input.layers, {
+      color: merge ? uniforms.sceneColor.value : input.output.texture,
+      depth: uniforms.sceneDepth.value,
+      clouds: merge ? uniforms.cloudLayer.value : null,
+      hit: clouds?.layer.hit ?? null,
+     });
+     if (merge) return;
+    }
     renderer.setRenderTarget(input?.output ?? null);
     renderer.render(composite, screenCamera);
    } finally {

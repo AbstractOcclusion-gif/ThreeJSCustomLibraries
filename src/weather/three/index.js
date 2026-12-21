@@ -480,6 +480,9 @@ export function createThreeWeather({
         lensDrops() > 0
       );
     },
+    // With input.output, pass a mutable input.layers to consume {color, depth, clouds, hit}
+    // directly until the next render. Composite premultiplied clouds as color*clouds.a+clouds.rgb.
+    // When clouds is null the output already includes them. Hit is a fraction of cumulus.maxDistance.
     // Optional final draw for a perspective camera. A host can supply its own captured layers; with input.airLit the
     // air of that capture is already lit (a volumetric pass): the sun's shafts are left to it, the fog bank and the
     // rainbow are still drawn. input.output optionally receives the HDR weather
@@ -507,7 +510,7 @@ export function createThreeWeather({
       flightRequested = false; // stays so on the plain path below: with no final draw the dome keeps its clouds
       if (
         (!input || (input.output && !input.color)) &&
-        ((shafts === 0 && bankDensity === 0 && bow === 0 && !flying && !raining) ||
+        ((!(input?.layers && input.output) && shafts === 0 && bankDensity === 0 && bow === 0 && !flying && !raining) ||
           !camera.isPerspectiveCamera ||
           renderer.getRenderTarget() !== null ||
           renderer.capabilities.logarithmicDepthBuffer ||
