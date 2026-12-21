@@ -1,4 +1,4 @@
-export function createMap(canvas, air) {
+export function createMap(canvas, air, ground) {
   const s = 92,
     ctx = canvas.getContext('2d'),
     image = ctx.createImageData(s, s),
@@ -15,9 +15,11 @@ export function createMap(canvas, air) {
         const a = air.density(x, p.y, z, 0, 1, true),
           r = air.region(x, z)[0];
         const k = (j * s + i) * 4;
-        buf[k] = 10 + 178 * a;
-        buf[k + 1] = 25 + 59 * r + 145 * a;
-        buf[k + 2] = 41 + 72 * r + 135 * a;
+        const h = ground(x, z);
+        const land = h > 0;
+        buf[k] = (land ? 69 + Math.min(74, h * 0.11) : 10) + 178 * a;
+        buf[k + 1] = (land ? 94 : 25) + 59 * r + 145 * a;
+        buf[k + 2] = (land ? 36 : 41) + (land ? 16 : 72) * r + 135 * a;
         buf[k + 3] = 255;
       }
     ctx.putImageData(image, 0, 0);

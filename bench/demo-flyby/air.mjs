@@ -32,6 +32,21 @@ const n = arr(),
   c = arr(),
   m = arr();
 const signed = (v) => 2 * v - 1;
+// Estimate vertical wind from the slope along the local mean wind.
+// Limit the influence of cliffs, smooth over 180 m, and fade with clearance.
+export function ridgeLift(p, wind, ground) {
+  if (!ground || p.y > 1850) return 0;
+  const speed = Math.hypot(wind.x, wind.z);
+  if (speed < 0.1) return 0;
+  const reach = 90;
+  const dx = (reach * wind.x) / speed,
+    dz = (reach * wind.z) / speed;
+  const up = Math.max(0, ground(p.x + dx, p.z + dz));
+  const down = Math.max(0, ground(p.x - dx, p.z - dz));
+  const clearance = p.y - (up + down) * 0.5;
+  return clamp(((up - down) * speed * 0.64) / (2 * reach), -3.5, 4.5) * (1 - S(clearance, 70, 600));
+}
+
 export class Atmosphere {
   constructor(tower, eddy, map, width, wind, scale = 30000) {
     this.cut = 0;
@@ -169,7 +184,7 @@ export class Atmosphere {
     const cross = Math.sin(0.4 * path + 1.7) + 0.4 * Math.sin(1.43 * path);
     const heave = Math.cos(path) + 0.38 * Math.sin(2.36 * path) + 0.27 * Math.cos(4.14 * path);
     const updraft = enabled ? (mass * 2.3 + this.shock * 4.3) * local : 0;
-    this.force = b * 2.6 * heave + updraft;
+    this.force = b * 2.6 * heave + updraft + (enabled ? ridgeLift(p, this.mean, env.ground) : 0);
     this.vel.copy(this.mean);
     this.vel.x += b * 2 * cross;
     this.vel.y += this.force;

@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby · Rustborn 10</title>
+    <title>Flyby · Rustborn 11 · Collioure</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -37,10 +37,11 @@
     </svg>
     <header class="hud">
       <div id="brand">
-        <svg><use href="#plane" /></svg><strong>RUSTBORN</strong><span id="fps">– FPS</span><time id="clock">17:33</time>
+        <svg><use href="#plane" /></svg><strong>RUSTBORN</strong><span id="fps">– FPS</span
+        ><time id="clock">17:33</time>
       </div>
       <nav>
-        <button id="mapKey" aria-label="Cloud map" title="Cloud map">
+        <button id="mapKey" aria-label="Cloud and terrain map" title="Cloud and terrain map">
           <svg viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="9" />
             <circle cx="12" cy="12" r="5" />
@@ -70,8 +71,8 @@
         <div class="row"><label for="hour">Time of day</label><output id="hour-value" for="hour">17:33</output></div>
         <input class="slider" id="hour" type="range" min="0" max="23.95" step="0.05" value="17.55" />
         <div id="timeOfDay" class="grid">
-          <button id="sunrise">Sunrise</button><button id="daylight">Daylight</button> <button id="sunset">Sunset</button
-          ><button id="midnight">Midnight</button>
+          <button id="sunrise">Sunrise</button><button id="daylight">Daylight</button>
+          <button id="sunset">Sunset</button><button id="midnight">Midnight</button>
         </div>
         <div class="row" id="durationRow">
           <label for="cycleSeconds" id="durationLabel">Day duration · s</label>
@@ -86,14 +87,24 @@
         <div class="row">
           <label for="coverage">Cloud cover</label><output id="pctSky">40%</output><button id="follow">Auto</button>
         </div>
-        <input class="slider" type="range" min="0" max="100" step="1" value="40" id="coverage" aria-label="Cloud cover" />
+        <input
+          class="slider"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value="40"
+          id="coverage"
+          aria-label="Cloud cover"
+        />
       </div>
       <div id="conditions">
         <div class="grid" id="front">
           <button data-w="clear">Clear</button><button data-w="cloudy 1">Few</button
           ><button data-w="cloudy 2">Cumulus</button><button data-w="cloudy 3">Broken</button
           ><button data-w="overcast">Overcast</button><button data-w="foggy">Fog</button
-          ><button data-w="rainy">Rain</button><button data-w="stormy">Storm</button><button data-w="snowy">Snow</button>
+          ><button data-w="rainy">Rain</button><button data-w="stormy">Storm</button
+          ><button data-w="snowy">Snow</button>
         </div>
         <label>Lightning flashes<input type="checkbox" id="strikes" checked /></label>
         <p>Presets restore automatic cover and seas. Storm can produce lightning flashes.</p>
@@ -135,6 +146,11 @@
       </div>
     </section>
     <section class="hud" id="opts" hidden>
+      <h3>Côte Vermeille</h3>
+      <div class="grid">
+        <button id="bay">Collioure</button><button id="cape">Cap Béar</button><button id="ridge">Albères</button>
+      </div>
+      <p>Start over the bay, pass the headland or descend from the ridge. The radar shows land in green.</p>
       <h3>Flight settings</h3>
       <div class="grid" id="quality"><button>Eco</button><button>Auto</button><button>Fine</button></div>
       <label>30 FPS pacing<input type="checkbox" id="pace" checked /></label>
@@ -145,7 +161,7 @@
         <p id="audioStatus">Minor Ostinato · Press Fly to listen</p>
         <div id="audioLevels"></div>
       </details>
-      <label>Cloud turbulence<input type="checkbox" id="gusts" checked /></label
+      <label>Cloud &amp; ridge turbulence<input type="checkbox" id="gusts" checked /></label
       ><label>Rain on lens<input type="checkbox" id="lens" checked /></label>
       <div class="grid">
         <button id="reset">Reset</button><button id="core">Cloud core</button><button id="top">Above</button>
@@ -155,19 +171,27 @@
       <p id="res"></p>
       <p id="met"></p>
       <p>
+        Terrain by TerraSketch · IGN RGE ALTI and BD ORTHO, 21 Dec 2026 ·
+        <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/" target="_blank" rel="noopener"
+          >Licence Ouverte 2.0</a
+        >. Border relief via Mapzen, EU-DEM (Copernicus data and information funded by the European Union), USGS
+        SRTM/GMTED2010 and NOAA ETOPO1. Coast shelf, buildings and lights are illustrative.
+      </p>
+      <p>
         <strong>Loop</strong> · Start level at 330 km/h or more, use full power and hold the stick up. Ease off near the
         horizon.
       </p>
       <p>
-        <strong>Roll</strong> · Move the stick sideways. Add a little climb before and during the roll to trace a barrel.
+        <strong>Roll</strong> · Move the stick sideways. Add a little climb before and during the roll to trace a
+        barrel.
       </p>
       <p>
         <strong>Stall</strong> · Cut power and hold the nose up. Release the stick, let the nose fall, then add power.
         Recover uses the flight controls to return to level flight.
       </p>
       <p>
-        Stick or arrows to fly · Drag sky to orbit · Tap to hide controls · Space to pause · C for camera · Q/E for rudder
-        · L to recover · M for cloud map
+        Stick or arrows to fly · Drag sky to orbit · Tap to hide controls · Space to pause · C for camera · Q/E for
+        rudder · L to recover · M for cloud map
       </p>
       <p>
         <a
@@ -207,7 +231,7 @@
     </footer>
     <div id="msg" class="hud"></div>
     <div id="splash">
-      <svg><use href="#plane" /></svg><strong>RUSTBORN</strong><span>Loading the aircraft, waves and sky…</span>
+      <svg><use href="#plane" /></svg><strong>RUSTBORN</strong><span>Loading Collioure, waves and sky…</span>
     </div>
     <script>
       window.onerror = function (m) {
