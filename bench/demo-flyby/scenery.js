@@ -1,3 +1,4 @@
+import {createSeaLight} from './sea-light.js';
 import {seaTargets, advanceSea} from './sea-state.js';
 import {APERIODIC_GLSL} from '../../src/water/ocean/aperiodic.js';
 import {tileSizes} from './spectrum.js';
@@ -40,10 +41,15 @@ const surface = `
   vec2 slope=s.x*wind+s.y*crosswind;
   n=normalize(n+vec3(slope.x,0.,slope.y));
   vec3 R=reflect(-V,n);R.y=abs(R.y);
-  vec2 drift=uSkySun.xz*(520./max(.08,uSkySun.y));
-  vec4 sh=textureLod(shadeGrid,vec3((vWorld.xz-flightWind+drift)/8960.+.5,.5/36.),0.);
-  float lit=amount<=0.?1.:1.-smoothstep(-36.,78.,mix(sh.g,sh.b,dusk)*1030.-720.-cut);
-  float daylight=lit*(1.-.91*stormFront.x);
+  // Project only direct light along the same ray as throughCloud().
+  // Grazing reflections see the surrounding sky even in a sun shadow.
+  vec2 cloudUv=(vWorld.xz-flightWind)/8960.+.5;
+  vec2 drift=uSkySun.xz*((520.-vWorld.y)/max(.08,uSkySun.y));
+  float openSky=texture2D(seaLight,cloudUv).r;
+  float lit=texture2D(seaLight,cloudUv+drift/8960.).g;
+  float daylight=lit*(1.+dusk*(1.-lit))*(1.-.91*stormFront.x);
+  float skylight=mix(.76,.58,dusk)+mix(.24,.09,dusk)*openSky;
+  skylight=mix(mix(1.,skylight,smoothstep(0.,.32,amount)),.58,stormFront.x);
   float fresnel=.025+.82*pow(1.-clamp(dot(n,V),0.,1.),4.5);
   vec3 reflected=sky(R,0.);
   vec3 skyHue=mix(vec3(.16,.42,.8),vec3(.18,.18,.38),dusk);
@@ -54,7 +60,7 @@ const surface = `
   float height=mix(.42,.24,breakingSea)*vWorld.y+min(1.,sea)*(c.b*.7+d.b*.65+b.b);
   vec3 blue=mix(vec3(.004,.064,.125),vec3(.011,.026,.067),dusk);
   vec3 body=blue+vec3(.008,.094,.084)*smoothstep(-.8,1.5,height);
-  vec3 col=mix(body*(.32+.8*daylight),reflected*(.58+.42*daylight),fresnel);
+  vec3 col=mix(body*(.32+.15*openSky+.65*daylight),reflected*skylight,fresnel);
   // Backlit crests and blue-black troughs under heavy sky.
   float flank=clamp(.46+dot(n.xz,vec2(-.73,.69))*.85+.07*vWorld.y,.0,1.);
   vec3 deep=mix(vec3(.002,.012,.027),vec3(.024,.158,.185),flank*flank);
@@ -101,14 +107,14 @@ export async function createScenery(scene, view, volume, wind, weather) {
   });
   const {material} = sea;
   const {shadeGrid, cut, dusk, amount, front, flash} = volume.uniforms;
+  const light = createSeaLight(shadeGrid.value.image);
   const heights = {wind: 0, swell: 0};
   const waves = {significantWaveHeight: 1.5, swellHeight: 2.4, aperiodic: true};
   Object.assign(material.uniforms, {
     flightTiles: {value: new T.Vector4(...tileSizes)},
     breakTiling: {value: true},
     breakingSea: {value: 0},
-    shadeGrid,
-    cut,
+    seaLight: {value: light.texture},
     dusk,
     amount,
     flightWind: {value: wind},
@@ -127,8 +133,8 @@ export async function createScenery(scene, view, volume, wind, weather) {
     base.replace(
       'uniform float clock, heading, chop, whitecaps;',
       `
- uniform float clock, heading, chop, whitecaps, cut, dusk, amount, lightning;
- uniform highp sampler3D shadeGrid;
+ uniform float clock, heading, chop, whitecaps, dusk, amount, lightning;
+ uniform sampler2D seaLight;
  uniform vec2 flightWind;
  uniform vec3 seaHorizon;
  uniform vec4 stormFront;
@@ -152,12 +158,14 @@ export async function createScenery(scene, view, volume, wind, weather) {
     dispose() {
       sea.dispose();
       slopes.dispose();
+      light.texture.dispose();
     },
     setMode(name) {
       this.mode = name;
     },
     height: field.height,
     update(camera, dt, instant) {
+      light.update(cut.value, dusk.value);
       const speed = view.environment.wind.speed;
       seaTargets(this.mode, speed, waves);
       advanceSea(heights, waves, dt, instant);

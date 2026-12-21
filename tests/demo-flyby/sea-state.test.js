@@ -16,13 +16,29 @@ test('Auto ranges from glass to breaking seas while preserving the original Cumu
     cumulus = snapshot(9),
     storm = snapshot(20);
   assert.equal(snapshot(0).combined, 0);
-  assert.ok(clear.combined > 0 && clear.combined < 0.1);
+  assert.ok(clear.combined > 0.6 && clear.combined < 0.8);
+  assert.ok(clear.wind > 0.2 && clear.wind < 0.26); // visible ripples below the whitecap threshold
+  assert.ok(clear.swell > 2 * clear.wind);
   assert.equal(clear.breakers, 0);
   assert.ok(Math.abs(cumulus.combined - 2.26) < 0.01);
   assert.equal(cumulus.longSwell, 0);
   assert.ok(storm.combined > 11 && storm.breakers > 0.99);
   assert.ok(storm.combined > snapshot(20, 'rough').combined);
   assert.equal(snapshot(45).combined, Math.hypot(HEIGHT_LIMITS.significantWaveHeight, HEIGHT_LIMITS.swellHeight));
+});
+
+test('Light wind adds swell without a height jump or a dip as the breeze builds', () => {
+  let previous = snapshot(0);
+  for (let step = 1; step <= 900; step++) {
+    const next = snapshot(step / 100);
+    for (const band of ['wind', 'swell']) {
+      const rise = next[band] - previous[band];
+      assert.ok(rise > 0 && rise < 0.01);
+    }
+    previous = next;
+  }
+  assert.equal(previous.wind, 1.23);
+  assert.equal(previous.swell, 1.9);
 });
 
 test('Fixed and manual sea heights ignore wind until Auto resumes', () => {
