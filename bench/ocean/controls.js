@@ -1,3 +1,4 @@
+import {waveHeightControls} from './sea-state.js';
 import * as THREE from 'three';
 import {JERLOV_NAMES, OCEAN_PRESETS, OCEAN_DEFAULTS, OCEAN_REFLECTION_MODES, SEA_STATE_DEFAULTS} from '../../src/water/index.js';
 import {presetsFolder} from '../kit/controls.js';
@@ -21,12 +22,10 @@ export function oceanControls(gui, {ocean, camera, controls, rippleGesture, onHe
   sea.add(preset, 'name', Object.keys(OCEAN_PRESETS)).name('preset').onChange(v => {
     ocean.apply(OCEAN_PRESETS[v]); applyLegacySea(s); gui.controllersRecursive().forEach(c => c.updateDisplay());
   });
-  sea.add(spectrum, 'significantWaveHeight', 0, 6, .05).name('Significant wave height · m').onChange(applySpectrum);
+  waveHeightControls(sea, spectrum, applySpectrum);
   sea.add(spectrum, 'peakWavelength', 5, 160, 1).name('Peak wavelength · m').onChange(applySpectrum);
-  sea.add(spectrum, 'swellHeight', 0, 4, .05).name('Swell height · m').onChange(applySpectrum);
   sea.add(spectrum, 'swellWavelength', 20, 250, 1).name('Swell wavelength · m').onChange(applySpectrum);
   sea.add(spectrum, 'choppiness', 0, 2, .01).name('Crest shape').onChange(applySpectrum);
-  sea.add(spectrum, 'aperiodic').name('Reduce tile repetition').onChange(applySpectrum);
   sea.add(s, 'whitecaps', 0, 1, .01).onChange(() => ocean.apply()); sea.add(s, 'waveSpeed', 0, 2, .01); sea.add(s, 'heading', 0, 360, 1).name('wind heading °').onChange(v => { onHeading(v); ocean.apply(); });
   const look = gui.addFolder('Look');
   look.addColor(s, 'waterTint').onChange(() => ocean.apply()); look.addColor(s, 'foamTint').onChange(() => ocean.apply());

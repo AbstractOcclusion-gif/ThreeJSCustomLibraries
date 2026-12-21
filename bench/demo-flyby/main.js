@@ -1,0 +1,636 @@
+import {bindWeather} from './weather-panel.js';
+import {sunlight} from './light.js';
+import {makeWeather} from './weather.js';
+import {makeAudio} from './audio.js';
+import {bindWavePanel} from './wave-panel.js';
+import {flightBudget} from './performance.js';
+import {createFlightPost} from './post.js';
+import {Biplane, STEP} from './physics.mjs';
+import {Atmosphere} from './air.mjs';
+import {createMap} from './radar.js';
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {loadCumulus} from '../../src/weather/three/cumulus.js';
+import {createScenery} from './scenery.js';
+import {createTouchControls} from '../kit/touch-controls.js';
+import {startFrameLoop, onLeave} from '../kit/page-lifecycle.js';
+import './style.css';
+const $ = (id) => document.getElementById(id),
+  {clamp, lerp, damp} = T.MathUtils,
+  V = T.Vector3;
+const splash = $('splash');
+let renderer, noticeTimer;
+function fail(e) {
+  console.error(e);
+  renderer?.setAnimationLoop(null);
+  splash.hidden = false;
+  splash.textContent = 'Flight could not start. ' + (e.message || e);
+}
+function say(t) {
+  clearTimeout(noticeTimer);
+  $('msg').textContent = t;
+  $('msg').style.opacity = 1;
+  noticeTimer = setTimeout(() => ($('msg').style.opacity = 0), 2300);
+}
+async function start() {
+  renderer = new T.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.debug.onShaderError = (gl, p, v, f) => {
+    throw Error(gl.getProgramInfoLog(p) + gl.getShaderInfoLog(v) + gl.getShaderInfoLog(f));
+  };
+  const canvas = renderer.domElement;
+  document.body.prepend(canvas);
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(59, innerWidth / innerHeight, 0.65, 22000);
+  const lifetime = new AbortController(),
+    {signal} = lifetime;
+  onLeave(() => lifetime.abort());
+  const [craft, volume] = await Promise.all([
+    fetch(new URL('./assets/plane.glb', import.meta.url), {signal})
+      .then((r) => r.arrayBuffer())
+      .then((buf) => new GLTFLoader().parseAsync(buf, '')),
+    loadCumulus({fieldUrl: new URL('./assets/ranks.gz', import.meta.url), signal}),
+  ]);
+  const budget = flightBudget();
+  volume.budget = budget;
+  const foreground = new T.Scene(),
+    rig = new T.Group();
+  foreground.add(rig);
+  const hemi = new T.HemisphereLight(0xfffcf8, 0x8097b8, 1.9),
+    sun = new T.DirectionalLight();
+  foreground.fog = new T.FogExp2(0xc9d9ed, 0.001);
+  sun.target = rig;
+  foreground.add(hemi, sun);
+  rig.add(craft.scene);
+  const mixer = new T.AnimationMixer(craft.scene);
+  mixer.clipAction(craft.animations[0]).play();
+  const prop = craft.scene.getObjectByName('Prop');
+  const fill = new T.DirectionalLight(0xffedcd, 1.55);
+  fill.target = rig;
+  foreground.add(fill);
+  const {view, system, weather, front, flash, shadows} = await makeWeather({scene, camera, renderer, volume, signal});
+  // Separate the razor-thin struts and near rain from the low-resolution volume.
+  const nearWeather = view.group.children.filter((m) => m.material?.uniforms?.uSnow);
+  for (const mesh of nearWeather) foreground.add(mesh);
+  const wind = view.sky.cloudUniforms.uCloudOffset.value;
+  const rays = sunlight(renderer, view, volume);
+  const scenery = await createScenery(scene, view, volume, wind, weather);
+  const post = createFlightPost(renderer);
+  const syncWaves = bindWavePanel($('waveControls'), scenery);
+  $('seaDetail').ontoggle = syncWaves;
+  for (const id of ['shafts', 'film']) $(id).onchange = () => (post.settings[id] = $(id).checked);
+  for (const id of ['bloom', 'glint', 'foam'])
+    $(id).oninput = () => {
+      (id === 'bloom' ? post.settings : scenery.controls)[id] = +$(id).value / 100;
+      $(id + 'Val').textContent = $(id).value + '%';
+    };
+  for (const b of $('seaState').children)
+    b.onclick = () => {
+      scenery.setMode(b.dataset.mode);
+      choose('seaState', (x) => x === b);
+    };
+  const touch = createTouchControls({force: true, onPress() {}, onRelease() {}, deadZone: 0.11});
+  const keys = new Set();
+  const sim = new Biplane(),
+    pos = sim.pos,
+    orientation = sim.q,
+    vel = new V();
+  const up = new V(0, 1, 0),
+    look = new V(),
+    offset = new V(),
+    forward = new V(),
+    prevForward = new V(0, 0, -1);
+  const chaseUp = new V(0, 1, 0),
+    skyUp = new V(),
+    right = new V(),
+    turn = new T.Quaternion(),
+    actualUp = new V();
+  const warning = $('warning');
+  let running = false,
+    started = false,
+    t = 0,
+    yaw = 0,
+    speed = 92,
+    cam = 0,
+    orbit = 0.53,
+    lift = 0.21,
+    drag = null,
+    spin = 0,
+    nextBolt = 3,
+    lastFlash = 0,
+    exposure = 1;
+  let air,
+    drawMap,
+    accumulator = 0,
+    recovering = false,
+    down = false,
+    stallUntil = 0,
+    entryUntil = 0,
+    settled = 0,
+    gLoad = 1,
+    screenRoll = 0;
+  const controls = {power: 0.65, roll: 0, pitch: 0, yaw: 0, shear: 0};
+  const env = {time: 0, detail: 1, storm: 0, rain: 0, enabled: true};
+  function refreshMean() {
+    const ang = (weather.windHeading * Math.PI) / 180;
+    air.mean.set(Math.cos(ang) * weather.wind, 0, Math.sin(ang) * weather.wind);
+  }
+  function recovery(on) {
+    recovering = on;
+    settled = 0;
+    $('level').classList.toggle('on', on);
+    $('level').textContent = on ? 'Cancel' : 'Recover';
+    if (on) {
+      power(100);
+      if (!running) run(true);
+    }
+  }
+  $('gauge').onchange = () => ($('attitude').hidden = !$('gauge').checked);
+  $('level').onclick = () => recovery(!recovering);
+  $('mapKey').onclick = () => {
+    $('plot').hidden = !$('plot').hidden;
+    $('mapKey').classList.toggle('on', !$('plot').hidden);
+    close();
+  };
+  function levelControls(dt) {
+    actualUp.set(0, 1, 0).applyQuaternion(sim.q);
+    right.set(1, 0, 0).applyQuaternion(sim.q);
+    forward.set(0, 0, -1).applyQuaternion(sim.q);
+    const bankAngle = Math.atan2(right.y, actualUp.y);
+    const pitchAngle = Math.asin(clamp(forward.y, -1, 1));
+    const needSpeed = clamp((68 - sim.speed) / 38, 0, 1);
+    const target = -0.42 * needSpeed;
+    controls.roll = clamp(bankAngle * 1.14 + sim.rate.z * 0.18, -1, 1);
+    controls.pitch = clamp((target - pitchAngle) * 1.75 - sim.rate.x * 0.48 + 0.035 * (92 / sim.speed - 1), -0.72, 0.84);
+    if (actualUp.y < -0.15) controls.pitch = 0.02;
+    if (sim.stall) controls.pitch = -0.1 * Math.sign(sim.alpha);
+    if (Math.abs(bankAngle) < 0.055 && Math.abs(pitchAngle) < 0.055 && sim.speed > 72) settled += dt;
+    else settled = 0;
+    if (settled > 0.42) {
+      recovery(false);
+      power(65);
+      say('Wings level');
+    }
+  }
+  function cameraFrame(dt) {
+    forward.set(0, 0, -1).applyQuaternion(orientation);
+    if (Math.hypot(forward.x, forward.z) > 0.03) yaw = Math.atan2(-forward.x, -forward.z);
+    // Transport the chase frame through vertical flight, including inverted loops.
+    turn.setFromUnitVectors(prevForward, forward);
+    chaseUp.applyQuaternion(turn).normalize();
+    prevForward.copy(forward);
+    actualUp.set(0, 1, 0).applyQuaternion(orientation);
+    skyUp.copy(up).addScaledVector(forward, -forward.y);
+    if (skyUp.lengthSq() > 0.38 && actualUp.y > 0.35 && Math.abs(sim.rate.x) < 0.38) {
+      skyUp.normalize();
+      right.crossVectors(chaseUp, skyUp);
+      const diff = Math.atan2(right.dot(forward), chaseUp.dot(skyUp));
+      chaseUp.applyAxisAngle(forward, diff * (1 - Math.exp(-dt * 2)));
+    }
+    right.crossVectors(forward, chaseUp).normalize();
+    screenRoll = damp(screenRoll, clamp(sim.rate.z * 0.075, -0.18, 0.18), 6, dt);
+    if ($('gauge').checked) {
+      const wingY = sim.q.x * sim.q.y * 2 + sim.q.z * sim.q.w * 2;
+      $('gyro').style.transform = 'rotate(' + Math.atan2(wingY, actualUp.y) + 'rad)';
+      $('line').style.transform = 'translateY(' + Math.round(Math.asin(clamp(forward.y, -1, 1)) * 28) + 'px)';
+    }
+    const shake = sim.buffet * 0.012 + Math.min(air.rough, 2) * 0.005;
+    const bump = shake * (Math.sin(t * 37) + 0.5 * Math.sin(t * 54));
+    if (cam === 2) {
+      camera.position.copy(pos).add(offset.set(0, 1.6, -5.7).applyQuaternion(orientation));
+      camera.position.y = Math.max(2.4 + scenery.height(camera.position), camera.position.y);
+      camera.quaternion.copy(orientation);
+      camera.rotateX(bump * 0.75);
+      return;
+    }
+    const dist = Math.max(started ? 26 : 17.3, 18.5 / camera.aspect);
+    offset
+      .copy(forward)
+      .multiplyScalar(-Math.cos(orbit) * Math.cos(lift))
+      .addScaledVector(right, Math.sin(orbit) * Math.cos(lift))
+      .addScaledVector(chaseUp, Math.sin(lift));
+    camera.position.copy(pos).addScaledVector(offset, dist);
+    camera.position.y = Math.max(2.4 + scenery.height(camera.position), camera.position.y);
+    look.copy(pos).addScaledVector(chaseUp, dist * ((started ? 0.061 : 0.045) + bump));
+    camera.up.copy(chaseUp);
+    camera.lookAt(look);
+    camera.rotateZ(screenRoll + bump * 0.34);
+  }
+  const preset = [
+    ['Chase', 0, 0.19],
+    ['Wing view', 1.22, 0.19],
+    ['Nose', 0, 0.0],
+    ['Fly-by', 2.62, 0.06],
+  ];
+  function resize() {
+    const budget = volume.budget.tier.pixels;
+    const ratio = Math.min(devicePixelRatio, 1.4, Math.sqrt(budget / (innerWidth * innerHeight)));
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    volume.resetHistory();
+  }
+  addEventListener('resize', resize);
+  resize();
+  function power(value) {
+    $('throttle').value = clamp(value, 0, 100);
+    $('pct').textContent = $('throttle').value + '%';
+  }
+  $('throttle').oninput = (e) => power(+e.target.value);
+  function run(on) {
+    if (down && on) teleport('reset');
+    running = on;
+    started = true;
+    $('play').classList.toggle('pause', on);
+    $('play').textContent = running ? 'Ⅱ Pause' : 'Fly';
+    if (on && cam === 0 && lift >= 0) {
+      orbit = 0;
+      lift = 0.19;
+    }
+    volume.resetHistory();
+  }
+  function teleport(zone) {
+    pos.set(
+      wind.x,
+      zone === 'top' ? 3100 : zone === 'core' ? 1510 : 1460,
+      wind.y + (zone === 'core' ? 0 : zone === 'edge' ? 1300 : 3060),
+    );
+    air.reset();
+    rays.reset();
+    refreshMean();
+    sim.reset(pos, air.mean);
+    recovery(false);
+    down = false;
+    stallUntil = entryUntil = accumulator = screenRoll = 0;
+    gLoad = 1;
+    chaseUp.copy(up);
+    prevForward.set(0, 0, -1);
+    yaw = 0;
+    cam = 0;
+    orbit = zone === 'reset' && !running ? 0.78 : 0;
+    lift = zone === 'top' ? 0.49 : started ? 0.21 : 0.27;
+    speed = 92;
+    power(65);
+    volume.resetHistory();
+    $('play').textContent = running ? 'Ⅱ Pause' : 'Fly';
+    $('opts').hidden = true;
+    if (zone === 'reset') {
+      started = running;
+      vel.set(0, 0, 0);
+    }
+  }
+  for (const id of ['reset', 'top', 'core', 'edge']) $(id).onclick = () => teleport(id);
+  $('play').onclick = () => {
+    run(!running);
+    if (running) say('Stick up to pitch · Left or right to roll');
+  };
+  function switchCam() {
+    rays.reset();
+    cam = (cam + 1) % preset.length;
+    orbit = preset[cam][1];
+    lift = preset[cam][2];
+    volume.resetHistory();
+    say(preset[cam][0]);
+  }
+  $('camera').onclick = switchCam;
+  function close() {
+    for (const id of ['sky', 'opts']) $(id).hidden = true;
+  }
+  for (const [id, menu] of [
+    ['weather', 'sky'],
+    ['options', 'opts'],
+  ])
+    $(id).onclick = () => {
+      const show = $(menu).hidden;
+      close();
+      $(menu).hidden = !show;
+    };
+  function choose(group, pick) {
+    for (const b of $(group).children) b.classList.toggle('selected', pick(b));
+  }
+  $('beamRun').onclick = () => lowPass(335);
+  $('skim').onclick = () => lowPass(32);
+  $('coast').onclick = () => lowPass(180);
+  function lowPass(height, intro = false) {
+    const held = started && !running;
+    teleport('reset');
+    if (held) started = true;
+    close();
+    cam = 0;
+    const dir = system.day.sunDir;
+    const dusk = volume.uniforms.dusk.value;
+    const heading = Math.atan2(-dir.x, -dir.z) + (intro ? 0.2 : dusk ? 0.32 : 0.21);
+    pos.set(wind.x + (dusk ? -3760 : 1680), height, wind.y + (dusk ? -2480 : 80));
+    sim.reset(pos, air.mean);
+    sim.q.setFromAxisAngle(up, heading);
+    sim.vel.set(0, 0, -92).applyQuaternion(sim.q).add(air.mean);
+    prevForward.set(0, 0, -1).applyQuaternion(sim.q);
+    orbit = intro ? -0.67 : 0;
+    lift = intro ? 0.203 : height === 335 ? -0.065 : 0.24;
+
+    rays.reset();
+    volume.resetHistory();
+    if (!intro) say('Low pass · ' + height + ' m');
+  }
+  $('strikes').onchange = () => view.configure({sky: {lightningStrength: $('strikes').checked ? 1.55 : 0}});
+  $('lens').onchange = () => view.configure({appearance: {lensRain: $('lens').checked}});
+  function quality(mode) {
+    volume.budget.setMode(mode);
+    choose('quality', (b) => b.textContent.toLowerCase() === mode);
+    resize();
+  }
+  for (const b of $('quality').children) b.onclick = () => quality(b.textContent.toLowerCase());
+  $('pace').onchange = () => budget.limit($('pace').checked);
+  quality('auto');
+  canvas.onpointerdown = (e) => {
+    if (!$('sky').hidden || !$('opts').hidden) {
+      close();
+      return;
+    }
+    canvas.setPointerCapture(e.pointerId);
+    drag = {id: e.pointerId, x: e.clientX, y: e.clientY, a: orbit, b: lift, moved: false};
+  };
+  canvas.onpointermove = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) < 5 && !drag.moved) return;
+    drag.moved = true;
+    if (cam === 2) {
+      cam = 0;
+      volume.resetHistory();
+    }
+    orbit = drag.a - (dx * 5) / innerWidth;
+    lift = clamp(drag.b + (dy * 3) / innerHeight, -1.15, 1.28);
+  };
+  canvas.onpointerup = (e) => {
+    if (drag?.id === e.pointerId && !drag.moved) document.body.classList.toggle('hidden');
+    drag = null;
+  };
+  canvas.onpointercancel = () => (drag = null);
+  addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    keys.add(e.code);
+    if (e.code === 'Space') {
+      e.preventDefault();
+      run(!running);
+    }
+    if (e.code === 'KeyC') switchCam();
+    if (e.code === 'KeyL') recovery(!recovering);
+    if (e.code === 'KeyM') $('mapKey').click();
+    if (e.code === 'KeyR') teleport('reset');
+    if (e.code === 'Escape') {
+      close();
+      document.body.classList.remove('hidden');
+    }
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('blur', () => keys.clear());
+  const audio = makeAudio();
+  $('sound').onchange = () => audio.toggle($('sound').checked);
+  let mist = 0,
+    lastHUD = -Infinity;
+  document.onvisibilitychange = () => {
+    budget.reset();
+    audio.visible();
+  };
+  const k = (a, b) => Number(keys.has(a) || keys.has(b));
+  const surfaces = [
+    ['TopRightWing', 1],
+    ['BottomRighWing', 1],
+    ['TopLeftWing', -1],
+    ['BottomLeftWing', -1],
+    ['BackLeftWing', 0],
+    ['polySurface385', 0],
+  ].map(([name, side]) => [craft.scene.getObjectByName(name), side]);
+  function frame(dt, now) {
+    const hud = now - lastHUD >= 96 || dt === 0;
+    if (hud) lastHUD = now;
+    const tick = running ? dt : 0,
+      animation = started ? tick : dt;
+    t += animation;
+
+    system.update(animation);
+    const w = weather.weightsByName,
+      storm = w.stormy,
+      rain = w.rainy,
+      snow = w.snowy,
+      fog = w.foggy;
+    skyControls(w);
+    front.value.set(
+      storm + 0.67 * rain + 0.3 * snow + 0.35 * fog + 0.48 * w.overcast + 0.14 * w['cloudy 3'],
+      0.00027 * rain + 0.0005 * storm + 0.00039 * snow + 0.0028 * fog + 0.00015 * w.overcast,
+      storm + 0.25 * w.overcast,
+      0.61 * snow + fog,
+    );
+    if (keys.has('Equal') || keys.has('Minus')) power(+$('throttle').value + (keys.has('Equal') ? 1 : -1));
+    const throttle = +$('throttle').value * 0.01;
+    const bank = clamp(-touch.move.x + k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'), -1, 1);
+    const climb =
+      clamp(touch.move.y + k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS'), -1, 1) * ($('invert').checked ? -1 : 1);
+    if (recovering && (Math.abs(bank) > 0.18 || Math.abs(climb) > 0.18)) recovery(false);
+    Object.assign(controls, {roll: bank, pitch: climb, power: throttle, yaw: k('KeyQ') - k('KeyE')});
+    refreshMean();
+    Object.assign(env, {
+      time: volume.uniforms.elapsed.value,
+      detail: 0.29 * weather.cloudProfile[3] * 3.1,
+      storm,
+      rain,
+      enabled: $('gusts').checked,
+    });
+    accumulator += tick;
+    const before = air.entry;
+    if (!tick) air.update(sim, animation, env);
+    while (accumulator + 1e-10 >= STEP) {
+      air.update(sim, STEP, env);
+      env.time += STEP;
+      controls.shear = air.shear;
+      if (recovering) levelControls(STEP);
+      sim.advance(STEP, controls, air.vel);
+      accumulator -= STEP;
+      gLoad = damp(gLoad, sim.g, 10, STEP);
+      if (sim.stall) stallUntil = sim.time + 0.85;
+      const contact = 3.1 + scenery.height(pos, camera.position);
+      if (pos.y < contact) {
+        down = true;
+        pos.y = contact;
+        run(false);
+        recovery(false);
+        accumulator = 0;
+        $('play').textContent = 'Retry';
+        break;
+      }
+    }
+    if (air.entry > before) entryUntil = sim.time + 1.6;
+    speed = sim.speed;
+    if (running) vel.copy(sim.vel);
+    else vel.set(0, 0, 0);
+    rig.position.copy(pos);
+    rig.quaternion.copy(orientation);
+    mixer.update(animation * 0.87);
+    spin = (spin + animation * (26 + sim.rpm * 46)) % 6.283185;
+    prop.rotation.z = spin;
+    for (const [o, side] of surfaces) if (o) o.rotation.x = side ? 0.28 * sim.aileron * side : 0.32 * sim.elevator;
+    rig.visible = cam !== 2;
+    cameraFrame(animation);
+    if (hud) {
+      $('load').textContent = gLoad.toFixed(1) + ' G';
+      $('aoa').textContent = Math.round(sim.alpha * 57.296) + '° AoA';
+      $('climb').textContent = (sim.vel.y > 0 ? '+' : '') + Math.round(sim.vel.y) + ' m/s';
+    }
+    const stall = sim.time < stallUntil;
+    const alert = down
+      ? 'Water contact · Tap Retry'
+      : stall
+        ? 'STALL · Release pitch + add power'
+        : recovering
+          ? 'Recovering'
+          : sim.buffet > 0.64
+            ? 'High angle of attack'
+            : sim.time < entryUntil
+              ? 'Cloud entry' + (env.enabled ? ' · Gusts' : '')
+              : air.mass > 0.55
+                ? 'In cloud'
+                : '';
+    if (warning.textContent !== alert) {
+      warning.hidden = !alert;
+      warning.textContent = alert;
+      warning.classList.toggle('stall', stall || down);
+    }
+    if (!$('opts').hidden && hud)
+      $('met').textContent =
+        'Map coverage ' +
+        Math.round(air.region(pos.x, pos.z)[0] * 100) +
+        '% · Cloud density ' +
+        Math.round(air.mass * 100) +
+        '% · Vertical air ' +
+        air.force.toFixed(1) +
+        ' m/s';
+    drawMap(now, sim, yaw);
+    if (storm > 0.66 && (nextBolt -= animation) <= 0 && $('strikes').checked) {
+      const x = (Math.random() > 0.5 ? 1 : -1) * (110 + Math.random() * 200);
+      const hit = new V(x, 0, -410 - Math.random() * 340).applyAxisAngle(up, yaw).add(pos);
+      hit.y = Math.max(0, pos.y - 800);
+      view.strikeLightning(hit);
+      nextBolt = 5 + Math.random() * 5;
+    }
+    view.update(animation);
+    for (const mesh of nearWeather)
+      if (mesh.visible) {
+        const u = mesh.material.uniforms;
+        u.uVelocity.value.sub(vel);
+        u.uOffset.value.addScaledVector(vel, -animation);
+      }
+    scenery.update(camera, animation, !running);
+    if (hud && !$('sky').hidden && $('seaDetail').open) {
+      syncWaves();
+      $('waveMode').textContent = scenery.manual
+        ? 'Manual heights · Tap a sea state to reset.'
+        : 'Heights follow the selected sea state.';
+    }
+    const lit = air.sunAt(pos, shadows, volume.uniforms.dusk.value);
+    exposure = damp(exposure, lit, 5, animation || 0.09);
+    flash.value = view.lightningFlash;
+    if (flash.value > 0 && !lastFlash) audio.thunder();
+    lastFlash = flash.value;
+    fill.position.copy(pos).add(offset.set(8, 12, 10).applyAxisAngle(up, yaw));
+    fill.intensity = 1.2 + 1.35 * exposure + flash.value * 4;
+    fill.color.set(volume.uniforms.dusk.value ? 0xffba8b : storm > 0.4 ? 0xbad9ff : 0xfff0cf);
+    audio.frame(sim.rpm, storm + rain * 0.6 + air.rough * 0.78 + sim.buffet * 0.74, running);
+    const inside = air.mass;
+    mist = damp(mist, inside, 5, animation || 0.09);
+    const haze = foreground.fog;
+    haze.density =
+      0.0008 + mist * (0.031 + 0.004 * Math.sin(5.2 * t) + 0.002 * Math.sin(10.3 * t)) + fog * 0.009 + storm * 0.002;
+    haze.color
+      .set(volume.uniforms.dusk.value ? 0xf9aa8a : 0xc2d6e8)
+      .multiplyScalar(1 - 0.78 * storm - 0.41 * rain + flash.value * 0.2);
+    sun.position.copy(pos).addScaledVector(system.day.sunDir, 100);
+    sun.color.copy(view.sun.color);
+    sun.intensity = view.sun.intensity * (0.2 + 0.8 * exposure);
+    hemi.intensity = 2.15 - 0.8 * storm - 0.36 * rain - 0.5 * mist;
+    const image = rays.draw(scene, camera, budget.tier, $('rays').value * 0.01, air.mass, $('beams').checked);
+    if (image) post.draw(image, camera, system.day.sunDir, air.mass, volume.budget.tier.share);
+    if (rig.visible || nearWeather.some((x) => x.visible)) {
+      renderer.autoClear = false;
+      renderer.clearDepth();
+      renderer.render(foreground, camera);
+      renderer.autoClear = true;
+    }
+    if (volume.size.x) splash.hidden = true;
+    if (budget.sample()) resize();
+    if (hud) {
+      const reading = budget.fps > 0 ? Math.round(budget.fps) + ' FPS' : '… FPS';
+      if ($('fps').textContent !== reading) $('fps').textContent = reading;
+      if (!$('opts').hidden) {
+        $('timing').textContent =
+          'Frame time P90 · ' +
+          (budget.p90 ? Math.round(budget.p90) + ' ms' : 'warming up') +
+          '  ·  Level ' +
+          (budget.level + 1) +
+          '/7';
+        $('res').textContent =
+          'Clouds ' + volume.size.x + ' × ' + volume.size.y + '  ·  Wind ' + Math.round(weather.wind * 3.6) + ' km/h';
+      }
+      $('alt').textContent = Math.round(pos.y);
+      $('speed').textContent = Math.round(speed * 3.6);
+    }
+  }
+  await view.ready;
+  const weatherImage = view.sky.cloudUniforms.tCloudWeather.value.image;
+  const map = document.createElement('canvas');
+  map.width = weatherImage.width;
+  map.height = weatherImage.height;
+  const ctx = map.getContext('2d', {willReadFrequently: true});
+  ctx.drawImage(weatherImage, 0, 0);
+  air = new Atmosphere(
+    volume.uniforms.tower.value.image.data,
+    volume.uniforms.eddy.value.image.data,
+    ctx.getImageData(0, 0, map.width, map.height).data,
+    map.width,
+    wind,
+    view.sky.cloudUniforms.uCloudMapScale.value,
+  );
+  const {skyControls, timeOfDay} = bindWeather({
+    system,
+    weather,
+    volume,
+    view,
+    air,
+    rays,
+    close,
+    choose,
+    isRunning: () => running,
+    onFront: () => {
+      nextBolt = 2.7;
+    },
+  });
+  drawMap = createMap($('scope'), air);
+  timeOfDay('sunset');
+  lowPass(84, true);
+  onLeave(() => {
+    renderer.setAnimationLoop(null);
+    touch.dispose();
+    audio.dispose();
+    rays.dispose();
+    scenery.dispose();
+    post.dispose();
+    view.dispose();
+    volume.dispose();
+    renderer.dispose();
+  });
+  startFrameLoop(
+    renderer,
+    (dt, now) => {
+      try {
+        const elapsed = budget.tick(now);
+        if (elapsed >= 0) frame(elapsed, now);
+      } catch (e) {
+        fail(e);
+      }
+    },
+    {maxDt: 0.09},
+  );
+}
+start().catch(fail);

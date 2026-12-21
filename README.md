@@ -89,6 +89,20 @@ Register a standard or physical material with `view.addCloudShadowReceiver(mater
 
 Three weather effects are drawn by the weather's own final draw, `view.render()`, and are off by default. `sky.flyThrough` marches the cloud layer per pixel so the camera can climb to it, cross it and look down on it (`sky.insideVisibility` and `sky.insideSunlight` set the look with the camera inside a cloud); the sky dome then shows a capture without the cloud layer, while lighting and reflections keep the clouds. `appearance.rainCurtains` hangs rain or snow under the cloud cells it falls from (`appearance.rainCurtainVisibility`). `appearance.lensRain` puts drops on the lens while it rains (`appearance.lensRainAmount`). A host that draws the scene itself instead of calling `view.render()` gets none of the three.
 
+### Flyby
+
+Open [Demo · Flyby](bench/demo-flyby/) for free flight over the ocean. Press Fly and use the stick or arrow keys. Drag to orbit. The 120 Hz flight model supports rolls, loops, stalls and recovery. The surface stops the flight on contact.
+
+* **Weather → Ocean & FX** switches sea states and provides a 32 m sea skim. Expand Wave heights & tiling for independent wind sea and swell heights. Picking a sea state restores automatic heights. The same panel controls bloom and god rays.
+* **Light** switches between the two cached sun directions and adjusts volumetric shafts.
+* **Settings** defaults to Auto and 30 FPS pacing. P90 shows the 90th percentile of recent frame intervals. Switch pacing off to measure headroom. Eco and Fine lock quality.
+
+The demo uses a reduced Gerstner spectrum with JONSWAP energy weights, variance-preserving tile blending on one band and four wind-driven slope scales. It does not require WebGPU. The optional weather layers and volumetric captureAir hooks let the final colour pass combine the scene, clouds and air. Rain and rainbow effects use the full weather composite.
+
+Run `node scripts/build-flyby.mjs` after `npm ci` to build `dist/Rustborn-Flight-05.html` for offline use. The normal gallery build loads the flight assets only when Flyby opens.
+
+[Stylized Interbellum Rustborn Plane](https://sketchfab.com/3d-models/stylized-interbellum-rustborn-plane-18148ea4dfec4038bf5c263d996a94c5) by Alexander Verbruggen is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The demo adapts its materials, orientation and animation. This model retains its own licence.
+
 ### Cumulus flight
 
 Open [Cumulus](bench/cumulus/) from the Weather menu. Fly the route from Vista to Exit or use Free flight. Auto adjusts the cloud resolution and march steps based on sustained frame rate. Eco and Fine lock the lowest and highest budgets. The meter shows FPS, cloud buffer size and altitude.

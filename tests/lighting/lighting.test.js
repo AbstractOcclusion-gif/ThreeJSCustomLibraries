@@ -504,3 +504,20 @@ test('a mesh can cast as the glass it says, whatever its material', async () => 
  assert.deepEqual(glass.color.getHex(), 0xffa040);
  on.release(); assert.equal(liquid.material, plain);
 });
+
+test('captureAir reuses the supplied depth and skips the full-screen composite', () => {
+ const renderer = recordingRenderer(), drawn = [];
+ renderer.render = object => drawn.push(object.children[0].material);
+ const volume = createVolumetricLight({renderer, cloudDepth: true});
+ const args = [new THREE.Scene(), new THREE.PerspectiveCamera(), createEnvironment()];
+ const frame = {color: new THREE.Texture(), depth: new THREE.DepthTexture(), hit: new THREE.Texture(), cloudRange: 11900};
+ const air = volume.captureAir(...args, frame);
+ assert.ok(air.isTexture);
+ assert.equal(drawn.length, 1);
+ assert.equal(drawn[0].uniforms.tCloudHit.value, frame.hit);
+ assert.equal(drawn[0].uniforms.uCloudRange.value, 11900);
+ volume.captureAir(...args, {...frame, hit: null});
+ assert.equal(drawn[1].uniforms.uCloudRange.value, 0);
+ volume.dispose();
+ assert.equal(volume.captureAir(...args, frame), null);
+});
