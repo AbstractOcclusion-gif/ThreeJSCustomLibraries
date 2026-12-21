@@ -616,7 +616,7 @@ async function start() {
       air.mass,
       $('beams').checked,
     );
-    if (image) post.draw(image, camera, system.day.sunDir, air.mass, volume.budget.tier.share, solarBeam);
+    if (image) post.draw(image, camera, system.day.sunDir, air.mass, volume.budget.tier.share, solarBeam, darkAdaptation);
     if (rig.visible || nearWeather.some((x) => x.visible)) {
       renderer.autoClear = false;
       renderer.clearDepth();
