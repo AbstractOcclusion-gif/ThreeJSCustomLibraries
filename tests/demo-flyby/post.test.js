@@ -45,3 +45,59 @@ test('night bloom follows adaptation and shares the existing two passes across q
     post.dispose();
   }
 });
+
+test('Flyby 14 keeps the 13.1 grade, compares without losing edits and isolates light controls', () => {
+  let u;
+  const post = createFlightPost({
+    toneMappingExposure: 1.43,
+    getDrawingBufferSize: (s) => s.set(1024, 640),
+    setRenderTarget() {},
+    render(quad) {
+      u = quad.material.uniforms;
+    },
+  });
+  const eye = new PerspectiveCamera();
+  const sun = new Vector3(0, 0, -1);
+  function frame() {
+    post.draw({}, eye, sun, 0, 0.3, 1, 0.75);
+    return [
+      u.uExposure.value,
+      u.uContrast.value,
+      u.uSaturation.value,
+      u.uVignette.value,
+      u.uMode.value,
+      u.uBloom.value,
+      u.uThreshold.value,
+      u.uRadius.value,
+      u.uNightGlow.value,
+      u.sunScreen.value.z,
+    ];
+  }
+  try {
+    const original = frame();
+    assert.deepEqual(original, [1.43 * 0.94, 1.075, 1.105, 0.24, 3, 0.24, 0.85, 1, 1, 1.06]);
+    Object.assign(post.settings, {
+      exposure: 1.1,
+      contrast: 0.8,
+      saturation: 0,
+      vignette: 0.4,
+      toneMap: 'AgX',
+      bloom: 0.42,
+      threshold: 1.2,
+      radius: 1.45,
+      nightGlow: 0,
+      rayGain: 1.5,
+    });
+    const edited = frame();
+    assert.deepEqual(edited, [1.43 * 1.1, 0.8, 0, 0.4, 1, 0.42, 1.2, 1.45, 0, 1.06 * 1.5]);
+    post.compare = true;
+    assert.deepEqual(frame(), original);
+    post.compare = false;
+    assert.deepEqual(frame(), edited);
+    post.settings.film = false;
+    post.settings.shafts = false;
+    assert.deepEqual(frame(), [1.43, 1, 1, 0, 3, 0.42, 1.2, 1.45, 0, 0]);
+  } finally {
+    post.dispose();
+  }
+});

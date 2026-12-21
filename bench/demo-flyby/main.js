@@ -1,3 +1,7 @@
+import {createFog} from './fog.js';
+import {place, DURATION} from './fog-route.js';
+import {createLab} from './fog-lab.js';
+import {bindFog} from './fog-panel.js';
 import {bindWeather} from './weather-panel.js';
 import {sunlight} from './light.js';
 import {makeWeather} from './weather.js';
@@ -5,6 +9,7 @@ import {bindAudio} from './audio-panel.js';
 import {bindWavePanel} from './wave-panel.js';
 import {flightBudget} from './performance.js';
 import {createFlightPost} from './post.js';
+import {bindPostPanel} from './post-panel.js';
 import {Biplane, STEP} from './physics.mjs';
 import {Atmosphere} from './air.mjs';
 import {createMap} from './radar.js';
@@ -78,14 +83,15 @@ async function start() {
   for (const mesh of nearWeather) foreground.add(mesh);
   const wind = view.sky.cloudUniforms.uCloudOffset.value;
   const rays = sunlight(renderer, view, volume);
-  const scenery = await createScenery(scene, view, volume, wind, weather);
+  const banks = createFog(view, volume, wind);
+  const scenery = await createScenery(scene, view, volume, wind, weather, banks);
   const post = createFlightPost(renderer);
+  const fx = bindPostPanel(post);
   const syncWaves = bindWavePanel($('waveControls'), scenery);
   $('seaDetail').ontoggle = syncWaves;
-  for (const id of ['shafts', 'film']) $(id).onchange = () => (post.settings[id] = $(id).checked);
-  for (const id of ['bloom', 'glint', 'foam'])
+  for (const id of ['glint', 'foam'])
     $(id).oninput = () => {
-      (id === 'bloom' ? post.settings : scenery.controls)[id] = +$(id).value / 100;
+      scenery.controls[id] = +$(id).value / 100;
       $(id + 'Val').textContent = $(id).value + '%';
     };
   for (const b of $('seaState').children)
@@ -139,7 +145,24 @@ async function start() {
     const ang = (weather.windHeading * Math.PI) / 180;
     air.mean.set(Math.cos(ang) * weather.wind, 0, Math.sin(ang) * weather.wind);
   }
+  let tour = null;
+  function takeOver() {
+    tour = null;
+    $('takeOver').hidden = true;
+  }
+  $('takeOver').onclick = takeOver;
+  $('dive').onclick = () => {
+    teleport('reset');
+    close();
+    tour = 0;
+    place(sim, 0);
+    run(true);
+    prevForward.set(0, 0, -1).applyQuaternion(sim.q);
+    $('takeOver').hidden = false;
+    say('Guided pass · 30 seconds');
+  };
   function recovery(on) {
+    if (on) takeOver();
     recovering = on;
     settled = 0;
     $('level').classList.toggle('on', on);
@@ -260,6 +283,7 @@ async function start() {
     volume.resetHistory();
   }
   function teleport(zone) {
+    takeOver();
     pos.set(
       wind.x,
       zone === 'top' ? 3100 : zone === 'core' ? 1510 : 1460,
@@ -304,6 +328,7 @@ async function start() {
   }
   $('camera').onclick = switchCam;
   function close() {
+    fx.endCompare();
     for (const id of ['sky', 'opts']) $(id).hidden = true;
   }
   for (const [id, menu] of [
@@ -319,6 +344,9 @@ async function start() {
     for (const b of $(group).children) b.classList.toggle('selected', pick(b));
   }
   const routes = {
+    valleys: [-2600, 420, 3560, -0.095],
+    overlook: [-325, 320, -625, -2.63],
+    dawn: [-640, 185, -540, -2.44],
     bay: [990, 222, -135, 1.9],
     cape: [4960, 158, 910, 1.94],
     ridge: [-5340, 1130, 6140, -0.69],
@@ -337,13 +365,22 @@ async function start() {
     sim.q.setFromAxisAngle(up, heading);
     prevForward.set(0, 0, -1).applyQuaternion(sim.q);
     sim.vel.copy(prevForward).multiplyScalar(92).add(air.mean);
-    orbit = intro ? -0.456 : 0;
-    lift = intro ? 0.222 : id === 'town' || id === 'woods' || id === 'surf' ? 0.38 : 0.265;
+    orbit = intro ? 0.23 : 0;
+    lift =
+      id === 'valleys'
+        ? 0.44
+        : id === 'overlook'
+          ? 0.37
+          : intro
+            ? 0.235
+            : id === 'town' || id === 'woods' || id === 'surf'
+              ? 0.38
+              : 0.265;
     rays.reset();
     volume.resetHistory();
     if (!intro) say($(id).textContent + ' · ' + y + ' m');
   }
-  for (const id of Object.keys(routes)) $(id).onclick = () => route(id);
+  for (const id of Object.keys(routes)) $(id).onclick = () => route(id, id === 'dawn');
   $('beamRun').onclick = () => lowPass(335);
   $('skim').onclick = () => lowPass(32);
   $('coast').onclick = () => lowPass(180);
@@ -410,7 +447,11 @@ async function start() {
     if (drag?.id === e.pointerId) drag = null;
   };
   addEventListener('keydown', (e) => {
-    if (e.repeat || (e.target instanceof HTMLInputElement && e.code !== 'Escape')) return;
+    if (lab.active) {
+      if (e.code === 'Escape') lab.stop();
+      return;
+    }
+    if (e.repeat || (e.target.matches?.('input, select') && e.code !== 'Escape')) return;
     keys.add(e.code);
     if (e.code === 'Space') {
       e.preventDefault();
@@ -445,7 +486,9 @@ async function start() {
     ['BackLeftWing', 0],
     ['polySurface385', 0],
   ].map(([name, side]) => [craft.scene.getObjectByName(name), side]);
+  const lab = createLab(banks, {renderer, budget, volume, resize, reset: () => rays.reset()});
   function frame(dt, now) {
+    if (lab.active) dt = 0;
     const hud = now - lastHUD >= 96 || dt === 0;
     if (hud) lastHUD = now;
     const tick = running ? dt : 0,
@@ -459,9 +502,10 @@ async function start() {
       snow = w.snowy,
       fog = w.foggy;
     skyControls(w);
+    const bankActive = banks.prepare(w, system.day);
     front.value.set(
       storm + 0.67 * rain + 0.3 * snow + 0.35 * fog + 0.48 * w.overcast + 0.14 * w['cloudy 3'],
-      0.00027 * rain + 0.0005 * storm + 0.00039 * snow + 0.0028 * fog + 0.00015 * w.overcast,
+      0.00027 * rain + 0.0005 * storm + 0.00039 * snow + 0.0028 * (bankActive ? 0 : fog) + 0.00015 * w.overcast,
       storm + 0.25 * w.overcast,
       0.61 * snow + fog,
     );
@@ -480,9 +524,15 @@ async function start() {
       rain,
       enabled: $('gusts').checked,
     });
-    accumulator += tick;
+    if (tour !== null && (Math.abs(bank) + Math.abs(climb) > 0.13 || controls.yaw)) takeOver();
+    if (tour !== null) {
+      tour = Math.min(DURATION, tour + tick);
+      place(sim, tour);
+      air.update(sim, animation, env);
+      if (tour === DURATION) takeOver();
+    } else accumulator += tick;
     const before = air.entry;
-    if (!tick) air.update(sim, animation, env);
+    if (!tick && tour === null) air.update(sim, animation, env);
     while (accumulator + 1e-10 >= STEP) {
       air.update(sim, STEP, env);
       env.time += STEP;
@@ -604,9 +654,13 @@ async function start() {
     if (hud && !$('opts').hidden) audio.refresh();
     const inside = air.mass;
     mist = damp(mist, inside, 5, animation || 0.09);
+    banks.update(scenery, air, camera.position, storm, rain, flash.value);
     const haze = foreground.fog;
     haze.density =
-      0.0008 + mist * (0.031 + 0.004 * Math.sin(5.2 * t) + 0.002 * Math.sin(10.3 * t)) + fog * 0.009 + storm * 0.002;
+      0.0008 +
+      mist * (0.031 + 0.004 * Math.sin(5.2 * t) + 0.002 * Math.sin(10.3 * t)) +
+      (bankActive ? banks.near : fog * 0.009) +
+      storm * 0.002;
     haze.color
       .set(0xc2d6e8)
       .lerp(warmFog, dusk)
@@ -620,6 +674,7 @@ async function start() {
     const direct = system.day.moonLit ? moonBeam * (1 - sunlight) : solarBeam;
     sun.intensity = view.sun.intensity * (0.2 + 0.8 * exposure) * direct;
     hemi.intensity = (2.15 - 0.8 * storm - 0.36 * rain - 0.5 * mist) * (0.32 + 0.68 * sunlight);
+    lab.begin();
     const image = rays.draw(
       scene,
       camera,
@@ -629,7 +684,16 @@ async function start() {
       $('beams').checked,
     );
     if (image)
-      post.draw(image, camera, system.day.sunDir, air.mass, volume.budget.tier.share, solarBeam, darkAdaptation);
+      post.draw(
+        image,
+        camera,
+        system.day.sunDir,
+        air.mass,
+        volume.budget.tier.share,
+        solarBeam,
+        darkAdaptation,
+        !lab.active && (banks.active === 'C' || banks.active === 'D') && $('softEdges').checked,
+      );
     if (rig.visible || nearWeather.some((x) => x.visible)) {
       renderer.autoClear = false;
       renderer.clearDepth();
@@ -637,7 +701,10 @@ async function start() {
       renderer.autoClear = true;
     }
     if (volume.size.x) splash.hidden = true;
-    if (budget.sample()) resize();
+    const locked = lab.locked;
+    const measuring = lab.active;
+    lab.end(now);
+    if ((!measuring || lab.active) && budget.sample(banks, locked)) resize();
     if (hud) {
       const reading = budget.fps > 0 ? Math.round(budget.fps) + ' FPS' : '… FPS';
       if ($('fps').textContent !== reading) $('fps').textContent = reading;
@@ -672,6 +739,7 @@ async function start() {
   );
   const audio = bindAudio({camera, prop, sim, air, weather, scenery, view}, () => running);
   document.onvisibilitychange = () => {
+    lab.stop();
     budget.reset();
     audio.sync();
   };
@@ -691,14 +759,21 @@ async function start() {
     },
   });
   drawMap = createMap($('scope'), air, scenery.ground);
-  route('bay', true);
+  banks.path = 'D';
+  bindFog(banks, {volume, choose});
+  $('sunrise').click();
+  document.querySelector('[data-w="cloudy 1"]').click();
+  route('overlook', true);
   onLeave(() => {
     renderer.setAnimationLoop(null);
     touch.dispose();
     document.onvisibilitychange = null;
     audio.dispose();
+    lab.stop();
+    banks.dispose();
     rays.dispose();
     scenery.dispose();
+    fx.dispose();
     post.dispose();
     view.dispose();
     volume.dispose();

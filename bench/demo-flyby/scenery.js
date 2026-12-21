@@ -1,3 +1,4 @@
+import {bankShader} from './bank-shader.js';
 import {shelfGLSL} from './surf.js';
 import {makeTerrain} from './terrain-view.js';
 import {createSeaLight} from './sea-light.js';
@@ -101,12 +102,12 @@ const surface = `
   col+=lightning*vec3(.14,.21,.38)*(.5+fresnel);
   float haze=1.-exp(-range*.000092)*(1.-smoothstep(10000.,19400.,range));
   vec3 mist=mix(seaHorizon,vec3(.044,.075,.137)*mix(.2,1.,flightLight.w),stormFront.z);
-  col=mix(col,mist,haze);
+  col=bankColour(mix(col,mist,haze),cameraPosition,vWorld-cameraPosition);
   gl_FragColor=vec4(col,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
  }`;
-export async function createScenery(scene, view, volume, wind, weather) {
+export async function createScenery(scene, view, volume, wind, weather, fog) {
   const bytes = await fetch(new URL('./assets/spectrum.rgba', import.meta.url)).then((r) => r.arrayBuffer());
   const slopes = new T.DataTexture(new Uint8Array(bytes), 256, 256, T.RGBAFormat);
   slopes.wrapS = slopes.wrapT = T.RepeatWrapping;
@@ -125,7 +126,8 @@ export async function createScenery(scene, view, volume, wind, weather) {
   const light = createSeaLight(shadeGrid.value.image);
   const heights = {wind: 0, swell: 0};
   const waves = {significantWaveHeight: 1.5, swellHeight: 2.4, aperiodic: true};
-  Object.assign(material.uniforms, {
+  fog.uniforms.fogLight.value = light.texture;
+  Object.assign(material.uniforms, fog.uniforms, {
     flightTiles: {value: new T.Vector4(...tileSizes)},
     breakTiling: {value: true},
     breakingSea: {value: 0},
@@ -162,13 +164,14 @@ export async function createScenery(scene, view, volume, wind, weather) {
  uniform vec4 flightTiles;
  uniform bool breakTiling;
  uniform float breakingSea;
+ ${bankShader}
  ${shelfGLSL}
  ${APERIODIC_GLSL}
  vec4 tile(vec2 q,ivec2 cell,vec2 dx,vec2 dy){
   return textureGrad(waves,oceanAperiodicSampleUv(q,cell),dx,dy)-.5;
  }`,
     ) + surface;
-  const terrain = await makeTerrain(scene, material.uniforms);
+  const terrain = await makeTerrain(scene, material.uniforms, fog.uniforms);
   sea.setEnvironment(view.environment);
   scene.add(sea.mesh);
   const controls = {foam: 1, glint: 1};

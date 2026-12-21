@@ -800,3 +800,245 @@ p {
   color: #ffda8b;
   font-variant-numeric: tabular-nums;
 }
+
+/* Flyby grading shares the weather drawer, leaving the flight view visible. */
+#sky #presets {
+  flex: 1.48;
+}
+#sky #fxTab {
+  flex: 0.83;
+}
+#sky .tabs {
+  position: sticky;
+  top: -10px;
+  background: #0b2237;
+  z-index: 1;
+  padding-top: 6px;
+}
+#lookPresets {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#lookTools {
+  margin: 6px 0 10px;
+}
+#sky #fx button {
+  font-size: 12px;
+  min-height: 36px;
+}
+#lookTools button:not(.selected) {
+  color: #c1e3fd;
+  background: #17405e;
+}
+#fxSettings {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+#fxSettings:disabled,
+#sky #fx button:disabled {
+  opacity: 0.55;
+}
+.fx-title {
+  text-transform: uppercase;
+  letter-spacing: 1.7px;
+  font-size: 10px;
+  color: #afd0e3;
+  padding: 0;
+}
+#fxSettings div.fx-title {
+  margin: 6px 0 2px;
+  padding-top: 9px;
+  border-top: var(--edge);
+}
+.fx-slider,
+.fx-row {
+  display: grid;
+  align-items: center;
+  gap: 5px;
+}
+.fx-slider {
+  grid-template-columns: 84px minmax(0, 1fr) 54px;
+}
+.fx-row {
+  grid-template-columns: 1fr auto;
+}
+#sky #fx label {
+  min-height: 37px;
+}
+#sky #fx output {
+  font-size: 12px;
+}
+#sky #fx .slider {
+  margin: 0;
+  min-width: 0;
+  height: 37px;
+}
+#fx select {
+  font: inherit;
+  font-size: 13px;
+  color: var(--gold);
+  background: #102f48;
+  border: var(--edge);
+  border-radius: 9px;
+  padding: 0 9px;
+  min-height: 34px;
+  width: 135px;
+}
+#fx input:disabled,
+#fx select:disabled {
+  opacity: 0.45;
+}
+#sky #lookStatus {
+  margin: 0 0 8px;
+  color: #99e9d7;
+}
+@media (max-width: 360px) {
+  #sky .tabs button:not(#dismiss) {
+    font-size: 12px;
+    padding: 0 1px;
+  }
+  #sky .tabs {
+    gap: 2px;
+  }
+  #sky .tabs #dismiss {
+    flex-basis: 30px;
+  }
+}
+#sky #fogTab {
+  flex: 0.8;
+}
+#sky .tabs button:not(#dismiss) {
+  font-size: 12px;
+  padding: 0 1px;
+}
+#fogPresets {
+  grid-template-columns: repeat(2, 1fr);
+}
+#fogPanel details {
+  border-top: var(--edge);
+  margin-top: 9px;
+}
+#fogPanel summary {
+  padding: 13px 0;
+  color: #a6f2d2;
+  cursor: pointer;
+}
+#fogPanel #dive {
+  background: #ffcc77;
+  color: #10273a;
+  width: 100%;
+  margin: 7px 0;
+}
+#fogPanel #fogState {
+  margin: 8px 0;
+  color: #c1d9e8;
+}
+#fogPanel .fx-slider {
+  grid-template-columns: 108px minmax(0, 1fr) 40px;
+}
+#sky #fogPanel label,
+#sky #fogPanel output {
+  font-size: 12px;
+  min-height: 34px;
+  align-content: center;
+}
+#sky #fogPanel .slider {
+  margin: 0;
+  min-width: 0;
+  height: 36px;
+}
+#sky #fogPanel .selected {
+  color: #10273a;
+}
+#fogBench .grid {
+  grid-template-columns: 1fr 1fr;
+}
+#fogResults {
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+#fogResults table {
+  width: 100%;
+  text-align: right;
+  font-size: clamp(10px, 2.4vw, 12px);
+  border-collapse: collapse;
+}
+#fogResults td,
+#fogResults th {
+  padding: 3px 1px;
+  border-bottom: var(--edge);
+}
+#fogResults th {
+  color: #91decf;
+}
+#fogProgress {
+  color: #ffd48a;
+  font-size: 13px;
+  margin: 6px 0;
+}
+#stopBench {
+  background: #a34736;
+  width: 100%;
+}
+.measuring :is(canvas, button, input, summary, .touch-controls) {
+  pointer-events: none !important;
+}
+.measuring #stopBench {
+  pointer-events: auto !important;
+}
+#mistKey {
+  font-size: 12px;
+  color: #c1d9e8;
+}
+#mistKey.on {
+  color: #8eefd9;
+  background: #326563;
+}
+#takeOver {
+  background: #ffcc77;
+  color: #10273a;
+  left: var(--gap);
+  top: calc(var(--gap) + 60px);
+}
+#opts #dawn {
+  grid-column: span 3;
+}
+@media (max-width: 780px) {
+  #brand strong {
+    display: none;
+  }
+  nav button {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 445px) {
+  nav button {
+    padding: 0 5px;
+  }
+  #label {
+    display: none;
+  }
+  #clock {
+    display: none;
+  }
+}
+#fogPaths {
+  grid-template-columns: repeat(4, 1fr);
+  margin: 10px 0;
+}
+#zoneViews {
+  grid-template-columns: 1fr 1fr;
+  margin: 6px 0;
+}
+#sky #fogPaths button,
+#sky #zoneKeys button {
+  font-size: 12px;
+}
+#sky #zoneKeys button.selected {
+  background: #96e1d2;
+}
+#pockets {
+  border-top: var(--edge);
+}

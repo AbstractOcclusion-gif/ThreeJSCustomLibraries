@@ -1,3 +1,4 @@
+import {bankShader} from './bank-shader.js';
 import {createLandmarks} from './landmarks.js';
 import * as T from 'three';
 import {createTerrainClipmap} from '../../src/terrain/clipmap.js';
@@ -22,6 +23,7 @@ void main(){
 // Land and village see the same cached cloud coverage, solar/lunar direction,
 // exposure and storm front as the sea. Use the actual height of each surface.
 export const lighting = `
+${bankShader}
 uniform vec3 uSkySun,uMoonDir,seaHorizon;
 uniform vec4 flightLight,stormFront;
 uniform vec2 flightWind;
@@ -42,7 +44,7 @@ vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
  float range=distance(p,cameraPosition);
  float haze=1.-exp(-range*(.000063+stormFront.y))*(1.-smoothstep(10000.,19400.,range));
  vec3 mist=mix(seaHorizon,vec3(.044,.075,.137)*mix(.2,1.,sun),stormFront.z);
- return mix(col,mist,haze);
+ return bankColour(mix(col,mist,haze),cameraPosition,p-cameraPosition);
 }
 `;
 const fragmentShader = `
@@ -92,7 +94,7 @@ function cullSeabed({meshes}) {
   }
 }
 
-export async function makeTerrain(scene, water) {
+export async function makeTerrain(scene, water, fog) {
   const loader = new T.TextureLoader();
   const [world, region, bay, roofs] = await Promise.all([
     loadCoast(),
@@ -106,7 +108,7 @@ export async function makeTerrain(scene, water) {
   // The original rasters, heights and UVs all start in the north.
   region.flipY = bay.flipY = false;
   const surf = await createSurf(water, world.size);
-  const shared = {};
+  const shared = {...fog};
   for (const key of [
     'uSkySun',
     'uMoonDir',
