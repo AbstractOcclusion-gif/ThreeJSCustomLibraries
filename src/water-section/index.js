@@ -14,6 +14,7 @@ export {createSoil, createBedProfile, SOIL_DEFAULTS} from './soil.js';
 export {FLOOD_DEFAULTS} from './flood.js';
 export {REACH_DEFAULTS} from './reach.js';
 export {SEA_DEFAULTS} from './sea.js';
+export {findHollows, findPass, HOLLOW_DEFAULTS} from './hollows.js';
 
 const number = (label, min, max, step) => Object.freeze({label, min, max, step});
 export const WATER_SECTION_DEFAULTS = Object.freeze({
@@ -37,7 +38,7 @@ export function createWaterSection(overrides = {}) {
   const settings = Object.freeze({...WATER_SECTION_DEFAULTS, ...overrides});
   validateWaterSection(settings);
   const basins = [], spills = [], pipes = [], reaches = [], seas = [], sources = [], sinks = [], ids = new Set();
-  let flood = null;
+  let flood = null, refloods = null;
   let started = 0, poured = 0, drained = 0;
   function claim(id) {
     if (typeof id !== 'string' || !id) throw new TypeError('A water section part needs an id');
@@ -63,8 +64,8 @@ export function createWaterSection(overrides = {}) {
     // the ground where it is dug (flood.js); options: FLOOD_DEFAULTS. Call dug() after every dig that changed the soil.
     setSoil(soil, options) {
       if (flood) throw new Error('This water section already has its soil');
-      flood = createFlood({...options, soil, basins: [...basins, ...seas], thickness: settings.thickness, gravity: settings.gravity});
-      return flood;
+      refloods = () => createFlood({...options, soil, basins: [...basins, ...seas], thickness: settings.thickness, gravity: settings.gravity});
+      return flood = refloods();
     },
     dug() { for (const basin of basins) basin.reshape(); },
     // {id, x: [from, to], bedAt(x), level | volume, columns}: see basin.js.
@@ -73,6 +74,7 @@ export function createWaterSection(overrides = {}) {
       const basin = createBasin({...options, thickness: settings.thickness});
       basins.push(basin);
       started += basin.volume;
+      if (flood) flood = refloods();   // a basin added later (a hollow that parted): the flood reads the basins again
       return basin;
     },
     // {id, from, to, at, sill, direction, width}: see spill.js.
@@ -102,6 +104,14 @@ export function createWaterSection(overrides = {}) {
       const reach = createReach({...options, to: own(options.to), thickness: settings.thickness, gravity: settings.gravity});
       reaches.push(reach);
       return reach;
+    },
+    // Takes a spill or a reach out of the section (a link between basins that are neighbours no more). It must hold
+    // no water: nothing leaves the ledger with it. Its id stays taken.
+    remove(link) {
+      const list = spills.includes(link) ? spills : reaches.includes(link) ? reaches : null;
+      if (!list) throw new Error('Not a spill or a reach of this water section');
+      if ((link.inFlight ?? link.volume) > 0) throw new Error(`Water section: ${link.id} still holds water`);
+      list.splice(list.indexOf(link), 1);
     },
     // Into or out of a basin or a reach.
     pour(part, volume) { const added = holds(part).add(amount(volume)); poured += added; return added; },

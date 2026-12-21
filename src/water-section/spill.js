@@ -11,17 +11,26 @@ const FALL_SLOTS = 1024;
 
 // from, to: basins. at: x of the lip (m). sill: its height (m). direction: +1 or -1, the way the sheet leaves along x.
 // width: m of sill across the section (the section's thickness by default).
-export function createSpill({id, from, to, at, sill, direction = 1, width, thickness, gravity}) {
+// via: optional reach from the lip down to `to`: what leaves over the sill runs down it instead of falling.
+export function createSpill({id, from, to, via, at, sill, direction = 1, width, thickness, gravity}) {
   if (!from?.add || !to?.add || from === to) throw new TypeError(`Spill ${id}: from and to are two basins`);
   if (![at, sill].every(Number.isFinite)) throw new RangeError(`Spill ${id}: at and sill are finite`);
   if (direction !== 1 && direction !== -1) throw new RangeError(`Spill ${id}: direction is 1 or -1`);
   if (!(width > 0)) throw new RangeError(`Spill ${id}: width is above 0`);
+  if (via !== undefined && typeof via.add !== 'function') throw new TypeError(`Spill ${id}: via is a reach`);
   const falling = new Float64Array(FALL_SLOTS);
   const impact = {x: at, y: sill, speed: 0};
   let cursor = 0, inFlight = 0, rate = 0, landing = 0, head = 0, lipSpeed = 0, fallSeconds = 0, open = 1;
 
   return {
-    id, from, to, at, sill, direction, width, impact,
+    id, from, to, via, direction, width, impact,
+    get at() { return at; },
+    get sill() { return sill; },
+    // The lip moved (the ground under it was dug or filled): where it stands now.
+    moveTo(x, height) {
+      if (![x, height].every(Number.isFinite)) throw new RangeError(`Spill ${id}: at and sill are finite`);
+      at = x; sill = height;
+    },
     // Its gate: the share of the sill left open, 0 to 1.
     get open() { return open; },
     set open(share) { if (!(share >= 0 && share <= 1)) throw new RangeError(`Spill ${id}: open is 0 to 1`); open = share; },
@@ -48,6 +57,7 @@ export function createSpill({id, from, to, at, sill, direction = 1, width, thick
         const moved = -from.add(-Math.min(open * lipSpeed * critical * width * dt, most));
         rate = moved / dt;
         if (backedUp) to.add(moved);
+        else if (via) via.add(moved);   // down the ground: the reach carries it, nothing is in the air
         else {
           fallSeconds = Math.sqrt(2 * (sill - lower) / gravity);
           const slots = Math.min(FALL_SLOTS - 1, Math.max(1, Math.round(fallSeconds / dt)));

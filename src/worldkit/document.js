@@ -57,7 +57,7 @@ export function validateWorldDocument(doc) {
     if(l.kind==='pipe'){range(l.height,bottom,top,'Pipe height');range(l.bore,.0001,20,'Bore');}
     else {range(l.at,left,right,'Spill x');range(l.sill,bottom,top,'Sill');if(![-1,1].includes(l.direction))fail('Invalid spill direction');}
   }
-  for(const b of list(doc.boundaries,WORLD_LIMITS.parts,'boundaries')){claim(b);if(!['source','sink'].includes(b.kind)||!byId.has(b.target)||byId.get(b.target).kind==='sea')fail('Invalid source/sink target');range(b.rate,0,100,'Flow rate');range(b.open,0,1,'Opening');}
+  for(const b of list(doc.boundaries,WORLD_LIMITS.parts,'boundaries')){claim(b);if(!['source','sink'].includes(b.kind)||!byId.has(b.target)||byId.get(b.target).kind==='sea')fail('Invalid source/sink target');range(b.rate,0,100,'Flow rate');range(b.open,0,1,'Opening');if(b.supply!==undefined){if(b.kind!=='source')fail('Only a source has a supply');range(b.supply,0,1e6,'Supply');}}
   if(doc.waterBackend==='experimental-fluid'){
     if(doc.water.some(w=>w.kind!=='basin'||w.ice?.frozen)||doc.links.length)fail('Experimental fluid currently supports finite ponds only');
     const anchors=doc.fluidAnchors??{};if(!anchors||typeof anchors!=='object'||Array.isArray(anchors))fail('Invalid fluid anchors');

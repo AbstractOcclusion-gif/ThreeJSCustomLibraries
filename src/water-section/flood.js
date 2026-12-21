@@ -3,12 +3,14 @@
 // vessels and come to one level; where it opens into the air over a basin, the water pours down into it. Water moves
 // from basin to basin only, at the speed its head gives it (Torricelli) through `bore`: nothing is carried in between.
 // Optional single-reservoir cavity storage uses cell capacities. Shared tunnels remain zero-storage conduits.
+// Optional passage storage (storePassages) counts every flooded dug cell in the basin that floods it instead.
 import {evening} from './basin.js';
-import {assignCavityCapacity} from './cavity-capacity.js';
+import {assignCavityCapacity, createPassageCapacity} from './cavity-capacity.js';
 
 export const FLOOD_DEFAULTS = Object.freeze({
   bore: .15,   // m2 of opening a way through the ground is counted for
   storeCavities: false, // opt-in until shared and trapped cavity hydraulics are modeled
+  storePassages: false, // opt-in, in place of storeCavities: all the dug ground a basin floods holds its water
   reach: 1,    // m: how far past a basin's ends water falling out of the ground still lands in it
 });
 const GROUND = 0, SKY = 1, DUG = 2;   // a cell of the soil: ground, open to the sky above it, or open under ground
@@ -26,6 +28,7 @@ export function createFlood({basins, soil, thickness, gravity, ...overrides}) {
   const {cell} = soil, [left, bottom] = soil.origin, [columns, rows] = soil.size, top = bottom + rows * cell;
   const wet = new Uint8Array(columns * rows), seen = new Uint8Array(columns * rows), queue = new Int32Array(columns * rows);
   const skyline = new Float32Array(columns);   // per column: the ground seen from above
+  const kinds = new Uint8Array(columns * rows);   // per cell: GROUND, SKY or DUG, read again only where the soil changed
   const joins = basins.map(() => new Set());   // per basin: the basins its flood meets under their water
   const pours = basins.map(() => {
     const pour = {to: null, at: 0, sill: 0, direction: 1, width: thickness, rate: 0,
@@ -38,8 +41,17 @@ export function createFlood({basins, soil, thickness, gravity, ...overrides}) {
   });
   let soilSeen = -1, key = '', version = 0, rate = 0;
   const xOf = column => left + (column + .5) * cell, yOf = row => bottom + (row + .5) * cell;
-  const kind = (column, row) => soil.isGround(xOf(column), yOf(row)) ? GROUND : yOf(row) >= skyline[column] ? SKY : DUG;
+  const kind = (column, row) => kinds[row * columns + column];
+  function classify(first, last) {
+    for (let column = first; column <= last; column++) {
+      skyline[column] = soil.floorAt(xOf(column), top);
+      for (let row = 0; row < rows; row++) kinds[row * columns + column] = soil.isGround(xOf(column), yOf(row)) ? GROUND : yOf(row) >= skyline[column] ? SKY : DUG;
+    }
+  }
   const spans = (basin, x) => x >= basin.x[0] && x <= basin.x[1];
+  // The columns of cells a basin's own water stands in.
+  const columnsOf = basin => [Math.max(0, Math.floor((basin.x[0] - left) / cell)), Math.min(columns - 1, Math.floor((basin.x[1] - left) / cell))];
+  const passages = settings.storePassages ? createPassageCapacity({basins, soil, thickness, kinds, columnsOf, DUG, SKY}) : null;
 
   // The basin water falling at x lands in: the one under it, or the nearest one whose span starts within reach
   // (a mouth in a cliff face stands a little short of the basin at its foot).
@@ -64,10 +76,10 @@ export function createFlood({basins, soil, thickness, gravity, ...overrides}) {
       if (kind(column, row) === DUG) queue[tail++] = at;
     };
     // From its own water: every cell under its level, to the dug cells beside it.
-    const first = Math.max(0, Math.floor((basin.x[0] - left) / cell)), last = Math.min(columns - 1, Math.floor((basin.x[1] - left) / cell));
+    const [first, last] = columnsOf(basin);
     for (let column = first; column <= last; column++) {
       for (let row = Math.max(0, Math.ceil((skyline[column] - bottom) / cell - .5)); row < rows && yOf(row) < level; row++) {
-        if (soil.isGround(xOf(column), yOf(row))) continue;
+        if (kind(column, row) === GROUND) continue;
         reach(column - 1, row); reach(column + 1, row);
       }
     }
@@ -98,10 +110,14 @@ export function createFlood({basins, soil, thickness, gravity, ...overrides}) {
     joined: (a, b) => joins[basins.indexOf(a)]?.has(basins.indexOf(b)) || joins[basins.indexOf(b)]?.has(basins.indexOf(a)) || false,
     step(dt) {
       if (soil.version !== soilSeen) {
+        // A node column of the soil stands between two columns of cells.
+        const [from, to] = soil.changedSince(soilSeen);
+        classify(Math.max(0, from - 1), Math.min(columns - 1, to));
         soilSeen = soil.version; key = '';
-        for (let column = 0; column < columns; column++) skyline[column] = soil.floorAt(xOf(column), top);
-        if (settings.storeCavities) assignCavityCapacity({basins, soil, thickness, kind, DUG, SKY});
+        if (passages) passages.assign();
+        else if (settings.storeCavities) assignCavityCapacity({basins, soil, thickness, kind, DUG, SKY});
       }
+      passages?.settle();
       // Looked for again when the soil changed or a level passed a row of cells.
       const now = basins.map(basin => Math.floor(basin.level / cell)).join(':');
       if (now !== key) {

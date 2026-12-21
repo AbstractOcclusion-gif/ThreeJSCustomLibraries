@@ -16,7 +16,8 @@ export function createBasin({id, x, bedAt, thickness, columns = BASIN_DEFAULTS.c
   if (!Number.isInteger(columns) || columns < 2) throw new RangeError(`Basin ${id}: columns is a whole number of at least 2`);
   if (!(thickness > 0)) throw new RangeError(`Basin ${id}: thickness is above 0`);
   if (level !== undefined && volume !== undefined) throw new Error(`Basin ${id}: give a level or a volume, not both`);
-  const [from, to] = x, width = (to - from) / columns;
+  let [from, to] = x, width = (to - from) / columns, span = Object.freeze([from, to]);
+  let displaced = 0;   // m3 of bodies standing in its water (setDisplaced)
   const bed = new Float64Array(columns);
   let floor;
   let cavity = [];
@@ -54,7 +55,20 @@ export function createBasin({id, x, bedAt, thickness, columns = BASIN_DEFAULTS.c
   }
 
   return {
-    id, x: Object.freeze([from, to]), bedAt,
+    id, bedAt,
+    get x() { return span; },
+    // Its ground is parted or joined (a wall filled across it, a rim dug away): the span it lies in now. It keeps its water.
+    respan(next) {
+      if (!Array.isArray(next) || next.length !== 2 || !next.every(Number.isFinite) || !(next[1] > next[0])) throw new RangeError(`Basin ${id}: x is [from, to] with to above from`);
+      [from, to] = next; width = (to - from) / columns; span = Object.freeze([from, to]);
+      sample(); stale = true;
+    },
+    // m3 of bodies under its surface: its water stands higher by that much. It holds the same water.
+    // shortcut: volumeAbove() counts the bodies as water (add() still gives no more than is held), make it exact if a link must drain a basin full of bodies.
+    setDisplaced(volume) {
+      if (!(volume >= 0)) throw new RangeError(`Basin ${id}: a displaced volume is 0 or more`);
+      if (volume !== displaced) { displaced = volume; stale = true; }
+    },
     get floor() { return floor; },
     // The bed changed shape (the soil was dug): read again; the basin keeps its water, on its new level.
     reshape() { sample(); stale = true; },
@@ -63,7 +77,7 @@ export function createBasin({id, x, bedAt, thickness, columns = BASIN_DEFAULTS.c
     get cavityVolume() { return cavityAt(this.level); },
     get volume() { return stored; },
     get level() {
-      if (stale) { surface = levelOf(stored); stale = false; }
+      if (stale) { surface = levelOf(stored > 0 ? stored + displaced : 0); stale = false; }
       return surface;
     },
     // Adds (or, below 0, takes) water; a basin gives no more than it holds. Returns what was really added.

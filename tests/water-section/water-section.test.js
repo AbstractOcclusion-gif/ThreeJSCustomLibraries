@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWaterSection, createSoil, WATER_SECTION_DEFAULTS, WATER_SECTION_FIELDS, validateWaterSection} from '../../src/water-section/index.js';
+import {createWaterSection, createSoil, findHollows, findPass, WATER_SECTION_DEFAULTS, WATER_SECTION_FIELDS, validateWaterSection} from '../../src/water-section/index.js';
 
 const STEP = 1 / 120;
 // A V-shaped hollow 4 m wide and 2 m deep, its bottom at `floor`.
@@ -111,13 +111,13 @@ test('a spill half open lets half the flow over', () => {
 });
 
 // Ground at 3 m with two square pits: an upper one (bed at 2, x 1 to 3) full to 2.9, a lower one (bed at 0, x 5 to 7).
-function pits(lowLevel) {
+function pits(lowLevel, floodOptions) {
   const soil = createSoil({origin: [0, -1], size: [160, 100], heightAt: x => x > 1 && x < 3 ? 2 : x > 5 && x < 7 ? 0 : 3});
   const section = createWaterSection();
   const bedAt = x => soil.floorAt(x, 3.9);
   const upper = section.addBasin({id: 'upper', x: [1, 3], bedAt, level: 2.9});
   const lower = section.addBasin({id: 'lower', x: [5, 7], bedAt, level: lowLevel});
-  const flood = section.setSoil(soil);
+  const flood = section.setSoil(soil, floodOptions);
   return {soil, section, upper, lower, flood};
 }
 // Steps the section for `seconds`, checking the ledger and that the lower pit never gives water to the upper one.
@@ -280,4 +280,129 @@ test('opt-in dead end capacity lowers a finite basin without losing water', () =
   section.dug(); section.step(STEP);
   assert.ok(basin.cavityVolume>0); assert.ok(basin.level<level);
   assert.equal(basin.volume,initial); assert.ok(Math.abs(section.balance)<1e-9);
+});
+
+// W02 — passage storage (opt-in). m3 of water the flood draws in dug ground: a soil cell across the section, per wet cell.
+const drawnInGround = (flood, soil, thickness) => flood.wet.reduce((cells, owner) => cells + (owner ? 1 : 0), 0) * soil.cell ** 2 * thickness;
+const ROW_SPEED = 1;   // m/s: a level moving faster than this between two steps has jumped, not flowed
+
+test('soil: a reader is told which columns changed since it last looked', () => {
+  const soil = createSoil({origin: [0, 0], size: [160, 60], heightAt: () => 2});
+  assert.deepEqual(soil.changedSince(-1), [0, 160], 'a first reader takes the whole width');
+  assert.equal(soil.changedSince(soil.version), null);
+  const seen = soil.version;
+  soil.dig(4, 2, .4);
+  const [from, to] = soil.changedSince(seen);
+  assert.ok(from <= (4 - .4) / soil.cell && to >= (4 + .4) / soil.cell && to - from < 30, `columns ${from} to ${to}`);
+  soil.dig(6, 2, .2);
+  assert.ok(soil.changedSince(seen)[1] >= (6 + .2) / soil.cell, 'both digs since then');
+  assert.ok(soil.changedSince(seen + 1)[0] > to - 30 && soil.changedSince(seen + 1)[0] >= (6 - .2) / soil.cell - 2, 'only the second since the first');
+  for (let dig = 0; dig < 40; dig++) soil.dig(1 + dig * .1, 2, .2);
+  assert.deepEqual(soil.changedSince(seen), [0, 160], 'too far behind: the whole width');
+});
+
+test('passage storage: a tunnel under both pits holds its water once, and the pits come to one level', () => {
+  const {soil, section, upper, lower} = pits(1, {storePassages: true}), flood = section.flood, {thickness} = section.settings, started = section.volume;
+  for (let y = 2; y > .5; y -= .1) soil.dig(2.6, y, .36);
+  for (let x = 2.6; x <= 5.2; x += .1) soil.dig(x, .5, .36);
+  section.dug(); section.step(STEP);
+  let before = [upper.level, lower.level];
+  for (let step = 0; step < 120 * 60; step++) {
+    section.step(STEP);
+    assert.ok(Math.abs(section.balance) < 1e-9, `balance ${section.balance}`);
+    const now = [upper.level, lower.level];
+    assert.ok(now.every((level, index) => Math.abs(level - before[index]) < ROW_SPEED * STEP), `levels moved from ${before} to ${now} in one step`);
+    before = now;
+  }
+  assert.ok(flood.joined(upper, lower) && Math.abs(upper.level - lower.level) < 1e-3, `levels ${upper.level} and ${lower.level}`);
+  assert.ok(Math.abs(section.volume - started) < 1e-9);
+  const drawn = drawnInGround(flood, soil, thickness), stored = section.ledger.cavities;
+  assert.ok(stored > 1 && Math.abs(drawn - stored) < .05 * stored, `drawn ${drawn}, stored ${stored}`);
+});
+
+test('passage storage: a tunnel open to the air fills from its pit, and gives the water back as the pit empties', () => {
+  const {soil, section, upper, lower} = pits(.2, {storePassages: true}), flood = section.flood, {thickness} = section.settings;
+  const level = upper.level, held = upper.volume;
+  for (let x = 2.9; x <= 4.9; x += .1) soil.dig(x, 2.3, .25);   // through the wall, opening over the lower pit
+  section.dug(); section.step(STEP);
+  assert.ok(upper.level < level, 'the tunnel took its water from the pit');
+  assert.ok(Math.abs(upper.volume - held) < .01, 'and it is still the pit\'s water');
+  const drawn = drawnInGround(flood, soil, thickness), row = 2 * soil.cell * thickness;   // m3 in one row of cells along the 2 m tunnel
+  assert.ok(upper.cavityVolume > 0 && Math.abs(drawn - upper.cavityVolume) < row, `drawn ${drawn}, stored ${upper.cavityVolume}`);
+  run(section, lower, 60);
+  assert.ok(upper.cavityVolume < row && drawnInGround(flood, soil, thickness) < row, 'drained down to the tunnel floor');
+  assert.ok(Math.abs(section.balance) < 1e-9);
+});
+
+// W03 — hollows of a bed.
+test('hollows: a bed is cut at its crests, small bumps apart, and its ends are walls', () => {
+  const bedAt = x => x < 2 ? 3 - x : x < 4 ? 1 + (x - 2) : x < 7 ? 3 - (x - 4) : x < 7.5 ? (x - 7) * .1 : .05 - (x - 7.5) * .1;   // two hollows, and a 5 cm bump in the second
+  const hollows = findHollows({bedAt, x: [0, 9], step: .1});
+  assert.equal(hollows.length, 2);
+  assert.ok(Math.abs(hollows[0].x[1] - 4) < 1e-9 && hollows[0].x[1] === hollows[1].x[0], 'they meet at the crest');
+  assert.ok(Math.abs(hollows[0].low - 2) < 1e-9 && Math.abs(hollows[0].floor - 1) < 1e-9);
+  assert.ok(hollows[1].low >= 8.9 && hollows[1].x[1] === 9, 'the bump is part of the second hollow, down to the end wall');
+  assert.equal(findHollows({bedAt, x: [0, 9], step: .1, prominence: 0}).length, 3, 'every crest counts without a prominence');
+  assert.deepEqual(findHollows({bedAt: () => 1, x: [0, 4], step: .1}).map(hollow => hollow.x), [[0, 4]], 'flat ground is one hollow');
+  const pass = findPass({bedAt, from: 2, to: 7, step: .1});
+  assert.ok(Math.abs(pass.at - 4) < 1e-9 && Math.abs(pass.sill - 3) < 1e-9);
+  assert.throws(() => findHollows({bedAt, x: [3, 3], step: .1}));
+});
+
+test('a spill follows its lip when the ground under it moves', () => {
+  const {section, upper, lower, spill} = cascade();
+  section.step(STEP);
+  assert.equal(spill.rate, 0, 'full to the sill, nothing over it');
+  spill.moveTo(3.5, 4);
+  section.step(STEP);
+  assert.ok(spill.rate > 0 && spill.at === 3.5 && spill.sill === 4 && Math.abs(spill.head - .5) < .01);
+  assert.throws(() => spill.moveTo(NaN, 4));
+  for (let step = 0; step < 120 * 30; step++) section.step(STEP);
+  assert.ok(Math.abs(upper.level - 4) < .02 && lower.volume > 0 && Math.abs(section.balance) < 1e-9);
+});
+
+// W03b–W06 — the pieces derived pools are built from.
+test('a basin keeps its water when its span changes, and stands higher by what is put in it', () => {
+  const section = createWaterSection(), basin = section.addBasin({id: 'b', x: [0, 4], bedAt: () => 0, level: 1});
+  const held = basin.volume;
+  basin.respan([0, 2]);
+  assert.ok(Math.abs(basin.level - 2) < 1e-6 && basin.volume === held && basin.x[1] === 2);
+  basin.setDisplaced(1);
+  assert.ok(Math.abs(basin.level - 2.5) < 1e-6 && basin.volume === held, `level ${basin.level}`);
+  basin.setDisplaced(0);
+  assert.ok(Math.abs(basin.level - 2) < 1e-6);
+  assert.throws(() => basin.respan([2, 2]));
+  assert.throws(() => basin.setDisplaced(-1));
+});
+
+test('a spill with a reach under it sends its water down the reach, which can follow the lip', () => {
+  const section = createWaterSection(), bedAt = x => x < 2 ? 4 : x < 6 ? 4 - (x - 2) : 0;
+  const upper = section.addBasin({id: 'upper', x: [0, 2], bedAt: () => 3, level: 4.5}), lower = section.addBasin({id: 'lower', x: [6, 10], bedAt});
+  const run = section.addReach({id: 'run', x: [0, 10], bedAt, to: lower});
+  const spill = section.addSpill({id: 'rim', from: upper, to: lower, via: run, at: 2, sill: 4, direction: 1});
+  run.moveTo(2, 6);
+  for (let step = 0; step < 60; step++) section.step(STEP);
+  assert.ok(run.volume > 0 && run.speed > 0 && spill.inFlight === 0 && lower.volume > 0, 'the water is on the slope and arriving');
+  assert.ok(run.surfaceAt(4) > bedAt(4) && run.surfaceAt(8) === bedAt(8), 'drawn between its ends only');
+  assert.ok(Math.abs(section.balance) < 1e-9);
+  assert.throws(() => run.moveTo(6, 2), 'a reach does not turn round');
+  assert.throws(() => section.remove(run), 'not while it holds water');
+  for (let step = 0; step < 120 * 120; step++) section.step(STEP);
+  section.remove(spill);
+  assert.ok(!section.spills.includes(spill) && Math.abs(section.balance) < 1e-9);
+});
+
+test('a source with a supply stops when it has given it', () => {
+  const section = createWaterSection(), basin = section.addBasin({id: 'b', x: [0, 4], bedAt: () => 0});
+  const spring = section.addSource({id: 'spring', to: basin, rate: 1, supply: .25});
+  for (let step = 0; step < 120; step++) section.step(STEP);
+  assert.ok(Math.abs(basin.volume - .25) < 1e-12 && spring.supply === 0 && spring.actualRate === 0 && Math.abs(section.balance) < 1e-12);
+});
+
+test('a basin added after the soil is flooded with the others', () => {
+  const {soil, section} = pits(1, {storePassages: true}), before = section.flood;
+  const late = section.addBasin({id: 'late', x: [7, 7.9], bedAt: x => soil.floorAt(x, 3.9)});
+  assert.ok(section.flood !== before && section.basins.includes(late));
+  section.step(STEP);
+  assert.ok(Math.abs(section.balance) < 1e-9);
 });
