@@ -134,7 +134,7 @@ async function start() {
     gLoad = 1,
     screenRoll = 0;
   const controls = {power: 0.65, roll: 0, pitch: 0, yaw: 0, shear: 0};
-  const env = {time: 0, detail: 1, storm: 0, rain: 0, enabled: true};
+  const env = {ground: scenery.ground, time: 0, detail: 1, storm: 0, rain: 0, enabled: true};
   function refreshMean() {
     const ang = (weather.windHeading * Math.PI) / 180;
     air.mean.set(Math.cos(ang) * weather.wind, 0, Math.sin(ang) * weather.wind);
@@ -165,7 +165,11 @@ async function start() {
     const needSpeed = clamp((68 - sim.speed) / 38, 0, 1);
     const target = -0.42 * needSpeed;
     controls.roll = clamp(bankAngle * 1.14 + sim.rate.z * 0.18, -1, 1);
-    controls.pitch = clamp((target - pitchAngle) * 1.75 - sim.rate.x * 0.48 + 0.035 * (92 / sim.speed - 1), -0.72, 0.84);
+    controls.pitch = clamp(
+      (target - pitchAngle) * 1.75 - sim.rate.x * 0.48 + 0.035 * (92 / sim.speed - 1),
+      -0.72,
+      0.84,
+    );
     if (actualUp.y < -0.15) controls.pitch = 0.02;
     if (sim.stall) controls.pitch = -0.1 * Math.sign(sim.alpha);
     if (Math.abs(bankAngle) < 0.055 && Math.abs(pitchAngle) < 0.055 && sim.speed > 72) settled += dt;
@@ -243,7 +247,7 @@ async function start() {
   }
   $('throttle').oninput = (e) => power(+e.target.value);
   function run(on) {
-    if (down && on) teleport('reset');
+    if (down && on) route('bay');
     running = on;
     audio.sync();
     started = true;
@@ -314,10 +318,36 @@ async function start() {
   function choose(group, pick) {
     for (const b of $(group).children) b.classList.toggle('selected', pick(b));
   }
+  const routes = {
+    bay: [990, 222, -135, 1.9],
+    cape: [4960, 158, 910, 1.94],
+    ridge: [-5340, 1130, 6140, -0.69],
+    town: [305, 83, 480, 1.39],
+    woods: [-1380, 141, 424, -0.18],
+    surf: [-344, 49, -250, 1.2],
+  };
+  function route(id, intro = false) {
+    const [x, y, z, heading] = routes[id];
+    const held = started && !running;
+    teleport('reset');
+    if (held) started = true;
+    close();
+    pos.set(x, y, z);
+    sim.reset(pos, air.mean);
+    sim.q.setFromAxisAngle(up, heading);
+    prevForward.set(0, 0, -1).applyQuaternion(sim.q);
+    sim.vel.copy(prevForward).multiplyScalar(92).add(air.mean);
+    orbit = intro ? -0.456 : 0;
+    lift = intro ? 0.222 : id === 'town' || id === 'woods' || id === 'surf' ? 0.38 : 0.265;
+    rays.reset();
+    volume.resetHistory();
+    if (!intro) say($(id).textContent + ' · ' + y + ' m');
+  }
+  for (const id of Object.keys(routes)) $(id).onclick = () => route(id);
   $('beamRun').onclick = () => lowPass(335);
   $('skim').onclick = () => lowPass(32);
   $('coast').onclick = () => lowPass(180);
-  function lowPass(height, intro = false) {
+  function lowPass(height) {
     const held = started && !running;
     teleport('reset');
     if (held) started = true;
@@ -325,18 +355,18 @@ async function start() {
     cam = 0;
     const dir = system.day.isNight ? system.day.moonDir : system.day.sunDir;
     const dusk = volume.uniforms.dusk.value > 0.5;
-    const heading = Math.atan2(-dir.x, -dir.z) + (intro ? 0.2 : dusk ? 0.32 : 0.21);
-    pos.set(wind.x + (dusk ? -3760 : 1680), height, wind.y + (dusk ? -2480 : 80));
+    const heading = Math.atan2(-dir.x, -dir.z) + (dusk ? 0.32 : 0.21);
+    pos.set(8200, height, dusk ? -2480 : 80);
     sim.reset(pos, air.mean);
     sim.q.setFromAxisAngle(up, heading);
     sim.vel.set(0, 0, -92).applyQuaternion(sim.q).add(air.mean);
     prevForward.set(0, 0, -1).applyQuaternion(sim.q);
-    orbit = intro ? -0.67 : 0;
-    lift = intro ? 0.203 : height === 335 ? -0.065 : 0.24;
+    orbit = 0;
+    lift = height === 335 ? -0.065 : 0.24;
 
     rays.reset();
     volume.resetHistory();
-    if (!intro) say('Low pass · ' + height + ' m');
+    say('Low pass · ' + height + ' m');
   }
   $('strikes').onchange = () => view.configure({sky: {lightningStrength: $('strikes').checked ? 1.55 : 0}});
   $('lens').onchange = () => view.configure({appearance: {lensRain: $('lens').checked}});
@@ -348,7 +378,9 @@ async function start() {
   for (const b of $('quality').children) b.onclick = () => quality(b.textContent.toLowerCase());
   $('pace').onchange = () => budget.limit($('pace').checked);
   quality('auto');
+  // Only the pointer that started an orbit can move, finish or cancel it.
   canvas.onpointerdown = (e) => {
+    if (drag) return;
     if (!$('sky').hidden || !$('opts').hidden) {
       close();
       return;
@@ -370,10 +402,13 @@ async function start() {
     lift = clamp(drag.b + (dy * 3) / innerHeight, -1.15, 1.28);
   };
   canvas.onpointerup = (e) => {
-    if (drag?.id === e.pointerId && !drag.moved) document.body.classList.toggle('hidden');
+    if (drag?.id !== e.pointerId) return;
+    if (!drag.moved) document.body.classList.toggle('hidden');
     drag = null;
   };
-  canvas.onpointercancel = () => (drag = null);
+  canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+    if (drag?.id === e.pointerId) drag = null;
+  };
   addEventListener('keydown', (e) => {
     if (e.repeat || (e.target instanceof HTMLInputElement && e.code !== 'Escape')) return;
     keys.add(e.code);
@@ -391,7 +426,14 @@ async function start() {
     }
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => keys.clear());
+  addEventListener(
+    'blur',
+    () => {
+      keys.clear();
+      drag = null;
+    },
+    {signal},
+  );
   let mist = 0,
     lastHUD = -Infinity;
   const k = (a, b) => Number(keys.has(a) || keys.has(b));
@@ -479,23 +521,29 @@ async function start() {
       $('climb').textContent = (sim.vel.y > 0 ? '+' : '') + Math.round(sim.vel.y) + ' m/s';
     }
     const stall = sim.time < stallUntil;
+    const terrainAhead =
+      running &&
+      pos.y < 1400 &&
+      scenery.ground(pos.x + sim.vel.x * 3, pos.z + sim.vel.z * 3) > Math.max(1, pos.y + sim.vel.y * 3 - 24);
     const alert = down
-      ? 'Water contact · Tap Retry'
+      ? (scenery.ground(pos.x, pos.z) > 0 ? 'Terrain' : 'Water') + ' contact · Tap Retry'
       : stall
         ? 'STALL · Release pitch + add power'
-        : recovering
-          ? 'Recovering'
-          : sim.buffet > 0.64
-            ? 'High angle of attack'
-            : sim.time < entryUntil
-              ? 'Cloud entry' + (env.enabled ? ' · Gusts' : '')
-              : air.mass > 0.55
-                ? 'In cloud'
-                : '';
+        : terrainAhead
+          ? 'Terrain ahead · Climb'
+          : recovering
+            ? 'Recovering'
+            : sim.buffet > 0.64
+              ? 'High angle of attack'
+              : sim.time < entryUntil
+                ? 'Cloud entry' + (env.enabled ? ' · Gusts' : '')
+                : air.mass > 0.55
+                  ? 'In cloud'
+                  : '';
     if (warning.textContent !== alert) {
       warning.hidden = !alert;
       warning.textContent = alert;
-      warning.classList.toggle('stall', stall || down);
+      warning.classList.toggle('stall', stall || down || terrainAhead);
     }
     if (!$('opts').hidden && hud)
       $('met').textContent =
@@ -530,7 +578,9 @@ async function start() {
       if ($('seaDetail').open) {
         syncWaves();
         $('waveMode').textContent =
-          scenery.mode === 'manual' ? 'Manual heights · Tap a sea state to reset.' : 'Hs combines wind waves and swell.';
+          scenery.mode === 'manual'
+            ? 'Manual heights · Tap a sea state to reset.'
+            : 'Hs combines wind waves and swell.';
       }
     }
     const weights = volume.uniforms.flightLight.value,
@@ -570,8 +620,16 @@ async function start() {
     const direct = system.day.moonLit ? moonBeam * (1 - sunlight) : solarBeam;
     sun.intensity = view.sun.intensity * (0.2 + 0.8 * exposure) * direct;
     hemi.intensity = (2.15 - 0.8 * storm - 0.36 * rain - 0.5 * mist) * (0.32 + 0.68 * sunlight);
-    const image = rays.draw(scene, camera, budget.tier, $('rays').value * 0.01 * solarBeam, air.mass, $('beams').checked);
-    if (image) post.draw(image, camera, system.day.sunDir, air.mass, volume.budget.tier.share, solarBeam);
+    const image = rays.draw(
+      scene,
+      camera,
+      budget.tier,
+      $('rays').value * 0.01 * solarBeam,
+      air.mass,
+      $('beams').checked,
+    );
+    if (image)
+      post.draw(image, camera, system.day.sunDir, air.mass, volume.budget.tier.share, solarBeam, darkAdaptation);
     if (rig.visible || nearWeather.some((x) => x.visible)) {
       renderer.autoClear = false;
       renderer.clearDepth();
@@ -632,8 +690,8 @@ async function start() {
       nextBolt = 2.7;
     },
   });
-  drawMap = createMap($('scope'), air);
-  lowPass(84, true);
+  drawMap = createMap($('scope'), air, scenery.ground);
+  route('bay', true);
   onLeave(() => {
     renderer.setAnimationLoop(null);
     touch.dispose();

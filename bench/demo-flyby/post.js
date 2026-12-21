@@ -23,6 +23,8 @@ export function createFlightPost(renderer) {
     sunScreen: {value: new T.Vector3()},
     texel: {value: new T.Vector2()},
     uBloom: {value: 0},
+    uNight: {value: 0},
+    glowStep: {value: new T.Vector2()},
     tGlow: {value: target.texture},
     uExposure: {value: 1},
     uContrast: {value: 1},
@@ -54,26 +56,41 @@ export function createFlightPost(renderer) {
  uniform highp sampler2D sceneDepth;
  uniform vec3 sunScreen;
  uniform vec2 texel;
- uniform float uBloom;
+ uniform float uBloom,uNight;
+ uniform vec2 glowStep;
  const float rayGlare=.86;
  #define viewUV vUv
  #define sceneColor tDiffuse
  ${shaftShader}
- vec3 highlight(vec2 p){
+ // The alpha channel carries warm window light below the daylight threshold.
+ // Sample after cloud occlusion, so the city disappears in dense cloud.
+ vec4 highlight(vec2 p){
    vec3 c=skyAt(p);
    float peak=max(c.r,max(c.g,c.b));
-   return min(vec3(4.),c)*smoothstep(.85,1.9,peak);
+   float warm=max(0.,c.r-c.b);
+   float lamp=min(1.7,warm)*smoothstep(.065,.34,warm);
+   return vec4(min(vec3(4.),c)*smoothstep(.85,1.9,peak),lamp);
  }
  void main(){
-   vec3 glow=vec3(0.);
-   if(uBloom>0.)glow=uBloom*.25*(highlight(vUv+texel)+highlight(vUv-texel)+highlight(vUv+texel*vec2(1.,-1.))+highlight(vUv+texel*vec2(-1.,1.)));
-   if(sunScreen.z>0.)glow+=sunRays()*sunScreen.z;
-   gl_FragColor=vec4(glow,1.);
+   vec4 glow=vec4(0.);
+   if(uBloom>0.){
+     // Cover the whole low-resolution pixel at night, including on Eco.
+     vec2 d=mix(texel,glowStep/3.,uNight);
+     vec2 other=vec2(d.x,-d.y);
+     glow=highlight(vUv+d)+highlight(vUv-d)+highlight(vUv+other)+highlight(vUv-other);
+     if(uNight>0.){
+       vec2 x=vec2(d.x,0.),y=vec2(0.,d.y);
+       glow+=uNight*(highlight(vUv)+highlight(vUv+x)+highlight(vUv-x)+highlight(vUv+y)+highlight(vUv-y));
+     }
+     glow*=uBloom/(4.+5.*uNight);
+   }
+   if(sunScreen.z>0.)glow.rgb+=sunRays()*sunScreen.z;
+   gl_FragColor=glow;
  }`,
   );
   const output = shader(
     sky +
-      `uniform sampler2D tGlow,tAir;uniform vec2 texel;uniform bool hasAir;
+      `uniform sampler2D tGlow,tAir;uniform vec2 texel;uniform bool hasAir;uniform float uNight;
  vec3 background(vec2 p){
    vec3 col=skyAt(p);
    if(hasAir){vec4 air=texture2D(tAir,p);col=col*air.a+air.rgb;}
@@ -81,9 +98,16 @@ export function createFlightPost(renderer) {
  }
  vec3 diffuseBloom(vec2 p){
    vec2 delta=texel*4.;
-   vec3 c=texture2D(tGlow,p).rgb;
-   c+=texture2D(tGlow,p+delta).rgb+texture2D(tGlow,p-delta).rgb;
-   return c/3.;
+   vec4 center=texture2D(tGlow,p);
+   vec4 pair=texture2D(tGlow,p+delta)+texture2D(tGlow,p-delta);
+   vec3 c=(center.rgb+pair.rgb)/3.;
+   if(uNight>0.){
+     // The second diagonal rounds the halo. Retain a brighter core.
+     delta.y=-delta.y;
+     float ring=pair.a+texture2D(tGlow,p+delta).a+texture2D(tGlow,p-delta).a;
+     c+=vec3(1.,.435,.135)*uNight*(1.15*center.a+.49*ring);
+   }
+   return c;
  }` +
       gradeShader('background(vUv)+diffuseBloom(vUv)', ''),
   );
@@ -96,7 +120,7 @@ export function createFlightPost(renderer) {
       output.dispose();
     },
 
-    draw(input, eye, sun, inside, share, sunlight) {
+    draw(input, eye, sun, inside, share, sunlight, darkAdaptation) {
       renderer.getDrawingBufferSize(size);
       const divisor = share <= 0.245 ? 7 : share < 0.4 ? 5 : 4;
       target.setSize(Math.ceil(size.x / divisor), Math.ceil(size.y / divisor));
@@ -116,6 +140,8 @@ export function createFlightPost(renderer) {
         settings.shafts && facing > 0.1 ? 1.06 * sunlight * fade * (1 - inside) : 0,
       );
       u.uBloom.value = settings.bloom;
+      u.uNight.value = settings.bloom > 0 ? darkAdaptation : 0;
+      u.glowStep.value.set(1 / target.width, 1 / target.height);
       u.uContrast.value = settings.film ? 1.075 : 1;
       u.uSaturation.value = settings.film ? 1.105 : 1;
       u.uVignette.value = settings.film ? 0.24 : 0;

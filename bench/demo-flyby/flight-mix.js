@@ -13,14 +13,14 @@ const unit = (value) => MathUtils.clamp(value, 0, 1);
 
 // Map normalized flight RPM to the recorded piston engine's cruise pitch.
 // Keep wind on the wings even when the pilot cuts power in a dive.
-export function flightMix(sim, air, weather, sea, nose) {
+export function flightMix(sim, air, weather, sea, nose, ground = 0) {
   const rpm = unit(sim.rpm);
   const speed = unit(sim.speed / 142);
   const gale = unit(weather.wind / 23);
   const gust = unit(0.34 * air.rough + 0.09 * Math.abs(air.force));
   const buffet = unit(0.94 * sim.buffet + gust * 0.64);
   const distance = Math.max(0, sim.pos.y);
-  const near = Math.exp(-distance / 115);
+  const near = Math.exp(-distance / 115) * (1 - MathUtils.smoothstep(ground, 0, 36));
   const rough = MathUtils.smoothstep(sea.combined, 1.5, 9);
   // Crossfade the two independent surf beds at constant power.
   const ocean = near * (0.1 + 0.29 * unit(sea.combined / 2.5) + 0.24 * rough);

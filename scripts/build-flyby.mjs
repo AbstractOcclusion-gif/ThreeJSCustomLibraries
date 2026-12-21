@@ -4,7 +4,7 @@ import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {dirname, resolve, extname} from 'node:path';
 const bench = 'bench/demo-flyby';
 const text = (path) => readFileSync(path, 'utf8');
-const mime = {'.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.png': 'image/png'};
+const mime = {'.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.png': 'image/png', '.webp': 'image/webp'};
 const embed = (path) =>
   'data:' + (mime[extname(path)] ?? 'application/octet-stream') + ';base64,' + readFileSync(path).toString('base64');
 const result = await build({
@@ -53,4 +53,4 @@ const html = text(bench + '/index.html')
   );
 if (!html.includes('base64,') || html.includes('src="./main.js"')) throw Error('Offline entry missing');
 mkdirSync('dist', {recursive: true});
-writeFileSync('dist/Rustborn-Flight-10.html', html);
+writeFileSync('dist/Rustborn-Flight-13.1.html', html);

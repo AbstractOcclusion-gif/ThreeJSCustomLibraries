@@ -1,3 +1,5 @@
+import {shelfGLSL} from './surf.js';
+import {makeTerrain} from './terrain-view.js';
 import {createSeaLight} from './sea-light.js';
 import {seaTargets, advanceSea} from './sea-state.js';
 import {APERIODIC_GLSL} from '../../src/water/ocean/aperiodic.js';
@@ -68,6 +70,11 @@ const surface = `
   float flank=clamp(.46+dot(n.xz,vec2(-.73,.69))*.85+.07*vWorld.y,.0,1.);
   vec3 deep=mix(vec3(.002,.012,.027),vec3(.024,.158,.185),flank*flank);
   col=mix(col,deep+reflected*fresnel*.47,.82*breakingSea);
+  vec4 bed=shoreField(vWorld.xz);
+  float footprint=max(length(dFdx(vWorld.xz)),length(dFdy(vWorld.xz)));
+  float nearCoast=(1.-smoothstep(6.,235.,abs(bed.x)+22.*d.x))*(1.-smoothstep(1050.,3900.,range));
+  nearCoast*=smoothstep(-36.,0.,bed.x);
+  col=mix(col,vec3(.014,.32,.29)*(.25+.86*daylight),nearCoast*(1.-fresnel)*.76);
   float flecks=texture2D(lace,p*vec2(.13,.21)-vec2(.17*clock,0.)+b.rg*.14).r;
   float spray=.71*crest+.13*smoothstep(1.,1.95,chop)*smoothstep(20.,96.,range)+.73*a.a+.48*b.a+.29*c.a+.21*d.a+.48*(flecks-.5);
   float foam=whitecaps*smoothstep(.33,.85,spray)*(.44+.51*flecks);
@@ -79,6 +86,7 @@ const surface = `
   float streak=smoothstep(.29,.64,c.a*.78+b.b*.52+d.a*.39+torn*.51);
   float wash=breakingSea*whitecaps*(curl*(.44+.56*flecks)+streak*.56);
   foam=clamp(foam*(1.-.52*breakingSea)+wash,0.,1.);
+  foam=max(foam,shoreFoam(bed,vWorld.xz,range,footprint,c.ba+d.rg,flecks));
   col=mix(col,vec3(.80,.96,1.)*(.23+daylight*.73+.44*breakingSea),foam);
   vec3 halfVector=normalize(V+source);
   float spec=max(dot(n,halfVector),0.);
@@ -133,7 +141,10 @@ export async function createScenery(scene, view, volume, wind, weather) {
   });
   material.vertexShader = material.vertexShader
     .replace('float range = length(vSource);', 'float range = distance(cameraPosition.xz,vSource);')
-    .replace('max(distance(vSource, cameraPosition.xz) * .032, range * .047)', 'max(cameraPosition.y*.042, range*.172)');
+    .replace(
+      'max(distance(vSource, cameraPosition.xz) * .032, range * .047)',
+      'max(cameraPosition.y*.042, range*.172)',
+    );
   const field = bindWaves(material);
   const base = material.fragmentShader.split('  float fold =')[0];
   if (base === material.fragmentShader) throw Error('Ocean shader version');
@@ -151,11 +162,13 @@ export async function createScenery(scene, view, volume, wind, weather) {
  uniform vec4 flightTiles;
  uniform bool breakTiling;
  uniform float breakingSea;
+ ${shelfGLSL}
  ${APERIODIC_GLSL}
  vec4 tile(vec2 q,ivec2 cell,vec2 dx,vec2 dy){
   return textureGrad(waves,oceanAperiodicSampleUv(q,cell),dx,dy)-.5;
  }`,
     ) + surface;
+  const terrain = await makeTerrain(scene, material.uniforms);
   sea.setEnvironment(view.environment);
   scene.add(sea.mesh);
   const controls = {foam: 1, glint: 1};
@@ -165,6 +178,7 @@ export async function createScenery(scene, view, volume, wind, weather) {
     mode: 'auto',
     heights,
     dispose() {
+      terrain.dispose();
       sea.dispose();
       slopes.dispose();
       light.texture.dispose();
@@ -172,7 +186,11 @@ export async function createScenery(scene, view, volume, wind, weather) {
     setMode(name) {
       this.mode = name;
     },
-    height: field.height,
+    ground: terrain.heightAt,
+    height(p, camera) {
+      // Wave sampling can early-out above 24 m. Terrain never does.
+      return Math.max(terrain.heightAt(p.x, p.z), field.height(p, camera));
+    },
     update(camera, dt, instant) {
       light.update(cut.value);
       const speed = view.environment.wind.speed;
@@ -192,6 +210,7 @@ export async function createScenery(scene, view, volume, wind, weather) {
       // sea states and manual heights deliberately bypass that multiplier.
       sea.update(dt, this.mode === 'auto' ? undefined : 0, camera.position, weather.windHeading);
       field.sync(heights);
+      terrain.update(camera, heights, controls.foam);
     },
   };
 }

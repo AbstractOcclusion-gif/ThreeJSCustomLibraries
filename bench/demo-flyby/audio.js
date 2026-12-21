@@ -135,7 +135,7 @@ export function makeAudio({camera, prop, sim, air, weather, scenery, view, level
       if (now < nextMix) return;
       nextMix = now + MIX_INTERVAL;
       spatial.update();
-      const mix = flightMix(sim, air, weather, scenery.heights, nose);
+      const mix = flightMix(sim, air, weather, scenery.heights, nose, scenery.ground(sim.pos.x, sim.pos.z));
       if (changed('rate', mix.rate, 0.0005)) engine?.setPlaybackRate(mix.rate, 0.14);
       if (changed('engine', mix.engine)) engine?.setGain(mix.engine, FADE.engine);
       if (changed('engineHz', mix.engineHz, 10)) engineTone.set('cutoffHz', mix.engineHz, 0.22);
