@@ -48,3 +48,18 @@ test('waves give way to breakers with height and fade on ascent', () => {
   assert.ok(storm.breakers > rolling.breakers);
   assert.ok(high.breakers < 0.00001);
 });
+
+test('the surf crossfade never dips when the sea grows rougher', () => {
+  let previous = 0;
+  for (let step = 0; step <= 120; step++) {
+    const {waves, breakers} = mix({combined: step / 10});
+    const power = waves ** 2 + breakers ** 2;
+    assert.ok(power >= previous - 1e-10);
+    previous = power;
+  }
+});
+
+test('idle, cruise and nose view stay within five dB of engine gain', () => {
+  const change = mix({rpm: 1, nose: true}).engine / mix({rpm: 0}).engine;
+  assert.ok(20 * Math.log10(change) < 5);
+});
