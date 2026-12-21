@@ -378,7 +378,9 @@ async function start() {
   for (const b of $('quality').children) b.onclick = () => quality(b.textContent.toLowerCase());
   $('pace').onchange = () => budget.limit($('pace').checked);
   quality('auto');
+  // Only the pointer that started an orbit can move, finish or cancel it.
   canvas.onpointerdown = (e) => {
+    if (drag) return;
     if (!$('sky').hidden || !$('opts').hidden) {
       close();
       return;
@@ -400,10 +402,13 @@ async function start() {
     lift = clamp(drag.b + (dy * 3) / innerHeight, -1.15, 1.28);
   };
   canvas.onpointerup = (e) => {
-    if (drag?.id === e.pointerId && !drag.moved) document.body.classList.toggle('hidden');
+    if (drag?.id !== e.pointerId) return;
+    if (!drag.moved) document.body.classList.toggle('hidden');
     drag = null;
   };
-  canvas.onpointercancel = () => (drag = null);
+  canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+    if (drag?.id === e.pointerId) drag = null;
+  };
   addEventListener('keydown', (e) => {
     if (e.repeat || (e.target instanceof HTMLInputElement && e.code !== 'Escape')) return;
     keys.add(e.code);
@@ -421,7 +426,14 @@ async function start() {
     }
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => keys.clear());
+  addEventListener(
+    'blur',
+    () => {
+      keys.clear();
+      drag = null;
+    },
+    {signal},
+  );
   let mist = 0,
     lastHUD = -Infinity;
   const k = (a, b) => Number(keys.has(a) || keys.has(b));
@@ -616,7 +628,8 @@ async function start() {
       air.mass,
       $('beams').checked,
     );
-    if (image) post.draw(image, camera, system.day.sunDir, air.mass, volume.budget.tier.share, solarBeam, darkAdaptation);
+    if (image)
+      post.draw(image, camera, system.day.sunDir, air.mass, volume.budget.tier.share, solarBeam, darkAdaptation);
     if (rig.visible || nearWeather.some((x) => x.visible)) {
       renderer.autoClear = false;
       renderer.clearDepth();

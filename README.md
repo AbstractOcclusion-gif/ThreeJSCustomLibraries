@@ -98,7 +98,7 @@ Run `npm run build:world-creator` to create `dist/world-creator-offline/World-Cr
 
 ### Flyby
 
-Open [Demo · Flyby](bench/demo-flyby/) for free flight over Collioure and the Mediterranean. Press Fly and use the stick or arrow keys. Drag to orbit. The 120 Hz flight model supports rolls, loops, stalls and recovery. The surface stops the flight on contact.
+Open [Demo · Flyby](bench/demo-flyby/) for free flight over Collioure and the Mediterranean. Press Fly and use the stick or arrow keys. Start on or just outside the stick and slide past the rim to keep steering. Drag the sky with another finger to orbit. The 120 Hz flight model supports rolls, loops, stalls and recovery. The surface stops the flight on contact.
 
 * **Settings → Côte Vermeille** jumps to Collioure, Cap Béar or the Albères. Choose Old town to fly between the château and bell tower, Treetops for a hillside pass or Surf to follow the breakers. Climb after the low passes. Trees and buildings are visual scenery. Green on the radar marks land. The wind generates lift and sink over ridges. A three-second look-ahead warns of rising ground. See [regional terrain notes](bench/demo-flyby/assets/COLLIOURE.md).
 * **Weather → Ocean & FX** switches sea states and provides a 32 m sea skim. Auto follows weather wind. Hs is the combined significant wave height in metres. At the default wind scale, Clear has a 1.5 m/s breeze with gentle swell and fine ripples (Hs about 0.7 m). Storm has 20 m/s winds. Select Calm for a glassy surface. Expand Wave heights & tiling for independent wind sea and swell heights. Choosing a weather preset or changing the wind restores Auto. During flight the swell responds more slowly than the wind waves. Whitecaps also controls the shore foam. Bloom adds a warm halo to town lights after dusk. Set it to zero to disable bloom. The same panel controls god rays.
@@ -109,7 +109,7 @@ Open [Demo · Flyby](bench/demo-flyby/) for free flight over Collioure and the M
 
 The demo uses a reduced Gerstner spectrum with JONSWAP energy weights, variance-preserving tile blending on one band and four wind-driven slope scales. It does not require WebGPU. The optional weather layers and volumetric captureAir hooks let the final colour pass combine the scene, clouds and air. Rain and rainbow effects use the full weather composite.
 
-Run `node scripts/build-flyby.mjs` after `npm ci` to build `dist/Rustborn-Flight-13.html` for offline use. The normal gallery build loads the flight assets only when Flyby opens.
+Run `node scripts/build-flyby.mjs` after `npm ci` to build `dist/Rustborn-Flight-13.1.html` for offline use. The normal gallery build loads the flight assets only when Flyby opens.
 
 [Stylized Interbellum Rustborn Plane](https://sketchfab.com/3d-models/stylized-interbellum-rustborn-plane-18148ea4dfec4038bf5c263d996a94c5) by Alexander Verbruggen is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The demo adapts its materials, orientation and animation. This model retains its own licence.
 

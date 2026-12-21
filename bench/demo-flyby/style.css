@@ -181,16 +181,23 @@ button.selected {
   border: 3px solid #bb884da3;
   box-shadow: 0 3px 6px #15293850;
 }
-.touch-stick:before,
-.touch-stick:after {
+/* A thumb can land outside the ring. Leave the measured stick and knob
+   sizes alone so the kit keeps the same dead zone and full deflection. */
+.touch-stick::before {
   content: '';
   position: absolute;
-  inset: 50% 10%;
-  height: 1px;
-  background: #fff9;
+  inset: clamp(-42px, -6vmin, -28px);
+  border-radius: 50%;
+  pointer-events: auto;
 }
-.touch-stick:after {
-  transform: rotate(90deg);
+.touch-stick::after {
+  content: '';
+  position: absolute;
+  inset: 10%;
+  pointer-events: none;
+  background:
+    linear-gradient(#fff9, #fff9) center / 100% 1px no-repeat,
+    linear-gradient(#fff9, #fff9) center / 1px 100% no-repeat;
 }
 section {
   display: block;
