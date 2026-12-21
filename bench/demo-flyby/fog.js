@@ -1,4 +1,6 @@
 import {Vector2, Vector3, Vector4, Color, MathUtils} from 'three';
+import {zoneUniforms, bakeZones, zoneStrength} from './fog-zones.js';
+import {addZoneMarch} from './zone-shader.js';
 import {bankShader} from './bank-shader.js';
 import {makeField, column} from './bank-field.js';
 const {smoothstep} = MathUtils;
@@ -45,7 +47,8 @@ export function createFog(view, volume, wind) {
     fogField: {value: null},
     fogLight: {value: null},
   };
-  Object.assign(volume.uniforms, u);
+  const zones = zoneUniforms();
+  Object.assign(volume.uniforms, u, zones);
   // Only modify the demo's sky instance and its own cumulus extension.
   const sky = view.group.children.find((m) => m.material?.uniforms?.uHorizonHaze);
   const dome = sky.material,
@@ -68,6 +71,7 @@ export function createFog(view, volume, wind) {
    }
    float dist=mix(visible,`,
     );
+  volume.fragmentShader = addZoneMarch(volume.fragmentShader);
   let reference = '',
     previous = '';
   const lastWind = wind.clone();
@@ -80,6 +84,7 @@ export function createFog(view, volume, wind) {
     moon = new Color(0.009, 0.021, 0.054);
   const fog = {
     uniforms: u,
+    zones,
     mode: 'Auto',
     path: 'C',
     preset: 'Valley dawn',
@@ -129,13 +134,18 @@ export function createFog(view, volume, wind) {
         p.bankSunGlow,
       );
       u.fogVector.value.copy(day.sunDir);
-      return enabled;
+      const volumetric = this.active === 'D';
+      zones.zoneSteps.value = volumetric ? (this.detail === 2 ? 20 : 12) : 0;
+      zones.zoneSigma.value = volumetric ? p.bankDensity * 2.35 : 0;
+      return enabled || volumetric;
     },
     update(scenery, air, eye, storm, rain, flash) {
       const p = this.values,
         v = u.fogProfile.value;
       this.near = 0;
-      if (!v.x || !v.w) return;
+      const zone = this.active === 'D';
+      if ((!v.x && !zone) || !v.w) return;
+      if (zone && !zones.zoneMap.value) zones.zoneMap.value = bakeZones(scenery.ground);
       if (this.active === 'C' && !u.fogField.value) {
         // Undo the cloud drift in region() to keep the initial bake independent of first use.
         u.fogField.value = makeField(scenery.ground, (x, z) => air.region(x + wind.x * 0.6, z + wind.y * 0.6));
@@ -162,10 +172,16 @@ export function createFog(view, volume, wind) {
         .lerp(gold, d)
         .multiplyScalar(smoothstep(dir.y, 0.005, 0.14) * (1 - 0.96 * storm - 0.74 * rain));
       // Match the near FogExp2 attenuation at chase distance without touching HUD or lens.
-      this.near = Math.sqrt((v.x * v.w * column(eye.y, eye.y, 1, v.y, v.z)) / 24);
+      const sigma = zone
+        ? zones.zoneSigma.value *
+          zoneStrength(zones.zoneMap.value, eye, zones.zoneMask.value, p.bankLevel, p.bankHeight) *
+          v.w
+        : v.x * v.w * column(eye.y, eye.y, 1, v.y, v.z);
+      this.near = Math.sqrt(sigma / 24);
     },
     dispose() {
       u.fogField.value?.dispose();
+      zones.zoneMap.value?.dispose();
     },
   };
   return fog;

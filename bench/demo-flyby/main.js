@@ -344,6 +344,8 @@ async function start() {
     for (const b of $(group).children) b.classList.toggle('selected', pick(b));
   }
   const routes = {
+    valleys: [-2600, 420, 3560, -0.095],
+    overlook: [-325, 320, -625, -2.63],
     dawn: [-640, 185, -540, -2.44],
     bay: [990, 222, -135, 1.9],
     cape: [4960, 158, 910, 1.94],
@@ -364,7 +366,16 @@ async function start() {
     prevForward.set(0, 0, -1).applyQuaternion(sim.q);
     sim.vel.copy(prevForward).multiplyScalar(92).add(air.mean);
     orbit = intro ? 0.23 : 0;
-    lift = intro ? 0.235 : id === 'town' || id === 'woods' || id === 'surf' ? 0.38 : 0.265;
+    lift =
+      id === 'valleys'
+        ? 0.44
+        : id === 'overlook'
+          ? 0.37
+          : intro
+            ? 0.235
+            : id === 'town' || id === 'woods' || id === 'surf'
+              ? 0.38
+              : 0.265;
     rays.reset();
     volume.resetHistory();
     if (!intro) say($(id).textContent + ' · ' + y + ' m');
@@ -673,7 +684,16 @@ async function start() {
       $('beams').checked,
     );
     if (image)
-      post.draw(image, camera, system.day.sunDir, air.mass, volume.budget.tier.share, solarBeam, darkAdaptation);
+      post.draw(
+        image,
+        camera,
+        system.day.sunDir,
+        air.mass,
+        volume.budget.tier.share,
+        solarBeam,
+        darkAdaptation,
+        !lab.active && (banks.active === 'C' || banks.active === 'D') && $('softEdges').checked,
+      );
     if (rig.visible || nearWeather.some((x) => x.visible)) {
       renderer.autoClear = false;
       renderer.clearDepth();
@@ -739,10 +759,11 @@ async function start() {
     },
   });
   drawMap = createMap($('scope'), air, scenery.ground);
+  banks.path = 'D';
   bindFog(banks, {volume, choose});
   $('sunrise').click();
   document.querySelector('[data-w="cloudy 1"]').click();
-  route('dawn', true);
+  route('overlook', true);
   onLeave(() => {
     renderer.setAnimationLoop(null);
     touch.dispose();

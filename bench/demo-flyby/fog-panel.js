@@ -1,9 +1,25 @@
 import {APPEARANCE_FIELDS} from '../../src/weather/three/settings.js';
+import {ZONES} from './fog-zones.js';
 import {BANKS} from './fog.js';
 const $ = (id) => document.getElementById(id);
 export function bindFog(fog, {volume, choose}) {
+  const mask = fog.zones.zoneMask.value;
+  ZONES.forEach(({name}, i) => {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.onclick = () => {
+      mask.setComponent(i, 1 - mask.getComponent(i));
+      refresh();
+    };
+    $('zoneKeys').append(b);
+  });
   let previous = 'Auto';
   const refresh = () => {
+    $('pockets').hidden = fog.path !== 'D' || fog.mode === 'Off';
+    [...$('zoneKeys').children].forEach((b, i) => {
+      b.classList.toggle('selected', !!mask.getComponent(i));
+      b.setAttribute('aria-pressed', String(!!mask.getComponent(i)));
+    });
     choose('fogModes', (b) => b.textContent === fog.mode);
     choose('fogPaths', (b) => b.textContent[0] === fog.path);
     choose('fogPresets', (b) => fog.mode === 'Manual' && b.textContent === fog.preset);

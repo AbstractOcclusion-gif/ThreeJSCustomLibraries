@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
-const order = ['Off', 'A', 'B', 'C', 'C', 'B', 'A', 'Off'];
-const paths = order.slice(0, 4);
+const order = ['Off', 'A', 'B', 'C', 'D', 'D', 'C', 'B', 'A', 'Off'];
+const paths = order.slice(0, 5);
 export const percentile = (list, q) =>
   list.length ? [...list].sort((a, b) => a - b)[Math.ceil(list.length * q) - 1] : null;
 export function summary(data, period) {
@@ -69,7 +69,11 @@ function dimensions(renderer, budget, volume, fog) {
       scene +
       ' / ' +
       clouds +
-      (fog.active === 'C' ? ' · ' + fog.detail + (fog.detail === 1 ? ' site' : ' sites') : ''),
+      (fog.active === 'D'
+        ? ' · ' + fog.zones.zoneSteps.value + ' steps'
+        : fog.active === 'C'
+          ? ' · ' + fog.detail + (fog.detail === 1 ? ' site' : ' sites')
+          : ''),
   };
 }
 
@@ -146,7 +150,7 @@ export function createLab(fog, {renderer, budget, volume, resize, reset}) {
     budget.limit(run.paced);
     resize();
     reset();
-    progress.textContent = i + 1 + '/8 · ' + name + ' · View held';
+    progress.textContent = i + 1 + '/' + order.length + ' · ' + name + ' · View held';
   }
   function start(paced) {
     if (run) return;
@@ -205,19 +209,21 @@ export function createLab(fog, {renderer, budget, volume, resize, reset}) {
       const {scene, clouds} = dimensions(renderer, budget, volume, fog);
       const path = fog.active;
       $('fogStats').textContent =
-        path === 'Off'
-          ? 'Flight 14 · No bank draws or updates'
-          : path === 'A'
-            ? 'A · ' + scene + ' · up to 16 steps · 650 m'
-            : path +
-              ' · ' +
-              scene +
-              ' + clouds ' +
-              clouds +
-              ' · ' +
-              (path === 'B'
-                ? 'analytic · 0 samples'
-                : fog.detail + (fog.detail === 1 ? ' site' : ' sites') + ' · 256² · 341 KiB · baked once');
+        path === 'D'
+          ? 'D · ' + clouds + ' · up to ' + fog.zones.zoneSteps.value + ' samples · 256 KiB terrain mask'
+          : path === 'Off'
+            ? 'Flight 14 · No bank draws or updates'
+            : path === 'A'
+              ? 'A · ' + scene + ' · up to 16 steps · 650 m'
+              : path +
+                ' · ' +
+                scene +
+                ' + clouds ' +
+                clouds +
+                ' · ' +
+                (path === 'B'
+                  ? 'analytic · 0 samples'
+                  : fog.detail + (fog.detail === 1 ? ' site' : ' sites') + ' · 256² · 341 KiB · baked once');
     },
   };
 }

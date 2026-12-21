@@ -1024,3 +1024,21 @@ p {
     display: none;
   }
 }
+#fogPaths {
+  grid-template-columns: repeat(4, 1fr);
+  margin: 10px 0;
+}
+#zoneViews {
+  grid-template-columns: 1fr 1fr;
+  margin: 6px 0;
+}
+#sky #fogPaths button,
+#sky #zoneKeys button {
+  font-size: 12px;
+}
+#sky #zoneKeys button.selected {
+  background: #96e1d2;
+}
+#pockets {
+  border-top: var(--edge);
+}

@@ -106,7 +106,11 @@ export function flightBudget() {
       const fast = cap ? idle / count > 0.9 && late === 0 && fps > 29.5 : fps > 39 && p90 < 31;
       resetWindow();
       if (locked) return false;
-      if (fog?.active === 'C' && fog.adapt(slow || (!cap && fps < 55), fast && (cap || fps > 58))) return false;
+      if (
+        (fog?.active === 'C' || fog?.active === 'D') &&
+        fog.adapt(slow || (!cap && fps < 55), fast && (cap || fps > 58))
+      )
+        return false;
       if (mode !== 'auto') return false;
       if (warm > 0 && !urgent) {
         warm--;

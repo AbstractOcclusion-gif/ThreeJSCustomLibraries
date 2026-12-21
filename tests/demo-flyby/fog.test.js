@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {column, SIZE} from '../../bench/demo-flyby/bank-field.js';
 import {createFog, BANKS, automatic} from '../../bench/demo-flyby/fog.js';
+import {bakeZones, SIDE, LEFT, NORTH, CELL, ZONES, zoneStrength} from '../../bench/demo-flyby/fog-zones.js';
 import {summary} from '../../bench/demo-flyby/fog-lab.js';
 import {track, place, DURATION} from '../../bench/demo-flyby/fog-route.js';
 import {Biplane} from '../../bench/demo-flyby/physics.mjs';
@@ -27,7 +28,7 @@ function fixture() {
       this.resets++;
     },
     uniforms: {dusk: {value: 1}, flightLight: {value: new Vector4(1, 0, 0, 1)}},
-    fragmentShader: 'float dist=mix(visible,',
+    fragmentShader: 'void main(){ vec3 dir=normalize(ray); float dist=mix(visible,',
   };
   const wind = new Vector2(1, 2);
   return {fog: createFog(view, volume, wind), changes, sky, volume, wind};
@@ -172,4 +173,75 @@ test('Bench reports nearest ranks and keeps unsupported GPU timing empty', () =>
   assert.equal(s.stalls, 1);
   assert.equal(s.missed, 2);
   assert.equal(s.gpu, null);
+});
+
+test('A ridge blocks the connected basin even when the far side is below the waterline', () => {
+  const seed = ZONES[0],
+    x0 = seed.x + 100;
+  const wall = bakeZones((x) => (x > x0 && x < x0 + 2 * CELL ? 220 : 0));
+  const open = bakeZones(() => 0);
+  const near = (map, x) => zoneStrength(map, new Vector3(x, 23, seed.z), new Vector3(1, 0, 0), 7, 48);
+  assert.ok(near(wall, seed.x) > 0.6);
+  assert.equal(near(wall, x0 + 150), 0);
+  assert.ok(near(open, x0 + 150) > 0.6);
+  assert.equal(near(open, LEFT - 1), 0);
+  assert.equal(near(open, LEFT + CELL * SIDE), 0);
+});
+test('Collioure has three live catchments and excludes high terrain', () => {
+  const raw = gunzipSync(readFileSync(new URL('../../bench/demo-flyby/assets/collioure.gz', import.meta.url)));
+  const world = decodeCoast(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
+  const map = bakeZones(world.heightAt);
+  assert.equal(map.image.data.byteLength, 256 * 1024);
+  const area = [0, 0, 0];
+  for (let i = 0; i < SIDE * SIDE; i++) {
+    const x = ((i % SIDE) + 0.5) * CELL + LEFT,
+      z = (Math.floor(i / SIDE) + 0.5) * CELL + NORTH;
+    for (let c = 0; c < 3; c++) {
+      if (map.image.data[4 * i + c]) {
+        assert.ok(world.heightAt(x, z) < ZONES[c].level);
+        area[c]++;
+      }
+    }
+  }
+  assert.ok(area.every((n) => n > 3000 && n < 7500));
+  const eye = new Vector3(track(14).x, 32, track(14).z);
+  assert.ok(zoneStrength(map, eye, new Vector3(0, 0, 1), 7, 48) > 0.5);
+  assert.equal(zoneStrength(map, eye, new Vector3(1, 1, 0), 7, 48), 0);
+  eye.y = 350;
+  assert.equal(zoneStrength(map, eye, new Vector3(1, 1, 1), 7, 48), 0);
+});
+test('D reuses its terrain map, sheds steps first, and exits without residual fog', () => {
+  const {fog, volume} = fixture();
+  fog.path = 'D';
+  const eye = new Vector3(760, 28, -170);
+  let calls = 0;
+  const scene = {
+    ground: () => {
+      calls++;
+      return 0;
+    },
+  };
+  assert.ok(fog.prepare(w, day));
+  fog.update(scene, null, eye, 0, 0, 0);
+  const first = calls;
+  assert.ok(first > 0 && fog.near > 0);
+  assert.equal(fog.uniforms.fogProfile.value.x, 0);
+  assert.equal(fog.uniforms.fogField.value, null);
+  assert.equal(fog.zones.zoneSteps.value, 20);
+  fog.adapt(true, false);
+  fog.prepare(w, day);
+  fog.update(scene, null, eye, 0, 0, 0);
+  assert.equal(calls, first);
+  assert.equal(fog.zones.zoneSteps.value, 12);
+  const resets = volume.resets;
+  fog.mode = 'Off';
+  assert.equal(fog.prepare(w, day), false);
+  fog.update();
+  assert.equal(fog.near, 0);
+  assert.equal(fog.zones.zoneSteps.value, 0);
+  assert.equal(volume.resets, resets + 1);
+  let disposed = false;
+  fog.zones.zoneMap.value.addEventListener('dispose', () => (disposed = true));
+  fog.dispose();
+  assert.ok(disposed);
 });

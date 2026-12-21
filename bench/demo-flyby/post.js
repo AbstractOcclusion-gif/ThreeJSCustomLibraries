@@ -15,6 +15,7 @@ export function createFlightPost(renderer) {
     size = new T.Vector2();
   const settings = {...ORIGINAL};
   const u = {
+    softenEdges: {value: false},
     tClouds: {value: null},
     hasClouds: {value: false},
     tAir: {value: null},
@@ -45,16 +46,36 @@ export function createFlightPost(renderer) {
       fragmentShader,
       vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
     });
-  const sky = `
+  // Only the final composite can opt in. Keep bloom, sun rays, cockpit
+  // and HUD outside the filter. Work along high-contrast silhouettes.
+  const sceneSample = /* glsl */ `
+ uniform bool softenEdges;
+ vec3 sampleScene(vec2 uv){
+   vec3 col=texture2D(tDiffuse,uv).rgb;
+   if(!softenEdges)return col;
+   float luma=dot(col,vec3(.2126,.7152,.0722));
+   vec2 slope=vec2(dFdx(luma),dFdy(luma));
+   float contrast=length(slope);
+   float weight=smoothstep(.085,.35,contrast/(.05+luma));
+   if(weight>0.){
+     vec2 tangent=vec2(-slope.y,slope.x)/contrast;
+     vec2 offset=(tangent*.86+slope/contrast*.22)/vec2(textureSize(tDiffuse,0));
+     vec3 pair=textureLod(tDiffuse,uv-offset,0.).rgb+textureLod(tDiffuse,uv+offset,0.).rgb;
+     col=mix(col,pair*.5,.53*weight);
+   }
+   return col;
+ }`;
+  const sky = (smooth = false) => `
  uniform sampler2D tClouds,tDiffuse;
  uniform bool hasClouds;
+ ${smooth ? sceneSample : ''}
  vec3 skyAt(vec2 uv){
-   vec3 col=texture2D(tDiffuse,uv).rgb;
+   vec3 col=${smooth ? 'sampleScene(uv)' : 'texture2D(tDiffuse,uv).rgb'};
    if(hasClouds){vec4 cloud=texture2D(tClouds,uv);col=col*cloud.a+cloud.rgb;}
    return col;
  }`;
   const gather = shader(
-    sky +
+    sky() +
       `
  varying vec2 vUv;
  uniform highp sampler2D sceneDepth;
@@ -93,7 +114,7 @@ export function createFlightPost(renderer) {
  }`,
   );
   const output = shader(
-    sky +
+    sky(true) +
       `uniform sampler2D tGlow,tAir;uniform vec2 texel;uniform bool hasAir;uniform float uNight,uRadius,uNightGlow;
  vec3 background(vec2 p){
    vec3 col=skyAt(p);
@@ -125,7 +146,8 @@ export function createFlightPost(renderer) {
       output.dispose();
     },
 
-    draw(input, eye, sun, inside, share, sunlight, darkAdaptation) {
+    draw(input, eye, sun, inside, share, sunlight, darkAdaptation, softenEdges = false) {
+      u.softenEdges.value = softenEdges && !this.compare;
       renderer.getDrawingBufferSize(size);
       const divisor = share <= 0.245 ? 7 : share < 0.4 ? 5 : 4;
       target.setSize(Math.ceil(size.x / divisor), Math.ceil(size.y / divisor));

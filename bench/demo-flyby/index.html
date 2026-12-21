@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby · Rustborn 15 · Collioure</title>
+    <title>Flyby · Rustborn 15D · Collioure</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -68,6 +68,17 @@
         <div class="grid" id="fogModes"><button>Off</button><button>Auto</button><button>Manual</button></div>
         <p id="fogState"></p>
         <div class="grid" id="fogPresets"></div>
+        <div class="grid" id="fogPaths">
+          <button>A · Stock</button><button>B · Layer</button><button>C · Banks</button><button>D · 3D</button>
+        </div>
+        <div id="pockets">
+          <p>Terrain zones · Tap to isolate or combine</p>
+          <div class="grid" id="zoneKeys"></div>
+          <div class="grid" id="zoneViews">
+            <button id="valleys">Valley view</button><button id="overlook">Sea inlet</button>
+          </div>
+        </div>
+        <label>Smooth scenery edges · C / D<input id="softEdges" type="checkbox" /></label>
         <details id="fogEdit">
           <summary>Tune the bank</summary>
           <div id="fogSliders"></div>
@@ -75,15 +86,14 @@
         <button id="dive">Fly through the mist</button>
         <details id="fogLab">
           <summary>Performance lab</summary>
-          <div class="grid" id="fogPaths">
-            <button>A · Stock</button><button>B · Layer</button><button>C · Banks</button>
-          </div>
           <p id="fogStats"></p>
           <div id="fogBench">
             <div class="grid">
               <button id="lockBench">Uncapped · L4</button><button id="paceBench">Auto · 30</button>
             </div>
-            <p>Holds this view and runs all four modes twice. L4 locks quality. Auto targets 30 FPS.</p>
+            <p>
+              Holds this view and runs all five modes twice. Edge smoothing off. L4 locks quality. Auto targets 30 FPS.
+            </p>
             <label>Quick test<input id="quickBench" type="checkbox" /></label>
             <div id="fogProgress"></div>
             <button hidden id="stopBench">Stop</button>
