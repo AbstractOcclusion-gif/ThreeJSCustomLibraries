@@ -7,14 +7,15 @@ import {sunlight} from './light.js';
 import {makeWeather} from './weather.js';
 import {bindAudio} from './audio-panel.js';
 import {bindWavePanel} from './wave-panel.js';
-import {flightBudget} from './performance.js';
+import {flightBudget, flightViewport} from './performance.js';
 import {createFlightPost} from './post.js';
 import {bindPostPanel} from './post-panel.js';
 import {Biplane, STEP} from './physics.mjs';
 import {Atmosphere} from './air.mjs';
 import {createMap} from './radar.js';
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {createGlassRain} from './glass-rain.js';
+import {loadAircraft} from './aircraft.js';
 import {loadCumulus} from '../../src/weather/three/cumulus.js';
 import {createScenery} from './scenery.js';
 import {createTouchControls} from '../kit/touch-controls.js';
@@ -23,6 +24,20 @@ import './style.css';
 const $ = (id) => document.getElementById(id),
   {clamp, lerp, damp} = T.MathUtils,
   V = T.Vector3;
+const chase = {label: 'Chase', orbit: 0, lift: 0.19};
+const cockpit = {label: 'Cockpit', orbit: 0, lift: 0};
+const tail = {label: 'Tail view', orbit: 0.49, lift: 0.26};
+const wing = {label: 'Wing view', orbit: 1.22, lift: 0.19};
+const nose = {label: 'Nose', orbit: 0, lift: 0};
+const flyBy = {label: 'Fly-by', orbit: 2.62, lift: 0.06};
+const rustbornViews = [chase, wing, nose, flyBy];
+const cessnaViews = [chase, cockpit, tail, wing, nose, flyBy];
+// Camera distances in metres. Back off in narrow viewports to keep the wings in frame.
+const tailFrame = {preview: 12.4, flight: 12.4, width: 13};
+const cessnaFrame = {preview: 15.9, flight: 22.5, width: 16.5};
+const rustbornFrame = {preview: 17.3, flight: 26, width: 18.5};
+const exteriorFov = 59,
+  cockpitFov = 76;
 const splash = $('splash');
 let renderer, noticeTimer;
 function fail(e) {
@@ -46,30 +61,25 @@ async function start() {
   const canvas = renderer.domElement;
   document.body.prepend(canvas);
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(59, innerWidth / innerHeight, 0.65, 22000);
+    camera = new T.PerspectiveCamera(exteriorFov, innerWidth / innerHeight, 0.65, 22000);
   const lifetime = new AbortController(),
     {signal} = lifetime;
   onLeave(() => lifetime.abort());
-  const [craft, volume] = await Promise.all([
-    fetch(new URL('./assets/plane.glb', import.meta.url), {signal})
-      .then((r) => r.arrayBuffer())
-      .then((buf) => new GLTFLoader().parseAsync(buf, '')),
+  const [aircraft, volume] = await Promise.all([
+    loadAircraft(signal),
     loadCumulus({fieldUrl: new URL('./assets/ranks.gz', import.meta.url), signal}),
   ]);
   const budget = flightBudget();
   volume.budget = budget;
-  const foreground = new T.Scene(),
-    rig = new T.Group();
+  const foreground = new T.Scene();
+  const {rig, prop} = aircraft;
+  const cabinCamera = new T.PerspectiveCamera(cockpitFov, 1, 0.04, 45);
   foreground.add(rig);
   const hemi = new T.HemisphereLight(0xfffcf8, 0x8097b8, 1.9),
     sun = new T.DirectionalLight();
   foreground.fog = new T.FogExp2(0xc9d9ed, 0.001);
   sun.target = rig;
   foreground.add(hemi, sun);
-  rig.add(craft.scene);
-  const mixer = new T.AnimationMixer(craft.scene);
-  mixer.clipAction(craft.animations[0]).play();
-  const prop = craft.scene.getObjectByName('Prop');
   const dayExposure = renderer.toneMappingExposure;
   const warmFill = new T.Color(0xffba8b),
     nightFill = new T.Color(0x99baff),
@@ -81,9 +91,10 @@ async function start() {
   // Separate the razor-thin struts and near rain from the low-resolution volume.
   const nearWeather = view.group.children.filter((m) => m.material?.uniforms?.uSnow);
   for (const mesh of nearWeather) foreground.add(mesh);
+  const glassRain = createGlassRain(foreground, nearWeather);
   const wind = view.sky.cloudUniforms.uCloudOffset.value;
   const rays = sunlight(renderer, view, volume);
-  const banks = createFog(view, volume, wind);
+  const banks = createFog(view, volume, wind, weather);
   const scenery = await createScenery(scene, view, volume, wind, weather, banks);
   const post = createFlightPost(renderer);
   const fx = bindPostPanel(post);
@@ -103,8 +114,7 @@ async function start() {
   const keys = new Set();
   const sim = new Biplane(),
     pos = sim.pos,
-    orientation = sim.q,
-    vel = new V();
+    orientation = sim.q;
   const up = new V(0, 1, 0),
     look = new V(),
     offset = new V(),
@@ -121,11 +131,10 @@ async function start() {
     t = 0,
     yaw = 0,
     speed = 92,
-    cam = 0,
+    cam = chase,
     orbit = 0.53,
     lift = 0.21,
     drag = null,
-    spin = 0,
     nextBolt = 3,
     lastFlash = 0,
     exposure = 1;
@@ -203,7 +212,7 @@ async function start() {
       say('Wings level');
     }
   }
-  function cameraFrame(dt) {
+  function cameraFrame(dt, realDt) {
     forward.set(0, 0, -1).applyQuaternion(orientation);
     if (Math.hypot(forward.x, forward.z) > 0.03) yaw = Math.atan2(-forward.x, -forward.z);
     // Transport the chase frame through vertical flight, including inverted loops.
@@ -227,14 +236,38 @@ async function start() {
     }
     const shake = sim.buffet * 0.012 + Math.min(air.rough, 2) * 0.005;
     const bump = shake * (Math.sin(t * 37) + 0.5 * Math.sin(t * 54));
-    if (cam === 2) {
+    const fov = cam === cockpit ? cockpitFov : exteriorFov;
+    if (camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    if (cam === cockpit) {
+      camera.position.copy(pos).add(offset.set(0, 0.595, -0.895).applyQuaternion(orientation));
+      camera.quaternion.copy(orientation);
+      // Turning the pilot's head changes the view without rotating the glass.
+      if (!drag) {
+        orbit = damp(orbit, 0, 7, realDt);
+        lift = damp(lift, 0, 7, realDt);
+      }
+      camera.rotateY(orbit);
+      camera.rotateX(lift - 0.125 + bump * 0.75);
+      cabinCamera.position.copy(camera.position);
+      cabinCamera.quaternion.copy(camera.quaternion);
+      if (cabinCamera.aspect !== camera.aspect) {
+        cabinCamera.aspect = camera.aspect;
+        cabinCamera.updateProjectionMatrix();
+      }
+      return;
+    }
+    if (cam === nose) {
       camera.position.copy(pos).add(offset.set(0, 1.6, -5.7).applyQuaternion(orientation));
       camera.position.y = Math.max(2.4 + scenery.height(camera.position), camera.position.y);
       camera.quaternion.copy(orientation);
       camera.rotateX(bump * 0.75);
       return;
     }
-    const dist = Math.max(started ? 26 : 17.3, 18.5 / camera.aspect);
+    const framing = cam === tail ? tailFrame : aircraft.cessna ? cessnaFrame : rustbornFrame;
+    const dist = Math.max(started ? framing.flight : framing.preview, framing.width / camera.aspect);
     offset
       .copy(forward)
       .multiplyScalar(-Math.cos(orbit) * Math.cos(lift))
@@ -247,23 +280,12 @@ async function start() {
     camera.lookAt(look);
     camera.rotateZ(screenRoll + bump * 0.34);
   }
-  const preset = [
-    ['Chase', 0, 0.19],
-    ['Wing view', 1.22, 0.19],
-    ['Nose', 0, 0.0],
-    ['Fly-by', 2.62, 0.06],
-  ];
-  function resize() {
-    const budget = volume.budget.tier.pixels;
-    const ratio = Math.min(devicePixelRatio, 1.4, Math.sqrt(budget / (innerWidth * innerHeight)));
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(innerWidth, innerHeight);
-    camera.aspect = innerWidth / innerHeight;
-    camera.updateProjectionMatrix();
+  const viewport = flightViewport(renderer, camera, budget, () => {
     volume.resetHistory();
-  }
-  addEventListener('resize', resize);
-  resize();
+    rays.reset();
+  });
+  const resize = viewport.request;
+  addEventListener('resize', resize, {signal});
   function power(value) {
     $('throttle').value = clamp(value, 0, 100);
     $('pct').textContent = $('throttle').value + '%';
@@ -276,9 +298,9 @@ async function start() {
     started = true;
     $('play').classList.toggle('pause', on);
     $('play').textContent = running ? 'Ⅱ Pause' : 'Fly';
-    if (on && cam === 0 && lift >= 0) {
-      orbit = 0;
-      lift = 0.19;
+    if (on && cam === chase && lift >= 0) {
+      orbit = chase.orbit;
+      lift = chase.lift;
     }
     volume.resetHistory();
   }
@@ -300,7 +322,7 @@ async function start() {
     chaseUp.copy(up);
     prevForward.set(0, 0, -1);
     yaw = 0;
-    cam = 0;
+    cam = chase;
     orbit = zone === 'reset' && !running ? 0.78 : 0;
     lift = zone === 'top' ? 0.49 : started ? 0.21 : 0.27;
     speed = 92;
@@ -308,10 +330,7 @@ async function start() {
     volume.resetHistory();
     $('play').textContent = running ? 'Ⅱ Pause' : 'Fly';
     $('opts').hidden = true;
-    if (zone === 'reset') {
-      started = running;
-      vel.set(0, 0, 0);
-    }
+    if (zone === 'reset') started = running;
   }
   for (const id of ['reset', 'top', 'core', 'edge']) $(id).onclick = () => teleport(id);
   $('play').onclick = () => {
@@ -319,14 +338,36 @@ async function start() {
     if (running) say('Stick up to pitch · Left or right to roll');
   };
   function switchCam() {
+    const views = aircraft.cessna ? cessnaViews : rustbornViews;
+    setCam(views[(views.indexOf(cam) + 1) % views.length]);
+  }
+  function setCam(next) {
     rays.reset();
-    cam = (cam + 1) % preset.length;
-    orbit = preset[cam][1];
-    lift = preset[cam][2];
+    cam = next;
+    orbit = cam.orbit;
+    lift = cam.lift;
     volume.resetHistory();
-    say(preset[cam][0]);
+    say(cam.label);
   }
   $('camera').onclick = switchCam;
+  aircraft.bind(
+    () => {
+      if (!rustbornViews.includes(cam)) {
+        cam = chase;
+        orbit = 0.36;
+        lift = 0.24;
+      }
+      close();
+      rays.reset();
+      volume.resetHistory();
+      say(aircraft.cessna ? 'Cessna' : 'Rustborn');
+    },
+    () => {
+      $('lens').checked = true;
+      document.querySelector('[data-w="rainy"]').click();
+      setCam(cockpit);
+    },
+  );
   function close() {
     fx.endCompare();
     for (const id of ['sky', 'opts']) $(id).hidden = true;
@@ -344,6 +385,7 @@ async function start() {
     for (const b of $(group).children) b.classList.toggle('selected', pick(b));
   }
   const routes = {
+    basin: [-3010, 365, 1800, -2.56],
     valleys: [-2600, 420, 3560, -0.095],
     overlook: [-325, 320, -625, -2.63],
     dawn: [-640, 185, -540, -2.44],
@@ -367,20 +409,22 @@ async function start() {
     sim.vel.copy(prevForward).multiplyScalar(92).add(air.mean);
     orbit = intro ? 0.23 : 0;
     lift =
-      id === 'valleys'
-        ? 0.44
-        : id === 'overlook'
-          ? 0.37
-          : intro
-            ? 0.235
-            : id === 'town' || id === 'woods' || id === 'surf'
-              ? 0.38
-              : 0.265;
+      id === 'basin'
+        ? 0.285
+        : id === 'valleys'
+          ? 0.44
+          : id === 'overlook'
+            ? 0.37
+            : intro
+              ? 0.235
+              : id === 'town' || id === 'woods' || id === 'surf'
+                ? 0.38
+                : 0.265;
     rays.reset();
     volume.resetHistory();
     if (!intro) say($(id).textContent + ' · ' + y + ' m');
   }
-  for (const id of Object.keys(routes)) $(id).onclick = () => route(id, id === 'dawn');
+  for (const id of Object.keys(routes)) $(id).onclick = () => route(id, id === 'dawn' || id === 'basin');
   $('beamRun').onclick = () => lowPass(335);
   $('skim').onclick = () => lowPass(32);
   $('coast').onclick = () => lowPass(180);
@@ -389,7 +433,7 @@ async function start() {
     teleport('reset');
     if (held) started = true;
     close();
-    cam = 0;
+    cam = chase;
     const dir = system.day.isNight ? system.day.moonDir : system.day.sunDir;
     const dusk = volume.uniforms.dusk.value > 0.5;
     const heading = Math.atan2(-dir.x, -dir.z) + (dusk ? 0.32 : 0.21);
@@ -406,7 +450,7 @@ async function start() {
     say('Low pass · ' + height + ' m');
   }
   $('strikes').onchange = () => view.configure({sky: {lightningStrength: $('strikes').checked ? 1.55 : 0}});
-  $('lens').onchange = () => view.configure({appearance: {lensRain: $('lens').checked}});
+
   function quality(mode) {
     volume.budget.setMode(mode);
     choose('quality', (b) => b.textContent.toLowerCase() === mode);
@@ -431,8 +475,13 @@ async function start() {
       dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) < 5 && !drag.moved) return;
     drag.moved = true;
-    if (cam === 2) {
-      cam = 0;
+    if (cam === cockpit) {
+      orbit = clamp(drag.a + (dx * 2.4) / innerWidth, -0.78, 0.78);
+      lift = clamp(drag.b + (dy * 1.25) / innerHeight, -0.36, 0.26);
+      return;
+    }
+    if (cam === nose) {
+      cam = chase;
       volume.resetHistory();
     }
     orbit = drag.a - (dx * 5) / innerWidth;
@@ -478,21 +527,14 @@ async function start() {
   let mist = 0,
     lastHUD = -Infinity;
   const k = (a, b) => Number(keys.has(a) || keys.has(b));
-  const surfaces = [
-    ['TopRightWing', 1],
-    ['BottomRighWing', 1],
-    ['TopLeftWing', -1],
-    ['BottomLeftWing', -1],
-    ['BackLeftWing', 0],
-    ['polySurface385', 0],
-  ].map(([name, side]) => [craft.scene.getObjectByName(name), side]);
   const lab = createLab(banks, {renderer, budget, volume, resize, reset: () => rays.reset()});
   function frame(dt, now) {
+    viewport.begin(innerWidth, innerHeight, devicePixelRatio);
     if (lab.active) dt = 0;
     const hud = now - lastHUD >= 96 || dt === 0;
     if (hud) lastHUD = now;
     const tick = running ? dt : 0,
-      animation = started ? tick : dt;
+      animation = started && !clock.previewing() ? tick : dt;
     t += animation;
 
     system.update(animation);
@@ -503,6 +545,7 @@ async function start() {
       fog = w.foggy;
     skyControls(w);
     const bankActive = banks.prepare(w, system.day);
+    if (hud && !$('sky').hidden && !$('fogPanel').hidden && !lab.active) updateClimatePanel();
     front.value.set(
       storm + 0.67 * rain + 0.3 * snow + 0.35 * fog + 0.48 * w.overcast + 0.14 * w['cloudy 3'],
       0.00027 * rain + 0.0005 * storm + 0.00039 * snow + 0.0028 * (bankActive ? 0 : fog) + 0.00015 * w.overcast,
@@ -555,16 +598,11 @@ async function start() {
     }
     if (air.entry > before) entryUntil = sim.time + 1.6;
     speed = sim.speed;
-    if (running) vel.copy(sim.vel);
-    else vel.set(0, 0, 0);
     rig.position.copy(pos);
     rig.quaternion.copy(orientation);
-    mixer.update(animation * 0.87);
-    spin = (spin + animation * (26 + sim.rpm * 46)) % 6.283185;
-    prop.rotation.z = spin;
-    for (const [o, side] of surfaces) if (o) o.rotation.x = side ? 0.28 * sim.aileron * side : 0.32 * sim.elevator;
-    rig.visible = cam !== 2;
-    cameraFrame(animation);
+    aircraft.update(animation, sim, controls, !started, volume.uniforms.flightLight.value.w, cam === cockpit);
+    rig.visible = cam !== nose;
+    cameraFrame(animation, dt);
     if (hud) {
       $('load').textContent = gLoad.toFixed(1) + ' G';
       $('aoa').textContent = Math.round(sim.alpha * 57.296) + '° AoA';
@@ -616,9 +654,10 @@ async function start() {
     for (const mesh of nearWeather)
       if (mesh.visible) {
         const u = mesh.material.uniforms;
-        u.uVelocity.value.sub(vel);
-        u.uOffset.value.addScaledVector(vel, -animation);
+        u.uVelocity.value.sub(sim.vel);
+        u.uOffset.value.addScaledVector(sim.vel, -animation);
       }
+    glassRain.update(animation, camera, rig, cam === cockpit, weather.rain, $('lens').checked, system.day.daylight);
     scenery.update(camera, animation, !running);
     if (hud && !$('sky').hidden && !$('water').hidden) {
       choose('seaState', (b) => b.dataset.mode === scenery.mode);
@@ -650,7 +689,7 @@ async function start() {
       .set(storm > 0.4 ? 0xbad9ff : 0xfff0cf)
       .lerp(warmFill, dusk)
       .lerp(nightFill, 1 - sunlight);
-    audio.frame(cam === 2);
+    audio.frame(cam === nose || cam === cockpit);
     if (hud && !$('opts').hidden) audio.refresh();
     const inside = air.mass;
     mist = damp(mist, inside, 5, animation || 0.09);
@@ -692,12 +731,12 @@ async function start() {
         volume.budget.tier.share,
         solarBeam,
         darkAdaptation,
-        !lab.active && (banks.active === 'C' || banks.active === 'D') && $('softEdges').checked,
+        !lab.active && (banks.active === 'C' || banks.active === 'D' || banks.active === 'E') && $('softEdges').checked,
       );
-    if (rig.visible || nearWeather.some((x) => x.visible)) {
+    if (rig.visible || glassRain.visible || nearWeather.some((x) => x.visible)) {
       renderer.autoClear = false;
       renderer.clearDepth();
-      renderer.render(foreground, camera);
+      renderer.render(foreground, cam === cockpit ? cabinCamera : camera);
       renderer.autoClear = true;
     }
     if (volume.size.x) splash.hidden = true;
@@ -743,7 +782,7 @@ async function start() {
     budget.reset();
     audio.sync();
   };
-  const {skyControls} = bindWeather({
+  const {skyControls, clock} = bindWeather({
     system,
     weather,
     volume,
@@ -759,16 +798,24 @@ async function start() {
     },
   });
   drawMap = createMap($('scope'), air, scenery.ground);
-  banks.path = 'D';
-  bindFog(banks, {volume, choose});
+  banks.path = 'E';
+  const updateClimatePanel = bindFog(banks, {volume, choose});
+  $('watchDawn').onclick = () => {
+    if (running) run(false);
+    close();
+    clock.watchDawn();
+    say('Dawn · 05:00 to 09:00');
+  };
   $('sunrise').click();
   document.querySelector('[data-w="cloudy 1"]').click();
-  route('overlook', true);
+  route('basin', true);
   onLeave(() => {
     renderer.setAnimationLoop(null);
     touch.dispose();
     document.onvisibilitychange = null;
     audio.dispose();
+    glassRain.dispose();
+    aircraft.dispose();
     lab.stop();
     banks.dispose();
     rays.dispose();

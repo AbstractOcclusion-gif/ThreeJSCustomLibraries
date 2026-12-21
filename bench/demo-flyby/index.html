@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby · Rustborn 15D · Collioure</title>
+    <title>Flyby 17 · Collioure</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -37,7 +37,7 @@
     </svg>
     <header class="hud">
       <div id="brand">
-        <svg><use href="#plane" /></svg><strong>RUSTBORN</strong><span id="fps">– FPS</span
+        <svg><use href="#plane" /></svg><strong id="aircraftName">RUSTBORN</strong><span id="fps">– FPS</span
         ><time id="clock">17:33</time>
       </div>
       <nav>
@@ -67,18 +67,35 @@
       <div id="fogPanel" hidden>
         <div class="grid" id="fogModes"><button>Off</button><button>Auto</button><button>Manual</button></div>
         <p id="fogState"></p>
-        <div class="grid" id="fogPresets"></div>
         <div class="grid" id="fogPaths">
-          <button>A · Stock</button><button>B · Layer</button><button>C · Banks</button><button>D · 3D</button>
+          <button>A · Stock</button><button>B · Layer</button><button>C · Banks</button> <button>D · Zones</button
+          ><button>E · Climate</button>
+        </div>
+        <div id="climatePanel" hidden>
+          <button id="watchDawn">Watch dawn · 36 s</button>
+          <p id="thermometer"></p>
+          <div class="fx-slider">
+            <label for="humidity">Base humidity</label>
+            <input id="humidity" class="slider" type="range" min="35" max="100" step="1" />
+            <output id="humidityOut" for="humidity"></output>
+          </div>
+          <div class="fx-slider">
+            <label for="tempDelta">Air temp. Δ</label>
+            <input id="tempDelta" class="slider" type="range" min="-6" max="9" step=".5" value="0" />
+            <output id="tempOut" for="tempDelta"></output>
+          </div>
+          <div class="row"><button id="localWeather">Follow weather</button><small id="climateState"></small></div>
         </div>
         <div id="pockets">
           <p>Terrain zones · Tap to isolate or combine</p>
           <div class="grid" id="zoneKeys"></div>
-          <div class="grid" id="zoneViews">
-            <button id="valleys">Valley view</button><button id="overlook">Sea inlet</button>
-          </div>
         </div>
-        <label>Smooth scenery edges · C / D<input id="softEdges" type="checkbox" /></label>
+        <div class="grid" id="zoneViews">
+          <button id="basin">Basin</button><button id="valleys">Valley view</button
+          ><button id="overlook">Sea inlet</button>
+        </div>
+        <div class="grid" id="fogPresets"></div>
+        <label>Smooth scenery edges · C / D / E<input id="softEdges" type="checkbox" /></label>
         <details id="fogEdit">
           <summary>Tune the bank</summary>
           <div id="fogSliders"></div>
@@ -92,7 +109,7 @@
               <button id="lockBench">Uncapped · L4</button><button id="paceBench">Auto · 30</button>
             </div>
             <p>
-              Holds this view and runs all five modes twice. Edge smoothing off. L4 locks quality. Auto targets 30 FPS.
+              Holds this view and runs all six modes twice. Edge smoothing off. L4 locks quality. Auto targets 30 FPS.
             </p>
             <label>Quick test<input id="quickBench" type="checkbox" /></label>
             <div id="fogProgress"></div>
@@ -196,6 +213,15 @@
       </div>
     </section>
     <section class="hud" id="opts" hidden>
+      <div id="aircraftControls" hidden>
+        <h3>Aircraft</h3>
+        <div class="grid" id="hangar"><button id="cessna">Cessna</button><button id="rustborn">Rustborn</button></div>
+        <button id="rainFlight">Cockpit · Rain</button>
+        <p id="aircraftNote">
+          Tap the camera for the cockpit. Drag to look around and release to centre. Try the stick and throttle before
+          takeoff to see the tail and propeller move.
+        </p>
+      </div>
       <h3>Côte Vermeille</h3>
       <div class="grid">
         <button id="dawn">Dawn pass</button><button id="bay">Collioure</button><button id="cape">Cap Béar</button
@@ -214,7 +240,7 @@
         <div id="audioLevels"></div>
       </details>
       <label>Cloud &amp; ridge turbulence<input type="checkbox" id="gusts" checked /></label
-      ><label>Rain on lens<input type="checkbox" id="lens" checked /></label>
+      ><label>Rain on glass<input type="checkbox" id="lens" checked /></label>
       <div class="grid">
         <button id="reset">Reset</button><button id="core">Cloud core</button><button id="top">Above</button>
       </div>
@@ -245,6 +271,14 @@
         Stick or arrows to fly · Drag sky to orbit · Tap to hide controls · Space to pause · C for camera · Q/E for
         rudder · L to recover · M for cloud map
       </p>
+      <p id="cessnaCredit" hidden>
+        <a href="https://sketchfab.com/3d-models/plane-cedc8a07370747f7b0d14400cdf2faf9" target="_blank" rel="noopener"
+          >Plane</a
+        >
+        by osmosikum ·
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Textures
+        compressed to WebP. Scale, materials, pivots, controls and propeller adapted for Flyby.
+      </p>
       <p>
         <a
           href="https://sketchfab.com/3d-models/stylized-interbellum-rustborn-plane-18148ea4dfec4038bf5c263d996a94c5"
@@ -270,6 +304,7 @@
       <span id="load">1.0 G</span><span id="aoa">0° AoA</span><span id="climb">0 m/s</span>
     </div>
     <div class="hud" id="warning" hidden></div>
+    <button class="hud" hidden id="holdDawn">Hold · 05:00</button>
     <button class="hud" hidden id="takeOver">Take control</button
     ><button class="hud" id="level" title="Roll upright and recover speed">Recover</button>
     <div class="hud" id="power">
@@ -284,7 +319,8 @@
     </footer>
     <div id="msg" class="hud"></div>
     <div id="splash">
-      <svg><use href="#plane" /></svg><strong>RUSTBORN</strong><span>Loading Collioure, waves and sky…</span>
+      <svg><use href="#plane" /></svg><strong id="loadingPlane">FLYBY 17</strong
+      ><span>Loading Collioure, waves and sky…</span>
     </div>
     <script>
       window.onerror = function (m) {

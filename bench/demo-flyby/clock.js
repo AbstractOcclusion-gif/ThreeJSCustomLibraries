@@ -42,9 +42,35 @@ export function bindClock({day, volume, rays, view}) {
   Object.assign(duration, {min, max, step, value: day.settings.cycleSeconds});
   $('durationLabel').textContent = label;
   const fixedInterval = view.getConfig().sky.captureInterval;
+  const stop = $('holdDawn');
+  const endHour = 9;
+  let previousDuration = null;
+  function endPreview() {
+    if (previousDuration === null) return;
+    duration.value = previousDuration;
+    previousDuration = null;
+    stop.hidden = true;
+    auto.checked = false;
+    configure();
+  }
+  function watchDawn() {
+    endPreview();
+    select(5);
+    previousDuration = duration.value;
+    duration.value = 216;
+    auto.checked = true;
+    configure();
+    stop.textContent = 'Hold · 05:00';
+    stop.hidden = false;
+  }
+  stop.onclick = endPreview;
   let lastMinute = -1,
     lastHour;
   function refresh() {
+    if (previousDuration !== null && day.hour >= endHour) {
+      endPreview();
+      day.setHour(endHour);
+    }
     if (lastHour === day.hour) return;
     lastHour = day.hour;
     updateFlightLight(day, volume);
@@ -53,6 +79,7 @@ export function bindClock({day, volume, rays, view}) {
     lastMinute = minute;
     const time = hourLabel(day.hour);
     $('clock').textContent = $('hour-value').textContent = time;
+    if (previousDuration !== null) stop.textContent = 'Hold · ' + time;
     hour.value = day.hour;
     hour.setAttribute('aria-valuetext', time);
     for (const button of buttons) button.classList.toggle('selected', Math.abs(day.hour - stops[button.id]) < 0.001);
@@ -68,6 +95,7 @@ export function bindClock({day, volume, rays, view}) {
     if (view.getConfig().sky.captureInterval !== interval) view.configure({sky: {captureInterval: interval}});
   }
   function select(time) {
+    endPreview();
     if (auto.checked) {
       auto.checked = false;
       configure();
@@ -79,15 +107,23 @@ export function bindClock({day, volume, rays, view}) {
     volume.resetHistory();
     rays.reset();
   }
-  auto.onchange = duration.onchange = configure;
+  auto.onchange = () => {
+    endPreview();
+    configure();
+  };
+  function changeDuration(value) {
+    if (previousDuration !== null) endPreview();
+    duration.value = value;
+    configure();
+  }
+  duration.onchange = () => changeDuration(duration.value);
   for (const b of quick)
     b.onclick = () => {
-      duration.value = b.value;
-      configure();
+      changeDuration(b.value);
     };
   for (const b of buttons) b.onclick = () => select(stops[b.id]);
   hour.oninput = () => select(Number(hour.value));
   configure();
   refresh();
-  return refresh;
+  return {refresh, watchDawn, previewing: () => previousDuration !== null};
 }

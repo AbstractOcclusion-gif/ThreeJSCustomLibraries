@@ -39,7 +39,7 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
     fogTab: 'fogPanel',
     fxTab: 'fx',
   };
-  const refreshClock = bindClock({day: system.day, volume, view, rays});
+  const clock = bindClock({day: system.day, volume, view, rays});
   for (const name in tabs)
     $(name).onclick = () => {
       for (const id in tabs) {
@@ -67,7 +67,7 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
     skyChanged = true;
   }
   function skyControls(w) {
-    refreshClock();
+    clock.refresh();
     if (wanted !== weather.target) {
       presetUI(weather.target);
       fadeFrom = coverPercent;
@@ -134,5 +134,5 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
   };
   $('bow').onchange = () => view.configure({appearance: {rainbow: $('bow').checked}});
 
-  return {skyControls};
+  return {skyControls, clock};
 }
