@@ -11,7 +11,7 @@ const clamp = (n) => Math.min(SIZE - 1, Math.max(0, n));
 
 function grid(data, offset, width) {
   const heights = new Uint16Array(data, offset, COUNT);
-  const shelf = new Uint8Array(data, offset + COUNT * 2, COUNT);
+  const forest = new Uint8Array(data, offset + COUNT * 2, COUNT);
   for (let i = 0; i < COUNT; i += SIZE) {
     for (let j = i + 1; j < i + SIZE; j++) heights[j] += heights[j - 1];
   }
@@ -28,7 +28,12 @@ function grid(data, offset, width) {
     const s = heights[i + SIZE] * (1 - tx) + heights[i + SIZE + 1] * tx;
     return FLOOR + (n + (s - n) * ty) / STEPS;
   }
-  return {at, shelf};
+  function canopy(x, z) {
+    const i = Math.floor(x * scale + SIZE / 2),
+      j = Math.floor(z * scale + SIZE / 2);
+    return i < 0 || j < 0 || i >= SIZE || j >= SIZE ? 0 : forest[i + j * SIZE] / 255;
+  }
+  return {at, canopy};
 }
 
 export function decodeCoast(data) {
@@ -44,14 +49,28 @@ export function decodeCoast(data) {
     return t === 0 ? near : near + (outer.at(x, z) - near) * t * t * (3 - 2 * t);
   }
   const paint = {layers: [1, 0, 0, 0, 0], sand: 0};
-  return {heightAt, paintAt: () => paint, outer, inner, size: SIZE};
+  function canopy(x, z) {
+    return Math.max(Math.abs(x), Math.abs(z - SOUTH)) < BAY / 2 ? inner.canopy(x, z - SOUTH) : outer.canopy(x, z);
+  }
+  return {heightAt, paintAt: () => paint, canopy, size: SIZE};
 }
 
-export async function loadCoast() {
-  const response = await fetch(new URL('./assets/collioure.gz', import.meta.url));
-  if (!response.ok) throw Error('Missing Collioure terrain');
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes[0] !== 31 || bytes[1] !== 139) return decodeCoast(bytes.buffer);
+export async function loadPacked(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw Error('Missing Collioure data');
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (bytes[0] !== 31 || bytes[1] !== 139) return bytes.buffer;
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return decodeCoast(await new Response(stream).arrayBuffer());
+  return new Response(stream).arrayBuffer();
 }
+export async function loadCoast() {
+  return decodeCoast(await loadPacked(new URL('./assets/collioure.gz', import.meta.url)));
+}
+export const gridGLSL = `
+vec2 detailUV(vec2 p){return (p-vec2(0.,${SOUTH}.))/${BAY}.+.5;}
+float detailWeight(vec2 q){
+ vec2 edge=abs(q-.5);
+ return 1.-smoothstep(.44,.5,max(edge.x,edge.y));
+}
+vec2 regionUV(vec2 p){return p/${REGION}.+.5;}
+`;

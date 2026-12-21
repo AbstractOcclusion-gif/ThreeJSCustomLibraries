@@ -1,32 +1,12 @@
+import {createLandmarks} from './landmarks.js';
 import * as T from 'three';
 import {createTerrainClipmap} from '../../src/terrain/clipmap.js';
-import {loadCoast, BAY, REGION, SOUTH} from './coast.js';
+import {createForest} from './forest.js';
+import {createSurf} from './surf.js';
+import {loadCoast, gridGLSL} from './coast.js';
 import {createVillage} from './village.js';
 
 const RINGS = {levels: 8, cells: 64, cellSize: 6, snapCells: 4, normalDetail: 1, skySamples: 0};
-const gridGLSL = `
-vec2 detailUV(vec2 p){return (p-vec2(0.,${SOUTH}.))/${BAY}.+.5;}
-float detailWeight(vec2 q){
- vec2 edge=abs(q-.5);
- return 1.-smoothstep(.44,.5,max(edge.x,edge.y));
-}
-vec2 regionUV(vec2 p){return p/${REGION}.+.5;}
-`;
-
-// One distance lookup offshore, a second near the bay. The outermost
-// texels are open water. No wave simulation or render target is added.
-export const shelfGLSL = `
-uniform sampler2D wideShelf,bayShelf;
-${gridGLSL}
-float shoreDistance(vec2 p){
- vec2 q=detailUV(p);
- float farD=texture2D(wideShelf,regionUV(p)).r;
- float t=detailWeight(q);
- if(t>0.)farD=mix(farD,texture2D(bayShelf,q).r,t);
- return farD*320.;
-}
-`;
-
 const vertexShader = `
 attribute float terrainCoarse;
 uniform vec4 terrainMorph;
@@ -84,13 +64,6 @@ void main(){
  #include <colorspace_fragment>
 }`;
 
-function shelf(bytes, size) {
-  const t = new T.DataTexture(bytes, size, size, T.RedFormat);
-  t.minFilter = t.magFilter = T.LinearFilter;
-  t.needsUpdate = true;
-  return t;
-}
-
 // Chunks share the ring's vertices. Test only on a buffer move, keeping
 // an extra cell for morphing and enough depth for storm troughs.
 const TROUGH = -20;
@@ -125,13 +98,14 @@ export async function makeTerrain(scene, water) {
     loadCoast(),
     loader.loadAsync(new URL('./assets/region.webp', import.meta.url).href),
     loader.loadAsync(new URL('./assets/bay.webp', import.meta.url).href),
-    fetch(new URL('./assets/roofs.bin', import.meta.url)).then((r) => r.arrayBuffer()),
+    fetch(new URL('./assets/buildings.bin', import.meta.url)).then((r) => {
+      if (!r.ok) throw Error('Missing buildings');
+      return r.arrayBuffer();
+    }),
   ]);
   // The original rasters, heights and UVs all start in the north.
   region.flipY = bay.flipY = false;
-  const wideShelf = shelf(world.outer.shelf, world.size),
-    bayShelf = shelf(world.inner.shelf, world.size);
-  Object.assign(water, {wideShelf: {value: wideShelf}, bayShelf: {value: bayShelf}});
+  const surf = await createSurf(water, world.size);
   const shared = {};
   for (const key of [
     'uSkySun',
@@ -163,27 +137,35 @@ export async function makeTerrain(scene, water) {
   // Depth-test land first so inland pixels skip expensive water shading.
   for (const ring of clip.rings) for (const mesh of ring.meshes) mesh.renderOrder = -2;
   const village = createVillage(new Int16Array(roofs), world, shared, lighting);
-  scene.add(clip.group, village);
+  const landmarks = createLandmarks(world, shared, lighting);
+  const forest = createForest(world, shared, lighting, water);
+  scene.add(clip.group, village.mesh, forest.group, landmarks.mesh);
   let lastX = Infinity,
     lastZ = Infinity;
   return {
     heightAt: world.heightAt,
-    update({x, z}) {
+    update(camera, heights, foam) {
+      const {x, z} = camera.position;
       const jump = Math.max(Math.abs(x - lastX), Math.abs(z - lastZ)) > 80;
       lastX = x;
       lastZ = z;
       if (clip.update(x, z, jump ? clip.levels : 1)) {
         for (const ring of clip.rings) cullSeabed(ring);
       }
-      village.visible = Math.max(Math.abs(x), Math.abs(z - SOUTH)) < 8500;
+      landmarks.update(camera);
+      village.update(camera);
+      forest.update(camera);
+      surf.update(heights, foam);
     },
     dispose() {
-      scene.remove(clip.group, village);
+      scene.remove(clip.group, village.mesh, forest.group, landmarks.mesh);
       clip.dispose();
-      village.geometry.dispose();
-      village.material.dispose();
+      landmarks.dispose();
       village.dispose();
-      for (const tex of [region, bay, wideShelf, bayShelf]) tex.dispose();
+      forest.dispose();
+      surf.dispose();
+      region.dispose();
+      bay.dispose();
     },
   };
 }

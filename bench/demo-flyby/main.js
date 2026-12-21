@@ -322,6 +322,9 @@ async function start() {
     bay: [990, 222, -135, 1.9],
     cape: [4960, 158, 910, 1.94],
     ridge: [-5340, 1130, 6140, -0.69],
+    town: [305, 83, 480, 1.39],
+    woods: [-1380, 141, 424, -0.18],
+    surf: [-344, 49, -250, 1.2],
   };
   function route(id, intro = false) {
     const [x, y, z, heading] = routes[id];
@@ -335,7 +338,7 @@ async function start() {
     prevForward.set(0, 0, -1).applyQuaternion(sim.q);
     sim.vel.copy(prevForward).multiplyScalar(92).add(air.mean);
     orbit = intro ? -0.456 : 0;
-    lift = intro ? 0.222 : 0.265;
+    lift = intro ? 0.222 : id === 'town' || id === 'woods' || id === 'surf' ? 0.38 : 0.265;
     rays.reset();
     volume.resetHistory();
     if (!intro) say($(id).textContent + ' · ' + y + ' m');

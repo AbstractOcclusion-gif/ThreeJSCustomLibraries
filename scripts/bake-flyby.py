@@ -1,8 +1,15 @@
-"""Offline Flight 11 bake. Run with TerraSketch on PYTHONPATH. See the accompanying source notes."""
+"""Offline Flight 12 bake. Run with TerraSketch on PYTHONPATH. See the accompanying source notes."""
 
 from pathlib import Path
 from urllib.request import urlretrieve
 import gzip
+import json
+import math
+from PIL import ImageDraw
+from terrasketch.source.ign_buildings import fetch_buildings
+from terrasketch.ingest.buildings_parser import parse_buildings
+from terrasketch.transform.building_volumes import build_building_solids
+from terrasketch.transform.splatmap import generate_splatmap
 import numpy as np
 from PIL import Image, ImageEnhance
 import rasterio
@@ -18,6 +25,121 @@ SIZE = 1024
 BASE = -64
 SCALE = 32
 N = 2048
+
+
+# Small, overlapping WFS queries stay under TerraSketch's 5000-record limit.
+DISTRICTS = {
+    "collioure": (705000, 6157400, 708100, 6159800),
+    "port": (708100, 6155000, 710900, 6159800),
+    "west": (703000, 6154500, 705000, 6162000),
+    "south": (705000, 6154000, 708100, 6157400),
+    "north": (705000, 6159800, 708100, 6162000),
+}
+
+
+def houses(result):
+    features = {}
+    for district, bounds in DISTRICTS.items():
+        path = Path(district) / "bdtopo_buildings_raw.geojson"
+        data = (
+            json.loads(path.read_text(encoding="utf-8"))
+            if path.exists()
+            else fetch_buildings(bounds, path.parent)
+        )
+        if int(data.get("numberMatched", len(data["features"]))) > len(
+            data["features"]
+        ):
+            raise ValueError(f"Truncated {district} building query")
+        features.update((f["id"], f) for f in data["features"])
+    buildings = parse_buildings(
+        {"type": "FeatureCollection", "features": list(features.values())}
+    )
+    solids = build_building_solids(
+        buildings,
+        result.array,
+        703000,
+        6154000,
+        8000,
+        8000,
+        result.min_meters,
+        result.max_meters,
+    )
+    records = []
+    landmarks = []
+    mask = Image.new("L", (SIZE, SIZE))
+    draw = ImageDraw.Draw(mask)
+    for solid in solids:
+        rect = solid.roof
+        x, y = rect.center
+        if not (0 <= x < 8000 and 0 <= y < 8000):
+            continue
+        ring = solid.footprint_local
+        draw.polygon(
+            [(a * SIZE / 8000, (8000 - b) * SIZE / 8000) for a, b in ring], fill=255
+        )
+        area = (
+            abs(sum(a * d - b * c for (a, b), (c, d) in zip(ring, ring[1:] + ring[:1])))
+            * 0.5
+        )
+        if area < 16:
+            continue
+        # Keep the long street frontage, narrowing bounding rectangles on irregular lots.
+        length, width = 2 * rect.half_long, 2 * rect.half_short
+        cover = max(0.48, min(1, area / (length * width)))
+        wall = solid.eave_y - solid.floor_y
+        rise = solid.ridge_y - solid.eave_y
+        # Preserve non-rectangular curtain walls, buttresses and large courtyard blocks.
+        town = math.hypot(x - 4000, y - 4550) < 940
+        if town and (length > 46 or solid.nature in ("Château", "Eglise")):
+            kind = (
+                "fort"
+                if solid.nature == "Château"
+                else "church" if solid.nature == "Eglise" else "block"
+            )
+            landmarks.append(
+                dict(
+                    kind=kind,
+                    wall=round(wall, 1),
+                    outline=[[round(a - 4000, 1), round(5000 - b, 1)] for a, b in ring],
+                )
+            )
+            continue
+        ang = math.atan2(rect.long_axis[1], rect.long_axis[0])
+        records.append(
+            [
+                round(4 * (x - 4000)),
+                round(4 * (5000 - y)),
+                round(10 * length * cover**0.25),
+                round(10 * width * cover**0.65),
+                round(10 * wall),
+                round(10 * min(rise, 5.5)),
+                round(ang * 10000),
+                round(10 * (solid.floor_y + result.min_meters)),
+            ]
+        )
+    print("TerraSketch solids packed", len(records), "landmarks", len(landmarks))
+    (OUT / "landmarks.json").write_text(
+        json.dumps(landmarks, separators=(",", ":")) + "\n"
+    )
+    (OUT / "buildings.bin").write_bytes(np.array(records, dtype="<i2").tobytes())
+    return nd.maximum_filter(np.asarray(mask), size=3) > 0
+
+
+def canopy(result, im, cfg, detail):
+    # TerraSketch uses south-first arrays. Supplement its blurred forest class
+    # with local canopy colour, so small roadside stands survive.
+    photo = np.asarray(im.resize((SIZE, SIZE), Image.Resampling.LANCZOS))
+    biome = generate_splatmap(result, photo[::-1].copy(), cfg)[::-1]
+    r, g, b = photo.transpose(2, 0, 1).astype("f")
+    dark = np.clip((143 - g) / 65, 0, 1)
+    green = np.clip((g - 0.72 * r - 0.28 * b + 4) / 13, 0, 1)
+    amount = dark * green * (0.75 + 0.25 * biome[:, :, 2] / 255)
+    height = result.array[::-1] / SCALE + BASE
+    amount[(height < 3) | (b > g + 19) | (r > g + 12)] = 0
+    if detail:
+        amount[houses(result)] = 0
+    print("canopy", amount.mean(), np.percentile(amount, [75, 90, 98]))
+    return (np.round(amount * 15) * 17).astype("u1")
 
 
 def border(bounds):
@@ -53,17 +175,23 @@ def make(name, extent, image, pixels):
     sea = nd.binary_propagation(
         (np.indices(raw.shape)[1] == N - 1) & candidates, mask=candidates
     )
-    if name == "bay":
-        sea = candidates & (np.indices(raw.shape)[1] > 380)
     land = ~sea
     shore = nd.distance_transform_edt(sea) * cell
     h = np.where(land, np.maximum(raw, 1.3), -np.minimum(42, 1.5 + shore * 0.19))
     if name == "region":
         # Taper the outer flight boundary into the infinite ocean.
         d = np.minimum(np.arange(N), np.arange(N)[::-1]) * cell
-        edge = np.clip(np.minimum(d[None, :], d[:, None]) / 2300, 0, 1)
+        # Break up the artificial outer coastline instead of drawing a rectangle.
+        u, v = np.indices((N, N), dtype=np.float32) * cell
+        width = (
+            2370
+            + 355 * np.sin(0.0021 * u + 0.003 * v)
+            + 160 * np.cos(0.006 * v - 0.0047 * u)
+            + 90 * np.sin(0.017 * u + 0.009 * v)
+        )
+        edge = np.clip(np.minimum(d[None, :], d[:, None]) / width, 0, 1)
         h = -42 + (h + 42) * (edge * edge * (3 - 2 * edge))
-        shore[edge < 0.65] = 512
+
     a, b, c, d = bounds
     west, south = WGS.transform(a, b)
     east, north = WGS.transform(c, d)
@@ -76,15 +204,13 @@ def make(name, extent, image, pixels):
         output_dir=Path(name),
     )
     dem = ElevationData(h[::-1], BASE, BASE + 65535 / SCALE, cell, tuple(bounds))
-    height = process_heightmap(dem, cfg).array[::-1].copy()
+    result = process_heightmap(dem, cfg)
+    height = result.array[::-1].copy()
     print(name, np.percentile(height.astype(float) / SCALE + BASE, [0, 50, 99, 100]))
     # Delta coding for the offline file. North-first rows, each reset at its west edge.
     packed = np.diff(height, axis=1, prepend=np.zeros((SIZE, 1), np.uint16)).astype(
         "<u2"
     )
-    shelf = np.clip(
-        shore.reshape(SIZE, 2, SIZE, 2).mean((1, 3)) * (255 / 320), 0, 255
-    ).astype("u1")
     im = (
         Image.open(image)
         .convert("RGB")
@@ -103,22 +229,10 @@ def make(name, extent, image, pixels):
             + rng.normal(size=blank.shape) * 6
         )
         rgb[blank] = np.clip(tint[blank, None] + [75, 83, 60], 0, 255)
-    else:
-        # Local red-tile roof clusters drive approximate village dressing.
-        r, g, b = rgb.transpose(2, 0, 1).astype("f")
-        warm = (r > 145) & (r > g + 19) & (g > b + 4) & (r > b + 28)
-        heat = nd.gaussian_filter(warm.astype("f"), 2)
-        peaks = (nd.maximum_filter(heat, size=7) == heat) & (heat > 0.28)
-        y, x = np.nonzero(peaks)
-        x, z = ((x + 0.5) / pixels - 0.5) * extent, (
-            (y + 0.5) / pixels - 0.5
-        ) * extent + 1000
-        points = np.column_stack((x, z)).round().astype("<i2")
-        print("roof clusters", len(points))
-        (OUT / "roofs.bin").write_bytes(points.tobytes())
+    forest = canopy(result, Image.fromarray(rgb), cfg, name == "bay")
     im = ImageEnhance.Color(Image.fromarray(rgb)).enhance(1.37)
     im.save(OUT / (name + ".webp"), quality=85, method=5)
-    return packed.tobytes() + shelf.tobytes()
+    return packed.tobytes() + forest.tobytes()
 
 
 def download():
