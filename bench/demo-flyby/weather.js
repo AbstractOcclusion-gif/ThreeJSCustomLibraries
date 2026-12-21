@@ -106,8 +106,7 @@ export async function makeWeather({scene, camera, renderer, volume, signal}) {
       sunShafts: false,
       heightFog: false,
       cloudShadowStrength: 0,
-      lensRain: true,
-      lensRainAmount: 0.29,
+      lensRain: false, // Flyby uses the aircraft and camera relative impact field.
       hemiIntensity: 1.8,
     },
     precipitation: {count: 1380, radius: 19, height: 25},

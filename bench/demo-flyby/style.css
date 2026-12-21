@@ -1088,3 +1088,13 @@ p {
 #holdDawn:not([hidden]) + #takeOver {
   top: calc(var(--gap) + 110px);
 }
+
+#hangar {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+#rainFlight {
+  width: 100%;
+  margin-top: 7px;
+  color: #98e6d9;
+}

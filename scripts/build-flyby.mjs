@@ -53,4 +53,4 @@ const html = text(bench + '/index.html')
   );
 if (!html.includes('base64,') || html.includes('src="./main.js"')) throw Error('Offline entry missing');
 mkdirSync('dist', {recursive: true});
-writeFileSync('dist/Rustborn-Flight-16.html', html);
+writeFileSync('dist/Cessna-Flight-17.html', html);
