@@ -1,3 +1,4 @@
+import {slider} from './mixer.js';
 import * as THREE from 'three';
 import {createSound, createAmbience, SOUND_PRESETS} from '../../src/sound/index.js';
 import {createThreeSound} from '../../src/sound/three.js';
@@ -40,11 +41,6 @@ function clip(context, {seconds, hz, gain, smoothing = 0, decay = 0}) {
     samples[index] = signal * gain * Math.exp(-decay * index / frames);
   }
   return buffer;
-}
-
-function slider(input, range, value, change) {
-  Object.assign(input, {...range, value});
-  input.oninput = () => change(input.valueAsNumber);
 }
 
 function setupMixer() {

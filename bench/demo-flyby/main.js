@@ -1,7 +1,7 @@
 import {bindWeather} from './weather-panel.js';
 import {sunlight} from './light.js';
 import {makeWeather} from './weather.js';
-import {makeAudio} from './audio.js';
+import {bindAudio} from './audio-panel.js';
 import {bindWavePanel} from './wave-panel.js';
 import {flightBudget} from './performance.js';
 import {createFlightPost} from './post.js';
@@ -241,6 +241,7 @@ async function start() {
   function run(on) {
     if (down && on) teleport('reset');
     running = on;
+    audio.sync();
     started = true;
     $('play').classList.toggle('pause', on);
     $('play').textContent = running ? 'Ⅱ Pause' : 'Fly';
@@ -387,14 +388,8 @@ async function start() {
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
-  const audio = makeAudio();
-  $('sound').onchange = () => audio.toggle($('sound').checked);
   let mist = 0,
     lastHUD = -Infinity;
-  document.onvisibilitychange = () => {
-    budget.reset();
-    audio.visible();
-  };
   const k = (a, b) => Number(keys.has(a) || keys.has(b));
   const surfaces = [
     ['TopRightWing', 1],
@@ -542,7 +537,8 @@ async function start() {
     fill.position.copy(pos).add(offset.set(8, 12, 10).applyAxisAngle(up, yaw));
     fill.intensity = 1.2 + 1.35 * exposure + flash.value * 4;
     fill.color.set(volume.uniforms.dusk.value ? 0xffba8b : storm > 0.4 ? 0xbad9ff : 0xfff0cf);
-    audio.frame(sim.rpm, storm + rain * 0.6 + air.rough * 0.78 + sim.buffet * 0.74, running);
+    audio.frame(cam === 2);
+    if (hud && !$('opts').hidden) audio.refresh();
     const inside = air.mass;
     mist = damp(mist, inside, 5, animation || 0.09);
     const haze = foreground.fog;
@@ -597,6 +593,11 @@ async function start() {
     wind,
     view.sky.cloudUniforms.uCloudMapScale.value,
   );
+  const audio = bindAudio({camera, prop, sim, air, weather, scenery, view}, () => running);
+  document.onvisibilitychange = () => {
+    budget.reset();
+    audio.sync();
+  };
   const {skyControls, timeOfDay} = bindWeather({
     system,
     weather,
@@ -618,6 +619,7 @@ async function start() {
   onLeave(() => {
     renderer.setAnimationLoop(null);
     touch.dispose();
+    document.onvisibilitychange = null;
     audio.dispose();
     rays.dispose();
     scenery.dispose();

@@ -717,3 +717,41 @@ p {
   text-align: center;
   padding-top: 7px;
 }
+#audioPanel {
+  background: #ffffff0c;
+  border-radius: 12px;
+  padding: 0 12px;
+}
+#audioPanel summary {
+  color: var(--gold);
+  line-height: 42px;
+  cursor: pointer;
+}
+#audioPanel meter {
+  float: right;
+  width: 90px;
+  height: 18px;
+  margin-top: 12px;
+}
+#audioStatus {
+  margin: 0 0 6px;
+  color: #aadfdd;
+}
+#audioLevels label {
+  display: grid;
+  grid-template-columns: 61px 1fr 40px;
+  font-size: 13px;
+  gap: 7px;
+  min-height: 39px;
+}
+#audioLevels input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  height: 35px;
+}
+#audioLevels output {
+  text-align: right;
+  color: #ffda8b;
+  font-variant-numeric: tabular-nums;
+}

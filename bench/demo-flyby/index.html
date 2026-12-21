@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby · Rustborn 06</title>
+    <title>Flyby · Rustborn 07</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -122,8 +122,13 @@
       <div class="grid" id="quality"><button>Eco</button><button>Auto</button><button>Fine</button></div>
       <label>30 FPS pacing<input type="checkbox" id="pace" checked /></label>
       <p id="timing"></p>
-      <label>Engine &amp; weather audio<input type="checkbox" id="sound" /></label
-      ><label>Cloud turbulence<input type="checkbox" id="gusts" checked /></label
+      <label>Flight audio<input type="checkbox" id="sound" checked /></label>
+      <details id="audioPanel">
+        <summary>Sound mixer <meter aria-label="Output level" id="audioMeter" value="0" max="1"></meter></summary>
+        <p id="audioStatus">Minor Ostinato · Press Fly to listen</p>
+        <div id="audioLevels"></div>
+      </details>
+      <label>Cloud turbulence<input type="checkbox" id="gusts" checked /></label
       ><label>Rain on lens<input type="checkbox" id="lens" checked /></label>
       <div class="grid">
         <button id="reset">Reset</button><button id="core">Cloud core</button><button id="top">Above</button>

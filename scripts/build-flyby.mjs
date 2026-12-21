@@ -1,14 +1,12 @@
 // Bundle the same bench entry into one offline tablet file using Vite's esbuild dependency.
 import {build} from 'esbuild';
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
-import {dirname, resolve} from 'node:path';
+import {dirname, resolve, extname} from 'node:path';
 const bench = 'bench/demo-flyby';
 const text = (path) => readFileSync(path, 'utf8');
+const mime = {'.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.png': 'image/png'};
 const embed = (path) =>
-  'data:' +
-  (path.endsWith('.png') ? 'image/png' : 'application/octet-stream') +
-  ';base64,' +
-  readFileSync(path).toString('base64');
+  'data:' + (mime[extname(path)] ?? 'application/octet-stream') + ';base64,' + readFileSync(path).toString('base64');
 const result = await build({
   entryPoints: [bench + '/main.js'],
   bundle: true,
@@ -55,4 +53,4 @@ const html = text(bench + '/index.html')
   );
 if (!html.includes('base64,') || html.includes('src="./main.js"')) throw Error('Offline entry missing');
 mkdirSync('dist', {recursive: true});
-writeFileSync('dist/Rustborn-Flight-06.html', html);
+writeFileSync('dist/Rustborn-Flight-07.html', html);
