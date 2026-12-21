@@ -24,6 +24,20 @@ import './style.css';
 const $ = (id) => document.getElementById(id),
   {clamp, lerp, damp} = T.MathUtils,
   V = T.Vector3;
+const chase = {label: 'Chase', orbit: 0, lift: 0.19};
+const cockpit = {label: 'Cockpit', orbit: 0, lift: 0};
+const tail = {label: 'Tail view', orbit: 0.49, lift: 0.26};
+const wing = {label: 'Wing view', orbit: 1.22, lift: 0.19};
+const nose = {label: 'Nose', orbit: 0, lift: 0};
+const flyBy = {label: 'Fly-by', orbit: 2.62, lift: 0.06};
+const rustbornViews = [chase, wing, nose, flyBy];
+const cessnaViews = [chase, cockpit, tail, wing, nose, flyBy];
+// Camera distances in metres. Back off in narrow viewports to keep the wings in frame.
+const tailFrame = {preview: 12.4, flight: 12.4, width: 13};
+const cessnaFrame = {preview: 15.9, flight: 22.5, width: 16.5};
+const rustbornFrame = {preview: 17.3, flight: 26, width: 18.5};
+const exteriorFov = 59,
+  cockpitFov = 76;
 const splash = $('splash');
 let renderer, noticeTimer;
 function fail(e) {
@@ -47,7 +61,7 @@ async function start() {
   const canvas = renderer.domElement;
   document.body.prepend(canvas);
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(59, innerWidth / innerHeight, 0.65, 22000);
+    camera = new T.PerspectiveCamera(exteriorFov, innerWidth / innerHeight, 0.65, 22000);
   const lifetime = new AbortController(),
     {signal} = lifetime;
   onLeave(() => lifetime.abort());
@@ -59,7 +73,7 @@ async function start() {
   volume.budget = budget;
   const foreground = new T.Scene();
   const {rig, prop} = aircraft;
-  const cabinCamera = new T.PerspectiveCamera(76, 1, 0.04, 45);
+  const cabinCamera = new T.PerspectiveCamera(cockpitFov, 1, 0.04, 45);
   foreground.add(rig);
   const hemi = new T.HemisphereLight(0xfffcf8, 0x8097b8, 1.9),
     sun = new T.DirectionalLight();
@@ -100,8 +114,7 @@ async function start() {
   const keys = new Set();
   const sim = new Biplane(),
     pos = sim.pos,
-    orientation = sim.q,
-    vel = new V();
+    orientation = sim.q;
   const up = new V(0, 1, 0),
     look = new V(),
     offset = new V(),
@@ -118,7 +131,7 @@ async function start() {
     t = 0,
     yaw = 0,
     speed = 92,
-    cam = 0,
+    cam = chase,
     orbit = 0.53,
     lift = 0.21,
     drag = null,
@@ -223,12 +236,12 @@ async function start() {
     }
     const shake = sim.buffet * 0.012 + Math.min(air.rough, 2) * 0.005;
     const bump = shake * (Math.sin(t * 37) + 0.5 * Math.sin(t * 54));
-    const fov = cam === 4 ? 76 : 59;
+    const fov = cam === cockpit ? cockpitFov : exteriorFov;
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    if (cam === 4) {
+    if (cam === cockpit) {
       camera.position.copy(pos).add(offset.set(0, 0.595, -0.895).applyQuaternion(orientation));
       camera.quaternion.copy(orientation);
       // Turning the pilot's head changes the view without rotating the glass.
@@ -246,16 +259,15 @@ async function start() {
       }
       return;
     }
-    if (cam === 2) {
+    if (cam === nose) {
       camera.position.copy(pos).add(offset.set(0, 1.6, -5.7).applyQuaternion(orientation));
       camera.position.y = Math.max(2.4 + scenery.height(camera.position), camera.position.y);
       camera.quaternion.copy(orientation);
       camera.rotateX(bump * 0.75);
       return;
     }
-    const dist = aircraft.cessna
-      ? Math.max(cam === 5 ? 12.4 : started ? 22.5 : 15.9, cam === 5 ? 13 / camera.aspect : 16.5 / camera.aspect)
-      : Math.max(started ? 26 : 17.3, 18.5 / camera.aspect);
+    const framing = cam === tail ? tailFrame : aircraft.cessna ? cessnaFrame : rustbornFrame;
+    const dist = Math.max(started ? framing.flight : framing.preview, framing.width / camera.aspect);
     offset
       .copy(forward)
       .multiplyScalar(-Math.cos(orbit) * Math.cos(lift))
@@ -268,14 +280,6 @@ async function start() {
     camera.lookAt(look);
     camera.rotateZ(screenRoll + bump * 0.34);
   }
-  const preset = [
-    ['Chase', 0, 0.19],
-    ['Wing view', 1.22, 0.19],
-    ['Nose', 0, 0.0],
-    ['Fly-by', 2.62, 0.06],
-    ['Cockpit', 0, 0],
-    ['Tail view', 0.49, 0.26],
-  ];
   const viewport = flightViewport(renderer, camera, budget, () => {
     volume.resetHistory();
     rays.reset();
@@ -294,9 +298,9 @@ async function start() {
     started = true;
     $('play').classList.toggle('pause', on);
     $('play').textContent = running ? 'Ⅱ Pause' : 'Fly';
-    if (on && cam === 0 && lift >= 0) {
-      orbit = 0;
-      lift = 0.19;
+    if (on && cam === chase && lift >= 0) {
+      orbit = chase.orbit;
+      lift = chase.lift;
     }
     volume.resetHistory();
   }
@@ -318,7 +322,7 @@ async function start() {
     chaseUp.copy(up);
     prevForward.set(0, 0, -1);
     yaw = 0;
-    cam = 0;
+    cam = chase;
     orbit = zone === 'reset' && !running ? 0.78 : 0;
     lift = zone === 'top' ? 0.49 : started ? 0.21 : 0.27;
     speed = 92;
@@ -326,10 +330,7 @@ async function start() {
     volume.resetHistory();
     $('play').textContent = running ? 'Ⅱ Pause' : 'Fly';
     $('opts').hidden = true;
-    if (zone === 'reset') {
-      started = running;
-      vel.set(0, 0, 0);
-    }
+    if (zone === 'reset') started = running;
   }
   for (const id of ['reset', 'top', 'core', 'edge']) $(id).onclick = () => teleport(id);
   $('play').onclick = () => {
@@ -337,22 +338,22 @@ async function start() {
     if (running) say('Stick up to pitch · Left or right to roll');
   };
   function switchCam() {
-    const views = aircraft.cessna ? [0, 4, 5, 1, 2, 3] : [0, 1, 2, 3];
+    const views = aircraft.cessna ? cessnaViews : rustbornViews;
     setCam(views[(views.indexOf(cam) + 1) % views.length]);
   }
   function setCam(next) {
     rays.reset();
     cam = next;
-    orbit = preset[cam][1];
-    lift = preset[cam][2];
+    orbit = cam.orbit;
+    lift = cam.lift;
     volume.resetHistory();
-    say(preset[cam][0]);
+    say(cam.label);
   }
   $('camera').onclick = switchCam;
   aircraft.bind(
     () => {
-      if (cam >= 4) {
-        cam = 0;
+      if (!rustbornViews.includes(cam)) {
+        cam = chase;
         orbit = 0.36;
         lift = 0.24;
       }
@@ -364,7 +365,7 @@ async function start() {
     () => {
       $('lens').checked = true;
       document.querySelector('[data-w="rainy"]').click();
-      setCam(4);
+      setCam(cockpit);
     },
   );
   function close() {
@@ -432,7 +433,7 @@ async function start() {
     teleport('reset');
     if (held) started = true;
     close();
-    cam = 0;
+    cam = chase;
     const dir = system.day.isNight ? system.day.moonDir : system.day.sunDir;
     const dusk = volume.uniforms.dusk.value > 0.5;
     const heading = Math.atan2(-dir.x, -dir.z) + (dusk ? 0.32 : 0.21);
@@ -474,13 +475,13 @@ async function start() {
       dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) < 5 && !drag.moved) return;
     drag.moved = true;
-    if (cam === 4) {
+    if (cam === cockpit) {
       orbit = clamp(drag.a + (dx * 2.4) / innerWidth, -0.78, 0.78);
       lift = clamp(drag.b + (dy * 1.25) / innerHeight, -0.36, 0.26);
       return;
     }
-    if (cam === 2) {
-      cam = 0;
+    if (cam === nose) {
+      cam = chase;
       volume.resetHistory();
     }
     orbit = drag.a - (dx * 5) / innerWidth;
@@ -597,11 +598,10 @@ async function start() {
     }
     if (air.entry > before) entryUntil = sim.time + 1.6;
     speed = sim.speed;
-    vel.copy(sim.vel);
     rig.position.copy(pos);
     rig.quaternion.copy(orientation);
-    aircraft.update(animation, sim, controls, !started, volume.uniforms.flightLight.value.w, cam === 4);
-    rig.visible = cam !== 2;
+    aircraft.update(animation, sim, controls, !started, volume.uniforms.flightLight.value.w, cam === cockpit);
+    rig.visible = cam !== nose;
     cameraFrame(animation, dt);
     if (hud) {
       $('load').textContent = gLoad.toFixed(1) + ' G';
@@ -654,10 +654,10 @@ async function start() {
     for (const mesh of nearWeather)
       if (mesh.visible) {
         const u = mesh.material.uniforms;
-        u.uVelocity.value.sub(vel);
-        u.uOffset.value.addScaledVector(vel, -animation);
+        u.uVelocity.value.sub(sim.vel);
+        u.uOffset.value.addScaledVector(sim.vel, -animation);
       }
-    glassRain.update(animation, camera, rig, cam === 4, weather.rain, $('lens').checked, system.day.daylight);
+    glassRain.update(animation, camera, rig, cam === cockpit, weather.rain, $('lens').checked, system.day.daylight);
     scenery.update(camera, animation, !running);
     if (hud && !$('sky').hidden && !$('water').hidden) {
       choose('seaState', (b) => b.dataset.mode === scenery.mode);
@@ -689,7 +689,7 @@ async function start() {
       .set(storm > 0.4 ? 0xbad9ff : 0xfff0cf)
       .lerp(warmFill, dusk)
       .lerp(nightFill, 1 - sunlight);
-    audio.frame(cam === 2 || cam === 4);
+    audio.frame(cam === nose || cam === cockpit);
     if (hud && !$('opts').hidden) audio.refresh();
     const inside = air.mass;
     mist = damp(mist, inside, 5, animation || 0.09);
@@ -736,7 +736,7 @@ async function start() {
     if (rig.visible || glassRain.visible || nearWeather.some((x) => x.visible)) {
       renderer.autoClear = false;
       renderer.clearDepth();
-      renderer.render(foreground, cam === 4 ? cabinCamera : camera);
+      renderer.render(foreground, cam === cockpit ? cabinCamera : camera);
       renderer.autoClear = true;
     }
     if (volume.size.x) splash.hidden = true;
