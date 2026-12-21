@@ -49,6 +49,15 @@ bus. `sound.bus(id).setMix({gain, mute, solo}, fadeSeconds)` changes the mix.
 `destination` let a host reuse its audio graph. Dispose the sound engine when
 leaving the scene. The host owns the lifecycle of an injected context.
 
+## Changing pitch in motion
+
+For a decoded loop, call `voice.setPlaybackRate(ratio, fadeSeconds)` on the
+voice returned by `sound.play`. A positive ratio of 1 is the recorded speed.
+The ramp changes speed and pitch together while the clip keeps playing.
+The default ramp time is `SOUND_DEFAULTS.fadeSeconds`. The control applies
+to buffer voices only. For example, an engine can follow a normalized RPM
+input with `engine.setPlaybackRate(0.55 + 0.65 * rpm, 0.12)`.
+
 ## Music: streaming
 
 `sound.load` decodes a whole file into memory, which suits clips and loops. For a

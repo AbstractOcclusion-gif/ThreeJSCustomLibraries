@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {createTerrainRules} from './terrain-rules.js';
 import {createDataTexture} from '../core/data-texture.js';
 import {valueNoise} from '../core/value-noise.js';
+import {SNOW_DEFAULTS,contactFalloff,packedSnowHeight} from '../core/contact-deformation.js';
 import {
   addStrataVolumes,
   CRATER_DEFAULTS,
@@ -22,17 +23,7 @@ const FOREST_LAYER = 4;
 const MAX_DIG = 0.65; // m below the original surface a deformation may dig
 export const SNOW_DEPTH_SCALE = Object.freeze({min: 0.25, max: 2, initial: 1});
 // Snow layer settings. Depths are metres before the depth scale.
-export const SNOW_DEFAULTS = Object.freeze({
-  driftDepth: 0.31, // mean undisturbed depth on flat ground
-  driftVariation: 0.12, // drifts add or remove up to this much
-  driftSize: 7, // width of a drift across the wind
-  driftHeading: 35, // degrees the wind blows along: 0 = +X, 90 = +Z; drifts stretch this way
-  coverFrom: 0.015, // the ground shows through below this depth
-  coverFull: 0.11, // fully covered from this depth
-  packedShare: 0.4, // share of the fresh depth left under a fully packed track: lower sinks deeper (needs snowTrackRims)
-  rimShare: 0.5, // share of the displaced snow pushed up around a track
-  rimMaxRise: 0.12, // highest a rim may stand above the deepest fresh drift
-});
+export {SNOW_DEFAULTS};
 export const SNOW_FIELDS = Object.freeze({
   driftDepth: {label: 'Drift depth · m', min: 0.02, max: 0.8, step: 0.01},
   driftVariation: {label: 'Drift variation · m', min: 0, max: 0.4, step: 0.01},
@@ -58,7 +49,6 @@ const MAX_SNOW_RISE = SNOW_FIELDS.driftDepth.max + SNOW_FIELDS.driftVariation.ma
 // Where displaced material piles up around a track, as shares of the track radius. Snow and soil rims share it.
 const SNOW_RIM = Object.freeze({start: 0.7, peak: 0.95, end: 1.2});
 const SOIL_RIM_MAX_RISE = 0.1; // m a rim of soil (mud, sand) may stand above the original ground
-const DIG_FALLOFF_START = 0.15; // share of the radius dug at full depth before the smooth falloff
 const FULL_NORMALS_DIVISOR = 3; // more than 1 / this of the grid changed: recompute all normals at once
 const CRATER_SNOW_CLEAR = Object.freeze({from: 0.75, to: 1.05}); // shares of the radius: snow blown out inside `from`, kept past `to`
 // Snow cover: depth = (driftDepth + driftVariation x noise) x smoothstep(flatness). The noise is two octaves (the second
@@ -343,7 +333,7 @@ export function createTerrainField({
         const distance = Math.hypot((i - gx) * stepX, (j - gz) * stepZ);
         const index = j * nx + i,
           previous = samples[index];
-        const falloff = 1 - THREE.MathUtils.smoothstep(distance / radius, DIG_FALLOFF_START, 1);
+        const falloff = contactFalloff(distance / radius);
         const next = Math.fround(nextHeight(index, falloff, previous));
         if (next >= previous) continue;
         if (snowEnabled) snow[index] = next - soil[index];
@@ -489,7 +479,7 @@ export function createTerrainField({
     if (!snowEnabled || load === 0) return 0;
     return press(x, z, radius, onSample, (index, falloff) => {
       const packed = packedFloor(index);
-      return soil[index] + packed + (freshSnow[index] - packed) * (1 - load * falloff);
+      return packedSnowHeight(soil[index],packed,freshSnow[index],load,falloff);
     });
   }
   function raiseSnowRim(gx, gz, radius, removedDepth, onSample) {

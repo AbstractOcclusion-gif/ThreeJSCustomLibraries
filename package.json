@@ -37,6 +37,8 @@
     "./particles/water": "./src/particles/water/index.js",
     "./particles/webgpu": "./src/particles/webgpu/index.js",
     "./water": "./src/water/index.js",
+    "./water-section": "./src/water-section/index.js",
+    "./worldkit": "./src/worldkit/index.js",
     "./flocking": "./src/flocking/index.js",
     "./surface": "./src/surface/index.js",
     "./terrain": "./src/terrain/index.js",
@@ -55,7 +57,8 @@
     "./camera": "./src/camera/index.js",
     "./camera/panel.css": "./src/camera/panel.css",
     "./presets/*": "./presets/*",
-    "./src/*": "./src/*"
+    "./src/*": "./src/*",
+    "./worldkit/three": "./src/worldkit/three/index.js"
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
@@ -67,6 +70,8 @@
     "test:weather": "node --test tests/weather/weather.test.js tests/weather/lifecycle.test.js tests/weather/cumulus.test.js",
     "test:particles": "node --test tests/particles/water.test.js tests/particles/puffs-webgpu.test.js",
     "test:water": "node --test tests/water/water.test.js",
+    "test:water-section": "node --test tests/water-section/water-section.test.js",
+    "test:worldkit": "node --test tests/worldkit/worldkit.test.js",
     "test:vegetation": "node --test tests/vegetation/vegetation.test.js",
     "test:trees": "node --test tests/trees/trees.test.js",
     "test:boundaries": "node --test tests/boundaries/boundaries.test.js",
@@ -80,7 +85,8 @@
     "test:terrain": "node --test tests/terrain/terrain.test.js",
     "test:surface": "node --test tests/surface/surface.test.js",
     "test:flocking": "node --test tests/flocking/flocking.test.js",
-    "build:catalogue": "node scripts/build-catalogue.mjs"
+    "build:catalogue": "node scripts/build-catalogue.mjs",
+    "build:world-creator": "node scripts/build-world-creator.mjs"
   },
   "peerDependencies": {
     "three": "^0.180.0",

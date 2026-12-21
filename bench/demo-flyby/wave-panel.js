@@ -26,7 +26,8 @@ export function bindWavePanel(parent, sea) {
           if (checkbox) input.checked = object[key];
           else {
             input.value = object[key];
-            output.textContent = object[key].toFixed(2);
+            // Storm swells can exceed the bench's manual slider range.
+            output.textContent = object[key].toFixed(2) + (object[key] > max ? ' ↑' : '');
           }
         }
         sync.push(read);
@@ -48,7 +49,7 @@ export function bindWavePanel(parent, sea) {
     },
     sea.waves,
     (key) => {
-      if (key !== 'aperiodic') sea.manual = true;
+      if (key !== 'aperiodic') sea.setMode('manual');
     },
   );
   return () => {

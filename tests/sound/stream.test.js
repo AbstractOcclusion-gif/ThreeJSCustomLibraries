@@ -36,3 +36,33 @@ test('a stream plays an element through a bus, fades in and out, and goes when t
   assert.equal(again.ended, true);
   assert.throws(() => sound.stream('/x.mp3', {element: fakeElement()}), /disposed/);
 });
+
+test('buffer playback rate glides on the active voice without restarting the loop', async () => {
+  const context = fakeContext();
+  let starts = 0;
+  context.createBufferSource = () => {
+    const source = Object.assign(context.createGain(), {
+      playbackRate: context.createGain().gain, detune: context.createGain().gain,
+      start() { starts++; }, stop() {},
+    });
+    context.sources.push(source);
+    return source;
+  };
+  const sound = createSound({context});
+  sound.define('motor', {loop: true, buffer: {}, playbackRate: .55});
+  const engine = sound.play('motor');
+  const [source] = context.sources;
+  assert.equal(source.playbackRate.value, .55);
+  assert.throws(() => engine.setPlaybackRate(0), RangeError);
+  assert.throws(() => engine.setPlaybackRate(NaN), RangeError);
+  context.currentTime = 3;
+  engine.setPlaybackRate(1.2, .12);
+  assert.deepEqual(source.playbackRate.events, [[1.2, 3.12]]);
+  engine.setPlaybackRate(.8, 0);
+  assert.equal(source.playbackRate.value, .8);
+  assert.equal(starts, 1);
+  engine.stop();
+  engine.setPlaybackRate(1.1);
+  assert.equal(source.playbackRate.value, .8);
+  await sound.dispose();
+});

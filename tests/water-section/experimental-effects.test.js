@@ -1,0 +1,8 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {Fluid} from '../../src/water-section/experimental-fluid/fluid.js';
+import {FluidDomain} from '../../src/water-section/experimental-fluid/domain.js';
+import {FluidEffects} from '../../src/water-section/experimental-fluid/effects.js';
+function fixture(){const f=new Fluid(24,18,.2,2);for(let y=0;y<f.ny;y++)for(let x=0;x<f.nx;x++)if(x===0||x===f.nx-1||y===0||y>=15)f.solid[y*f.nx+x]=1;for(let y=9;y<15;y++)for(let x=3;x<20;x++)for(let j=0;j<2;j++)for(let i=0;i<2;i++)f.add(x+.25+i*.5,y+.25+j*.5,4,0);f.sealInitial();const d=new FluidDomain(f);return {f,d,e:new FluidEffects(d)};}
+test('visual fields do not change the liquid ledger',()=>{const {f,e}=fixture(),before=f.volume;e.deposit(10,11,3,1,'sediment');for(let i=0;i<30;i++)e.step(1/60);assert.equal(f.volume,before);assert.equal(f.error,0);assert(e.sediment.some(v=>v>0));assert(e.wet.some(v=>v>0));assert(e.spray.length<=e.settings.particleLimit);for(const field of [e.foam,e.sediment,e.wet])assert(field.every(v=>Number.isFinite(v)&&v>=0&&v<=1));});
+test('foam is advected downstream and does not appear in dry cells',()=>{const {f,e}=fixture();e.deposit(8,11,1.3,1);const centroid=()=>{let m=0,x=0;for(let i=0;i<e.n;i++){m+=e.foam[i];x+=e.foam[i]*(i%f.nx+.5);}return x/m;};const start=centroid();for(let i=0;i<10;i++)e.step(1/60);assert(centroid()>start+.3);for(let i=0;i<e.n;i++)if(!e.mass[i])assert.equal(e.foam[i],0);});
+test('new pools obtain exactly the same fields',()=>{const {f,e}=fixture();for(const p of f.particles){p.x+=0;p.y-=6;}e.step(1/60);assert(e.mass[5*f.nx+8]>0);e.deposit(8,5,2,1);assert(e.sample(8,5).foam>0);assert.equal(f.error,0);});

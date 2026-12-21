@@ -168,6 +168,11 @@ export function createSound({context, destination, buses = SOUND_BUSES, sounds =
       setGain(value, seconds = settings.fadeSeconds) {
         if (voices.has(voice) && !voice.stopping) ramp(context, fader.gain, value, seconds);
       },
+      setPlaybackRate(value, seconds = settings.fadeSeconds) {
+        if (!voices.has(voice) || voice.stopping) return;
+        if (!Number.isFinite(value) || value <= 0) throw new RangeError('Expected a positive playback rate');
+        ramp(context, source.playbackRate, value, seconds);
+      },
       setPose(position, forward) {
         if (!panner || !voices.has(voice)) return;
         setVector(panner, 'position', position);

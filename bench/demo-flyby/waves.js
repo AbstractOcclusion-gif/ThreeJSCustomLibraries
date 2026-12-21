@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {makeBands} from './spectrum.js';
+import {makeBands, waveGain} from './spectrum.js';
 // Share the Gerstner band constants with surface contact. Precompute wave
 // direction, frequency and phase once per frame instead of at every vertex.
 export function bindWaves(material) {
@@ -31,7 +31,7 @@ export function bindWaves(material) {
  }
  void main() {`,
     )
-    .replace(/  band\(field,.*\n  band\(field,.*/, '  if(limit<242.)addWaves(field,vSource,limit);');
+    .replace(/  band\(field,.*\n  band\(field,.*/, '  if(limit<318.)addWaves(field,vSource,limit);');
   return {
     sync(heights) {
       for (let i = 0; i < waves.length; i++) {
@@ -41,13 +41,13 @@ export function bindWaves(material) {
           b.k * Math.cos(heading),
           b.k * Math.sin(heading),
           (b.phase - b.omega * u.clock.value) % tau,
-          b.gain * heights[b.group],
+          waveGain(b, b.group === 'wind' ? heights.longSea : heights.longSwell) * heights[b.group],
         );
       }
     },
     // Invert the horizontal Gerstner displacement near the landing gear.
     height(p, camera = p) {
-      if (p.y > 14) return 0;
+      if (p.y > 24) return 0;
       let x = p.x,
         z = p.z,
         y = 0;

@@ -1,3 +1,4 @@
+import {MIX, RANGE} from './mixer.js';
 export const DEMO = {
   initial: {listener: 0, underwater: 0, cave: 0, rain: 0.25, wind: 0.35},
   recordings: {
@@ -6,9 +7,9 @@ export const DEMO = {
     wind: new URL('./assets/wind.ogg', import.meta.url).href,
     emitter: new URL('./assets/chimes.ogg', import.meta.url).href,
   },
-  range: {min: 0, max: 1, step: 0.01},
+  range: RANGE,
   listenerRange: {min: -8, max: 8, step: 0.1},
-  mix: {master: 0.65, world: 1, music: 0.25, ambience: 0.55, sfx: 0.6, ui: 0.6},
+  mix: MIX,
   customFilterHz: 1100,
   customFilterQ: 4,
   cueIntervalSeconds: [4, 9],

@@ -14,6 +14,7 @@ const PEERS = /^(?:three(?:\/.*)?|cannon-es)$/;                           // the
 
 // Declared lower-module imports, as paths under src/. File-precise where a module may use only one file of the other.
 const LIBRARY_ALLOWED = {
+  worldkit: ['water-section', 'water', 'rocks', 'trees', 'vegetation'],
   terrain: ['surface'],
   destruction: ['cable/cable.js', 'cable/three.js', 'particles/chips.js', 'particles/puffs.js'],
   boundaries: ['trees'],
@@ -32,6 +33,8 @@ const PAGES = {
   pond: ['water', 'particles'], terrain: ['terrain', 'surface'], ui: ['ui'], vegetation: ['vegetation', 'trees'],
   rocks: ['rocks'],
   water: ['water'], weather: ['weather'], cumulus: ['weather'], sound: ['sound'],
+  // drawn with the inland surface, splashing with the water particles; its goal is a puzzle
+  'water-section': ['water-section', 'water', 'particles', 'puzzle', 'worldkit'],
   interaction: ['interaction', 'puzzle'],
   save: ['save'],
   lighting: ['lighting'],
@@ -39,7 +42,7 @@ const PAGES = {
   character: ['character', 'camera'], vehicle: ['vehicle', 'camera'],
 };
 const EVERY_PAGE = ['core', 'stage', 'ui'];
-const MIXED_PAGES = ['demo-ocean', 'demo-all', 'demo-world', 'demo-craters', 'demo-blast', 'outdoor', 'demo-drive', 'demo-traversal', 'tomb', 'demo-meadow', 'demo-flyby'];
+const MIXED_PAGES = ['demo-ocean', 'demo-all', 'demo-world', 'demo-craters', 'demo-blast', 'outdoor', 'demo-drive', 'demo-traversal', 'tomb', 'demo-meadow', 'demo-flyby', 'world-creator'];
 
 const posix = file => file.split(path.sep).join('/');
 function jsFiles(dir) {
@@ -113,3 +116,5 @@ test('module pages import only their own modules, the ones they are built on, co
     }
   }
 });
+
+test('WorldKit renderer stays out of bench and bundler-specific APIs',()=>{for(const file of jsFiles(path.join(SRC,'worldkit','three'))){const source=fs.readFileSync(file,'utf8');assert.ok(!source.includes('import.meta.glob'),file+' contains a Vite-only loader');for(const spec of importsOf(file))if(spec.startsWith('.'))assert.ok(!posix(path.relative(SRC,resolveRelative(file,spec))).startsWith('..'),file+' reaches outside src');}});

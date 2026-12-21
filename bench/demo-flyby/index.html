@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby · Rustborn 05</title>
+    <title>Flyby · Rustborn 07</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -76,7 +76,7 @@
         </div>
         <label>Automatic weather<input id="cycle" type="checkbox" /></label>
         <label>Lightning flashes<input type="checkbox" id="strikes" checked /></label>
-        <p>Choose a preset to restore its coverage. Storm can produce lightning flashes.</p>
+        <p>Presets restore automatic cover and seas. Storm can produce lightning flashes.</p>
       </div>
       <div id="lighting" hidden>
         <div id="timeOfDay" class="grid">
@@ -96,13 +96,15 @@
           <button class="selected" data-mode="auto">Auto</button><button data-mode="calm">Calm</button
           ><button data-mode="rolling">Rolling</button><button data-mode="rough">Rough</button>
         </div>
+        <div id="seaLive" aria-label="Current wind and combined significant wave height"></div>
         <div class="grid" id="passes">
           <button id="skim">Sea skim · 32 m</button><button id="coast">Cruise · 180 m</button>
         </div>
         <details id="seaDetail">
           <summary>Wave heights &amp; tiling</summary>
           <div id="waveControls"></div>
-          <p id="waveMode">Heights follow the selected sea state.</p>
+          <p id="waveMode">Hs combines wind waves and swell.</p>
+          <p>↑ Above the manual slider range</p>
         </details>
         <div class="row"><label for="foam">Whitecaps</label><output id="foamVal">100%</output></div>
         <input class="slider" type="range" min="0" max="200" value="100" step="5" id="foam" />
@@ -112,7 +114,7 @@
         <label>Film colour &amp; vignette<input id="film" type="checkbox" checked /></label>
         <div class="row"><label for="bloom">Bloom</label><output id="bloomVal">24%</output></div>
         <input class="slider" type="range" min="0" max="80" step="2" value="24" id="bloom" />
-        <p>Auto follows wind and weather. Adjust volumetric sunlight in Light.</p>
+        <p>Choosing weather or changing wind restores Auto. Adjust wind in Light.</p>
       </div>
     </section>
     <section class="hud" id="opts" hidden>
@@ -120,8 +122,13 @@
       <div class="grid" id="quality"><button>Eco</button><button>Auto</button><button>Fine</button></div>
       <label>30 FPS pacing<input type="checkbox" id="pace" checked /></label>
       <p id="timing"></p>
-      <label>Engine &amp; weather audio<input type="checkbox" id="sound" /></label
-      ><label>Cloud turbulence<input type="checkbox" id="gusts" checked /></label
+      <label>Flight audio<input type="checkbox" id="sound" checked /></label>
+      <details id="audioPanel">
+        <summary>Sound mixer <meter aria-label="Output level" id="audioMeter" value="0" max="1"></meter></summary>
+        <p id="audioStatus">Minor Ostinato · Press Fly to listen</p>
+        <div id="audioLevels"></div>
+      </details>
+      <label>Cloud turbulence<input type="checkbox" id="gusts" checked /></label
       ><label>Rain on lens<input type="checkbox" id="lens" checked /></label>
       <div class="grid">
         <button id="reset">Reset</button><button id="core">Cloud core</button><button id="top">Above</button>

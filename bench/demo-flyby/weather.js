@@ -1,3 +1,4 @@
+import {CLEAR_WIND} from './sea-state.js';
 import {makeCover, attachSky, sunlight} from './light.js';
 import {createWeatherSystem, DEFAULT_WEATHER_STATES} from '../../src/weather/index.js';
 import {createThreeWeather} from '../../src/weather/three/index.js';
@@ -12,7 +13,11 @@ export async function makeWeather({scene, camera, renderer, volume, signal}) {
     overcast: [1, 1.35, 0.55, 0.45, 0.25],
     stormy: [0.94, 0.92, 2.15, 0.9, 0.6],
   };
-  const states = DEFAULT_WEATHER_STATES.map((s) => ({...s, cloud: cloudShapes[s.name] ?? s.cloud}));
+  const states = DEFAULT_WEATHER_STATES.map((s) => ({
+    ...s,
+    wind: s.name === 'clear' ? CLEAR_WIND : s.wind,
+    cloud: cloudShapes[s.name] ?? s.cloud,
+  }));
   states.push({
     ...states.find((s) => s.name === 'overcast'),
     name: 'snowy',

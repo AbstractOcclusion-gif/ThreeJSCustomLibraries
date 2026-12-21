@@ -18,6 +18,7 @@ When adding a tweak, put its control in the module panel and pass scene settings
 | Grass and plants | `bench/vegetation/controls.js` | Vegetation (grass, planting, contact). The All tools demo shares Grass. |
 | Leaved Trees | `bench/trees/controls.js` | Vegetation trees and bushes, and Boundaries hedges |
 | Inland water | `bench/water/controls.js` | Channel, Pond and the All tools demo. Wind, freeze, and dive-height controls follow the capabilities supplied by the scene. |
+| Water section | `bench/water-section/controls.js` | Water section page: what is poured and drained, and the simulation's readings. The water's look, splash and spray use the Inland water and Particles panels. |
 | Ocean | `bench/ocean/controls.js` | Ocean page and Ocean coast demo: sea state, look, reflections, underwater optics, presets |
 | Boat, block, coast | `bench/demo-ocean/controls.js`, `bench/demo-ocean/trail-controls.js` | Ocean coast demo, around the shared ocean panels |
 | Particles and spray | `bench/particles/controls.js` | Particles. Pond and the two demos share the spray controls. |
@@ -89,17 +90,24 @@ Register a standard or physical material with `view.addCloudShadowReceiver(mater
 
 Three weather effects are drawn by the weather's own final draw, `view.render()`, and are off by default. `sky.flyThrough` marches the cloud layer per pixel so the camera can climb to it, cross it and look down on it (`sky.insideVisibility` and `sky.insideSunlight` set the look with the camera inside a cloud); the sky dome then shows a capture without the cloud layer, while lighting and reflections keep the clouds. `appearance.rainCurtains` hangs rain or snow under the cloud cells it falls from (`appearance.rainCurtainVisibility`). `appearance.lensRain` puts drops on the lens while it rains (`appearance.lensRainAmount`). A host that draws the scene itself instead of calling `view.render()` gets none of the three.
 
+### World Creator
+
+Open [World Creator](bench/world-creator/) to author and explore a side view of the world. The editor starts with authored basins. Choose a **Water experiment** and a **Water solver**, then press **Simulate** to inspect the volume balance. Rain and solver choices stay in the session. **Fluid cave** and the flow presets use the experimental WaterKit V6 solver with their own controls. Switching courses leaves the original document available through Undo.
+
+Run `npm run build:world-creator` to create `dist/world-creator-offline/World-Creator.html`. Offline builds belong in `dist/`. The older V6.9O tablet snapshot remains available at commit `e4325a6`.
+
 ### Flyby
 
 Open [Demo · Flyby](bench/demo-flyby/) for free flight over the ocean. Press Fly and use the stick or arrow keys. Drag to orbit. The 120 Hz flight model supports rolls, loops, stalls and recovery. The surface stops the flight on contact.
 
-* **Weather → Ocean & FX** switches sea states and provides a 32 m sea skim. Expand Wave heights & tiling for independent wind sea and swell heights. Picking a sea state restores automatic heights. The same panel controls bloom and god rays.
+* **Weather → Ocean & FX** switches sea states and provides a 32 m sea skim. Auto follows weather wind. Hs is the combined significant wave height in metres. Clear uses a light breeze of 1.5 m/s and Storm uses 20 m/s at the default wind scale. Expand Wave heights & tiling for independent wind sea and swell heights. Choosing a weather preset or changing the wind restores Auto. During flight the swell responds more slowly than the wind waves. The same panel controls bloom and god rays.
 * **Light** switches between the two cached sun directions and adjusts volumetric shafts.
 * **Settings** defaults to Auto and 30 FPS pacing. P90 shows the 90th percentile of recent frame intervals. Switch pacing off to measure headroom. Eco and Fine lock quality.
+* **Settings → Sound mixer** adjusts master, music, engine, wind, weather and ocean. Press Fly to start the sound. Pausing, turning off Flight audio or hiding the tab pauses the song. The engine follows RPM, the slipstream follows airspeed and gusts, and low passes bring out the sea. Lightning strikes have distance-delayed thunder. See [music and recording credits](bench/demo-flyby/assets/audio/README.md).
 
 The demo uses a reduced Gerstner spectrum with JONSWAP energy weights, variance-preserving tile blending on one band and four wind-driven slope scales. It does not require WebGPU. The optional weather layers and volumetric captureAir hooks let the final colour pass combine the scene, clouds and air. Rain and rainbow effects use the full weather composite.
 
-Run `node scripts/build-flyby.mjs` after `npm ci` to build `dist/Rustborn-Flight-05.html` for offline use. The normal gallery build loads the flight assets only when Flyby opens.
+Run `node scripts/build-flyby.mjs` after `npm ci` to build `dist/Rustborn-Flight-07.html` for offline use. The normal gallery build loads the flight assets only when Flyby opens.
 
 [Stylized Interbellum Rustborn Plane](https://sketchfab.com/3d-models/stylized-interbellum-rustborn-plane-18148ea4dfec4038bf5c263d996a94c5) by Alexander Verbruggen is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The demo adapts its materials, orientation and animation. This model retains its own licence.
 
@@ -125,12 +133,15 @@ The repeating field stores signed distance, ambient exposure and two baked sun d
 
 | Module | Entry | Bench | Status |
 | --- | --- | --- | --- |
-| core (environment contract, lighting hook, sky, hash, value noise, fixed step, presets, validation) | `three-kit/core` | — | ✓ |
+| core (environment contract, lighting hook, sky, hash, value noise, triplanar GLSL, fixed step, presets, validation) | `three-kit/core` | — | ✓ |
 | stage (basic sky, sun, ambient, ground and environment for standalone use) | `three-kit/stage` | every module page | ✓ |
 | weather & sky (sim + Three adapter + dev panel; height fog banks, cloud shadows, sun rays through cloud, rainbow, wind streaks and debris, fly-through clouds, rain curtains, rain on the lens) | `three-kit/weather`, `/weather/three`, `/weather/dev-panel`, `/weather/cumulus` | `bench/weather/`, `bench/cumulus/` | ✓ |
 | particles (puffs, chips, prefabs, wind streaks; water spray: sheets, sprites, droplets, impact splash, depth binding, precipitation) | `three-kit/particles`, `/particles/water` | `bench/particles/` | ✓ |
 | fire (ignition, heat spread, fuel; flames from a small 2D fluid solver) | `three-kit/fire`, `/fire/visual` | `bench/fire/` | ✓ |
 | water (channel and pond surfaces, waves, ripples, flow bake, foam layer, freezing and ice; ocean surface) | `three-kit/water` | `bench/water/`, `bench/pond/`, `bench/ocean/` | ✓ |
+| WorldKit (world documents, simulation and Three.js presentation) | `three-kit/worldkit`, `/worldkit/three` | `bench/world-creator/` | V6 fluid optional |
+| sound (streaming music, positional emitters and mixing) | `three-kit/sound`, `/sound/three` | `bench/sound/` | ✓ |
+| water section (water as volumes in a side-on section: basins, spills with their falling water, a volume ledger; pure simulation) | `three-kit/water-section` | `bench/water-section/` | batch 1 |
 | flocking (instanced fish and schooling) | `three-kit/flocking` | `bench/flocking/` | ✓ |
 | weathered surfaces (wetness, runoff streaks, snow, puddles, rain rings, tracks, albedo anti-tiling) | `three-kit/surface` | `bench/terrain/` | ✓ |
 | terrain (relief recipes, biomes, stitched worlds with water, camera-centred LOD rings, deformable field with 3D snow, terrain-driven texture layers, CC0 texture catalogue, footprints; Cannon colliders and the contacts tool in its own entry) | `three-kit/terrain`, `/terrain/textures`, `/terrain/physics` | `bench/terrain/` | ✓ |
@@ -157,6 +168,7 @@ everything in the last column is optional and has a calm, clear-noon default.
 | `particles/water` | — | three, passed in as `THREE` (motes and the spray pump import it) | `environment` (`spray.setEnvironment`, `precipitation.update`), `assets` |
 | `fire` | — | none | `environment` (option or `setEnvironment`): wind pushes the spread |
 | `water` | `particles/water` spray pump (the boat) | three | `sky` hook, `environment` (`ocean.setEnvironment`, `proceduralSky().setEnvironment`) |
+| `water-section` | — | none (pure simulation) | — |
 | `flocking` | — | three | `modelsUrl` / `models`, `surfaceHeight` / `floorHeight` callbacks |
 | `surface` | — | three | — |
 | `terrain` | `surface` | three (`/terrain/physics`: cannon-es) | `lighting` hook (coast), water `shoreBinding` |
