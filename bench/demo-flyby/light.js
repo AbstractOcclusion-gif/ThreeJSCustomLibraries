@@ -35,9 +35,9 @@ export function attachSky(volume) {
   patch(
     'float direct=mix(c.b,c.a,dusk);',
     `
-    float direct=mix(c.b,c.a,dusk);
+    float direct=dot(vec3(c.g,c.b,c.a),flightLight.xyz);
     vec4 occlusion=textureLod(shadeGrid,vec3(p.xz/span+.5,h),0.)*1030.-720.-cut;
-    float shadow=mix(occlusion.g,occlusion.b,dusk);
+    float shadow=dot(occlusion.rgb,flightLight.xyz);
     float sunOpen=1.-smoothstep(-52.,95.,shadow);
     float skyOpen=1.-smoothstep(-108.,120.,occlusion.r);
     float altered=smoothstep(8.,118.,abs(cut));
@@ -50,23 +50,24 @@ export function attachSky(volume) {
   patch('float skip=clamp((-raw-56.)*.9,localStep,520.);', 'float skip=clamp((-raw-51.)*.85,localStep,460.);');
 }
 export function sunlight(renderer, view, volume) {
-  const {shadeGrid, cut, dusk, amount} = volume.uniforms;
+  const {shadeGrid, cut, dusk, amount, flightLight} = volume.uniforms;
   const shift = view.sky.cloudUniforms.uCloudOffset;
   const sky = new T.WebGLRenderTarget(1, 1, {depthBuffer: false, type: T.HalfFloatType});
   const size = new T.Vector2();
   const cover = {
-    uniforms: {shadeGrid, cut, dusk, amount, shift},
+    uniforms: {shadeGrid, cut, flightLight, amount, shift},
     read: 'throughCloud(worldPosition)',
     glsl: `
  uniform highp sampler3D shadeGrid;
  uniform vec2 shift;
- uniform float cut, dusk, amount;
+ uniform float cut, amount;
+ uniform vec4 flightLight;
  float throughCloud(vec3 p){
    if(p.y>2824.||amount<=0.)return 1.;
    vec2 xz=p.xz-shift;
    if(p.y<520.)xz+=uVolumeSunDirection.xz*((520.-p.y)/max(.08,uVolumeSunDirection.y));
    vec4 rank=textureLod(shadeGrid,vec3(xz/8960.+.5,(p.y-520.)/2304.),0.);
-   float path=mix(rank.g,rank.b,dusk)*1030.-720.-cut;
+   float path=dot(rank.rgb,flightLight.xyz)*1030.-720.-cut;
    return 1.-.98*smoothstep(-26.,52.,path);
  }`,
   };
@@ -106,7 +107,7 @@ export function sunlight(renderer, view, volume) {
       s.density = 0.000049 * (1 - inside) * (1 - T.MathUtils.smoothstep(camera.position.y, 3200, 3900));
       s.temporal = reset ? 0 : 0.62;
       reset = false;
-      s.sun = power * (dusk.value ? 9 : 4.7);
+      s.sun = power * T.MathUtils.lerp(4.7, 9, dusk.value);
       input.volume = pass.captureAir(scene, camera, view.environment, input);
       return input;
     },

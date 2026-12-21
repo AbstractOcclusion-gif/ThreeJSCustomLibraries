@@ -612,8 +612,46 @@ p {
 #sky .grid button {
   min-height: 41px;
 }
-#timeOfDay {
+#clock {
+  color: #ffda8b;
+  letter-spacing: 0.4px;
+  font-size: 13px;
+}
+#automation {
+  display: grid;
   grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  border-bottom: var(--edge);
+  margin-bottom: 6px;
+}
+#timeOfDay {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#durationRow {
+  justify-content: space-between;
+  margin: 13px 0 7px;
+}
+#cycleSeconds {
+  background: #051729;
+  border: var(--edge);
+  border-radius: 9px;
+  color: #ffda8b;
+  height: 38px;
+  width: 96px;
+  font: inherit;
+  text-align: center;
+  user-select: text;
+}
+#sky #clockPanel p {
+  margin-top: 10px;
+}
+@media (max-width: 530px) {
+  #clock {
+    display: none;
+  }
+  #timeOfDay button {
+    font-size: 12px;
+  }
 }
 #beamRun {
   width: 100%;

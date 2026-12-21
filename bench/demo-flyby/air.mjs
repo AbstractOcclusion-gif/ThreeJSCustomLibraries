@@ -130,17 +130,18 @@ export class Atmosphere {
     d += (region[0] - 0.5) * 106 + (region[1] - 0.4) * 100 * S(h, 0.52, 0.9);
     return S(d, -38, 109) * S(h, 0, 0.062) * (1 - S(h, 0.95, 1));
   }
-  sunAt(pos, data, dusk) {
+  sunAt(pos, data, direction, weights) {
     if (pos.y > 2824 || !this.amount) return 1;
     let x = pos.x - this.wind.x,
       z = pos.z - this.wind.y;
     if (pos.y < 520) {
-      const dy = (520 - pos.y) / (dusk ? 0.133 : 0.598);
-      x += (dusk ? -0.8 : -0.775) * dy;
-      z += (dusk ? -0.59 : 0.353) * dy;
+      const dy = (520 - pos.y) / Math.max(0.08, direction.y);
+      x += direction.x * dy;
+      z += direction.z * dy;
     }
     sample(data, 112, 36, x / 8960 + 0.5, z / 8960 + 0.5, (pos.y - 520) / 2304, c, false);
-    return 1 - 0.97 * S(c[1 + dusk] * 1030 - 720 - this.cut, -28, 59);
+    const rank = weights.x * c[0] + weights.y * c[1] + weights.z * c[2];
+    return 1 - 0.97 * S(rank * 1030 - 720 - this.cut, -28, 59);
   }
   update(plane, dt, env) {
     const {pos: p, q} = plane;

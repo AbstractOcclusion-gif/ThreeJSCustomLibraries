@@ -44,17 +44,20 @@ const surface = `
   // Project only direct light along the same ray as throughCloud().
   // Grazing reflections see the surrounding sky even in a sun shadow.
   vec2 cloudUv=(vWorld.xz-flightWind)/8960.+.5;
-  vec2 drift=uSkySun.xz*((520.-vWorld.y)/max(.08,uSkySun.y));
+  vec3 source=flightLight.w>.5?uSkySun:uMoonDir;
+  vec2 drift=source.xz*((520.-vWorld.y)/max(.08,source.y));
   float openSky=texture2D(seaLight,cloudUv).r;
-  float lit=texture2D(seaLight,cloudUv+drift/8960.).g;
-  float daylight=lit*(1.+dusk*(1.-lit))*(1.-.91*stormFront.x);
+  float lit=dot(texture2D(seaLight,cloudUv+drift/8960.).rgb,flightLight.xyz);
+  // Fade both direct shading and glints to zero as the source switches.
+  float visible=smoothstep(.01,.13,source.y)*smoothstep(0.,.55,abs(2.*flightLight.w-1.));
+  float daylight=visible*lit*(1.+dusk*(1.-lit))*(1.-.91*stormFront.x);
   float skylight=mix(.76,.58,dusk)+mix(.24,.09,dusk)*openSky;
   skylight=mix(mix(1.,skylight,smoothstep(0.,.32,amount)),.58,stormFront.x);
   float fresnel=.025+.82*pow(1.-clamp(dot(n,V),0.,1.),4.5);
   vec3 reflected=sky(R,0.);
   vec3 skyHue=mix(vec3(.16,.42,.8),vec3(.18,.18,.38),dusk);
   float nearSun=pow(max(0.,dot(R,uSkySun)),10.);
-  vec3 rim=mix(seaHorizon,vec3(1.9,.63,.18),nearSun*dusk);
+  vec3 rim=mix(seaHorizon,vec3(1.9,.63,.18),nearSun*dusk*flightLight.w);
   reflected=mix(mix(rim,skyHue,smoothstep(.03,.58,R.y)),min(reflected,vec3(2.)),.24);
   reflected=mix(reflected,vec3(.095,.147,.21),.89*stormFront.x);
   float height=mix(.42,.24,breakingSea)*vWorld.y+min(1.,sea)*(c.b*.7+d.b*.65+b.b);
@@ -77,15 +80,19 @@ const surface = `
   float wash=breakingSea*whitecaps*(curl*(.44+.56*flecks)+streak*.56);
   foam=clamp(foam*(1.-.52*breakingSea)+wash,0.,1.);
   col=mix(col,vec3(.80,.96,1.)*(.23+daylight*.73+.44*breakingSea),foam);
-  vec3 halfVector=normalize(V+uSkySun);
+  vec3 halfVector=normalize(V+source);
   float spec=max(dot(n,halfVector),0.);
   float sparkle=pow(spec,1050.)*9.+pow(spec,115.)*.48;
-  float shine=pow(max(dot(R,uSkySun),0.),150.)*.53;
+  float shine=pow(max(dot(R,source),0.),150.)*.53;
   vec3 sunTint=mix(vec3(1.,.92,.74),vec3(1.,.46,.136),dusk);
-  col+=sunTint*(sparkle+shine)*glint*daylight;
+  vec3 nightSea=col*vec3(.13,.21,.34)+vec3(.004,.012,.029);
+  col=mix(nightSea,col,flightLight.w);
+  float lunar=visible*(1.-abs(2.*uMoonPhase-1.))*lit;
+  vec3 glitter=flightLight.w>.5 ? sunTint*daylight : vec3(.045,.073,.12)*lunar;
+  col+=glitter*(sparkle+shine)*glint;
   col+=lightning*vec3(.14,.21,.38)*(.5+fresnel);
   float haze=1.-exp(-range*.000092)*(1.-smoothstep(10000.,19400.,range));
-  vec3 mist=mix(seaHorizon,vec3(.044,.075,.137),stormFront.z);
+  vec3 mist=mix(seaHorizon,vec3(.044,.075,.137)*mix(.2,1.,flightLight.w),stormFront.z);
   col=mix(col,mist,haze);
   gl_FragColor=vec4(col,1.);
   #include <tonemapping_fragment>
@@ -115,6 +122,7 @@ export async function createScenery(scene, view, volume, wind, weather) {
     breakTiling: {value: true},
     breakingSea: {value: 0},
     seaLight: {value: light.texture},
+    flightLight: volume.uniforms.flightLight,
     dusk,
     amount,
     flightWind: {value: wind},
@@ -135,6 +143,7 @@ export async function createScenery(scene, view, volume, wind, weather) {
       `
  uniform float clock, heading, chop, whitecaps, dusk, amount, lightning;
  uniform sampler2D seaLight;
+ uniform vec4 flightLight;
  uniform vec2 flightWind;
  uniform vec3 seaHorizon;
  uniform vec4 stormFront;
@@ -165,7 +174,7 @@ export async function createScenery(scene, view, volume, wind, weather) {
     },
     height: field.height,
     update(camera, dt, instant) {
-      light.update(cut.value, dusk.value);
+      light.update(cut.value);
       const speed = view.environment.wind.speed;
       seaTargets(this.mode, speed, waves);
       advanceSea(heights, waves, dt, instant);

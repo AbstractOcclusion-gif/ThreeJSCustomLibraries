@@ -1,3 +1,4 @@
+import {bindClock} from './clock.js';
 import {MathUtils} from 'three';
 const {clamp, lerp} = MathUtils;
 const $ = (id) => document.getElementById(id);
@@ -30,15 +31,18 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
     coverPercent = 40,
     skyChanged = true,
     fadeFrom = 40;
-  for (const [index, name] of ['presets', 'optics', 'oceanTab'].entries())
+  const tabs = {presets: 'conditions', timeTab: 'clockPanel', optics: 'lighting', oceanTab: 'water'};
+  const refreshClock = bindClock({day: system.day, volume, view, rays});
+  for (const name in tabs)
     $(name).onclick = () => {
-      ['conditions', 'lighting', 'water'].forEach((id, i) => ($(id).hidden = i !== index));
-      $('coverBlock').hidden = index === 2;
-      chooseTabs(name);
+      for (const id in tabs) {
+        $(tabs[id]).hidden = id !== name;
+        $(id).classList.toggle('selected', id === name);
+      }
+      $('coverBlock').hidden = name === 'oceanTab' || name === 'timeTab';
+      $('automation').hidden = name === 'optics' || name === 'oceanTab';
+      $('sky').scrollTop = 0;
     };
-  function chooseTabs(name) {
-    for (const id of ['presets', 'optics', 'oceanTab']) $(id).classList.toggle('selected', id === name);
-  }
   $('dismiss').onclick = close;
   function presetUI(name) {
     wanted = name;
@@ -56,6 +60,7 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
     skyChanged = true;
   }
   function skyControls(w) {
+    refreshClock();
     if (wanted !== weather.target) {
       presetUI(weather.target);
       fadeFrom = coverPercent;
@@ -110,12 +115,6 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
     skyChanged = true;
     weather.setAuto($('cycle').checked, {holdSeconds: [22, 42], transitionSeconds: [8, 14]});
   };
-  function timeOfDay(name) {
-    volume.setLight(name, system.day);
-    rays.reset();
-    choose('timeOfDay', (b) => b.id === name);
-  }
-  for (const id of ['daylight', 'sunset']) $(id).onclick = () => timeOfDay(id);
   $('rays').oninput = () => {
     $('rayValue').textContent = $('rays').value + '%';
     rays.reset();
@@ -128,5 +127,5 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
   };
   $('bow').onchange = () => view.configure({appearance: {rainbow: $('bow').checked}});
 
-  return {skyControls, timeOfDay};
+  return {skyControls};
 }

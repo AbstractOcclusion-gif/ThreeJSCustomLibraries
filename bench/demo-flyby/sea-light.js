@@ -1,4 +1,4 @@
-import {DataTexture, LinearFilter, MathUtils, RepeatWrapping, RGFormat} from 'three';
+import {DataTexture, LinearFilter, MathUtils, RepeatWrapping, RGBAFormat} from 'three';
 
 // The first plane of the cloud cache is at cloud base. R looks straight
 // up, G and B look towards the day and sunset suns. Resolve visibility
@@ -24,12 +24,12 @@ function blurRows(src, dst, size, radius) {
 export function createSeaLight({data, width: size}) {
   const field = new Float32Array(size * size);
   const scratch = new Float32Array(field.length);
-  const pixels = new Uint8Array(field.length * 2);
-  const texture = new DataTexture(pixels, size, size, RGFormat);
+  const pixels = new Uint8Array(field.length * 4);
+  const texture = new DataTexture(pixels, size, size, RGBAFormat);
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.minFilter = texture.magFilter = LinearFilter;
-  let lastCut, lastDusk;
-  function channel(source, target, cut, radius) {
+  let lastCut;
+  function channel(source, cut, radius) {
     for (let i = 0; i < field.length; i++) {
       const rank = data[i * 4 + source] * (1030 / 255) - 720;
       field[i] = 1 - MathUtils.smoothstep(rank - cut, -26, 52);
@@ -38,17 +38,17 @@ export function createSeaLight({data, width: size}) {
       blurRows(field, scratch, size, radius);
       blurRows(scratch, field, size, radius);
     }
-    for (let i = 0; i < field.length; i++) pixels[2 * i + target] = Math.round(field[i] * 255);
+    for (let i = 0; i < field.length; i++) pixels[4 * i + source] = Math.round(field[i] * 255);
   }
   return {
     texture,
-    update(cut, dusk) {
-      // Wind translates the lookup in the shader. Flying never rebuilds the map.
-      if (lastCut === cut && lastDusk === dusk) return;
-      if (lastCut !== cut) channel(0, 0, cut, DAY_RADIUS);
-      channel(dusk ? 2 : 1, 1, cut, dusk ? SUNSET_RADIUS : DAY_RADIUS);
+    update(cut) {
+      // Pack all three directions. Time and wind only change shader uniforms.
+      if (lastCut === cut) return;
+      channel(0, cut, DAY_RADIUS);
+      channel(1, cut, DAY_RADIUS);
+      channel(2, cut, SUNSET_RADIUS);
       lastCut = cut;
-      lastDusk = dusk;
       texture.needsUpdate = true;
     },
   };
