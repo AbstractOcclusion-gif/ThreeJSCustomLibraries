@@ -2,12 +2,12 @@ import {MathUtils} from 'three';
 import {MIX} from '../sound/mixer.js';
 
 export const channels = {
-  master: ['Master', MIX.master],
-  music: ['Music', 0.39],
+  master: ['Master', 0.79],
+  music: ['Music', 0.44],
   sfx: ['Engine', MIX.sfx],
   wind: ['Wind', MIX.ambience],
-  weather: ['Weather', 0.63],
-  ocean: ['Ocean', 0.68],
+  weather: ['Weather', 0.56],
+  ocean: ['Ocean', 0.61],
 };
 const unit = (value) => MathUtils.clamp(value, 0, 1);
 
@@ -22,15 +22,17 @@ export function flightMix(sim, air, weather, sea, nose) {
   const distance = Math.max(0, sim.pos.y);
   const near = Math.exp(-distance / 115);
   const rough = MathUtils.smoothstep(sea.combined, 1.5, 9);
+  // Crossfade the two independent surf beds at constant power.
+  const ocean = near * (0.1 + 0.29 * unit(sea.combined / 2.5) + 0.24 * rough);
   return {
     rate: 0.51 + 0.71 * rpm,
-    engine: (0.25 + 0.41 * rpm) * (nose ? 1.14 : 1),
+    engine: (0.38 + 0.25 * rpm) * (nose ? 1.06 : 1),
     engineHz: (nose ? 1850 : 2950) + rpm * 1750,
-    slipstream: 0.035 + 0.38 * speed ** 2 + 0.13 * gale + 0.12 * gust,
+    slipstream: 0.085 + 0.3 * speed ** 2 + 0.1 * gale + 0.085 * gust,
     windHz: 1300 + 5200 * speed + 1600 * gust,
-    buffet: 0.56 * buffet,
-    rain: 0.45 * unit(weather.rain),
-    waves: near * (0.1 + 0.34 * unit(sea.combined / 2.5)) * (1 - rough),
-    breakers: near * 0.84 * rough,
+    buffet: 0.45 * buffet,
+    rain: 0.4 * unit(weather.rain),
+    waves: ocean * Math.sqrt(1 - rough),
+    breakers: ocean * Math.sqrt(rough),
   };
 }

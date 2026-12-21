@@ -107,7 +107,7 @@ Open [Demo · Flyby](bench/demo-flyby/) for free flight over the ocean. Press Fl
 
 The demo uses a reduced Gerstner spectrum with JONSWAP energy weights, variance-preserving tile blending on one band and four wind-driven slope scales. It does not require WebGPU. The optional weather layers and volumetric captureAir hooks let the final colour pass combine the scene, clouds and air. Rain and rainbow effects use the full weather composite.
 
-Run `node scripts/build-flyby.mjs` after `npm ci` to build `dist/Rustborn-Flight-07.html` for offline use. The normal gallery build loads the flight assets only when Flyby opens.
+Run `node scripts/build-flyby.mjs` after `npm ci` to build `dist/Rustborn-Flight-08.html` for offline use. The normal gallery build loads the flight assets only when Flyby opens.
 
 [Stylized Interbellum Rustborn Plane](https://sketchfab.com/3d-models/stylized-interbellum-rustborn-plane-18148ea4dfec4038bf5c263d996a94c5) by Alexander Verbruggen is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The demo adapts its materials, orientation and animation. This model retains its own licence.
 

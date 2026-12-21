@@ -9,6 +9,7 @@ export function bindAudio(state, isRunning) {
   const meter = document.getElementById('audioMeter');
   const status = document.getElementById('audioStatus');
   const levels = {};
+  let reading = 0;
   const audio = makeAudio({
     ...state,
     levels,
@@ -42,7 +43,10 @@ export function bindAudio(state, isRunning) {
     ...audio,
     sync,
     refresh() {
-      if (panel.open) meter.value = Math.min(1, Math.sqrt(audio.meter() * 4));
+      if (!panel.open) return;
+      const signal = Math.min(1, Math.sqrt(audio.meter() * 4));
+      reading = enabled.checked && isRunning() ? Math.max(signal, reading * 0.83) : 0;
+      meter.value = reading;
     },
   };
 }

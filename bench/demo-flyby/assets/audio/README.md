@@ -1,6 +1,6 @@
 # Flyby recordings
 
-**Minor Ostinato** by sboubyfoulaire was supplied by its creator with permission to include it in Flyby and its Git repository. The MP3 audio frames are unchanged. The cover and extra metadata were removed. The track is separate from the code license.
+**Minor Ostinato** by sboubyfoulaire was supplied by its creator with permission to include it in Flyby and its Git repository. Flight 08 uses the second recording, supplied as Minor Ostinato (1).mp3. The loop blends the ending into the opening and gently levels the stereo channels together. The cover and extra metadata were removed. The track is separate from the code license.
 
 The sound effects are edited excerpts. Loops use a short crossfade and the engine splice is aligned to the propeller pulse. The files are filtered, levelled and encoded as 32 kHz Vorbis for the tablet build.
 
