@@ -2,6 +2,7 @@ import {Vector2, Vector3, Vector4} from 'three';
 import {tileSizes} from '../../demo-flyby/spectrum.js';
 import {APERIODIC_GLSL} from '../../../src/water/ocean/aperiodic.js';
 import {RADIUS} from '../navigation.js';
+import {anchor, anchorGLSL} from './anchor.js';
 import {FOG_LAYER} from './height-fog.js';
 
 // The open sea for the globe and the streamed tiles. Waves are Flyby 17's slope
@@ -49,12 +50,12 @@ export function seaLayer(source, n) {
 const f = (x) => x.toFixed(5);
 export const seaGLSL = `
 ${APERIODIC_GLSL}
+${anchorGLSL}
 // Turn and scale from metres east and south of the eye, then phase at the eye.
 uniform vec4 seaBands[5];
 uniform vec4 seaLook; // waves, glitter, foam, on
 uniform float seaCover;
 struct Sea{vec3 direct,rest;};
-vec2 seaUV(vec2 p,vec4 band){return vec2(dot(p,band.xy),dot(p,vec2(-band.y,band.x)))+band.zw;}
 vec4 seaTap(vec2 uv,float lod){return textureLod(weatherCube,vec3(uv,${SEA_LAYER}.),lod)-.5;}
 // Radiance of the sky in one direction. The same haze as in valleyAir.
 vec3 seaSky(vec3 r,float height,float mu){
@@ -77,21 +78,17 @@ vec3 seaBody(vec3 photo){
 // body: colour of the water itself. direct is relative to the sun on a level plane.
 Sea seaSurface(vec3 up,vec3 ray,vec3 rel,vec2 wind,vec3 body,float mu){
  vec2 p=1000.*vec2(dot(rel,fogAxis),dot(rel,fogSouth));
- vec2 px=dFdx(p),py=dFdy(p);
- float wide=max(length(px),length(py));
- float narrow=abs(px.x*py.y-px.y*py.x)/max(wide,.0001);
- float footprint=mix(narrow,wide,.55);
+ float footprint=groundFootprint(p);
  // Even a calm sea keeps some old swell.
  float speed=sqrt(dot(wind,wind)+2.5);
  // Cox and Munk: mean square slope against the wind at 10 m.
  float slopes=(.003+.00512*speed)*seaLook.x*seaLook.x;
- float gust=textureLod(weatherCube,vec3(seaUV(p,seaBands[4]),72.),0.).r;
+ float gust=textureLod(weatherCube,vec3(anchored(p,seaBands[4]),72.),0.).r;
  gust=mix(gust,.5,smoothstep(50.,170.,footprint));
  slopes*=mix(.45,1.55,smoothstep(.25,.75,gust));
  // A quarter of it is ripples that no texture shows.
  float seen=.75*slopes,rough=.25*slopes;
  float deviation=sqrt(.5*seen)/${f(TEXTURE_DEVIATION * total)};
- vec4 waves[4];
  vec2 slope=vec2(0.),warp=vec2(0.);
  float crest=0.,crests=.0001;
  float shares[4]=float[4](${BANDS.map((b) => f(b.share)).join(',')});
@@ -102,7 +99,7 @@ Sea seaSurface(vec3 up,vec3 ray,vec3 rel,vec2 wind,vec3 body,float mu){
    float kept=exp(-pow(lod/3.4,2.));
    vec4 w=vec4(0.);
    if(lod<6.5){
-     vec2 uv=seaUV(p,band)+warp;
+     vec2 uv=anchored(p,band)+warp;
      if(i==2){
        // Three taps on one band hide the repeat, and it bends the finer ones.
        OceanAperiodicTriangle tri=oceanAperiodicTriangleAt(uv-band.zw,1.42);
@@ -174,16 +171,10 @@ export function createSea(u, frame, atlas) {
       if (heading === null || s.km > HIDDEN_KM || seen.distanceTo(s.up) * RADIUS > JUMP_KM)
         heading = Math.atan2(-north, east);
       seen.copy(s.up);
-      const {x, y} = frame.centre;
-      const set = (i, turn, size, drift) => {
-        const c = Math.cos(heading + turn) / size,
-          d = Math.sin(heading + turn) / size,
-          a = c * x + d * y - (drift * clock) / size,
-          b = c * y - d * x;
-        bands[i].set(c, d, a - Math.floor(a), b - Math.floor(b));
-      };
-      BANDS.forEach(({turn, drift}, i) => set(i, turn, tileSizes[i], drift));
-      set(4, 0.7, GUST_KM * 1000, Math.hypot(east, north));
+      BANDS.forEach(({turn, drift}, i) =>
+        anchor(bands[i], frame.centre, heading + turn, tileSizes[i], drift * clock),
+      );
+      anchor(bands[4], frame.centre, heading + 0.7, GUST_KM * 1000, Math.hypot(east, north) * clock);
       look.set(tweaks.waves, tweaks.glitter, tweaks.foam, tweaks.on ? 1 : 0);
       u.seaCover.value = s.sky?.amount ?? atlas.coverage(s.up)[0];
     },

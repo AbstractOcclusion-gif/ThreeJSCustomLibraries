@@ -1,0 +1,182 @@
+import {wrapX} from './grid.js';
+
+// One colour across providers. IGN, PNOA and Sentinel photograph the same ground with
+// another exposure, white balance and season. Sentinel is the one source that covers
+// both sides of every border, so its broad colour at zoom 10 is the reference. Every
+// other photograph is multiplied by a gain that varies over kilometres, which moves
+// its cast and leaves hedges, roofs and roads as sharp as they were.
+//
+// A cell is the ground of one zoom 16 tile. A node is a corner of a zoom 14 tile.
+export const LOW = {10: 64, 12: 16, 14: 4, 16: 1}; // cells along the side of a photograph
+export const NODES = 5; // gains along the side of a drawn tile
+const REFERENCE = 'EOX',
+  CELLS_PER_NODE = 4,
+  REACH = 7, // cells, about 3 km in France
+  LIMITS = [0.5, 2],
+  PRIOR = 1.5, // cells of the average of the provider that stand behind every node
+  ENOUGH = 0.25, // of a cell must be usable
+  EASE = 1.4; // 1/s
+export const HARMONY_TWEAKS = {on: true, strength: 0.9};
+
+export const providerOf = (page) => page.origins?.rgb?.replace('Cache · ', '') ?? '';
+
+// Mean colour of the usable pixels of each cell, in the squared colours that the
+// shaders light, with the usable share. Water, clouds, snow and gaps say nothing
+// about the cast of the land around them.
+export function lowColours(pixels, side, cells) {
+  const out = new Float32Array(4 * cells * cells),
+    n = side / cells;
+  for (let y = 0; y < side; y++)
+    for (let x = 0; x < side; x++) {
+      const i = 4 * (y * side + x),
+        r = pixels[i] / 255,
+        g = pixels[i + 1] / 255,
+        b = pixels[i + 2] / 255,
+        top = Math.max(r, g, b);
+      if (top < 0.05 || Math.min(r, g, b) > 0.86 || (b > r * 1.12 && b > g * 0.97)) continue;
+      const k = 4 * (Math.floor(y / n) * cells + Math.floor(x / n));
+      out[k] += r * r;
+      out[k + 1] += g * g;
+      out[k + 2] += b * b;
+      out[k + 3]++;
+    }
+  for (let k = 0; k < out.length; k += 4) {
+    const count = out[k + 3];
+    if (count) for (let c = 0; c < 3; c++) out[k + c] /= count;
+    out[k + 3] = count / (n * n);
+  }
+  return out;
+}
+
+const key = (x, y) => x + '/' + y;
+export function createHarmony() {
+  const tweaks = {...HARMONY_TWEAKS},
+    fields = new Map(); // provider → {mean, nodes: Map(node → {aim, gain})}
+  let signature = '',
+    settled = true,
+    revision = 0;
+
+  function solve(pages) {
+    const reference = new Map(),
+      photos = new Map();
+    for (const p of pages.values()) {
+      const low = p.rgb?.low,
+        name = providerOf(p);
+      if (!low || !name) continue;
+      if (p.z === 10 && name === REFERENCE) reference.set(key(p.x, p.y), low);
+      if (p.z < 12 || name === REFERENCE) continue;
+      const cells = photos.get(name) ?? photos.set(name, new Map()).get(name),
+        n = LOW[p.z];
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const k = 4 * (j * n + i);
+          if (low[k + 3] < ENOUGH) continue;
+          const x = p.x * n + i,
+            y = p.y * n + j,
+            at = key(x, y),
+            cell = cells.get(at) ?? cells.set(at, {x, y, sum: [0, 0, 0], count: 0}).get(at);
+          for (let c = 0; c < 3; c++) cell.sum[c] += low[k + c];
+          cell.count++;
+        }
+    }
+    for (const [name, cells] of photos) {
+      const field = fields.get(name) ?? fields.set(name, {mean: null, nodes: new Map()}).get(name),
+        sums = new Map(),
+        all = {ref: [0, 0, 0], own: [0, 0, 0], weight: 0};
+      for (const {x, y, sum, count} of cells.values()) {
+        const low = reference.get(key(x >> 6, y >> 6)),
+          k = 4 * ((y & 63) * 64 + (x & 63));
+        if (!low || low[k + 3] < ENOUGH) continue;
+        const near = [];
+        for (let b = Math.ceil((y + 0.5 - REACH) / CELLS_PER_NODE); b * CELLS_PER_NODE < y + 0.5 + REACH; b++)
+          for (
+            let a = Math.ceil((x + 0.5 - REACH) / CELLS_PER_NODE);
+            a * CELLS_PER_NODE < x + 0.5 + REACH;
+            a++
+          ) {
+            const w =
+              (1 - Math.abs(a * CELLS_PER_NODE - x - 0.5) / REACH) *
+              (1 - Math.abs(b * CELLS_PER_NODE - y - 0.5) / REACH);
+            const at = key(wrapX(14, a), b);
+            near.push([w, sums.get(at) ?? sums.set(at, {ref: [0, 0, 0], own: [0, 0, 0], weight: 0}).get(at)]);
+          }
+        near.push([1, all]);
+        for (const [w, s] of near) {
+          s.weight += w;
+          for (let c = 0; c < 3; c++) {
+            s.ref[c] += w * low[k + c];
+            s.own[c] += (w * sum[c]) / count;
+          }
+        }
+      }
+      // Without a reference keep what is known: a gap in the network is not a change of colour.
+      if (!all.weight) continue;
+      field.mean = all.ref.map((v, c) => v / all.own[c]);
+      for (const [at, s] of sums) {
+        const aim = s.ref.map((v, c) => {
+          const prior = (PRIOR * all.own[c]) / all.weight;
+          return Math.min(LIMITS[1], Math.max(LIMITS[0], (v + prior * field.mean[c]) / (s.own[c] + prior)));
+        });
+        const node = field.nodes.get(at);
+        if (node) node.aim = aim;
+        else field.nodes.set(at, {aim, gain: field.ready ? [...aim] : [1, 1, 1]});
+      }
+      for (const at of field.nodes.keys()) if (!sums.has(at)) field.nodes.delete(at);
+      field.ready = true;
+    }
+    settled = false;
+  }
+
+  function gainAt(field, x, y, c) {
+    const a = Math.floor(x),
+      b = Math.floor(y),
+      u = x - a,
+      v = y - b;
+    const node = (i, j) => field.nodes.get(key(wrapX(14, a + i), b + j))?.gain[c] ?? field.mean[c];
+    let g = node(0, 0) * (1 - u) * (1 - v);
+    if (u) g += node(1, 0) * u * (1 - v);
+    if (v) g += node(0, 1) * (1 - u) * v;
+    if (u && v) g += node(1, 1) * u * v;
+    return g;
+  }
+  return {
+    tweaks,
+    get revision() {
+      return revision;
+    },
+    update(pages, dt) {
+      let next = '';
+      for (const p of pages.values()) if (p.rgb?.low) next += p.page + providerOf(p) + ' ';
+      if (next !== signature) {
+        signature = next;
+        solve(pages);
+      }
+      if (settled) return;
+      settled = true;
+      revision++;
+      const k = 1 - Math.exp(-EASE * dt);
+      for (const {nodes} of fields.values())
+        for (const {aim, gain} of nodes.values())
+          for (let c = 0; c < 3; c++) {
+            gain[c] += (aim[c] - gain[c]) * k;
+            if (Math.abs(aim[c] - gain[c]) > 0.002) settled = false;
+            else gain[c] = aim[c];
+          }
+    },
+    // Gains for a photograph of one provider over the ground of tile p, row by row from the
+    // north-west. They multiply a colour before it is squared, hence the root.
+    write(out, name, p) {
+      const field = fields.get(name),
+        active = tweaks.on && field?.mean;
+      const scale = 2 ** (14 - p.z);
+      for (let j = 0; j < NODES; j++)
+        for (let i = 0; i < NODES; i++) {
+          const x = (p.x + i / (NODES - 1)) * scale,
+            y = (p.y + j / (NODES - 1)) * scale,
+            to = out[j * NODES + i];
+          for (let c = 0; c < 3; c++)
+            to.setComponent(c, active ? Math.sqrt(gainAt(field, x, y, c)) ** tweaks.strength : 1);
+        }
+    },
+  };
+}

@@ -3,6 +3,7 @@ import {direction, eastAt, northAt, RADIUS} from '../navigation.js';
 import {townShape, crowns} from '../inland/display.js';
 import {vertexShader, fragmentShader} from '../inland/material.js';
 import {vertex, fragment, depthStart} from './material.js';
+import {NODES, createHarmony, providerOf} from './harmony.js';
 import {xy, id, wrapX, ll, GRID, SIDE, RAD, at} from './grid.js';
 const earth = 1000 * RADIUS;
 // Cells along the side of a drawn tile.
@@ -131,6 +132,9 @@ function make(p, scene, common, fallback, ancestor) {
     grandCorner: {value: new T.Vector2((p.x % 16) / 16, (p.y % 16) / 16)},
     grandMorph: {value: 0},
     parentEdges: {value: new T.Vector4()},
+    gains: {value: Array.from({length: NODES * NODES}, () => new T.Vector3(1, 1, 1))},
+    parentGains: {value: Array.from({length: NODES * NODES}, () => new T.Vector3(1, 1, 1))},
+    photoMetres: {value: 0},
     childrenMask: {value: 0},
     grandMask: {value: 0},
     grandOrigin: {value: new T.Vector2()},
@@ -222,7 +226,8 @@ export function liveView(scene, u, renderer, fallback) {
     time: u.valleyTime,
     weatherMode: u.valleyMode,
   };
-  return function draw(s, w, h, grid, dt) {
+  const harmony = createHarmony();
+  function draw(s, w, h, grid, dt) {
     u.franceBits.value = u.midBits.value = u.farBits.value = 0;
     const stream = s.plane?.stream;
     if (!stream) return;
@@ -260,6 +265,7 @@ export function liveView(scene, u, renderer, fallback) {
       crowns = 0,
       bytes = 0;
     const pages = stream.pages;
+    harmony.update(pages, dt);
     for (const p of pages.values()) {
       if (!p.dem && !p.map) continue;
       const view = (p.view ??= make(p, scene, shared, fallback, pages.get(id(p.z - 2, p.x >> 2, p.y >> 2))));
@@ -348,6 +354,7 @@ export function liveView(scene, u, renderer, fallback) {
       if (geometry.userData.seat !== seatOf(parent, grand)) seat(geometry, p, fallback, parent, grand);
       m.hasParent.value = 0;
       m.parentPhoto.value = null;
+      let above = null;
       if (parent?.view) {
         parent.view.uniforms.childrenMask.value |= 1 << ((p.x % 4) + 4 * (p.y % 4));
         const ancestor = photographed(pages, p);
@@ -358,8 +365,19 @@ export function liveView(scene, u, renderer, fallback) {
           m.parentEdges.value.copy(ancestor.view.uniforms.edges.value);
           m.parentSize.value = ancestor.rgb.image.width;
           m.offsetUV.value.set((p.x % scale) / scale, (p.y % scale) / scale, 1 / scale);
+          above = ancestor;
         }
       }
+      const own = p.texture ? providerOf(p) : '',
+        borrowed = above ? providerOf(above) : '',
+        tag = [own, borrowed, harmony.revision, harmony.tweaks.on, harmony.tweaks.strength].join();
+      if (p.view.toned !== tag) {
+        p.view.toned = tag;
+        harmony.write(m.gains.value, own, p);
+        harmony.write(m.parentGains.value, borrowed, p);
+      }
+      const shown = p.texture ? p : above;
+      m.photoMetres.value = shown ? shown.span / shown.rgb.image.width : 0;
     }
     // How far the photograph and the ground across each side have arrived.
     for (const p of pages.values()) {
@@ -421,5 +439,6 @@ export function liveView(scene, u, renderer, fallback) {
       drawMs: performance.now() - time,
     });
     Object.assign(s.surveyStats, {town, crowns});
-  };
+  }
+  return {draw, harmony};
 }

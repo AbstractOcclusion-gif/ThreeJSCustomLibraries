@@ -1,4 +1,6 @@
 import {seaGLSL} from '../weather/sea.js';
+import {detailGLSL} from './detail.js';
+import {NODES} from './harmony.js';
 import {fogTapGLSL} from '../weather/height-fog.js';
 import {AIR, airGLSL} from '../weather/sun-columns.js';
 import {localWeight} from '../weather/flyby-field.js';
@@ -55,7 +57,7 @@ float inside(vec2 q,vec4 open){
  vec4 w=mix(smoothstep(0.,EASE,vec4(q.x,1.-q.x,q.y,1.-q.y)),vec4(1.),open);
  return w.x*w.y*w.z*w.w;
 }
-varying vec3 relativePosition,world,norm;
+varying vec3 relativePosition,world,norm,tone,parentTone;
 varying vec2 tile;
 `;
 export const vertex =
@@ -69,7 +71,18 @@ uniform vec4 joined,parentJoined,grandJoined;
 uniform vec2 parentCorner,grandCorner;
 uniform float parentMorph,grandMorph;
 uniform vec3 tileUp;
+// Broad colour of this photograph and of the one it borrows, see harmony.js.
+uniform vec3 gains[${NODES * NODES}],parentGains[${NODES * NODES}];
+vec3 toneAt(vec3 g[${NODES * NODES}],vec2 q){
+ q=clamp(q,0.,1.)*${NODES - 1}.;
+ ivec2 a=ivec2(min(floor(q),${NODES - 2}.));
+ vec2 f=q-vec2(a);
+ int k=a.y*${NODES}+a.x;
+ return mix(mix(g[k],g[k+1],f.x),mix(g[k+${NODES}],g[k+${NODES + 1}],f.x),f.y);
+}
 void main(){
+ tone=toneAt(gains,uv);
+ parentTone=toneAt(parentGains,uv);
  // The parent is itself eased toward the globe at its open edges.
  float parent=parentMorph*inside(parentCorner+uv*.25,parentJoined);
  float grand=grandMorph*inside(grandCorner+uv*.0625,grandJoined);
@@ -145,7 +158,9 @@ uniform vec4 ready;
 ${surveyGLSL('continent')}
 ${regionalGLSL}
 ${seaGLSL}
+${detailGLSL}
 uniform vec2 seaWind;
+uniform float photoMetres;
 float chartOcean(vec2 uv){return 1.-smoothstep(.18,.75,texture2D(weather,uv).g);}
 // Light the borrowed globe colour exactly as the globe beside this tile.
 vec3 globeSurface(vec2 uv,float d,float mu,float cosine,float shade,out float ocean,out vec3 c){
@@ -178,16 +193,17 @@ ${cellClip}
  float photo=0.;
  if(hasParent>0.){
    vec2 q=offsetUV.xy+tile*offsetUV.z;
-   c=texture2D(parentPhoto,insetUV(q,parentSize)).rgb;
+   c=texture2D(parentPhoto,insetUV(q,parentSize)).rgb*parentTone;
    photo=hasParent*inside(q,parentEdges);
  }
  if(photoSize>0.){
    float own=fade*inside(tile,edges);
    float all=own+photo*(1.-own);
-   c=mix(c,texture2D(ortho,insetUV(tile,photoSize)).rgb,own/max(.0001,all));
+   c=mix(c,texture2D(ortho,insetUV(tile,photoSize)).rgb*tone,own/max(.0001,all));
    photo=all;
  }
  vec3 raw=c;
+ if(photo>0.)c=groundDetail(c,relativePosition,photoMetres,n);
  c=clamp((c-vec3(.053,.065,.09))*1.19+vec3(.029,.039,.017),.037,.98);
  float shade=1.;
  if(projected&&castShadows&&cloudAmount>0.){

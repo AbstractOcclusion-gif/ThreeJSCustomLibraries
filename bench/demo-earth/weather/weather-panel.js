@@ -14,7 +14,7 @@ const REFRESH_MS = 300;
 const labels = () => Object.fromEntries([...$('homeSky').options].map((o) => [o.text, o.value]));
 
 export function weatherPanel(state, view, signal) {
-  const {sky, fog, sea, light, atlas, post, banks} = view;
+  const {sky, fog, sea, harmony, detail, light, atlas, post, banks} = view;
   const menu = $('homeSky'),
     pick = {weather: sky.source, bank: 'Valley dawn', look: 'Original'},
     note = document.createElement('p');
@@ -91,6 +91,12 @@ export function weatherPanel(state, view, signal) {
     ocean.add(sea.tweaks, 'glitter', 0, 3, 0.05).name('Sun glitter ×');
     ocean.add(sea.tweaks, 'foam', 0, 3, 0.05).name('Whitecaps ×');
 
+    const ground = gui.addFolder('Ground');
+    ground.add(harmony.tweaks, 'on').name('Match map colours');
+    ground.add(harmony.tweaks, 'strength', 0, 1, 0.05).name('Matching');
+    ground.add(detail.tweaks, 'on').name('Close-up detail');
+    ground.add(detail.tweaks, 'strength', 0, 2, 0.05).name('Detail strength ×');
+
     const fx = gui.addFolder('Post effects'),
       looks = post.settings;
     fx.add(pick, 'look', Object.keys(EARTH_LOOKS))
@@ -156,6 +162,7 @@ export function weatherPanel(state, view, signal) {
     weather: {source: sky.source, ...sky.tweaks},
     fog: fog.tweaks,
     sea: sea.tweaks,
+    ground: {harmony: harmony.tweaks, detail: detail.tweaks},
     light,
     post: post.settings,
     rules: RULES,
