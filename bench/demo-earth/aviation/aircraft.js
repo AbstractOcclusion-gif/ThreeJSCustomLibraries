@@ -2,6 +2,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {prepareTomcat} from './tomcat.js';
 import {prepareCessna} from '../../demo-flyby/cessna.js';
+import {ORBIT} from '../navigation.js';
 import {basis} from './leg.js';
 
 const {damp} = T.MathUtils;
@@ -52,7 +53,7 @@ export function setView(s, f, dt) {
   s.tilt = Math.PI / 2 + tilt;
   s.roll = bank;
   if (f.orbit) {
-    s.km *= Math.pow(12100 / s.km, f.orbit);
+    s.km *= Math.pow((f.apex ?? ORBIT) / s.km, f.orbit);
     s.tilt *= Math.pow(1 - f.orbit, 5);
     s.roll *= 1 - f.orbit;
   }

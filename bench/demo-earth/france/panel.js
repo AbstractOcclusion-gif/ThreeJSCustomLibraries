@@ -9,6 +9,7 @@ import {transfer, validate} from './source.js';
 import {Stream, quantile} from './stream.js';
 import {clear, inventory, exportArea, importArea} from './storage.js';
 import {measure, report} from './bench.js';
+import {crossing as arc} from './travel.js';
 import {setView} from '../aviation/aircraft.js';
 import {VectorTile} from '@mapbox/vector-tile';
 import Pbf from 'pbf';
@@ -195,7 +196,10 @@ export function france(state, tour, aircraft, manual, show) {
       saver: $('saver18').checked,
       manual: $('manual18').checked,
     };
-    if (route === 'border' || route === 'full') Object.assign(options, itinerary(route === 'border' ? 3 : 0));
+    const zone = route?.name ? route : null;
+    if (zone) Object.assign(options, zone, {manual: false});
+    else if (route === 'border' || route === 'full')
+      Object.assign(options, itinerary(route === 'border' ? 3 : 0));
     else if (route)
       Object.assign(options, {
         lat: beyond[0][0],
@@ -209,7 +213,11 @@ export function france(state, tour, aircraft, manual, show) {
     show();
     const ticket = ++generation;
     $('depart').hidden = false;
-    $('depart').textContent = options.jet ? 'Preparing F-14…' : 'Preparing Cessna…';
+    $('depart').textContent = zone
+      ? 'To ' + zone.name + '…'
+      : options.jet
+        ? 'Preparing F-14…'
+        : 'Preparing Cessna…';
     let stream, f;
     try {
       await aircraft.load(options.jet);
@@ -226,19 +234,39 @@ export function france(state, tour, aircraft, manual, show) {
     } finally {
       if (ticket === generation) $('depart').hidden = true;
     }
+    const from = zone && {
+      up: state.up.clone(),
+      east: state.east.clone(),
+      north: state.north.clone(),
+      km: state.km,
+      tilt: state.tilt,
+      roll: state.roll,
+    };
     state.plane = f;
     state.relocate = true;
     setView(state, f, 0);
+    const trip = zone && arc(from, state);
+    if (zone) {
+      f.orbit = 1;
+      f.apex = trip.apex;
+    }
     if (route === true) {
       $('dusk').click();
       $('run').checked = true;
       $('duration').value = 24000;
+    } else if (Number.isFinite(zone?.hour)) {
+      $('hour').value = zone.hour;
+      $('hour').dispatchEvent(new Event('input'));
     } else $('day').click();
     document.body.classList.add('flying');
     let last = 0;
     tour.start((s, t) => {
       const dt = t - last;
       last = t;
+      if (trip && t < trip.seconds) {
+        trip.pose(s, t);
+        return;
+      }
       const input = f.input || {x: 0, y: 0, throttle: 0};
       if (dt > 2) {
         f.interruptions = (f.interruptions || 0) + 1;
@@ -398,6 +426,7 @@ export function france(state, tour, aircraft, manual, show) {
     });
   $('report18').onclick = run(() => report(active()));
   return {
+    travel: (zone) => run(() => launch(zone))(),
     stop() {
       generation++;
       active()?.stream.dispose();

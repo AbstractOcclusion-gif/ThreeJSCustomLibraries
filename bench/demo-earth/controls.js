@@ -1,5 +1,6 @@
 import {pilotHome} from './inland/pilot.js';
 import {here} from './inland/tour.js';
+import {travelPanel} from './france/travel.js';
 import {excursion} from './flight/regions.js';
 import {vermeille, duration, inspection, border, borderDuration} from './flight/vermeille.js';
 import {stormPanel} from './storm/panel.js';
@@ -58,9 +59,11 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     panel = id === panel ? '' : id;
     $('panel').hidden = !panel;
     $('panel').scrollTop = 0;
+    if (panel === 'travelPane') travel.refresh();
     for (const [button, pane, name] of [
       ['weatherBtn', 'weatherPane', '21 JUN 2020 · UTC'],
       ['clock', 'timePane', 'UTC CLOCK'],
+      ['travel', 'travelPane', 'FAST TRAVEL'],
       ['views', 'viewPane', 'VIEWS'],
       ['settings', 'setupPane', 'SETTINGS'],
     ]) {
@@ -72,6 +75,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
   for (const [id, pane] of [
     ['weatherBtn', 'weatherPane'],
     ['clock', 'timePane'],
+    ['travel', 'travelPane'],
     ['views', 'viewPane'],
     ['settings', 'setupPane'],
   ])
@@ -601,6 +605,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     june,
     currentUTC: () => utc,
   });
+  const travel = travelPanel(canvas, state, show, home.deck.travel);
   function update(dt) {
     home.update(dt);
     if ($('run').checked) dawnEnd = 0;
@@ -681,7 +686,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
     $('stats').textContent =
-      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E32') +
+      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E33') +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =

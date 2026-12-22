@@ -7,7 +7,8 @@ import {direction, eastAt, northAt} from '../navigation.js';
 import {frame} from '../inland/field.js';
 import {RAD, xy, GRID, SIDE, id, clamp} from './grid.js';
 const earth = 6371000,
-  REBASE = 2000;
+  REBASE = 2000,
+  WAITING = 0.1; // of the way back up, low enough to see the first tiles arrive
 
 const geo = (n) => [Math.asin(n.z) / RAD, Math.atan2(n.y, n.x) / RAD];
 function basis(up) {
@@ -53,7 +54,7 @@ export function envelope(stream, lat, lon, radius) {
     let complete = true,
       high = -Infinity;
     for (let j = b; j <= d; j++)
-      for (let i = a; i <= c; ) {
+      for (let i = a; i <= c;) {
         const px = Math.floor(i / n),
           py = Math.floor(j / n),
           p = stream.pages.get(id(z, px, py));
@@ -210,26 +211,33 @@ export class Journey extends Leg {
     this.alt = this.cruise ? limits.cruise : Math.max(target, this.ground + this.clearance);
     return true;
   }
+  begin(current) {
+    if (this.started) return true;
+    const s = this.stream,
+      rootReady = !s.point || s.point(this.lat, this.lon, 12)[0]?.dem;
+    if (!this.high && (!current || !rootReady)) return false;
+    this.started = true;
+    this.ground = current?.h ?? NaN;
+    this.sim.pos.y = this.high ? 6100 : Math.max(this.ground + this.clearance, this.ground + 150);
+    this.launchAt = performance.now();
+    return true;
+  }
   advance(dt, stick) {
     const s = this.stream,
       p = this.sim.pos;
     if (this.orbitTarget || this.orbit > 0) {
       this.orbit = clamp(this.orbit + (this.orbitTarget ? 1 : -1) * dt * 0.18, 0, 1);
+      // Arriving by fast travel: stay above until the ground below is known.
+      if (this.apex && !this.begin(s.sample(this.lat, this.lon))) this.orbit = Math.max(this.orbit, WAITING);
       return;
     }
     const current = s.sample(this.lat, this.lon);
     this.ground = current?.h ?? NaN;
     this.level = current?.z || 0;
     this.live = current?.p.origins.dem;
-    if (!this.started) {
-      const rootReady = !s.point || s.point(this.lat, this.lon, 12)[0]?.dem;
-      if (!this.high && (!current || !rootReady)) {
-        this.holds += dt;
-        return;
-      }
-      this.started = true;
-      p.y = this.high ? 6100 : Math.max(this.ground + this.clearance, this.ground + 150);
-      this.launchAt = performance.now();
+    if (!this.begin(current)) {
+      this.holds += dt;
+      return;
     }
     if (Math.abs(stick.x) + Math.abs(stick.y) > 0.03) {
       this.auto = false;

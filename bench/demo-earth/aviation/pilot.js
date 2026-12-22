@@ -134,6 +134,7 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
   };
   return {
     close,
+    travel: national.travel,
     steer(x, y, throttle) {
       if (s.plane?.stream) s.plane.input = stick;
       stick.x = x;

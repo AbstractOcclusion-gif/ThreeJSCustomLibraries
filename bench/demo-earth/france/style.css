@@ -423,3 +423,31 @@ body.flying #attribution {
     margin-top: 2px;
   }
 }
+
+#zoneList .grid button {
+  flex-direction: column;
+  gap: 2px;
+  min-height: 48px;
+  border-radius: 12px;
+  text-align: center;
+}
+#zoneList .grid small {
+  margin: 0;
+  font: 11px system-ui;
+  color: #88dbc7;
+}
+#flyHere {
+  position: fixed;
+  z-index: 5;
+  left: 50%;
+  bottom: max(118px, 22%);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: #9eead6;
+  color: #0c2930;
+  border-color: #b2fff7;
+}
+.clean #flyHere,
+body:has(#flyHere:not([hidden])) #launchHome {
+  display: none;
+}
