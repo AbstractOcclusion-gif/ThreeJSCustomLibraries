@@ -11,6 +11,20 @@ function describe(v) {
   if (speed < 0.005) return 'Calm';
   return speed.toFixed(2) + ' m/s ' + compass[(Math.round((Math.atan2(...v) * 4) / Math.PI) + 8) % 8];
 }
+function why(c) {
+  return (
+    c.name +
+    '\n' +
+    (c.sea ? 'Sea' : 'Land') +
+    ' · wind ' +
+    c.wind.toFixed(0) +
+    ' m/s · shear ' +
+    c.shear.toFixed(0) +
+    ' m/s · rain ' +
+    c.rain.toFixed(1) +
+    ' mm/h'
+  );
+}
 function probe(s, atlas, elapsed) {
   const p = s.up,
     l = s.flow,
@@ -33,6 +47,7 @@ function probe(s, atlas, elapsed) {
       msl +
       ' · ' +
       f +
+      (s.formations?.name === 'weather' ? '\n' + why(atlas.explain(p)) : '') +
       '\nLow / mid / ice   ' +
       sky.map((x) => Math.round(x * 100) + '%').join('  ') +
       '\n' +

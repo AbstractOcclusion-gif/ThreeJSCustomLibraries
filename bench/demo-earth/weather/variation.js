@@ -23,6 +23,16 @@ vec2 windAt(vec3 n,vec2 velocity,float pole){
 const float cellSpan=19.7;
 const float BANK_MEAN=.5;
 const mat2 cellRotation=mat2(.8,.6,-.6,.8);
+// The weather of this place, blended between two archived times.
+vec4 regime=vec4(0.);
+void readRegime(vec3 n){
+ if(!meteo)return;
+ vec3 c=cubeUV(n);
+ vec2 st=(c.xy*47.5+144.)/193.;
+ vec4 a=textureLod(weatherCube,vec3(st,c.z+36.+weatherTime.x*6.),0.);
+ vec4 b=textureLod(weatherCube,vec3(st,c.z+36.+weatherTime.y*6.),0.);
+ regime=(mix(a,b,weatherTime.z)*255.-128.)/127.;
+}
 vec4 regionalCells(vec2 p){
  vec4 gust=textureLod(weatherCube,vec3(p/713.,72.),0.)-.5;
  vec2 q=p;
@@ -36,10 +46,11 @@ vec4 regionalCells(vec2 p){
  vec2 group=mix(banks.rg,banks.ba,smoothstep(-.18,.18,gust.x-.32*gust.y));
  float mass=dot(group,vec2(.52,.63))+.25*gust.z;
  float crown=dot(group,vec2(.35,.68))+.32*gust.w;
- if(formation!=vec4(0.)){
+ if(meteo||formation!=vec4(0.)){
    // Regional banks still vary the amount a little inside the pattern.
-   vec2 form=formationAt(p);
-   mass=mix(BANK_MEAN,mass,.3)+form.x/.93;
+   vec2 form=meteo?regimeAt(p,regime):formationAt(p);
+   float pattern=meteo?min(1.,length(regime.xy)+abs(regime.z)):1.;
+   mass=mix(mass,mix(BANK_MEAN,mass,.3),pattern)+form.x/.93;
    // Reach the same altitude as the tops of the local march.
    float summit=${localBase}+${(localTop - localBase).toFixed(3)}/form.y;
    crown=1.-((lowBand.y-lowBand.x)/max(.15,summit-lowBand.x)-1.)/.87;
@@ -52,7 +63,7 @@ float cellCut(float cover,vec4 cells){
  return clamp(base+.31-.93*cells.z,.255,1.05);
 }
 float crownScale(vec4 cells){
- return grouped?1.+.87*(1.-clamp(cells.w,formation==vec4(0.)?0.:-30.,1.)):1.+.42*(.5-cells.w);
+ return grouped?1.+.87*(1.-clamp(cells.w,!meteo&&formation==vec4(0.)?0.:-30.,1.)):1.+.42*(.5-cells.w);
 }
 float formationRoof(){return ${localBase}+${(localTop - localBase).toFixed(3)}*formationFrame.w;}
 float bankCover(float cover,vec4 cells,float grain){

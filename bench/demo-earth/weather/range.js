@@ -22,6 +22,18 @@ float surfaceCode(float km,float eye){
  float limit=mix(26.,255.,smoothstep(6.5,17.,eye));
  return log2(1.+min(km,limit)*10.)/11.32;
 }
+const float DECK=1.7;
+// Seen from high up, the march thins out long before the limb, so the far
+// deck fades there. Rays that pass above the base keep the value of the
+// tangent ray: a different one would draw a line along the horizon.
+float farDeck(vec3 ray,vec3 up,float eye){
+ float high=smoothstep(8.,14.7,eye);
+ if(high<=0.)return 1.;
+ float b=dot(up,ray)*(6371.+eye);
+ float c=(eye-DECK)*(12742.+eye+DECK);
+ float reach=b<0.&&b*b>c?c/(-b+sqrt(b*b-c)):sqrt(c);
+ return mix(1.,1.-smoothstep(44.,200.,reach),high);
+}
 vec4 gatherWeather(sampler2D image,vec2 uv,float z,bool previous){
  ivec2 size=textureSize(image,0);
  vec2 p=uv*vec2(size)-.5;

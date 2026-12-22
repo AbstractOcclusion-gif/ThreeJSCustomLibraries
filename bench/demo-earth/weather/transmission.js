@@ -66,6 +66,7 @@ float surfaceExtinction(vec3 n,float elevation,float mu,float r,float lod,vec2 s
       float low=0.;
       if(lod<6.7){
         float pole=sign(receiver.z+.000001);
+        readRegime(receiver);
         vec4 region=regionalCells(plane(receiver,pole)-windAt(receiver,speed,pole)*clockSeconds*.001);
         float column=textureLod(localCover,region.xy+.5,max(.8,lod)).r;
         low=grouped?bankCover(lowAmount,region,column):column*smoothstep(.04,.40,lowAmount);

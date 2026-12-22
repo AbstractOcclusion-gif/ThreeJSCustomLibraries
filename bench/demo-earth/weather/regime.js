@@ -1,0 +1,79 @@
+import {MathUtils, Vector2, Vector3} from 'three';
+import {cube} from '../terrain/projection.js';
+import {eastAt, northAt} from '../navigation.js';
+import {chartVector} from './formations.js';
+
+// Which arrangement of low cloud the archived weather favours. ERA5 cells are
+// about 50 km across here, far wider than a street, so the data sets the
+// conditions and formations.js supplies the pattern inside them.
+const {smoothstep, clamp} = MathUtils;
+const between = (x, a, b, c, d) => smoothstep(x, a, b) * (1 - smoothstep(x, c, d));
+
+// Rolls need wind and some shear, cells form over the sea with little shear.
+// Rain opens closed cells. Temperature and humidity are not in the archive
+// yet, so cloud base and storm growth cannot be decided here.
+export const RULES = Object.freeze({
+  streetWind: [5, 8, 17, 23], // m/s, mean of 10 m and 850 hPa
+  streetShear: [1.5, 3.5], // m/s between them
+  streetCover: [0.05, 0.15, 0.6, 0.8],
+  cellShear: [5, 10], // m/s, above which cells are torn into rows
+  closedCover: [0.55, 0.75],
+  openCover: [0.12, 0.25, 0.8, 0.95],
+  drizzle: [0.03, 0.15], // mm/h
+  frontRain: [0.4, 1.5], // mm/h, deep cloud without either pattern
+  sheetCover: [0.8, 0.97],
+});
+
+// Cover 0–1, rain in mm/h, winds in m/s as [east, north].
+export function classify({low, rain, surface, aloft, sea}) {
+  const r = RULES;
+  const mean = [0.5 * (surface[0] + aloft[0]), 0.5 * (surface[1] + aloft[1])],
+    wind = Math.hypot(...mean),
+    shear = Math.hypot(aloft[0] - surface[0], aloft[1] - surface[1]);
+  const front = smoothstep(rain, ...r.frontRain),
+    calm = (1 - smoothstep(shear, ...r.cellShear)) * (sea ? 1 : 0),
+    wet = smoothstep(rain, ...r.drizzle);
+  const closed = smoothstep(low, ...r.closedCover) * calm * (1 - wet) * (1 - front);
+  const open = between(low, ...r.openCover) * calm * wet * (1 - front);
+  const streets =
+    between(wind, ...r.streetWind) *
+    smoothstep(shear, ...r.streetShear) *
+    between(low, ...r.streetCover) *
+    (1 - front) *
+    (1 - Math.max(closed, open));
+  // A full, dry deck is shallow. Rain needs depth.
+  const flat = Math.max(closed, smoothstep(low, ...r.sheetCover)) * (1 - Math.max(wet, front));
+  return {streets, cells: closed - open, flat, front, wind, shear, mean};
+}
+
+export function nameRegime(c) {
+  if (c.front > 0.5) return 'Rain band';
+  if (c.cells > 0.35) return 'Closed cells';
+  if (c.cells < -0.35) return 'Open cells';
+  if (c.streets > 0.35) return 'Cloud streets';
+  if (c.flat > 0.5) return 'Low deck';
+  return 'Scattered cumulus';
+}
+
+// Four signed bytes per cell. The street axis is stored as a doubled angle
+// scaled by its weight: opposite winds give the same street, and neighbouring
+// cells interpolate without a jump.
+export function encodeRegime(c, up) {
+  const v = eastAt(up).multiplyScalar(c.mean[0]).addScaledVector(northAt(up), c.mean[1]);
+  const heading = chartVector(up, v, new Vector2()),
+    angle = 2 * Math.atan2(heading.y, heading.x);
+  return [c.streets * Math.cos(angle), c.streets * Math.sin(angle), c.cells, c.flat].map((x) =>
+    Math.round(128 + 127 * clamp(x, -1, 1)),
+  );
+}
+
+export function bakeRegimes(size, slots, read, write) {
+  const p = new Vector3();
+  for (let slot = 0; slot < slots; slot++)
+    for (let face = 0; face < 6; face++)
+      for (let j = 0; j < size; j++)
+        for (let i = 0; i < size; i++) {
+          cube(p, face, (2 * i) / (size - 1) - 1, (2 * j) / (size - 1) - 1).normalize();
+          write(slot, face, i, j, encodeRegime(classify(read(p, slot)), p));
+        }
+}

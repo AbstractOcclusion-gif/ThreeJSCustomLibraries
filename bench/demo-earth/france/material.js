@@ -1,6 +1,8 @@
 import {AIR, airGLSL} from '../weather/sun-columns.js';
 import {localWeight} from '../weather/flyby-field.js';
 import {layers17} from '../weather/flyby-compose.js';
+import {regionalGLSL} from '../planet-shader.js';
+import {surveyGLSL} from '../survey/shader.js';
 import {scattering} from '../atmosphere.js';
 import {gradeShader} from '../../../src/camera/grade-shader.js';
 import {valleyHaze} from '../inland/mist.js';
@@ -18,6 +20,11 @@ bool insideGrid(vec2 cell,int bits){
  if(any(lessThan(ij,ivec2(0)))||any(greaterThan(ij,ivec2(2))))return false;
  return (bits&(1<<(ij.x+3*ij.y)))!=0;
 }
+bool liveTile(vec2 q){
+ return insideGrid(franceXY+q,franceBits)||
+        insideGrid(midXY+q*.25,midBits)||
+        insideGrid(farXY+q*.0625,farBits);
+}
 bool underFrance(vec3 rel){
  if((franceBits|midBits|farBits)==0||length(rel)>480.)return false;
  vec2 p=vec2(dot(rel,franceEast),dot(rel,franceSouth));
@@ -33,11 +40,19 @@ bool underFrance(vec3 rel){
    q=vec2(atan(p.x,c*h+vertical.z*p.y),atanh(vertical.z)-atanh(n.z));
  }
  q*=4096./6.28318530718;
- return insideGrid(franceXY+q,franceBits)||
-        insideGrid(midXY+q*.25,midBits)||
-        insideGrid(farXY+q*.0625,farBits);
+ // Keep a narrow strip of globe under the open edges only: two meshes of
+ // different resolution never share a border exactly.
+ const float LAP=.02;
+ return liveTile(q+vec2(LAP,LAP))&&liveTile(q+vec2(-LAP,LAP))&&
+        liveTile(q+vec2(LAP,-LAP))&&liveTile(q-vec2(LAP,LAP));
 }`;
 const shared = `
+// Ease a tile out where the one next door cannot continue it.
+const float EASE=.12;
+float inside(vec2 q,vec4 open){
+ vec4 w=mix(smoothstep(0.,EASE,vec4(q.x,1.-q.x,q.y,1.-q.y)),vec4(1.),open);
+ return w.x*w.y*w.z*w.w;
+}
 varying vec3 relativePosition,world,norm;
 varying vec2 tile;
 `;
@@ -46,9 +61,11 @@ export const vertex =
   `
 attribute float metres,initialHeight;
 uniform float morph;
+// How far the ground next door has risen to its own heights.
+uniform vec4 joined;
 uniform vec3 tileUp;
 void main(){
- float rise=(initialHeight-metres)*(1.-morph);
+ float rise=(initialHeight-metres)*(1.-morph*inside(uv,joined));
  world=vec3(position.x,metres+rise,position.z);
  relativePosition=(modelMatrix*vec4(position,1.)).xyz+tileUp*(rise*.001);
  norm=normal;
@@ -76,6 +93,9 @@ export const fragment =
   shared +
   `
 uniform float heightKm,cloudAmount,fade,hasParent,photoSize,parentSize,baseHeight;
+// West, east, north, south: how far the photograph next door has faded in.
+uniform vec4 edges,parentEdges;
+uniform sampler2D weather;
 uniform vec3 sun,vertical,localSun,offsetUV;
 uniform vec2 puffSize,viewport;
 ${cellUniforms}
@@ -102,16 +122,49 @@ float sunInAir(vec3 p,float h){return 1.;}
 ` +
   `
 vec2 insetUV(vec2 q,float size){return size==256.?q:(q*(size-2.)+1.)/size;}
+uniform sampler2D continent,pyr;
+uniform vec4 ready;
+${surveyGLSL('continent')}
+${regionalGLSL}
+// Light the borrowed globe colour exactly as the globe beside this tile.
+vec3 globeSurface(vec2 uv,float d,float mu,float cosine,float shade){
+ vec3 c=texture2D(globe,uv).rgb;
+ float ocean=1.-smoothstep(.18,.75,texture2D(weather,uv).g);
+ regions(c,ocean,uv,d);
+ vec3 n=normalize(vertical*(radius+heightKm)+relativePosition);
+ if(packMix>0.&&dot(n,packUp)>.9998){
+   vec2 q=packCoords(n);
+   float w=packWeight(q);
+   if(w>0.){
+     vec4 pack=packColour(q,max(length(dFdx(q)),length(dFdy(q)))*packRect.z);
+     float wet=smoothstep(28.,36.,pack.a*255.);
+     c=mix(c,pack.rgb*.92,w*(1.-wet));
+     ocean=mix(ocean,wet,w);
+   }
+ }
+ vec3 base=c*c*mix(vec3(1.),vec3(.055,.235,.47),ocean);
+ float level=max(0.,localSun.y);
+ float relief=clamp((.24+cosine)/(.24+level),.31,1.9);
+ relief=mix(1.,relief,smoothstep(-.02,.16,level)*(1.-ocean));
+ vec3 ambient=vec3(.005,.012,.034)+vec3(.115,.16,.22)*smoothstep(-.13,.14,mu);
+ return base*(ambient+1.85*pow(level,.65)*relief*shade*toSun(0.,mu));
+}
 vec3 ground(){
 ${cellClip}
  float d=length(relativePosition),mu=dot(sun,vertical);
  vec3 n=normalize(norm);
- vec3 c=texture2D(globe,atlasUV.xy+tile*atlasUV.zw).rgb;
- if(hasParent>0.)c=texture2D(parentPhoto,insetUV(offsetUV.xy+tile*offsetUV.z,parentSize)).rgb;
+ vec3 c=vec3(0.);
+ float photo=0.;
+ if(hasParent>0.){
+   vec2 q=offsetUV.xy+tile*offsetUV.z;
+   c=texture2D(parentPhoto,insetUV(q,parentSize)).rgb;
+   photo=hasParent*inside(q,parentEdges);
+ }
  if(photoSize>0.){
- vec2 edge=min(tile,1.-tile);
- float transition=mix(1.,smoothstep(.0,.045,min(edge.x,edge.y)),hasParent);
- c=mix(c,texture2D(ortho,insetUV(tile,photoSize)).rgb,fade*transition);
+   float own=fade*inside(tile,edges);
+   float all=own+photo*(1.-own);
+   c=mix(c,texture2D(ortho,insetUV(tile,photoSize)).rgb,own/max(.0001,all));
+   photo=all;
  }
  c=clamp((c-vec3(.053,.065,.09))*1.19+vec3(.029,.039,.017),.037,.98);
  float shade=1.;
@@ -121,7 +174,9 @@ ${cellClip}
  shade=mix(1.,.19+.81*opening,weight);
  }
  vec3 air=airPoint(world,relativePosition);
- vec3 rgb=valleySurface(c,mu,max(0.,dot(localSun,n)),shade,rainAt(air.x));
+ float cosine=max(0.,dot(localSun,n));
+ vec3 rgb=valleySurface(c,mu,cosine,shade,rainAt(air.x));
+ if(photo<1.)rgb=mix(globeSurface(atlasUV.xy+tile*atlasUV.zw,d,mu,cosine,shade),rgb,photo);
  vec3 dir=relativePosition/max(.0001,d);
  if(d>2.)rgb=mix(rgb,scatter(vertical*(radius+heightKm),dir,0.,d,true,rgb),smoothstep(2.,9.,d));
  rgb=mix(rgb,valleyAir(rgb,air,d,mu),1.-smoothstep(6.,14.,heightKm));
@@ -130,7 +185,7 @@ ${cellClip}
  vec4 local17=vec4(0.,0.,0.,1.),puff;
  if(fly17)layers17(uv,surfaceCode(d,heightKm),puff,local17);
  else puff=clipWeather?resolveWeather(puffImage,uv,d,heightKm):texture2D(puffImage,uv);
- float front=clipWeather?1.:valleyMode>0.&&heightKm<lowBand.y?inFront(puff,d):puff.a;
+ float front=clipWeather?farDeck(relativePosition/max(.0001,d),vertical,heightKm):valleyMode>0.&&heightKm<lowBand.y?inFront(puff,d):puff.a;
  vec3 cloud=vec3(.012,.017,.024)+smoothstep(-.05,.24,mu)*(vec3(.04,.081,.14)+vec3(1.,.91,.78)*puff.r/max(.001,puff.g)*1.36);
  if(front*puff.g>.001){
    if(clipWeather){

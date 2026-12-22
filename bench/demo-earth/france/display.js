@@ -40,7 +40,10 @@ function surface(p, fallback, ancestor) {
       position.setXYZ(k, r * c * Math.sin(theta), r * (s * sa + b * ca) - earth, r * (b * sa - s * ca));
       metres.setX(k, height);
       const parent = ancestor?.dem ? at(ancestor.dem, ((p.x % 4) + u) / 4, ((p.y % 4) + v) / 4) : NaN;
-      initial.setX(k, Number.isFinite(parent) ? parent : height);
+      initial.setX(
+        k,
+        Number.isFinite(parent) ? parent : fallback(direction(lat, p.lon + ((u - 0.5) * dl) / RAD)),
+      );
       uv.setXY(k, u, v);
       const left = ix ? a - 1 : a,
         right = ix < GRID ? a + 1 : a,
@@ -87,6 +90,9 @@ function make(p, scene, common, fallback, ancestor) {
     parentSize: {value: 1},
     hasParent: {value: 0},
     fade: {value: 0},
+    edges: {value: new T.Vector4()},
+    joined: {value: new T.Vector4()},
+    parentEdges: {value: new T.Vector4()},
     childrenMask: {value: 0},
     grandMask: {value: 0},
     grandOrigin: {value: new T.Vector2()},
@@ -151,6 +157,24 @@ function make(p, scene, common, fallback, ancestor) {
     p.release = null;
   };
   return view;
+}
+// West, east, north, south.
+const SIDES = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [0, 1],
+];
+// The closest settled photograph above a tile, else the closest still arriving.
+function photographed(pages, p) {
+  let arriving = null;
+  for (let z = p.z - 2, x = p.x >> 2, y = p.y >> 2; z >= 8; z -= 2, x >>= 2, y >>= 2) {
+    const above = pages.get(id(z, x, y));
+    if (!above?.texture || !above.view) continue;
+    if (above.view.uniforms.fade.value === 1) return above;
+    arriving ??= above;
+  }
+  return arriving;
 }
 export function liveView(scene, u, renderer, fallback) {
   const shared = {
@@ -267,6 +291,15 @@ export function liveView(scene, u, renderer, fallback) {
       }
       bytes += view.bytes + (p.texture ? (p.rgb.image.width ** 2 * 16) / 3 : 0);
     }
+    // How far the photograph and the ground across each side have arrived.
+    for (const p of pages.values()) {
+      if (!p.view?.land) continue;
+      SIDES.forEach(([dx, dy], i) => {
+        const next = pages.get(id(p.z, p.x + dx, p.y + dy))?.view;
+        p.view.uniforms.edges.value.setComponent(i, next?.land ? next.uniforms.fade.value : 0);
+        p.view.uniforms.joined.value.setComponent(i, next?.land ? next.uniforms.morph.value : 0);
+      });
+    }
     // Recompute coverage from drawable cells only. A late image inherits parent colour.
     for (const p of pages.values()) {
       if (!p.view?.land) continue;
@@ -285,11 +318,12 @@ export function liveView(scene, u, renderer, fallback) {
       m.parentPhoto.value = null;
       if (parent?.view) {
         parent.view.uniforms.childrenMask.value |= 1 << ((p.x % 4) + 4 * (p.y % 4));
-        const ancestor = parent.texture ? parent : p.z === 16 ? root : null;
-        if (ancestor?.texture) {
+        const ancestor = photographed(pages, p);
+        if (ancestor) {
           const scale = 2 ** (p.z - ancestor.z);
           m.parentPhoto.value = ancestor.texture;
-          m.hasParent.value = 1;
+          m.hasParent.value = ancestor.view.uniforms.fade.value;
+          m.parentEdges.value.copy(ancestor.view.uniforms.edges.value);
           m.parentSize.value = ancestor.rgb.image.width;
           m.offsetUV.value.set((p.x % scale) / scale, (p.y % scale) / scale, 1 / scale);
         }

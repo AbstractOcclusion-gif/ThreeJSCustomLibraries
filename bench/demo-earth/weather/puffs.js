@@ -516,6 +516,7 @@ export function puffPass(uniforms, shore) {
         unified,
         s.cloudReplay,
         ...(uniforms.formation?.value ?? []),
+        uniforms.meteo?.value,
         pipeline,
         steady.value,
         detailed.value,

@@ -173,6 +173,7 @@ export function sunColumns(uniforms, camera, source) {
         ...uniforms.sun.value.toArray().map((x) => Math.round(x * 1800)),
         uniforms.grouped.value,
         ...(uniforms.formation?.value ?? []),
+        uniforms.meteo?.value,
         uniforms.homeCover?.value,
         Math.floor(uniforms.weatherTime.value.w / 2),
         Math.floor(uniforms.clockSeconds.value * 5),

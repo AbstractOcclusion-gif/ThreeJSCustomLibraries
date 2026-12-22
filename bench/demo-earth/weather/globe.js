@@ -44,6 +44,7 @@ vec4 cloudDetail(vec3 n,float pole,float lod,vec2 velocity,float cover){
  if(grouped)p-=windAt(n,velocity,pole)*clockSeconds*.001;
  if(!grouped&&pole<0.)p=mat2(.8,.6,-.6,.8)*p+vec2(389.,671.);
  vec4 a=fieldNoise(p/2320.);
+ readRegime(n);
  vec4 region=regionalCells(p);
  vec4 b=fieldNoise(mat2(.6,-.8,.8,.6)*p/397.+(grouped?.29:.068)*a.rg);
  float mixNoise=dot(a.rgb,vec3(.27,.19,.12))+dot(b.rgb,vec3(.26,.26,.23))-.66;
@@ -78,7 +79,7 @@ vec3 skyColumn(vec3 ground,vec3 ray,float b,float h){
  float path=h*(2.*radius+h)/(sqrt(b*b+h*(2.*radius+h))+b);
  return normalize(ground*radius-ray*path);
 }
-const vec3 columnKm=vec3(1.7,(midBand.x+midBand.y)*.5,(iceBand.x+iceBand.y)*.5);
+const vec3 columnKm=vec3(DECK,(midBand.x+midBand.y)*.5,(iceBand.x+iceBand.y)*.5);
 vec3 forecast(vec3 ground,vec3 ray,float b,vec3 p,out vec2 speed){
  vec4 flow=mix(flowAt(p,weatherTime.x,0.),flowAt(p,weatherTime.y,0.),weatherTime.z)*.5;
  speed=flow.xy;
@@ -137,11 +138,7 @@ vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
  vec3 tint=vec3(.009,.014,.025)+sunlit*vec3(.035,.075,.132)+beam*radiance*vec3(1.25,1.34,1.47);
  bool valleyDepth=!clipWeather&&homeCover>=0.&&heightKm<lowBand.y;
  float visible=valleyDepth?inFront(p,surfaceKm):p.a;
- if(unified22&&clipWeather&&heightKm>columnKm.x){
-   float b=dot(vertical,ray)*(radius+heightKm);
-   float c=(heightKm-columnKm.x)*(2.*radius+heightKm+columnKm.x);
-   if(b<0.&&b*b>c)visible=1.-smoothstep(44.,200.,c/(-b+sqrt(b*b-c)));
- }
+ if(unified22&&clipWeather)visible=farDeck(ray,vertical,heightKm);
  if(clipWeather){
    tint=cloudAir(tint,ray,surfaceKm,mu);
    tint=mix(tint,vec3(.39,.55,.75)*sunlit,.42*smoothstep(20.,155.,surfaceKm)*smoothstep(4.,15.,heightKm));

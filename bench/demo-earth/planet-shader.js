@@ -15,6 +15,24 @@ export const vertexShader = `
 varying vec2 vUv;
 void main(){vUv=uv; gl_Position=vec4(position.xy,1.,1.);}`;
 
+// Wide regional photographs, also borrowed by a streamed tile without its own.
+export const regionalGLSL = `
+void regional(inout vec3 albedo,inout float ocean,sampler2D source,vec2 p,float weight){
+  vec2 edge=abs(p-.5);
+  float mask=weight*(1.-smoothstep(.31,.495,max(edge.x,edge.y)));
+  if(mask>0.){
+    vec3 photo=texture2D(source,p).rgb;
+    float sea=smoothstep(.02,.115,photo.b-photo.r);
+    photo=mix(photo*1.27,vec3(.11,.251,.48),sea);
+    albedo=mix(albedo,photo,mask);
+    ocean=mix(ocean,sea,mask);
+  }
+}
+void regions(inout vec3 albedo,inout float ocean,vec2 uv,float distanceKm){
+  if(ready.x>0. && packMix<=0.)regional(albedo,ocean,continent,(uv*vec2(64.,32.)-vec2(31.,7.))/3.,ready.x*(1.-smoothstep(1400.,3700.,distanceKm)));
+  if(ready.y>0.)regional(albedo,ocean,pyr,(uv*vec2(256.,128.)-vec2(129.,32.))/3.,ready.y*(1.-smoothstep(300.,1050.,distanceKm)));
+}
+`;
 export const planet = `
 ${weatherGLSL}
 uniform sampler2D globe,nightMap,weather,skyStars,galaxy,luna,optics,continent,pyr,regionPhoto,bayPhoto;
@@ -57,18 +75,7 @@ vec3 sky(vec3 d){
 
 ${orbitalClouds}
 ${cubeWeather}
-void regional(inout vec3 albedo,inout float ocean,sampler2D source,vec2 p,float weight){
-  vec2 edge=abs(p-.5);
-  float mask=weight*(1.-smoothstep(.31,.495,max(edge.x,edge.y)));
-  if(mask>0.){
-    vec3 photo=texture2D(source,p).rgb;
-    float sea=smoothstep(.02,.115,photo.b-photo.r);
-    photo=mix(photo*1.27,vec3(.11,.251,.48),sea);
-    albedo=mix(albedo,photo,mask);
-    ocean=mix(ocean,sea,mask);
-  }
-}
-vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
+${regionalGLSL}vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
   vec2 uv=uvOf(n);
   // Avoid selecting the coarsest mip at the longitude discontinuity.
   vec2 dx=dFdx(uv),dy=dFdy(uv);
@@ -80,8 +87,7 @@ vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
   float mu=dot(n,sun);
   float day=smoothstep(-.13,.14,mu);
   float cosine=clamp(dot(n,-ray),0.,1.);
-  if(ready.x>0. && packMix<=0.)regional(albedo,ocean,continent,(uv*vec2(64.,32.)-vec2(31.,7.))/3.,ready.x*(1.-smoothstep(1400.,3700.,distanceKm)));
-  if(ready.y>0.)regional(albedo,ocean,pyr,(uv*vec2(256.,128.)-vec2(129.,32.))/3.,ready.y*(1.-smoothstep(300.,1050.,distanceKm)));
+  regions(albedo,ocean,uv,distanceKm);
   // North-first TerraSketch photographs. Ignore the synthetic ocean apron.
   if(ready.z>0. && dot(n,site)>.99998){
     vec2 p=vec2(dot(n-site,siteEast)*6387900.,-dot(n-site,siteNorth)*6364200.);

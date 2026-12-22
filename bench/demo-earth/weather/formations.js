@@ -123,6 +123,29 @@ export function makeFormations(size, seed = 77) {
 export const formationGLSL = `
 uniform vec4 formation;
 uniform vec4 formationFrame;
+uniform bool meteo;
+// Patterns turned in fixed steps. A continuous angle would swing distant
+// streets around the anchor whenever the wind changes.
+const float HEADINGS=8.;
+vec3 patternAt(vec2 p,float heading){
+ float a=heading*${(Math.PI / 8).toFixed(7)};
+ vec2 axis=vec2(cos(a),sin(a));
+ p-=vec2(${ANCHOR.join(',')});
+ return textureLod(weatherCube,vec3(vec2(dot(p,axis),dot(p,vec2(-axis.y,axis.x)))/${FORMATION_SPAN_KM}.,${FORMATION_LAYER}.),0.).rgb;
+}
+// G comes from regime.js: street axis and weight, cells, flatness.
+vec2 regimeAt(vec2 p,vec4 g){
+ vec3 t=patternAt(p,0.);
+ float streets=length(g.xy),lane=.5;
+ if(streets>.03){
+   float a=atan(g.y,g.x)*.5*HEADINGS/3.14159265;
+   float k=floor(a),blend=smoothstep(.35,.65,a-k);
+   lane=blend<1.?patternAt(p,k).r:0.;
+   if(blend>0.)lane=mix(lane,patternAt(p,k+1.).r,blend);
+ }
+ float shift=streets*(lane-.5)+g.z*(t.g-.5);
+ return vec2(${CONTRAST}*shift,1.+(.9-.6*g.w)*(1.-t.b)*min(1.,streets+abs(g.z)+g.w)+1.1*g.w);
+}
 vec2 formationAt(vec2 p){
  if(formation==vec4(0.))return vec2(0.,1.);
  p-=vec2(${ANCHOR.join(",")});
@@ -136,12 +159,14 @@ vec2 formationAt(vec2 p){
 // two horizontal axes, so that both layers meet the same street or opening.
 export const localFormationGLSL = `
 uniform vec2 chart17,chartEast17,chartSouth17;
+uniform vec4 regimeNear;
 float cut17=0.,top17=1.;
 void place17(vec3 p){
  cut17=cut;top17=1.;
- if(formation==vec4(0.))return;
+ if(!meteo&&formation==vec4(0.))return;
  vec2 offset=(p.xz+uCloudOffset-eye17)*.001;
- vec2 form=formationAt(chart17+chartEast17*offset.x+chartSouth17*offset.y);
+ vec2 q=chart17+chartEast17*offset.x+chartSouth17*offset.y;
+ vec2 form=meteo?regimeAt(q,regimeNear):formationAt(q);
  cut17=cut-form.x*${METRES_PER_RANK}.;
  top17=form.y;
  // Close the field above a flattened top instead of repeating its last slice.
@@ -226,6 +251,7 @@ export function createFormations(data, size, wind) {
     formation: { value: new Vector4(...FORMATIONS.scattered) },
     formationFrame: { value: new Vector4(1, 0, 0, 1) },
   };
+  uniforms.meteo = {value: false};
   const axis = uniforms.formationFrame.value,
     weights = uniforms.formation.value;
   let name = "scattered";
@@ -250,6 +276,13 @@ export function createFormations(data, size, wind) {
       return name;
     },
     choose(next, up) {
+      uniforms.meteo.value = next === 'weather';
+      if (next === 'weather') {
+        weights.fromArray(FORMATIONS.scattered);
+        axis.set(1, 0, 0, 1);
+        name = next;
+        return;
+      }
       if (!Object.hasOwn(FORMATIONS, next))
         throw Error("Unknown cloud formation: " + next);
       const [east, north] = wind(up);

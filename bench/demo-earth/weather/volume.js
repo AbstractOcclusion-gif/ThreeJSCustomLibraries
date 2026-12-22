@@ -16,6 +16,7 @@ vec4 field22(vec3 n,vec2 speed){
  float pole=n.z<0.?-1.:1.;
  vec2 v=windAt(n,speed,pole);
  if(abs(n.z)<.004)v=mix(windAt(n,speed,-1.),windAt(n,speed,1.),smoothstep(-.004,.004,n.z));
+ readRegime(n);
  return regionalCells(plane(n,pole)-v*clockSeconds*.001);
 }
 float mass22(inout vec3 pos,float h,float cut,float t,inout vec4 cell,out vec4 detail){

@@ -1,5 +1,6 @@
 import {BANK_LAYER, makeBanks} from './banks.js';
 import {FORMATION_LAYER, createFormations, makeFormations} from './formations.js';
+import {bakeRegimes, classify, nameRegime} from './regime.js';
 import {DataArrayTexture, RepeatWrapping, LinearFilter, Vector3, Vector4} from 'three';
 import {loadPacked} from '../../demo-flyby/coast.js';
 import coast from '../maps/coast.json' with {type: 'json'};
@@ -38,7 +39,7 @@ export function lookup(data, p, slot, group, channel) {
     dy = y - b;
   const start =
     ((group ? 36 : 0) + 6 * slot + face) * SLAB +
-    4 * ((b + (group === 3 ? S : 0)) * N + a + (group === 2 ? S : 0)) +
+    4 * ((b + (group >= 3 ? S : 0)) * N + a + (group === 2 || group === 4 ? S : 0)) +
     channel;
   const end = start + 4 * N;
   return (data[start] * (1 - dx) + data[start + 4] * dx) * (1 - dy) + (data[end] * (1 - dx) + data[end + 4] * dx) * dy;
@@ -80,6 +81,24 @@ export async function makeJune() {
   data.set(makeBanks(N), BANK_LAYER * SLAB);
   const patterns = makeFormations(N);
   data.set(patterns, FORMATION_LAYER * SLAB);
+  // The archive leaves one quadrant of the wind slices empty. Fill it with
+  // the regime of each cell, so that shaders read it without another texture.
+  const wet = (p, slot) => (lookup(data, p, slot, 0, 3) / 75) ** 2;
+  const windOf = (p, slot, group, channel, scale) => [
+    (lookup(data, p, slot, group, channel) - 128) / scale,
+    (lookup(data, p, slot, group, channel + 1) - 128) / scale,
+  ];
+  const degrees = 180 / Math.PI;
+  const conditions = (p, slot) => ({
+    low: lookup(data, p, slot, 0, 0) / 255,
+    rain: wet(p, slot),
+    surface: windOf(p, slot, 2, 2, 3),
+    aloft: windOf(p, slot, 1, 0, 2),
+    sea: oceanAt(gulf, ocean, Math.atan2(p.y, p.x) * degrees, Math.asin(p.z) * degrees, HOURS[slot]) !== null,
+  });
+  bakeRegimes(S, HOURS.length, conditions, (slot, face, i, j, bytes) =>
+    data.set(bytes, (36 + 6 * slot + face) * SLAB + 4 * ((j + S) * N + i + S)),
+  );
   const texture = new DataArrayTexture(data, N, N, FORMATION_LAYER + 1);
   // The final three slices are periodic. Measured faces stay inside their edge texel centres.
   texture.wrapS = texture.wrapT = RepeatWrapping;
@@ -155,6 +174,23 @@ export async function makeJune() {
     formations,
     update,
     vector,
+    regime: (p) => [0, 1, 2, 3].map((k) => (read(p, 4, k) - 128) / 127),
+    // The same rules in words, for the readout.
+    explain(p) {
+      const [a, b, t] = slots,
+        from = conditions(p, a),
+        to = conditions(p, b),
+        mix = (x, y) => x * (1 - t) + y * t;
+      const c = {
+        low: mix(from.low, to.low),
+        rain: mix(from.rain, to.rain),
+        surface: from.surface.map((x, i) => mix(x, to.surface[i])),
+        aloft: from.aloft.map((x, i) => mix(x, to.aloft[i])),
+        sea: from.sea,
+      };
+      const regime = classify(c);
+      return {...c, ...regime, name: nameRegime(regime)};
+    },
     pressure: (p) => 900 + read(p, 3, 0) / 1.5,
     coverage: (p) => [0, 1, 2].map((k) => read(p, 0, k) / 255),
     dispose() {

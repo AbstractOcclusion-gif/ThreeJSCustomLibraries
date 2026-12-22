@@ -120,6 +120,7 @@ export function flybyBridge(u, shore, vertexShader) {
     cut: uniform(-5.41),
     amount: uniform(0.4),
     flightLight: uniform(new Vector4()),
+    regimeNear: uniform(new Vector4()),
     chart17: uniform(new Vector2()),
     chartEast17: uniform(new Vector2()),
     chartSouth17: uniform(new Vector2()),
@@ -143,6 +144,7 @@ export function flybyBridge(u, shore, vertexShader) {
       weatherCube: u.weatherCube,
       formation: u.formation,
       formationFrame: u.formationFrame,
+      meteo: u.meteo,
       dusk: uniform(0),
       flash: uniform(0),
       front: uniform(new Vector4()),
@@ -212,6 +214,7 @@ export function flybyBridge(u, shore, vertexShader) {
       chartPoint(s.up, common.chart17.value).addScaledVector(chartVector(s.up, a, moved), -time * 0.001);
       chartVector(s.up, frame.east, common.chartEast17.value);
       chartVector(s.up, frame.south, common.chartSouth17.value);
+      if (u.meteo?.value) common.regimeNear.value.fromArray(shore.atlas.regime(s.up));
       const cover = u.homeCover.value;
       const amount = s.flybyPass
         ? 0.4
