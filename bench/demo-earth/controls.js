@@ -4,7 +4,15 @@ import {excursion} from './flight/regions.js';
 import {vermeille, duration, inspection, border, borderDuration} from './flight/vermeille.js';
 import {stormPanel} from './storm/panel.js';
 import {descentPhase} from './weather/profile.js';
-import {vistas, cloudRun, orbitToBank, alongShadows, alongSun, positionView} from './flight/atlantic.js';
+import {
+  vistas,
+  cloudCrossing,
+  cloudRun,
+  orbitToBank,
+  alongShadows,
+  alongSun,
+  positionView,
+} from './flight/atlantic.js';
 import {cities, nearby} from './terrain/cities.js';
 import {MathUtils} from 'three';
 import {createTouchControls} from '../kit/touch-controls.js';
@@ -257,6 +265,17 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     $('puffs').checked = true;
     tour.start(alongSun);
   });
+  function crossing(seconds) {
+    $('replay22').click();
+    hold(epoch + (vistas.sunEdge[5] - 9) * HOUR);
+    state.replayOffset = seconds;
+    tour.start((s, t) => cloudCrossing(s, seconds + t), 36 - seconds);
+    $('freeze22').checked = seconds > 0;
+  }
+  press('cross23', () => crossing(0));
+  press('edge23', () => crossing(5));
+  press('core23', () => crossing(18));
+  press('exit23', () => crossing(30));
   press('orbit22', () => {
     $('replay22').click();
     hold(epoch + (vistas.morningLight[5] - 9) * HOUR);
@@ -273,6 +292,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     show();
     june();
     $('puffs').checked = true;
+    state.replayOffset = 0;
     state.restartClouds = true;
     tour.start();
   });
@@ -628,7 +648,10 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     $('time').textContent = iso.slice(11, 19);
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
-    $('stats').textContent = ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E22') + '  /  ' + (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
+    $('stats').textContent =
+      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E23') +
+      '  /  ' +
+      (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =
       canvas.width +
       ' × ' +

@@ -9,7 +9,7 @@ export const cubeWeather =
   `
 ${projectedLight}
 uniform float homeCover;
-uniform bool unified22;
+uniform bool unified22,nearField;
 ${rangeGLSL}
 ${resolveGLSL}
 uniform bool shaftsOn,renderCell;
@@ -27,7 +27,7 @@ ${weatherVariation}
 vec4 puffAt(){
  if(puffSize.x<1.)return vec4(0.);
  vec2 uv=gl_FragCoord.xy/puffSize;
- if(heightKm>=iceBand.y)return texture2D(puffImage,uv);
+ if(nearField||heightKm>=iceBand.y)return texture2D(puffImage,uv);
  vec2 d=(.84*(1.-smoothstep(iceBand.x,iceBand.y,heightKm)))/puffSize;
  return .25*(texture2D(puffImage,uv+d)+texture2D(puffImage,uv-d)
               +texture2D(puffImage,uv+vec2(d.x,-d.y))+texture2D(puffImage,uv+vec2(-d.x,d.y)));

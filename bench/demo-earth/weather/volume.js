@@ -1,3 +1,5 @@
+import {setup23,stride23,interior23} from './near-flight.js';
+
 // Tiers follow flightBudget. Distances are slant range in km, including
 // the clear part of the ray above or below the shell.
 export const steps22 = [34, 36, 38, 42, 46, 52, 64];
@@ -71,6 +73,9 @@ export const march22 = `
  // than the broad orbital filter, especially below a ridge.
  if(valleyDepth)phase*=mix(.17,.61,smoothstep(.55,1.15,heightKm));
  float width=1./float(samples);
+ #ifdef NEAR23
+ ${setup23}
+ #endif
  float solarHeight=dot(vertical,sun);
  float halo=pow(toward,8.);
  float silver=.56*pow(toward,19.);
@@ -80,11 +85,25 @@ export const march22 = `
    // amplify a near miss into a different sampling pattern downrange.
    float u22=float(i+1)*width;
    float boundary=start+reach*mix(u22,u22*u22,curve);
+   #ifdef NEAR23
+   ${stride23}
+   #endif
    float ds=min(end-cursor,boundary-cursor);
    if(ds<=0.)continue;
    if(i==samples-1)ds=end-cursor;
    float dither=mix(phase,.16,smoothstep(9.,19.,start));
-   float t=cursor+ds*(.5+dither*(fract(jitter+.75487767*float(i))-.5));
+   float samplePhase=fract(jitter+.75487767*float(i));
+   #ifdef NEAR23
+   // Rotate the sampling pattern between intervals so that the same
+   // row of pixels doesn't always miss the illuminated side of a fold.
+   vec2 xy23=floor(gl_FragCoord.xy);
+   vec2 spun23=(i%2==0?xy23:vec2(xy23.y,-xy23.x));
+   float scramble=fract(52.9829189*fract(dot(spun23,vec2(.06711056,.00583715))+.38*float(i)));
+   float variation=(1.-smoothstep(.12,1.65,cursor))*smoothstep(.28,.75,historyWeight);
+   dither=mix(dither,.43,1.-smoothstep(.3,1.8,cursor));
+   samplePhase=i==0?.5:mix(scramble,fract(scramble+sequence*.618034),.64*variation);
+   #endif
+   float t=cursor+ds*(.5+dither*(samplePhase-.5));
    cursor+=ds;
    float alt=heightKm+t*mu+dot(tangent,tangent)*t*t/(2.*radius);
    float h=(alt-base)/thickness;
@@ -109,6 +128,9 @@ export const march22 = `
      continue;
    }
    float mass=mass22(pos,h,cut,t,cell,noise)*smoothstep(.02,.23,coverage22);
+   #ifdef NEAR23
+   if(i==0)eyeMass=smoothstep(.03,.61,mass);
+   #endif
    if(mass<.0002)continue;
    float near22=1.-smoothstep(8.,16.,t);
    float beam=1.;
@@ -137,6 +159,9 @@ export const march22 = `
    float veil=(1.-smoothstep(5.,15.,heightKm))*(1.-exp(-.034*max(0.,t-1.)));
    shade=mix(shade,.61,veil);
    float sigma=mix(2.7,4.15,near22)*(1.+near22*dot(noise.xyz,vec3(.15,.16,.12)));
+   #ifdef NEAR23
+   ${interior23}
+   #endif
    float alpha=1.-exp(-mass*ds*sigma*(1.-smoothstep(.77,1.,(t-start)/max(.001,reach))*fadeExit22));
    depth+=trans*alpha*t;
    light+=trans*alpha*shade;

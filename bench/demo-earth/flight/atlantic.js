@@ -54,6 +54,15 @@ export function orbitToBank(s, seconds) {
   s.roll = 0.29 * Math.sin(Math.PI * exit);
 }
 
+// A horizontal transect across the edge of the archived Silver lining bank.
+// Use the transported tangent at the original vantage, in km.
+export function cloudCrossing(s, seconds) {
+  positionView(s, vistas.sunEdge);
+  s.move(0.72 / RADIUS, (0.16 * seconds - 0.38) / RADIUS);
+  s.tilt = MathUtils.degToRad(92 - 7 * MathUtils.smoothstep(seconds, 26, 36));
+  s.roll = 0.12 * Math.sin((seconds * Math.PI) / 18);
+}
+
 export function alongSun(s, time) {
   const f = MathUtils.clamp(time / DURATION, 0, 1);
   const low = 0.57;

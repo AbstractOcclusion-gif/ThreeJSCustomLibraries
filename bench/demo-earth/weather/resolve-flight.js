@@ -1,0 +1,172 @@
+import {
+  HalfFloatType,
+  Mesh,
+  PlaneGeometry,
+  RedFormat,
+  Scene,
+  ShaderMaterial,
+  UnsignedByteType,
+  WebGLRenderTarget,
+} from 'three';
+import {resolveGLSL} from './range.js';
+
+// Transient motion is only needed until resolve. The two retained buffers
+// each contain radiance, opacity, shafts, scene depth and one cloud range.
+export function flightTarget(half) {
+  const target = new WebGLRenderTarget(1, 1, {
+    type: half ? HalfFloatType : UnsignedByteType,
+    count: 2,
+    depthBuffer: false,
+  });
+  target.textures[1].format = RedFormat;
+  return target;
+}
+
+export const metadata23 = `
+#ifdef NEAR23
+layout(location=1) out vec4 meta23;
+float range23(float km){
+ #ifdef PACKED23
+ return log2(1.+km*40.)/14.;
+ #else
+ return km;
+ #endif
+}
+#endif
+`;
+
+export const reproject23 = `
+ float km23=depth/max(1.-trans,.00001);
+ float blend23=valleyDepth&&!clipWeather?fade:1.;
+ float opacity23=opacity*blend23;
+ float code23=clipWeather?surfaceCode(ground,heightKm):
+   (valleyDepth?opacity23*sqrt(km23/64.):fade);
+ gl_FragColor=vec4(light*blend23,opacity23,sunlight,code23);
+ meta23.x=range23(km23);
+ if(historyWeight>0.&&opacity23>.012){
+   float hit23=max(.018,km23);
+   vec3 p23=normalize(vertical*r+ray*hit23);
+   vec3 east23=normalize(vec3(-p23.y,p23.x,.000001));
+   vec2 flow=flow22(p23);
+   vec3 drift23=(flow.x*east23+flow.y*cross(p23,east23))*.001*windDelta;
+   vec3 before23=eyeDelta+ray*hit23-drift23;
+   float z23=dot(before23,oldForward);
+   vec2 uv23=.5+.5*vec2(dot(before23,oldRight),dot(before23,oldTop))/(max(.001,z23)*oldLens);
+   vec2 delta23=(uv23-vUv)*vec2(textureSize(history,0));
+   if(z23>0.&&max(abs(delta23.x),abs(delta23.y))<15.8){
+     meta23.y=range23(length(before23));
+     #ifdef PACKED23
+      meta23.zw=(128.+8.*delta23)/255.;
+     #else
+      meta23.zw=delta23;
+     #endif
+   }
+ }
+`;
+
+const resolve23 = `
+varying vec2 vUv;
+uniform highp sampler2D raw23,motion23,lastRange23,history;
+uniform float historyWeight;
+layout(location=1) out vec4 rangeOut;
+${resolveGLSL}
+void main(){
+ ivec2 at=ivec2(gl_FragCoord.xy), size=textureSize(raw23,0);
+ vec4 now=texelFetch(raw23,at,0);
+ vec4 meta=texelFetch(motion23,at,0);
+ rangeOut=vec4(meta.x,0.,0.,1.);
+ gl_FragColor=now;
+ // Use the same neighbourhood for reconstruction and history bounds.
+ // A depth break excludes a tap even if its colour matches perfectly.
+ if(now.g<.001)return;
+ vec3 filtered=now.rgb*4.;
+ float total=4.;
+ vec3 lo=now.rgb,hi=now.rgb;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+   if(x==0&&y==0)continue;
+   vec4 tap=texelFetch(raw23,clamp(at+ivec2(x,y),ivec2(0),size-1),0);
+   if(!clipWeather||abs(tap.a-now.a)<.018){
+     float weight=float(2-abs(x))*float(2-abs(y));
+     filtered+=weight*tap.rgb;
+     total+=weight;
+     lo=min(lo,tap.rgb);
+     hi=max(hi,tap.rgb);
+   }
+ }
+ // Preserve the texture of distant tops. At the near rim or in a
+ // chaotic patch, smooth more strongly. Never spread across a ridge.
+ #ifdef PACKED23
+ float distanceKm=(exp2(meta.x*14.)-1.)/40.;
+ #else
+ float distanceKm=meta.x;
+ #endif
+ float nearWeight=1.-smoothstep(.5,4.,distanceKm);
+ float roughness=smoothstep(.04,.28,hi.r-lo.r);
+ now.rgb=mix(now.rgb,filtered/total,.48+.24*nearWeight+.19*roughness);
+ gl_FragColor.rgb=now.rgb;
+ if(meta.y<=0.||historyWeight<=0.||now.g<.012)return;
+ vec2 offset=meta.zw;
+ #ifdef PACKED23
+ offset=(offset*255.-128.)/8.;
+ #endif
+ vec2 uv=vUv+offset/vec2(size);
+ if(any(lessThan(uv,vec2(.001)))||any(greaterThan(uv,vec2(.999))))return;
+ float old=texture2D(lastRange23,uv).r;
+ #ifdef PACKED23
+ float valid=1.-smoothstep(.012,.036,abs(old-meta.y));
+ #else
+ float valid=1.-smoothstep(.12,.43,abs(old-meta.y)/max(.15,meta.y));
+ #endif
+ if(valid<=0.)return;
+ vec4 last=clipWeather?gatherWeather(history,uv,now.a,true):vec4(texture2D(history,uv).rgb,1.);
+ // Transmittance alone cannot detect a moving shadow inside an opaque core.
+ float lighting=1.-smoothstep(.085,.38,abs(last.r-now.r));
+ float keep=historyWeight*valid*lighting*last.a*(1.-smoothstep(.09,.36,abs(last.g-now.g)));
+ if(keep<.001)return;
+ vec3 margin=(hi-lo)*.18+.0008;
+ gl_FragColor.rgb=mix(now.rgb,clamp(last.rgb,lo-margin,hi+margin),keep);
+}
+`;
+
+export function flightHistory(uniforms, vertexShader, half) {
+  const raw = new WebGLRenderTarget(1, 1, {
+    count: 2,
+    depthBuffer: false,
+    type: half ? HalfFloatType : UnsignedByteType,
+  });
+  const scene = new Scene();
+  const material = new ShaderMaterial({
+    uniforms: {
+      history: uniforms.history,
+      historyWeight: uniforms.historyWeight,
+      clipWeather: uniforms.clipWeather,
+      raw23: {value: raw.texture},
+      motion23: {value: raw.textures[1]},
+      lastRange23: {value: null},
+    },
+    defines: half ? {} : {PACKED23: 1},
+    vertexShader,
+    fragmentShader: resolve23,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const mesh = new Mesh(new PlaneGeometry(2, 2), material);
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  return {
+    begin(w, h) {
+      raw.setSize(w, h);
+      return raw;
+    },
+    finish(renderer, camera, target, prior) {
+      material.uniforms.lastRange23.value = prior.textures[1];
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+    },
+    dispose() {
+      raw.dispose();
+      mesh.geometry.dispose();
+      material.dispose();
+    },
+  };
+}

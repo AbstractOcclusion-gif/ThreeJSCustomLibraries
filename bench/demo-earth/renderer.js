@@ -183,7 +183,7 @@ export async function makeView(renderer, shore) {
       u.localCover.value = shore.field.columns;
       u.grouped.value = document.getElementById('banks').checked;
       if (state.restartClouds) {
-        u.clockSeconds.value = 0;
+        u.clockSeconds.value = state.replayOffset || 0;
         state.restartClouds = false;
         state.cloudReplay = (state.cloudReplay || 0) + 1;
       }

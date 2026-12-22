@@ -1,6 +1,6 @@
 """Reproduce the short E21.1 opacity check in Chromium with Playwright.
-Usage: python scripts/earth/opacity.py dist/Earth-to-Space-E22.html new
-Use a fresh launch with old, new, history or base (original standalone).
+Usage: python scripts/earth/opacity.py dist/Earth-to-Space-E23.html near
+Use a fresh launch with near, old, new, history or base (original standalone).
 Readback is deliberately confined to this external diagnostic.
 """
 
@@ -44,10 +44,19 @@ gl.drawElements=function(...args){
  orig.apply(this,args)
  if(samples>=13)return
  const prog=gl.getParameter(gl.CURRENT_PROGRAM)
- if(!gl.getUniformLocation(prog,"marchCount")&&!gl.getUniformLocation(prog,"resolveDepth22"))return
- if(gl.getUniformLocation(prog,"marchCount")&&document.getElementById("depthHistory22")?.checked)return
- const [x,y,w,h]=gl.getParameter(gl.VIEWPORT),buf=new Uint8Array(w*h*4)
- gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,buf)
+ const near=document.getElementById('cloud22')?.value==='near'
+ if(near){
+   if(!gl.getUniformLocation(prog,'motion23'))return
+ }else{
+   if(!gl.getUniformLocation(prog,"marchCount")&&!gl.getUniformLocation(prog,"resolveDepth22"))return
+   if(gl.getUniformLocation(prog,"marchCount")&&document.getElementById("depthHistory22")?.checked)return
+ }
+ const [x,y,w,h]=gl.getParameter(gl.VIEWPORT)
+ const fp=near&&gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE)===gl.FLOAT
+ let buf=fp?new Float32Array(w*h*4):new Uint8Array(w*h*4)
+ gl.readPixels(x,y,w,h,gl.RGBA,fp?gl.FLOAT:gl.UNSIGNED_BYTE,buf)
+ if(fp)buf=Uint8ClampedArray.from(buf,x=>x*255)
+ if(gl.getError()!==gl.NO_ERROR){window.readError=true;return}
  if(samples===0)window.dim=[w,h]
  if(samples>=7){
    let count=0,hot=0,thin=0,grad=0
@@ -69,15 +78,15 @@ for leg in ("thore", "jet"):
     for mode in sys.argv[2:] or ["new"]:
         if mode != "base":
             t.evaluate(
-                """mode=>{document.querySelector('#cloud22').value=mode=='old'?'legacy':'unified';let h=document.getElementById("depthHistory22");h.checked=mode=='history';}""",
+                """mode=>{document.querySelector('#cloud22').value=mode=='near'?'near':mode=='old'?'legacy':'unified';let h=document.getElementById("depthHistory22");h.checked=mode=='history';}""",
                 mode,
             )
         # A null time step would hand timing back to the normal frame loop.
         for dt in [1e-8, 0.033]:
             t.evaluate("dt=>startSample(dt)", dt)
-            t.wait_for_function("res.length>=6")
+            t.wait_for_function("res.length>=6 || window.readError")
             assert t.evaluate(
-                "dim[0]===255 && dim[1]===144 && surveyTest.frame.links===0"
+                "!window.readError && (dim[0]===255 && dim[1]===144 || dim[0]===182 && dim[1]===103) && surveyTest.frame.links===0 && res.every(r=>r[1]>0)"
             )
             print(
                 leg,
