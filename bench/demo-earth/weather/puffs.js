@@ -1,0 +1,377 @@
+import {cellShader, planetaryCell} from '../storm/cloud-shader.js';
+import {sunColumns, shaftGLSL, useShafts, lightSteps} from './sun-columns.js';
+import {rangeGLSL} from './range.js';
+import {profileGLSL, bands} from './profile.js';
+import {weatherVariation} from './variation.js';
+import {STORM_CUT} from '../storm/field.js';
+import {
+  Mesh,
+  OrthographicCamera,
+  PlaneGeometry,
+  Scene,
+  ShaderMaterial,
+  Vector2,
+  Vector3,
+  WebGLRenderTarget,
+} from 'three';
+import {weatherGLSL} from '../flight/weather-field.js';
+import {RADIUS} from '../navigation.js';
+import {cubeSampling} from './sampling.js';
+
+// R is integrated radiance, G extinction, B integrated sunlight and A the
+// transition weight. The upper decks remain in the full-size planet pass.
+const fragmentShader = `
+varying vec2 vUv;
+uniform float homeCover;
+uniform vec3 oldForward,oldRight,oldTop,eyeDelta;
+uniform vec2 oldLens;
+uniform float windDelta;
+${rangeGLSL}
+uniform highp sampler3D tower,eddy;
+uniform highp sampler2DArray weatherCube;
+uniform vec3 vertical,forward,topDir,right,sun,site,siteEast,siteNorth;
+uniform vec2 lens,drift;
+uniform vec4 weatherTime,nearCover;
+uniform float heightKm,stormOn,historyWeight,sequence;
+uniform sampler2D history;
+uniform int marchCount;
+const float radius=${RADIUS}.;
+${cubeSampling}
+${weatherGLSL}
+${profileGLSL}
+${weatherVariation}
+${shaftGLSL}
+${cellShader}
+float hash(vec2 p){
+ vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973));
+ v+=dot(v,v.yzx+33.33);
+ return fract((v.x+v.y)*v.z);
+}
+void main(){
+ gl_FragColor=vec4(0.);
+ vec3 ray=normalize(forward+right*(2.*vUv.x-1.)*lens.x+topDir*(2.*vUv.y-1.)*lens.y);
+ float r=radius+heightKm;
+ float mu=dot(vertical,ray);
+ float b=r*mu;
+ float c=heightKm*(2.*radius+heightKm);
+ float disc=b*b-c;
+ float ground=(disc>0.&&b<0.)?c/(-b+sqrt(disc)):1.e5;
+
+ ${planetaryCell}
+ float pole=vertical.z<0.?-1.:1.;
+ vec2 caps=stormOn>.5?stormBand:lowBand;
+ float base=caps.x,ceiling=caps.y;
+ float thickness=ceiling-base;
+ vec2 delta=(heightKm-caps)*(r+radius+caps);
+ vec2 roots=sqrt(max(b*b-delta,vec2(0.)));
+ if(b*b<delta.y || (heightKm>ceiling&&b>0.))return;
+ float start=heightKm>ceiling?delta.y/(-b+roots.y):0.;
+ float end=heightKm>base&&b<0.&&b*b>delta.x?delta.x/(-b+roots.x):-b+roots.y;
+ if(heightKm<base)start=-b+roots.x;
+ // At grazing angles a full shell chord is hundreds of km. Reserve the
+ // fine samples for the first visible cells and limit their reach in haze.
+ float closeRange=1.-smoothstep(6.5,17.,heightKm);
+ end=min(min(end,ground),start+mix(230.,26.,closeRange));
+ if(start>=end)return;
+ float mid=mix(start,end,mix(.56,.23,closeRange));
+ float fade=1.-smoothstep(55.,205.,mid);
+ // Fade through the shared orbital columns across the chart change.
+ fade*=smoothstep(0.,.004,abs(vertical.z));
+ if(fade<=0.)return;
+ vec3 n=normalize(vertical*r+ray*mid);
+ vec3 chart=cubeUV(n);
+ vec2 speed=mix(flowAt(chart,weatherTime.x,0.),flowAt(chart,weatherTime.y,0.),weatherTime.z).xy*.5;
+ float cover=blendCloud(n,speed).x;
+ float range=length(n-site)*radius;
+ float coastal=1.-smoothstep(18.,52.,range);
+ cover=mix(cover,nearCover.x,coastal);
+ if(homeCover>=0.)cover=homeCover;
+ if(stormOn>.5){
+   fade*=1.-smoothstep(6.,17.4,range);
+   cover=.76;
+ }
+ if(homeCover<0.||heightKm>=lowBand.y)gl_FragColor.a=fade;
+ if(cover<.015||fade<.001)return;
+ vec2 offset=windAt(n,speed,pole)*clockSeconds*.001;
+ // The storm is already aligned with the local Flyby field.
+ bool matchBay=stormOn>.5;
+ float threshold=matchBay?${(720 + STORM_CUT) / 1030}:mix(1.05,.51,cover);
+ float span=matchBay?8.96:cellSpan;
+ float solar=dot(n,sun);
+ vec2 ls=windAt(n,vec2(dot(sun,normalize(vec3(-n.y,n.x,.00001))),dot(sun,cross(n,normalize(vec3(-n.y,n.x,.00001))))),pole);
+ if(!matchBay)ls=cellRotation*ls;
+ else ls=vec2(dot(sun,siteEast),-dot(sun,siteNorth));
+ vec3 toLight=vec3(ls/span,solar/thickness);
+ float sunlight=0.;
+ float stride=(end-start)/float(marchCount);
+ float curve=closeRange*.93;
+ bool valleyDepth=homeCover>=0.&&heightKm<lowBand.y&&!matchBay;
+ float jitter=fract(hash(floor(gl_FragCoord.xy))+sequence*.618034);
+ float spread=mix(.89,.46,smoothstep(.12,.50,abs(mu)));
+ if(valleyDepth)spread*=.18;
+ float trans=1.,light=0.,depth=0.;
+ vec3 tangent=ray-mu*vertical;
+ float toward=max(0.,dot(ray,sun));
+ float scatter=.86+.25*pow(toward,6.);
+ float rim=shaftsOn?.92*pow(toward,18.):0.;
+ for(int i=0;i<42;i++){
+  if(i>=marchCount||trans<.025)break;
+  float u=fract(jitter+.75487767*float(i));
+  float f=(float(i)+.5+spread*(u-.5))/float(marchCount);
+  float t=mix(start,end,mix(f,f*f,curve));
+  float ds=stride*mix(1.,2.*f,curve);
+  // Stable radial height close to the camera. Include planetary curvature.
+  float alt=heightKm+t*mu+dot(tangent,tangent)*t*t/(2.*radius);
+  float h=(alt-base)/thickness;
+  if(h<0.||h>1.)continue;
+  vec3 unit=normalize(vertical*r+t*ray);
+  vec2 st;
+  float cut=threshold;
+  if(matchBay){
+    vec2 gp=vec2(dot(unit-site,siteEast)*6387900.,-dot(unit-site,siteNorth)*6364200.)-drift;
+    st=weatherPoint(gp)/8960.;
+  }else{
+    vec4 patchData=regionalCells(plane(unit,pole)-offset);
+    st=patchData.xy;
+    cut=cellCut(cover,patchData);
+    h*=crownScale(patchData);
+    if(h>1.)continue;
+  }
+  vec3 pos=vec3(st+.5,h);
+  vec4 cell=textureLod(tower,pos,0.);
+  if(cell.r<cut-.13)continue;
+  vec4 curl=textureLod(eddy,pos*vec3(9.,9.,2.)+vec3(.11,.37,.09),0.)-.5;
+  pos+=curl.xyz*vec3(.024,.024,.059);
+  cell=textureLod(tower,pos,0.);
+  float d=cell.r-cut+.065*curl.w;
+  float mass=smoothstep(-.032,.094,d)*smoothstep(0.,.05,h)*(1.-smoothstep(.88,1.,h));
+  if(mass<.002)continue;
+  float shadowNear=textureLod(tower,pos+toLight*.44,0.).r;
+  float shadowFar=textureLod(tower,pos+toLight*1.32,0.).r;
+  float sunward=.95*smoothstep(-.06,.10,shadowNear-cut)+1.55*smoothstep(-.06,.11,shadowFar-cut);
+  float beam=exp(-sunward);
+  float shade=.018+.27*cell.g+.078*h+scatter*beam*(1.07+.24*curl.w);
+  // Thin, sun-facing edges brighten most. The background air is
+  // integrated separately, so only fade the in-front part of a tower.
+  shade+=rim*beam*(1.-.84*mass);
+  float veil=(1.-smoothstep(5.,12.,heightKm))*(1.-exp(-.027*max(0.,t-1.)));
+  shade=mix(shade,.58,veil);
+  float alpha=1.-exp(-mass*ds*2.7*(1.-closeRange*smoothstep(14.,26.,t-start)));
+  depth+=trans*alpha*min(t,44.);
+  light+=trans*alpha*shade;
+  trans*=1.-alpha;
+ }
+ float opacity=(1.-trans)*smoothstep(.02,.23,cover);
+ if(shaftsOn){
+   float limit=min(ground,44.);
+   if(trans<.999)limit=mix(limit,depth/(1.-trans),opacity);
+   sunlight=integrateSun(ray,limit,jitter)*smoothstep(.02,.23,cover);
+ }
+ if(valleyDepth){
+   float km=depth/max(1.-trans,.00001);
+   float a=opacity*fade;
+   vec4 now=vec4(light*smoothstep(.02,.23,cover)*fade,a,sunlight,a*sqrt(km/64.));
+   if(historyWeight>.0&&a>.012){
+     vec3 east=normalize(vec3(-n.y,n.x,0.));
+     vec3 wind=(speed.x*east+speed.y*cross(n,east))*.001;
+     vec3 previousRay=eyeDelta+ray*km-wind*windDelta;
+     float z=dot(previousRay,oldForward);
+     vec2 uv=.5+.5*vec2(dot(previousRay,oldRight),dot(previousRay,oldTop))/(max(.001,z)*oldLens);
+     if(z>0.&&all(greaterThan(uv,vec2(.002)))&&all(lessThan(uv,vec2(.998)))){
+       vec4 last=texture2D(history,uv);
+       float error=abs(cloudKm(last)-length(previousRay))/max(.3,km);
+       float accept=(1.-smoothstep(.064,.23,error))*(1.-smoothstep(.09,.4,abs(a-last.g)));
+       now.rgb=mix(now.rgb,last.rgb,accept*historyWeight);
+       now.a=now.g*sqrt(km/64.);
+     }
+   }
+   gl_FragColor=now;
+   return;
+ }
+ gl_FragColor=vec4(light*smoothstep(.02,.23,cover),opacity,sunlight,fade);
+ if(historyWeight>0.)gl_FragColor=mix(gl_FragColor,texture2D(history,vUv),historyWeight);
+}
+`;
+const vertexShader = 'varying vec2 vUv; void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}';
+export function puffPass(uniforms, shore) {
+  let buffer = new WebGLRenderTarget(1, 1, {depthBuffer: false}),
+    prior = buffer.clone();
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const scene = new Scene();
+  const history = {value: null},
+    historyWeight = {value: 0},
+    sequence = {value: 0};
+  let pose = '',
+    frames = 0,
+    previousTime = 0,
+    previousDrift = 0,
+    previousAge = -1;
+  const oldForward = {value: new Vector3()},
+    oldRight = {value: new Vector3()},
+    oldTop = {value: new Vector3()},
+    eyeDelta = {value: new Vector3()},
+    oldLens = {value: new Vector2(1, 1)},
+    windDelta = {value: 0};
+  const eye = new Vector3(),
+    previousEye = new Vector3();
+  let viewKey = '';
+  const marchCount = {value: 24};
+  const material = new ShaderMaterial({
+    vertexShader,
+    fragmentShader,
+    uniforms: {
+      ...uniforms,
+      history,
+      historyWeight,
+      sequence,
+      tower: shore.volume.uniforms.tower,
+      eddy: shore.volume.uniforms.eddy,
+      marchCount,
+      oldForward,
+      oldRight,
+      oldTop,
+      eyeDelta,
+      oldLens,
+      windDelta,
+    },
+    depthTest: false,
+    depthWrite: false,
+  });
+  const columns = sunColumns(material.uniforms, camera);
+  const renderCell = (uniforms.renderCell = {value: false});
+  const projected = (uniforms.projected = {value: false});
+  const castShadows = (uniforms.castShadows = {value: true});
+  const shaftsOn = (uniforms.shaftsOn = {value: false});
+  const airSteps = {value: 8};
+  Object.assign(material.uniforms, {shaftsOn, airSteps, sunColumns: {value: columns.texture}});
+  const quad = new Mesh(new PlaneGeometry(2, 2), material);
+  quad.frustumCulled = false;
+  scene.add(quad);
+  const size = {value: new Vector2()};
+  Object.assign(uniforms, {puffSize: size, puffImage: {value: buffer.texture}});
+  return {
+    draw(renderer, s, w, h, level) {
+      size.value.set(0, 0);
+      s.cloudHistory = 0;
+      renderCell.value = shaftsOn.value = projected.value = false;
+      castShadows.value = document.getElementById('shadows').checked;
+      uniforms.gulf.value = shore.field.region;
+      if (
+        !uniforms.cloudAmount.value ||
+        !uniforms.decks.value.x ||
+        s.km > 205 ||
+        !document.getElementById('puffs').checked
+      ) {
+        pose = '';
+        viewKey = '';
+        return;
+      }
+      renderCell.value = Boolean(shore.field.cell);
+      const beams = document.getElementById('beams').checked;
+      const active = useShafts(
+        beams || castShadows.value,
+        s.km,
+        s.up.dot(uniforms.sun.value),
+        s.up.z,
+        uniforms.stormOn.value,
+      );
+      shaftsOn.value = active && beams;
+      projected.value = active;
+      if (active) {
+        airSteps.value = lightSteps[level];
+        columns.draw(renderer, level);
+        if (projected.value) uniforms.gulf.value = columns.texture;
+      }
+      const scale = [0.59, 0.62, 0.65, 0.69, 0.74, 0.79, 0.87][level];
+      marchCount.value = [25, 26, 28, 30, 32, 36, 41][level];
+      buffer.setSize(Math.ceil(w * scale), Math.ceil(h * scale));
+      // Keep the original stationary path outside the low valley.
+      const valley = uniforms.homeCover?.value >= 0 && s.km < bands.lowBand[1] && !uniforms.stormOn.value;
+      const frameKey = valley
+        ? [w, h, level, s.homeWeather, uniforms.grouped.value, shaftsOn.value].join('/')
+        : '';
+      eye.copy(s.up).multiplyScalar(RADIUS + s.km);
+      eyeDelta.value.subVectors(eye, previousEye);
+      windDelta.value = uniforms.clockSeconds.value - previousDrift;
+      const key = [
+        w,
+        h,
+        level,
+        s.km,
+        ...s.up,
+        ...s.east,
+        s.tilt,
+        s.roll,
+        s.magnification,
+        uniforms.stormOn.value,
+        uniforms.grouped.value,
+        uniforms.homeCover?.value,
+        renderCell.value,
+        shaftsOn.value,
+      ].join('/');
+      // Fast wind can move a cloud across several texels during the history window.
+      const moving = uniforms.clockSeconds.value - previousDrift > 0.25;
+      if (!valley)
+        frames =
+          pose === key && Math.abs(s.weatherUTC - previousTime) < 60000
+            ? Math.min(moving ? 1 : 7, frames + 1)
+            : 0;
+      if (valley) {
+        const valid =
+          viewKey === frameKey &&
+          Math.abs(oldLens.value.y - uniforms.lens.value.y) < 0.03 &&
+          eyeDelta.value.lengthSq() < 0.012 &&
+          oldForward.value.dot(uniforms.forward.value) > 0.99 &&
+          oldTop.value.dot(uniforms.topDir.value) > 0.99 &&
+          Math.abs(s.weatherUTC - previousTime) < 60000 &&
+          Math.abs(windDelta.value) < 0.75;
+        frames = valid ? Math.min(4, frames + 1) : 0;
+      }
+      viewKey = frameKey;
+      const age = shore.field.cell?.age ?? -1;
+      if (Math.abs(age - previousAge) > 0.25) frames = 0;
+      previousAge = age;
+      previousDrift = uniforms.clockSeconds.value;
+      pose = key;
+      previousTime = s.weatherUTC;
+      historyWeight.value = frames / (frames + 1);
+      if (renderCell.value)
+        historyWeight.value = Math.min(historyWeight.value, shore.field.cell.flash > 0.01 ? 0.08 : 0.4);
+      // A moving valley camera already supplies subpixel variation. Avoid a new random phase every frame.
+      sequence.value = frames && !valley ? (sequence.value + 1) % 256 : 0;
+      history.value = prior.texture;
+      const target = renderer.getRenderTarget();
+      renderer.setRenderTarget(buffer);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(target);
+      if (valley) {
+        previousEye.copy(eye);
+        oldForward.value.copy(uniforms.forward.value);
+        oldRight.value.copy(uniforms.right.value);
+        oldTop.value.copy(uniforms.topDir.value);
+        oldLens.value.copy(uniforms.lens.value);
+        s.cloudHistory = historyWeight.value;
+      }
+      uniforms.puffImage.value = buffer.texture;
+      [prior, buffer] = [buffer, prior];
+      size.value.set(w, h);
+    },
+    resetContext() {
+      pose = '';
+      viewKey = '';
+      frames = 0;
+      buffer.dispose();
+      prior.dispose();
+      columns.dispose();
+      material.dispose();
+      quad.geometry.dispose();
+    },
+    dispose() {
+      columns.dispose();
+      material.dispose();
+      quad.geometry.dispose();
+      buffer.dispose();
+      prior.dispose();
+    },
+  };
+}

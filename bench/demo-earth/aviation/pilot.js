@@ -1,0 +1,182 @@
+import {compass} from './compass.js';
+import {france} from '../france/panel.js';
+import {Vector3, Quaternion, MathUtils} from 'three';
+import {Leg} from './leg.js';
+import {setView} from './aircraft.js';
+const $ = (id) => document.getElementById(id);
+export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
+  let ticket = 0,
+    stick = {x: 0, y: 0, throttle: 0};
+  const updateCompass = compass();
+  const national = france(s, tour, planeView, manual, show);
+  function close() {
+    national.stop();
+    ticket++;
+    $('depart').hidden = true;
+    document.body.classList.remove('flying', 'preparing');
+    s.plane = null;
+  }
+  function launch(full, restore = null) {
+    manual();
+    show();
+    const current = ++ticket;
+    $('depart').hidden = false;
+    $('depart').textContent = 'Preparing Cessna…';
+    planeView
+      .load()
+      .then(() => {
+        if (current !== ticket) return;
+        const f =
+          restore ??
+          Object.assign(new Leg(full), {
+            look: 0,
+            lift: 0,
+            cabin: false,
+            rotation: new Quaternion(),
+            offset: new Vector3(),
+            eye: new Vector3(),
+          });
+        const pose = () => setView(s, f, 0);
+        fly(
+          () => {
+            s.plane = f;
+            // The local IGN tiles often arrive before the more distant mountain meshes.
+            // Hold the aircraft while the two terrain layers settle on the same view.
+            let last = 0,
+              frames = 0,
+              ready = false;
+            tour.start((state, t) => {
+              const dt = t - last;
+              last = t;
+              const core = survey.field?.core;
+              if (!core?.horizon) {
+                manual();
+                return;
+              }
+              if (!ready) {
+                const terrain = state.surveyStats.traversal;
+                const settled = terrain?.visible >= 16 && terrain.queue <= 12;
+                if (++frames < 80 && (frames < 4 || !settled)) {
+                  setView(state, f, 0);
+                  return;
+                }
+                ready = true;
+                $('depart').hidden = true;
+                document.body.classList.remove('preparing');
+                document.body.classList.add('flying');
+              }
+              f.advance(dt, stick, core);
+              if (!f.drag) {
+                f.look = MathUtils.damp(f.look, 0, 4.5, dt);
+                f.lift = MathUtils.damp(f.lift, 0, 4.5, dt);
+              }
+              setView(state, f, dt);
+              if (f.arrived && !tour.paused) tour.toggle();
+            }, Infinity);
+          },
+          true,
+          pose,
+        );
+        document.body.classList.add('preparing');
+        $('depart').hidden = false;
+        $('depart').textContent = restore
+          ? 'Rejoining the valley…'
+          : full
+            ? 'Mazamet   →   Lacabarède'
+            : 'Lacabarède   /   East meadow';
+      })
+      .catch((e) => {
+        if (current === ticket) {
+          $('depart').textContent = 'Aircraft unavailable · open Views to retry';
+          console.error(e);
+        }
+      });
+  }
+  $('launchHome').onclick = () => launch(Boolean(survey.destinations.find((e) => e.horizon?.full)));
+  $('flyPlane').onclick = $('launchHome').onclick;
+  $('viewPlane').onclick = () => {
+    const f = s.plane;
+    if (f) {
+      f.cabin = !f.cabin;
+      f.look = f.lift = 0;
+      setView(s, f, 0);
+      s.relocate = true;
+    }
+  };
+  $('flyMode').onclick = () => {
+    const f = s.plane;
+    if (!f) return;
+    if (f.stream) {
+      if (f.auto) f.auto = false;
+      else f.rejoin();
+      return;
+    }
+    if (f.arrived) {
+      launch(!!survey.field?.core?.meta.full);
+      return;
+    }
+    if (
+      f.block === 'Coverage' ||
+      (!f.auto && (Math.abs(f.cross) > 330 || Math.cos(f.heading - f.course) < 0.35))
+    ) {
+      f.rejoin();
+      f.look = f.lift = 0;
+      const p = f.sim.pos;
+      if (!Number.isFinite(survey.field.core.maximum(p.x, p.z, 85)))
+        return launch(!!survey.field.core.meta.full, f);
+      s.relocate = true;
+      setView(s, f, 0);
+    } else f.auto = !f.auto;
+  };
+  $('leavePlane').onclick = () => {
+    manual();
+    show('viewPane');
+  };
+  return {
+    close,
+    steer(x, y, throttle) {
+      if (s.plane?.stream) s.plane.input = stick;
+      stick.x = x;
+      stick.y = y;
+      stick.throttle = throttle;
+    },
+    drag(dx, dy) {
+      const f = s.plane;
+      f.look = MathUtils.clamp(f.look - dx * 0.006, -1.45, 1.45);
+      f.lift = MathUtils.clamp(f.lift + dy * 0.004, -0.22, 0.19);
+      setView(s, f, 0);
+    },
+    hud() {
+      const f = s.plane;
+      if (document.body.classList.contains('preparing') && s.surveyStats.horizon?.failed) {
+        document.body.classList.remove('preparing');
+        $('depart').hidden = true;
+      }
+      if (!f) return;
+      const sim = f.sim;
+      const h = survey.field?.core?.level(sim.pos.x, sim.pos.z);
+      $('flyMode').textContent = f.arrived
+        ? 'Again'
+        : f.block === 'Coverage'
+          ? 'Rejoin'
+          : f.auto
+            ? 'Auto'
+            : 'Rejoin';
+      $('flyMode').classList.toggle('on', f.auto);
+      $('viewPlane').textContent = f.cabin ? 'Chase' : 'Cockpit';
+      $('flyHold').textContent = tour.paused ? 'Resume' : 'Pause';
+      $('flyHold').hidden = f.arrived;
+      $('flightLabel').textContent = f.arrived
+        ? 'Lacabarède  ·  Arrived'
+        : f.block === 'Coverage'
+          ? 'Survey edge  ·  Rejoin'
+          : f.block || 'Lacabarède   ' + (f.remaining * 0.001).toFixed(1) + ' km';
+      $('flySpeed').textContent = Math.round(sim.speed * 3.6);
+      $('flyHeight').textContent = Number.isFinite(h) ? Math.round(sim.pos.y - h) : '–';
+      if (f.stream) national.hud(f);
+      updateCompass(f);
+      $('needle').style.transform =
+        'rotate(' + Math.atan2(Math.sin(f.course - f.heading), Math.cos(f.course - f.heading)) + 'rad)';
+    },
+  };
+}

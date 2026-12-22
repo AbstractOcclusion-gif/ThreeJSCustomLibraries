@@ -1,0 +1,242 @@
+#franceStart,
+#signal18 {
+  position: fixed;
+  z-index: 5;
+  left: var(--pad);
+  top: 76px;
+  background: #08222eee;
+  border: 1px solid #70ddc789;
+  color: #abf8df;
+  border-radius: 20px;
+  padding: 0 16px;
+  font-weight: 600;
+  min-height: 38px;
+  box-shadow: 0 4px 20px #0003;
+}
+#signal18 {
+  font: 12px system-ui;
+  letter-spacing: 0.03em;
+  max-width: 65vw;
+}
+#signal18.warn {
+  color: #ffd69c;
+  border-color: #ffc66d99;
+}
+:is(.guiding, .flying, .clean, .preparing) #franceStart,
+.clean #signal18,
+body:has(#panel:not([hidden])) :is(#signal18, #franceStart) {
+  display: none;
+}
+#france {
+  background: linear-gradient(130deg, #102c39, #071320 70%);
+  width: min(660px, 96vw);
+  max-height: 94dvh;
+  border: 1px solid #97cfc94a;
+  color: #ecf6f7;
+  border-radius: 22px;
+  padding: 19px 24px;
+  overflow: auto;
+  touch-action: pan-y;
+  box-shadow: 0 10px 70px #000a;
+}
+#france::backdrop {
+  background: #010a1685;
+}
+#france header {
+  position: static;
+  pointer-events: auto;
+  margin-bottom: 12px;
+}
+#france h2 {
+  margin: 2px 0;
+  font: 600 25px system-ui;
+}
+#france small {
+  font: 600 10px system-ui;
+  letter-spacing: 2px;
+  color: #88dbc7;
+}
+#france label {
+  font: 13px system-ui;
+  margin: 6px 0;
+  color: #d9e7ea;
+}
+#france p,
+#france footer {
+  font: 12px/1.45 system-ui;
+  color: #b1c8d2;
+  margin: 8px 0;
+}
+#france footer {
+  font-size: 10px;
+  margin-bottom: 0;
+}
+#france .flightGrid {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 22px;
+}
+#france .pair {
+  display: flex;
+  gap: 10px;
+}
+#france .pair label {
+  display: block;
+  width: 48%;
+  font-size: 12px;
+}
+#france input[type='number'],
+#france select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  height: 35px;
+  font: 14px system-ui;
+  color: white;
+  background: #193542;
+  border-radius: 8px;
+  border: 1px solid #ffffff24;
+  padding: 4px 8px;
+}
+#france input[type='checkbox'] {
+  width: 19px;
+  height: 19px;
+  accent-color: #7be3ca;
+}
+#france button,
+#franceView {
+  border: 1px solid #b2fff733;
+  border-radius: 10px;
+  justify-content: center;
+  min-height: 38px;
+  font: 600 13px system-ui;
+  background: #1a3b49;
+  color: white;
+}
+#france section button,
+#franceView {
+  width: 100%;
+  margin: 6px 0 0;
+}
+#france button.primary,
+#franceView {
+  background: #9eead6;
+  color: #0c2930;
+}
+#france #beyond18 {
+  color: #ffdc99;
+  background: #503b2b;
+  border-color: #d9985b88;
+}
+#france #close18 {
+  width: 40px;
+  font-size: 23px;
+}
+#france button:active {
+  filter: brightness(1.34);
+}
+#france summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-size: 14px;
+  color: #a8e8da;
+}
+#france details,
+#session18 {
+  border-top: 1px solid #ffffff20;
+  margin-top: 12px;
+}
+#france output {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    12px/1.55 ui-monospace,
+    monospace;
+  color: #ffe1a5;
+  margin: 6px 0;
+}
+#france .commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+#france .commands button {
+  flex: auto;
+  padding: 5px 9px;
+}
+#picker18 {
+  display: block;
+  position: static;
+  width: 100%;
+  height: auto;
+  margin: 8px 0;
+  border-radius: 10px;
+  cursor: crosshair;
+}
+@media (max-height: 500px) {
+  #france {
+    padding: 10px 16px;
+  }
+  #france header {
+    margin: 0;
+  }
+  #franceStart,
+  #signal18 {
+    top: 57px;
+    min-height: 32px;
+  }
+  #france label {
+    margin: 3px 0;
+  }
+  #france .flightGrid {
+    gap: 14px;
+  }
+  #france h2 {
+    font-size: 19px;
+  }
+}
+@media (max-width: 550px) {
+  #france .flightGrid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (min-width: 700px) and (max-height: 460px) {
+  #france {
+    width: min(805px, 96vw);
+  }
+  #france .flightGrid {
+    grid-template-columns: 1fr 1.22fr;
+  }
+  #picker18 {
+    height: 92px;
+  }
+  #france section button {
+    min-height: 33px;
+    margin: 3px 0;
+  }
+  #france p {
+    margin: 4px 0;
+  }
+  #france .pair input {
+    height: 30px;
+  }
+  #france label {
+    margin: 0;
+  }
+  #france header small {
+    display: none;
+  }
+}
+@media (min-width: 900px) {
+  #france {
+    width: 725px;
+  }
+  #france section button {
+    min-height: 43px;
+  }
+  #france label {
+    margin: 8px 0;
+  }
+}

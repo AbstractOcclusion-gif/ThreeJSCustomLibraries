@@ -96,6 +96,12 @@ Open [World Creator](bench/world-creator/) to author and explore a side view of 
 
 Run `npm run build:world-creator` to create `dist/world-creator-offline/World-Creator.html`. Offline builds belong in `dist/`. The older V6.9O tablet snapshot remains available at commit `e4325a6`.
 
+### Earth to Space
+
+Open [Earth to Space](bench/demo-earth/) and choose **Fly France** for live IGN imagery and terrain. Try **Beyond Lacabarède** at sunset, take the stick to turn off route, then tap the status pill to return. Online flights send the area viewed to IGN. The standalone Lite build includes a short offline Thoré survey. Both Cube and NASA use the same local terrain stream.
+
+Run `npm run test:earth` for the Earth tests or `npm run build:earth` for the single-file Lite demo. See the [flight card and full build instructions](docs/Earth-to-Space-E18.md) and [geodata credits](bench/demo-earth/maps/CREDITS.md). This is a visual simulation for play only.
+
 ### Flyby
 
 Open [Demo · Flyby](bench/demo-flyby/) for free flight over Collioure and the Mediterranean. Press Fly and use the stick or arrow keys. Start on or just outside the stick and slide past the rim to keep steering. Drag the sky with another finger to orbit. The 120 Hz flight model supports rolls, loops, stalls and recovery. The surface stops the flight on contact.

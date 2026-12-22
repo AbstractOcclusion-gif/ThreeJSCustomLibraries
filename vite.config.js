@@ -1,7 +1,10 @@
 // The bench only. The library itself is plain ESM under src/ and needs no build.
 import {defineConfig} from 'vite';
+import {assembleSurvey} from './scripts/earth/surveys.mjs';
 import {readdirSync, existsSync, cpSync} from 'node:fs';
 import {resolve} from 'node:path';
+
+if (existsSync('bench/demo-earth/index.html')) assembleSurvey('Horizon');
 
 const benchPages = Object.fromEntries(
   readdirSync('bench', {withFileTypes: true}).filter(d => d.isDirectory() && existsSync(`bench/${d.name}/index.html`))

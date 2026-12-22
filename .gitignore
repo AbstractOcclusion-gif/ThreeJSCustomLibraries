@@ -9,3 +9,7 @@ __pycache__/
 
 # Private page: kept out of the public repo (versioned on its own, see its folder).
 bench/tomb/
+
+# Local assembly of the two split Earth to Space surveys
+/bench/demo-earth/maps/Horizon.earthpack
+/bench/demo-earth/maps/Lacabarede.earthpack

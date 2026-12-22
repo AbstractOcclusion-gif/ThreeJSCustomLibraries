@@ -42,7 +42,7 @@ const PAGES = {
   character: ['character', 'camera'], vehicle: ['vehicle', 'camera'],
 };
 const EVERY_PAGE = ['core', 'stage', 'ui'];
-const MIXED_PAGES = ['demo-ocean', 'demo-all', 'demo-world', 'demo-craters', 'demo-blast', 'outdoor', 'demo-drive', 'demo-traversal', 'tomb', 'demo-meadow', 'demo-flyby', 'world-creator'];
+const MIXED_PAGES = ['demo-ocean', 'demo-all', 'demo-world', 'demo-craters', 'demo-blast', 'outdoor', 'demo-drive', 'demo-traversal', 'tomb', 'demo-meadow', 'demo-flyby', 'demo-earth', 'world-creator'];
 
 const posix = file => file.split(path.sep).join('/');
 function jsFiles(dir) {

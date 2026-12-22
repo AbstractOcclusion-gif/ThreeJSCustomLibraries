@@ -1,0 +1,112 @@
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {prepareCessna} from '../../demo-flyby/cessna.js';
+import {basis} from './leg.js';
+
+const {damp} = T.MathUtils;
+const cabin = new T.Vector3(0, 0.595, -0.895);
+const axes = new T.Euler(0, 0, 0, 'YXZ');
+export function setView(s, f, dt) {
+  const sim = f.sim,
+    local = f.frame ?? basis;
+  const climb = Math.atan2(sim.vel.y, Math.hypot(sim.vel.x, sim.vel.z));
+  f.climb = damp(f.climb || 0, climb, 3, dt);
+  const bearing = f.heading + f.look;
+  const tilt = (f.cabin ? f.pitch - 0.125 : f.climb - 0.174) + f.lift;
+  const bank = f.cabin ? f.bank : f.bank * 0.27;
+  const offset = f.offset;
+  if (f.cabin) offset.copy(cabin).applyQuaternion(sim.q);
+  else {
+    const trail = Math.max(21, (17 * innerHeight) / innerWidth);
+    offset.set(
+      -Math.sin(bearing) * trail,
+      trail * ((innerHeight < 480 ? 0.216 : 0.255) - f.climb - f.lift),
+      Math.cos(bearing) * trail,
+    );
+  }
+  f.eye.copy(sim.pos).add(offset);
+  s.up.copy(local.normal(f.eye.x, f.eye.z));
+  s.east.copy(local.east).multiplyScalar(Math.cos(bearing)).addScaledVector(local.south, Math.sin(bearing));
+  s.north.crossVectors(s.up, s.east).normalize();
+  s.east.crossVectors(s.north, s.up).normalize();
+  s.km = f.eye.y * 0.001;
+  s.tilt = Math.PI / 2 + tilt;
+  s.roll = bank;
+  if (f.orbit) {
+    s.km *= Math.pow(12100 / s.km, f.orbit);
+    s.tilt *= Math.pow(1 - f.orbit, 5);
+    s.roll *= 1 - f.orbit;
+  }
+  s.routeTime = f.time;
+  s.future = {x: sim.pos.x + sim.vel.x * 6, z: sim.pos.z + sim.vel.z * 6};
+  f.rotation.setFromEuler(axes.set(tilt, -bearing, -bank));
+  f.fov = f.cabin ? 76 : 52;
+}
+export function aircraftView(renderer, signal) {
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(52, 1, 0.04, 100);
+  const sky = new T.HemisphereLight(0xfffaff, 0x939578),
+    sun = new T.DirectionalLight(0xfff5dd);
+  scene.add(sky, sun);
+  let craft, request;
+  function release() {
+    const mats = new Set(),
+      tex = new Set();
+    scene.traverse((o) => {
+      o.geometry?.dispose();
+      for (const m of [o.material].flat()) if (m) mats.add(m);
+    });
+    for (const m of mats) {
+      for (const t of Object.values(m)) if (t?.isTexture) tex.add(t);
+      m.dispose();
+    }
+    for (const t of tex) {
+      t.dispose();
+      if (signal.aborted) t.image?.close?.();
+    }
+  }
+  signal.addEventListener('abort', release, {once: true});
+  renderer.domElement.addEventListener('webglcontextlost', release, {signal});
+  async function load() {
+    const response = await fetch(new URL('../../demo-flyby/assets/cessna.glb', import.meta.url), {signal});
+    if (!response.ok) throw Error('Missing aircraft');
+    const gltf = await new GLTFLoader().parseAsync(await response.arrayBuffer(), '');
+    craft = prepareCessna(gltf.scene);
+    scene.add(craft.model);
+    if (signal.aborted) release();
+  }
+  return {
+    load() {
+      return (request ??= load().catch((e) => {
+        request = null;
+        throw e;
+      }));
+    },
+    draw(s, light, dt) {
+      const f = s.plane;
+      if (!craft || !f || f.orbit > 0 || (f.stream && !f.started)) return;
+      const sim = f.sim,
+        local = f.frame ?? basis;
+      const day = T.MathUtils.smoothstep(local.up.dot(light.sun), -0.08, 0.37);
+      const brightness = day * (s.homeWeather >= 3 ? 0.56 : 1);
+      sun.position
+        .set(local.east.dot(light.sun), local.up.dot(light.sun), local.south.dot(light.sun))
+        .normalize();
+      sun.intensity = 2.3 * brightness;
+      sky.intensity = 0.27 + 1.5 * brightness;
+      craft.model.quaternion.copy(sim.q);
+      craft.glass.opacity = f.cabin ? 0.08 : 0.55;
+      craft.update(s.hold ? 0 : dt, sim, day);
+      camera.position.copy(f.offset);
+      camera.quaternion.copy(f.rotation);
+      camera.aspect = innerWidth / innerHeight;
+      camera.fov = f.fov;
+      camera.updateProjectionMatrix();
+      const clear = renderer.autoClear;
+      renderer.autoClear = false;
+      renderer.clearDepth();
+      renderer.render(scene, camera);
+      renderer.autoClear = clear;
+    },
+  };
+}

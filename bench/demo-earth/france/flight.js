@@ -1,0 +1,250 @@
+import {Vector3, Euler, Quaternion} from 'three';
+import {STEP} from '../../demo-flyby/physics.mjs';
+import {Leg} from '../aviation/leg.js';
+import {direction, eastAt, northAt} from '../navigation.js';
+import {frame} from '../inland/field.js';
+import {RAD, xy, GRID, SIDE, id, clamp} from './grid.js';
+const earth = 6371000,
+  REBASE = 2000;
+
+const geo = (n) => [Math.asin(n.z) / RAD, Math.atan2(n.y, n.x) / RAD];
+function basis(up) {
+  return frame({up: up.toArray(), east: eastAt(up).toArray(), south: northAt(up).negate().toArray()});
+}
+export function course(lat, lon, a, b) {
+  const phi = lat * RAD,
+    theta = a * RAD,
+    dl = (b - lon) * RAD;
+  return Math.atan2(
+    Math.sin(dl) * Math.cos(theta),
+    Math.cos(phi) * Math.sin(theta) - Math.sin(phi) * Math.cos(theta) * Math.cos(dl),
+  );
+}
+export const beyond = [
+  [43.494, 2.375, 'Mazamet'],
+  [43.492, 2.417, 'Pont-de-Larn'],
+  [43.481, 2.465, 'Le Vintrou'],
+  [43.479, 2.492, 'Saint-Amans'],
+  [43.474, 2.542, 'Rouairoux'],
+  [43.4696, 2.58165, 'Lacabarède'],
+  [43.476, 2.625, 'Labastide'],
+  [43.479, 2.688, 'Le col'],
+  [43.488, 2.759, 'Saint-Pons'],
+  [43.456, 2.848, 'Jaur'],
+  [43.436, 2.957, 'East hills'],
+];
+// Include all vertices touching the swept box at each resident scale. Missing
+// values never certify a cell. Margins are simulation heuristics, not surveyed limits.
+export function envelope(stream, lat, lon, radius) {
+  const [x, y] = xy(lat, lon),
+    r = radius / ((2 * Math.PI * earth * Math.cos(lat * RAD)) / 65536);
+  let best = -Infinity,
+    known = false,
+    roof = -Infinity;
+  for (const z of [16, 14, 12, 15]) {
+    const n = z === 15 ? 32 : GRID,
+      s = n / 2 ** (16 - z),
+      a = Math.floor((x - r) * s),
+      b = Math.floor((y - r) * s),
+      c = Math.floor((x + r) * s),
+      d = Math.floor((y + r) * s);
+    let complete = true,
+      high = -Infinity;
+    for (let j = b; j <= d; j++)
+      for (let i = a; i <= c;) {
+        const px = Math.floor(i / n),
+          py = Math.floor(j / n),
+          p = stream.pages.get(id(z, px, py));
+        const end = Math.min(c, (px + 1) * n - 1);
+        if (z === 15) {
+          if (p?.map)
+            for (let k = i; k <= end; k++) roof = Math.max(roof, p.map.box[(j % 32) * 32 + (k % 32)]);
+        } else if (!p?.dem) complete = false;
+        else {
+          const {valid, h} = p.dem;
+          for (let k = i; k <= end; k++) {
+            const q = (j % n) * SIDE + (k % n);
+            if (!valid[q] || !valid[q + 1] || !valid[q + SIDE] || !valid[q + SIDE + 1]) {
+              complete = false;
+              continue;
+            }
+            high = Math.max(high, h[q], h[q + 1], h[q + SIDE], h[q + SIDE + 1]);
+          }
+        }
+        i = end + 1;
+      }
+    if (z !== 15) {
+      best = Math.max(best, high);
+      if (complete) known = true;
+    }
+  }
+  return known ? Math.max(Math.ceil(best) + 96, roof + 42) : Infinity;
+}
+export class Journey extends Leg {
+  constructor(options, stream) {
+    super();
+    this.stream = stream;
+    this.options = options;
+    const {lat, lon, heading, route = [], agl} = options;
+    this.lat = lat;
+    this.lon = lon;
+    this.lat0 = lat;
+    this.lon0 = lon;
+    this.frame = basis(direction(lat, lon));
+    this.route = route;
+    this.index = 0;
+    this.target = heading * RAD;
+    this.heading = this.course = this.target;
+    this.pitch = 0.045;
+    this.auto = !options.manual;
+    this.clearance = agl;
+    this.distance = this.shifts = this.holds = this.forced = 0;
+    this.sim.reset(new Vector3(0, 6000, 0), new Vector3(), this.aim);
+    this.sim.vel.set(Math.sin(this.heading) * this.aim, 0, -Math.cos(this.heading) * this.aim);
+    this.sim.q.setFromEuler(new Euler(this.pitch, -this.heading, 0, 'YXZ'));
+    this.sim.rpm = 0.28;
+    this.sim.elevator = 0.145;
+    this.block = 'Loading terrain';
+    this.time = 0;
+    this.minMargin = Infinity;
+    this.orbit = 0;
+    this.look = 0;
+    this.lift = 0;
+    this.offset = new Vector3();
+    this.rotation = new Quaternion();
+    this.eye = new Vector3();
+    this.stream.update(this);
+  }
+  locate() {
+    const {pos: p, vel: v, q} = this.sim,
+      up = this.frame.normal(p.x, p.z);
+    [this.lat, this.lon] = geo(up);
+    if (Math.hypot(p.x, p.z) < REBASE) return;
+    const next = basis(up);
+    const delta = Math.atan2(this.frame.east.dot(next.south), this.frame.east.dot(next.east));
+    const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -delta);
+    q.premultiply(turn);
+    v.applyQuaternion(turn);
+    this.heading += delta;
+    p.x = p.z = 0;
+    this.frame = next;
+    this.shifts++;
+  }
+  guide() {
+    const {pos: p, vel: v} = this.sim;
+    if (this.route[this.index]) {
+      const [a, b, name] = this.route[this.index];
+      const distance = direction(a, b).angleTo(direction(this.lat, this.lon)) * earth;
+      this.destination = name;
+      this.remaining = distance;
+      this.course = course(this.lat, this.lon, a, b);
+      if (distance < Math.max(240, this.aim * 6)) {
+        this.target = this.course;
+        this.index++;
+      }
+    } else {
+      this.course = this.target;
+      this.remaining = 0;
+      this.destination = 'Heading hold';
+    }
+    if (this.circle) this.course = this.heading + 0.21;
+    if (this.high) {
+      this.floor = 5850;
+      this.alt = 6100;
+      this.block = 'High fallback';
+      return true;
+    }
+    const speed = Math.hypot(v.x, v.z) || 1;
+    const check = (d, r) =>
+      envelope(this.stream, ...geo(this.frame.normal(p.x + (v.x * d) / speed, p.z + (v.z * d) / speed)), r);
+    const floor = check(0, 32),
+      ahead = check(36, 32);
+    if (!Number.isFinite(floor + ahead)) {
+      this.block = 'DEM gap · Hold';
+      return false;
+    }
+    this.block = '';
+    this.floor = Math.max(floor, ahead);
+    let target = this.floor;
+    if (this.nextScan == null || this.time >= this.nextScan) {
+      this.nextScan = this.time + 0.24;
+      this.ridge = 0;
+      for (let d = 90; d <= 2400; d += 90) {
+        const m = check(d, 62);
+        if (Number.isFinite(m)) this.ridge = Math.max(this.ridge, m + 35 - (d * 4.4) / speed);
+      }
+    }
+    target = Math.max(target, this.ridge);
+    this.alt = Math.max(target, this.ground + this.clearance);
+    return true;
+  }
+  advance(dt, stick) {
+    const s = this.stream,
+      p = this.sim.pos;
+    if (this.orbitTarget || this.orbit > 0) {
+      this.orbit = clamp(this.orbit + (this.orbitTarget ? 1 : -1) * dt * 0.18, 0, 1);
+      return;
+    }
+    const current = s.sample(this.lat, this.lon);
+    this.ground = current?.h ?? NaN;
+    this.level = current?.z || 0;
+    this.live = current?.p.origins.dem;
+    if (!this.started) {
+      const rootReady = !s.point || s.point(this.lat, this.lon, 12)[0]?.dem;
+      if (!this.high && (!current || !rootReady)) {
+        this.holds += dt;
+        return;
+      }
+      this.started = true;
+      p.y = this.high ? 6100 : Math.max(this.ground + this.clearance, this.ground + 150);
+      this.launchAt = performance.now();
+    }
+    if (Math.abs(stick.x) + Math.abs(stick.y) > 0.03) {
+      this.auto = false;
+      this.circle = false;
+    }
+    this.aim = clamp(this.aim + stick.throttle * dt * 9, 45, 68);
+    if (!this.high && (!current || (s.point && !s.point(this.lat, this.lon, 12)[0]?.dem))) {
+      this.block = 'DEM gap · Hold';
+      this.holds += dt;
+      return;
+    }
+    if (!this.guide()) {
+      this.holds += dt;
+      this.lag = 0;
+      return;
+    }
+    if (this.time === 0) p.y = Math.max(p.y, this.alt);
+    this.lag += dt;
+    const x = p.x,
+      z = p.z;
+    while (this.lag + 1e-8 >= STEP) {
+      this.step(stick);
+      this.lag -= STEP;
+    }
+    this.distance += Math.hypot(p.x - x, p.z - z);
+    this.locate();
+    if (p.y < this.floor) {
+      this.forced++;
+      this.block = 'Terrain assist';
+      p.y = this.floor;
+      this.sim.vel.y = Math.max(0, this.sim.vel.y);
+    }
+    this.minMargin = Math.min(this.minMargin, p.y - this.floor + 42);
+    if (p.y > Math.max(6500, this.floor)) {
+      p.y = Math.max(6500, this.floor);
+      this.sim.vel.y = Math.min(0, this.sim.vel.y);
+    }
+    s.update(this);
+  }
+  rejoin() {
+    this.auto = true;
+    this.circle = false;
+    if (!this.route[this.index]) this.target = this.heading;
+  }
+  direct(a, b, name) {
+    this.route = [[a, b, name]];
+    this.index = 0;
+    this.rejoin();
+  }
+}

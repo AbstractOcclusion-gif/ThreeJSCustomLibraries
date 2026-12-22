@@ -1,0 +1,42 @@
+# E04 · Clouds and coastal mist over Collioure
+
+## Tablet flight
+
+Open **Earth-to-Space-E04.html** in a WebGL2 browser. It contains the renderer, worker, images, terrain, weather and audio. Allow a moment for shader compilation. The framed dot beside the UTC clock opens **Views**.
+
+1. Choose **Cloud map** to look straight down at 16 km at 09:00 UTC. Pan over the coast and pinch to zoom. Compare **NASA** and **Cube**. They share the cloud field. Choose **Earth** to return to 12,100 km.
+2. Tap **Dive**. Pause near 8 km, then continue through the clouds to the sea. Use **Orbit** to reverse. Manual steering cancels the guide. The local terrain, ocean and weather take over across 8.6–4.75 km. The higher safety floor outside Collioure remains in place.
+3. Choose **Dawn mist** for a valley view at 420 m at 06:00 UTC on 22 September 2026. This shortcut selects Auto and E · Climate and sets reference humidity to 94% for a visible demonstration. Both weather shortcuts hold the clock. Enable **Advance time** to resume it.
+4. Open **Settings → Flyby 17 · Mist**. Tap **Mist** for an immediate comparison at the same viewpoint. **Watch dawn** runs 05:00–09:00 UTC over 36 seconds of simulation. **Follow weather** clears the humidity and temperature overrides. The readings describe simulated local conditions during Flyby flight. Try **Basin**, **Valley view** and **Sea inlet** at the same hour.
+5. For performance, leave 30 FPS pacing on and use **Views → Save flight report** after a guided dive. Flight logs include frame intervals, render size, engine, tier, cloud probe, mist path and zone march steps. Zero zone steps can mean dry air or a different fog algorithm. For the separate terrain-only comparison use **Run A/B**. That replay keeps the E02 workload and excludes local flight.
+
+## How the weather fits together
+
+E04 combines the saved E03 branch with Flyby 17 at `11a26a1`. The branch uses the existing Flyby climate field, height fog, terrain, sea, sunlight and post-processing. The sunlight demo adapter accepts an optional GLSL transform so E04 can map shaft shadows. The standalone Flyby entry retains its original sampling. No shared tool files under src changed for E04.
+
+The 224 × 224 × 72 ranked cloud cache spans 8,960 m per horizontal axis. Repeating its lookup gave identical optical depth every 8.96 km. E04 applies three smooth horizontal shears in wind-relative metres. The same coefficients drive the CPU cloud probe and the GPU projection, cloud volume, light cache, terrain, water, mist and shafts. Flyby takes no extra 3D sample per marching step for this change. The local drift continues above the blend while the flight renderer sleeps.
+
+The projected layer stores opacity, integrated light, visible height and seeded noise in one 224² RGBA texture. The additional channels fit the existing allocation. The projection uses extra 2D reads for edge turbulence and sun-facing detail. Farther away, an irregular blend introduces a rotated, larger-scale sample. It fades out before local flight. The deck and its shadow share the same coordinates. The projection approximates the volume and the lighting cache still approximates the original shapes. Small changes in shading or silhouettes can occur during the handoff. Outside the region the original global cloud map remains. This is a regional weather experiment.
+
+Flyby's climate path uses its 512² terrain field, humidity, wind and daylight to place the mist. The adapter derives solar time from the Earth clock and uses the actual local Sun direction for lighting. Flight quality can lower the mist from 20 to 12 steps. Dry conditions skip the climate march. Baking the local field on first use and rendering both scenes during the blend can cause stalls.
+
+## Terrain sources checked
+
+These are source findings and a plan for the next terrain pass. E04 adds no vector features to the Collioure pack. The inspected InvestorsJourney examples are in Malibert. The existing aerial imagery may already show roads or streams.
+
+| Layer | Reusable implementation | How to carry it across tiles |
+| --- | --- | --- |
+| Rivers | TerraSketch [channel carving](https://github.com/AbstractOcclusion-gif/TerraSketch/blob/d733b881ad791e0eb986f5368fce46e169ae9bf1/terrasketch/transform/river_carve.py) and [ribbon export](https://github.com/AbstractOcclusion-gif/TerraSketch/blob/d733b881ad791e0eb986f5368fce46e169ae9bf1/terrasketch/export/river_mesh.py), InvestorsJourney [WaterNetwork](https://github.com/AbstractOcclusion-gif/InvestorsJourney/blob/42f6671a12a1412485f752d8a1178b5d75750e60/src/world/water.js) | Carve and grade before splitting. Retain downstream distance for current and foam. End tributaries at the receiving bank. Keep intermittent channels separate. Compare the existing Three.js demo-drive river bake for close detail. |
+| Roads and bridges | TerraSketch [road grading and shoulders](https://github.com/AbstractOcclusion-gif/TerraSketch/blob/d733b881ad791e0eb986f5368fce46e169ae9bf1/terrasketch/transform/road_carve.py), InvestorsJourney [RoadField](https://github.com/AbstractOcclusion-gif/InvestorsJourney/blob/42f6671a12a1412485f752d8a1178b5d75750e60/src/world/roads.js) and [DeckLookup](https://github.com/AbstractOcclusion-gif/InvestorsJourney/blob/42f6671a12a1412485f752d8a1178b5d75750e60/src/world/bridges.js) | Merge junctions in a distance field. Keep markings on the deck at bridges, omit false abutments at clipped ends and preserve the river below. |
+| Power and telecom | InvestorsJourney [PowerNetwork and conductor spans](https://github.com/AbstractOcclusion-gif/InvestorsJourney/blob/42f6671a12a1412485f752d8a1178b5d75750e60/src/world/power.js) | Share the sag curve between the wire and clearance query. Preserve real supports and span IDs, including beyond a tile boundary. Fade thin ribbons by pixel coverage. Clipping a span must never add a pole. |
+| Repetition | TerraSketch [sampling helpers](https://github.com/AbstractOcclusion-gif/TerraSketch/blob/d733b881ad791e0eb986f5368fce46e169ae9bf1/Assets/TerraSketch/Shaders/Include/TerraSketchSampling.hlsl), InvestorsJourney [world materials](https://github.com/AbstractOcclusion-gif/InvestorsJourney/blob/42f6671a12a1412485f752d8a1178b5d75750e60/src/world/world.js) and the existing Three.js ocean aperiodic shader | Use seeded jitter and rotated sampling for repeatable ground textures, plus world-space noise at different scales. Preserve georeferenced imagery, masks and feature positions. E04 uses the rotated secondary sample only on distant cloud groups. |
+
+For a Collioure vector pack, use [Lambert-93 conversion](https://github.com/AbstractOcclusion-gif/InvestorsJourney/blob/42f6671a12a1412485f752d8a1178b5d75750e60/src/world/l93.js) with the original survey coordinates and elevation datum. Retain source IDs, measure distance along each feature before clipping, and clip with a margin. Register terrain changes in the terrain bake so the clipmap, buildings, water and mist query the same surface. Share one feature cache between both tile engines. Keep distant paths in imagery and add geometry near the camera only. Test a river crossing with a bridge and a power span split at a tile edge, then evict and reload both neighbours. Check clearance, seam positions, memory and frame times on the tablet. Confirm redistribution terms for the chosen datasets before bundling them.
+
+## Verification and rebuilding
+
+Use `npm ci`, `npm test`, `npm run build`, then `node scripts/build-earth.mjs`. The Vite build clears dist. Run `npm run dev` for the regular entry at `/bench/demo-earth/`. See the E03 notes for asset credits and flight limitations.
+
+- The optical-depth test sampled the actual ranked field over 24 × 24 km at 100 m spacing. At shifts of one original tile, Pearson correlation went from 1.00 to 0.109 east, 0.145 south, 0.068 and 0.075 on the diagonals. Mean sampled opacity changed from 0.386 to 0.381. This measures the base remapping before artistic edge and lighting adjustments.
+- Chromium WebGL2 with software rendering ran the offline NASA round trip from 12,100 km to 1.6 m and back with network access disabled. The browser downloaded the flight log. The regular entry exercised Cube, NASA, the overhead view, mist on and off, climate controls, the dawn preview, other mist modes, the cloud deck, sea level and portrait layout.
+- The full suite passed 465 tests. Software-rendered frame rates do not predict the Galaxy Tab A9. The 30 FPS target and the optional uncapped run still need a device test.

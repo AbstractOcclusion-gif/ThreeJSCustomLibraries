@@ -1,0 +1,105 @@
+import {MathUtils} from 'three';
+import {RADIUS, direction, eastAt} from '../navigation.js';
+
+export const vistas = {
+  shoreLight: [48.38, -4.59, 14, 26, 131, 10.6],
+  landLight: [48.38, -4.59, 12, 35, 38, 10.6],
+  oceanLight: [39, -26, 9, 47, 91, 10],
+  sunEdge: [39.045, -25.84, 2.2, 93, 70, 7.27],
+  morningLight: [38.99, -25.9, 2.04, 89, 74, 7.18],
+  brightGaps: [39.01, -25.86, 2.22, 87, 74, 7.12],
+  rayDeck: [39, -26, 9.2, 73, 78, 7.85],
+  tileCheck: [39, -26, 1800, 0, 45, 9],
+  bankOrbit: [39, -26, 225, 0, 45, 9],
+  bankLook: [39, -26, 15, 54, 45, 9],
+  wideClouds: [39, -26, 88, 0, 45, 9],
+  strato: [39, -26, 20, 76, 75, 9],
+  puffTop: [39, -26, 5.6, 67, 45, 9],
+  horizon8: [40, -37, 430, 59, 258, 9],
+  bank8: [41, -42, 340, 62, 136, 9, -14],
+  peaks8: [18.8, 84, 3450, 15, 7, 2.1],
+};
+
+export function positionView(s, [lat, lon, height, angle, heading, , roll = 0]) {
+  s.up.copy(direction(lat, lon));
+  s.east.copy(eastAt(s.up)).applyAxisAngle(s.up, -MathUtils.degToRad(heading));
+  s.north.crossVectors(s.up, s.east).normalize();
+  s.km = height;
+  s.tilt = MathUtils.degToRad(angle);
+  s.roll = MathUtils.degToRad(roll);
+}
+
+export const DURATION = 36;
+// The camera follows a great circle in the transported navigation basis.
+// Use absolute flight time, so that pausing or changing quality never changes the path.
+export function alongClouds(s, time) {
+  const f = MathUtils.clamp(time / DURATION, 0, 1);
+  positionView(s, vistas.puffTop);
+  const amount = MathUtils.smoothstep(f, 0, 0.62) - MathUtils.smoothstep(f, 0.62, 1);
+  s.move(0, (42 * f) / RADIUS);
+  s.km = 2.26 + 17.74 * (1 - amount) ** 1.85;
+  s.tilt = MathUtils.degToRad(75 + 11 * amount - 7 * Math.sin(f * Math.PI * 2));
+  s.roll = 0.12 * Math.sin(f * Math.PI * 2);
+}
+
+// Approach the gap along the morning bearing. The lowest point passes
+// through the same coordinates as the fixed Morning shafts view.
+export function alongSun(s, time) {
+  const f = MathUtils.clamp(time / DURATION, 0, 1);
+  const low = 0.57;
+  const u = f < low ? 1 - f / low : (f - low) / (1 - low);
+  const climb = MathUtils.smoothstep(u, 0, 1);
+  const view = vistas.morningLight;
+  positionView(s, view);
+  s.move(0, (24 * (f - low)) / RADIUS);
+  s.km += (f < low ? 14 : 7) * climb * climb;
+  s.tilt -= MathUtils.degToRad(17 * climb);
+  s.roll = 0.09 * Math.sin((f - low) * Math.PI * 2);
+}
+
+export function alongShadows(s, time) {
+  const f = MathUtils.clamp(time / DURATION, 0, 1);
+  // Cross the Brittany coast towards the reflection, then bank over the sea.
+  positionView(s, vistas.shoreLight);
+  s.move(0, ((f - 0.5) * 26) / RADIUS);
+  s.km += 5 * Math.cos(f * Math.PI);
+  s.tilt += MathUtils.degToRad(23 * (f - 0.5));
+  s.roll = 0.09 * Math.sin(f * 2 * Math.PI);
+}
+
+export function cloudRun(s) {
+  let path = alongClouds,
+    duration = DURATION,
+    active = false,
+    paused = false,
+    t = 0;
+  return {
+    get active() {
+      return active;
+    },
+    get paused() {
+      return paused;
+    },
+    start(route = alongClouds, seconds = DURATION) {
+      duration = seconds;
+      path = route;
+      t = 0;
+      paused = false;
+      s.guided = active = true;
+      path(s, t);
+    },
+    toggle() {
+      paused = !paused;
+    },
+    stop() {
+      active = paused = false;
+      s.guided = false;
+    },
+    advance(dt) {
+      if (!active || paused) return;
+      t += dt;
+      path(s, t);
+      if (t >= duration) this.stop();
+    },
+  };
+}
