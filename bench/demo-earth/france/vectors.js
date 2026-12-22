@@ -1,6 +1,7 @@
 import {VectorTile} from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 import {ShapeUtils, Vector2} from 'three';
+import {localLayers} from './openmap.js';
 import {at} from './grid.js';
 const inside = (x, y, r) => {
   let hit = false;
@@ -12,8 +13,9 @@ const inside = (x, y, r) => {
   return hit;
 };
 // Bound generated geometry even in the middle of Paris. Never claim an obstacle inventory.
-export function features(bytes, t, dem) {
-  const {layers} = new VectorTile(new Pbf(new Uint8Array(bytes)));
+export function features(bytes, t, dem, osm = false) {
+  const tile = new VectorTile(new Pbf(new Uint8Array(bytes)));
+  const layers = osm ? localLayers(tile.layers) : tile.layers;
   const town = [],
     trees = [],
     lights = [],
@@ -23,7 +25,7 @@ export function features(bytes, t, dem) {
   let count = 0,
     estimates = 0,
     partial = false;
-  const height = (x, y) => at(dem, ((t.x % 2) + x) / 2, ((t.y % 2) + y) / 2);
+  const height = osm ? (x, y) => at(dem, x, y) : (x, y) => at(dem, ((t.x % 2) + x) / 2, ((t.y % 2) + y) / 2);
   const buildings = layers.batiment;
   for (let i = 0; i < (buildings?.length || 0); i++) {
     if (i >= 3500 || town.length > 270000) {
@@ -43,10 +45,14 @@ export function features(bytes, t, dem) {
     if (!Number.isFinite(base)) continue;
     seen.add(p.cleabs);
     const known = p.hauteur > 1 && p.hauteur < 450;
-    if (!known) estimates++;
+    if (!known || osm) estimates++;
     const h = known ? p.hauteur : 7,
       roof = base + h;
-    const color = p.usage_1 === 'Industriel' ? [145, 151, 154] : [149 + (p.fid % 23 || 0), 88, 61];
+    const color = osm
+      ? [140 + (p.fid % 32), 131 + (p.fid % 24), 123 + (p.fid % 22)]
+      : p.usage_1 === 'Industriel'
+        ? [145, 151, 154]
+        : [149 + (p.fid % 23 || 0), 88, 61];
     const emit = (a, b, u, v, ink, type) =>
       town.push((a.x - 0.5) * t.span * 32, b * 32, (a.y - 0.5) * t.span * 32, u * 32, v * 32, ...ink, type);
     const ix = ring.map((a) => Math.floor(a.x * 32)),
@@ -80,7 +86,7 @@ export function features(bytes, t, dem) {
   let seed = ((t.x * 73856093) ^ (t.y * 19349663)) >>> 0;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   let work = 0;
-  for (let i = 0; i < Math.min(128, veg?.length || 0) && trees.length < 4800; i++) {
+  for (let i = 0; i < Math.min(osm ? 512 : 128, veg?.length || 0) && trees.length < 4800; i++) {
     const f = veg.feature(i);
     if (!/forêt|bois|haie|bosquet|peupleraie/i.test(f.properties.nature)) continue;
     const rings = f.loadGeometry(),

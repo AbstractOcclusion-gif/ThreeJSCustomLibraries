@@ -1,8 +1,10 @@
-import {source, tile} from './grid.js';
+import {url} from './world.js';
+import {tile} from './grid.js';
 const version = 'ign-3857-f32-2026-v1/',
   limit = 96 * 1024 * 1024,
   lifetime = 7 * 86400000;
-export const keyFor = (t, k) => version + k + '/' + source(t, k);
+const isLegacy = (k) => ['rgb', 'dem', 'map'].includes(k);
+export const keyFor = (t, k) => (isLegacy(k) ? version : 'earth19/') + k + '/' + url(t, k);
 const request = (r) =>
   new Promise((yes, no) => {
     r.onsuccess = () => yes(r.result);
@@ -81,22 +83,28 @@ export function download(data, name) {
 }
 export async function exportArea() {
   await serial.catch(() => {});
+  let extended = false;
   const chunks = [],
     manifest = [];
   let size = 0;
   await scan(({id, key, k, time, mime, bytes}) => {
-    if (time <= Date.now() - lifetime || !id.startsWith(version)) return;
+    if (time <= Date.now() - lifetime || !(id.startsWith(version) || id.startsWith('earth19/'))) return;
+    if (!isLegacy(k)) extended = true;
     size += bytes.byteLength;
     if (size > limit) throw Error('Cache changed. Pause and retry.');
     manifest.push([key, k, time, mime, bytes.byteLength]);
     chunks.push(new Blob([bytes]));
   });
   if (!manifest.length) throw Error('No recent cached tiles to save');
-  const header = new TextEncoder().encode(JSON.stringify([version, manifest]));
-  const file = new Blob([new Uint32Array([header.length]), header, ...chunks], {
-    type: 'application/octet-stream',
-  });
-  download(file, 'IGN-local.e18');
+  const header = new TextEncoder().encode(JSON.stringify([extended ? 'earth19/' : version, manifest]));
+  const file = new File(
+    [new Uint32Array([header.length]), header, ...chunks],
+    extended ? 'Flight-local.e19' : 'IGN-local.e18',
+    {
+      type: 'application/octet-stream',
+    },
+  );
+  download(file, file.name);
   return file;
 }
 export async function importArea(file, validate) {
@@ -104,14 +112,17 @@ export async function importArea(file, validate) {
   const n = new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0, true);
   if (n > 255996) throw Error('Invalid header');
   const [v, rows] = JSON.parse(await file.slice(4, 4 + n).text());
-  if (v !== version || !Array.isArray(rows) || rows.length > 1600) throw Error('Wrong version');
+  if ((v !== version && v !== 'earth19/') || !Array.isArray(rows) || rows.length > 1600)
+    throw Error('Wrong version');
   let at = 4 + n;
   for (const [key, k, time, mime, size] of rows) {
     const [z, x, y] = key.split('/').map(Number);
     if (
-      ![12, 14, 15, 16].includes(z) ||
+      ![8, 10, 12, 14, 15, 16].includes(z) ||
+      (z < 12 && !['terrarium', 'eox'].includes(k)) ||
       ![x, y].every((i) => Number.isInteger(i) && i >= 0 && i < 2 ** z) ||
-      !['map', 'rgb', 'dem'].includes(k) ||
+      (!isLegacy(k) && (v !== 'earth19/' || !['pnoa', 'terrarium', 'eox'].includes(k))) ||
+      (z === 16 && ['terrarium', 'eox'].includes(k)) ||
       (z === 15) !== (k === 'map') ||
       !Number.isInteger(size) ||
       size <= 0 ||

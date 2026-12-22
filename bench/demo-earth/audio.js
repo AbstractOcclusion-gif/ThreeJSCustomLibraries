@@ -4,6 +4,7 @@ const windUrl = new URL('../demo-flyby/assets/audio/slipstream.ogg', import.meta
 export function windAudio(signal) {
   const toggle = document.querySelector('#sound');
   let engine,
+    jet,
     surf,
     rain,
     thunder,
@@ -32,6 +33,8 @@ export function windAudio(signal) {
       sound.define('rain', {buffer: shower, bus: 'ambience'});
       sound.define('thunder', {buffer: rumble, bus: 'ambience', maxVoices: 1});
       sound.define('motor', {buffer: motor, bus: 'ambience'});
+      sound.define('turbine', {buffer, bus: 'ambience'});
+      jet = sound.play('turbine', {gain: 0, loop: true});
       engine = sound.play('motor', {gain: 0, loop: true});
       rain = sound.play('rain', {gain: 0, loop: true});
       surf = sound.play('waves', {gain: 0, loop: true});
@@ -48,12 +51,16 @@ export function windAudio(signal) {
   signal.addEventListener('abort', () => sound?.dispose());
   let seaGain = 0;
   let lastMotor = -1,
-    lastLevel = -1;
+    lastLevel = -1,
+    lastJet = false;
   return (km, motion, stats, sim) => {
     if (!voice || !toggle.checked) return;
     const power = sim?.rpm ?? -1;
-    if (Math.abs(power - lastMotor) > 0.01 || lastLevel !== level) {
-      engine.setGain(sim ? level * (0.22 + 0.42 * power) : 0, 0.23);
+    if (Math.abs(power - lastMotor) > 0.01 || lastLevel !== level || lastJet !== !!sim?.jet) {
+      lastJet = !!sim?.jet;
+      jet.setGain(lastJet ? level * (0.34 + 0.5 * power) : 0, 0.2);
+      if (lastJet) jet.setPlaybackRate(0.52 + power * 0.4, 0.15);
+      engine.setGain(sim && !sim.jet ? level * (0.22 + 0.42 * power) : 0, 0.23);
       if (sim) engine.setPlaybackRate(0.72 + 0.6 * power, 0.18);
       lastMotor = power;
       lastLevel = level;

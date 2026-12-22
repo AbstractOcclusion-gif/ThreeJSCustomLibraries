@@ -22,7 +22,7 @@ void main(){
   tileUV=uv;
   gl_Position=projectionMatrix*viewMatrix*vec4(relativePosition,1.);
 }`;
-const terrain = `
+const surfaceMask = `
 ${maskShader}
 
 
@@ -36,7 +36,7 @@ bool covered(ivec2 cell){
  int mask=valleyTiles[2*cell.y+cell.x/24];
  return (mask&(1<<(cell.x%24)))!=0;
 }
-vec3 paintTerrain(){
+void clipSurface(){
  if(underFrance(relativePosition))discard;
  if(coreOn>.5){
    vec3 rel=relativePosition-coreOrigin;
@@ -54,6 +54,11 @@ vec3 paintTerrain(){
      }
    }else if(max(abs(p.x),abs(p.y))<989.)discard;
  }
+}
+`;
+const terrain = surfaceMask + `
+vec3 paintTerrain(){
+  clipSurface();
   float t=length(relativePosition);
   vec3 ray=relativePosition/t;
   vec3 eye=vertical*(radius+heightKm);
@@ -101,10 +106,11 @@ vec3 paintTerrain(){
     start=max(0.,-b-sqrt(max(0.,(radius+atmosphereTop)*(radius+atmosphereTop)-dot(closest,closest))));
   }
   if(inland<1.)color=mix(scatter(eye,ray,start,t,true,color),color,inland);
-  color=foreground(color,ray,t);
+  p=airPoint(p,relativePosition);
   if(valleyWeight>0.)color=mix(color,valleyAir(color,p,t,mu),valleyWeight);
   else if(franceAir>0.)color=mix(color,valleyAir(color,p,t,mu),franceAir);
   else if(coreOn>.5)color=valleyAir(color,p,t,mu);
+  color=foreground(color,ray,t);
   if(gridOn){
     vec2 gap=min(tileUV,1.-tileUV)/max(fwidth(tileUV),vec2(.00001));
     float edge=1.-smoothstep(.15,1.35,min(gap.x,gap.y));
@@ -131,6 +137,10 @@ export async function terrainView(scene, uniforms, survey) {
     viewport: {value: new Vector2()},
   };
   const material = new ShaderMaterial({uniforms: local, vertexShader, fragmentShader, toneMapped: false});
+  material.userData.depthStart = `uniform vec3 vertical,coreOrigin,coreEast,coreSouth,franceEast,franceSouth;
+    uniform float heightKm,coreOn;
+    ${surfaceMask}
+    void main(){clipSurface();`;
   let engine,
     current = '',
     last = [];

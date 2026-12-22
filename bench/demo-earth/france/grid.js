@@ -12,8 +12,10 @@ export function ll(x, y, z = 16) {
   const n = 2 ** z;
   return [Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) / RAD, 360 * (x / n - 0.5)];
 }
-export const id = (z, x, y) => [z, x, y].join('/');
+export const wrapX = (z, x) => (x + 2 ** z) % 2 ** z;
+export const id = (z, x, y) => [z, wrapX(z, x), y].join('/');
 export function tile(z, x, y) {
+  x = wrapX(z, x);
   const w = (2 * HALF) / 2 ** z,
     [lat, lon] = ll(x + 0.5, y + 0.5, z);
   return {

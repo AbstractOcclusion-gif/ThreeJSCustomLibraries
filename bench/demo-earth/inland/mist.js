@@ -2,6 +2,14 @@
 // terrain and grazing sky rays. Positions are metres, path lengths km.
 export const valleyHaze = `
 uniform float valleyMode,valleyTime;
+uniform vec3 franceEast,franceSouth;
+uniform bool worldFlight;
+vec3 airPoint(vec3 p,vec3 rel){
+ if(!worldFlight)return p;
+ // Live mesh coordinates restart at each tile. Use the same tangent frame
+ // for the original globe, every imagery level and the near scenery.
+ return vec3(dot(rel,franceEast)*1000.,p.y,dot(rel,franceSouth)*1000.);
+}
 float rainAt(float east){
  return valleyMode<3.?0.:valleyMode<4.?1.:smoothstep(10.,38.,valleyTime-east/68.);
 }
@@ -22,7 +30,9 @@ vec3 valleyAir(vec3 rgb,vec3 p,float km,float mu){
  // Thin air gets clearer above the ridges. Limit the length of the
  // local atmosphere rather than restoring unfogged terrain at range.
  float air=layerMean((440.-eye)/390.,(440.-p.y)/390.);
- float depth=.092*air*min(km,18.);
+ // Approach a finite boundary-layer column continuously. The global
+ // Rayleigh and aerosol path is integrated independently on long rays.
+ float depth=.092*air*(km<8.?km:8.+12.*(1.-exp(-(km-8.)/12.)));
  if(valleyMode==2.){
    float base=348.-min(38.,valleyTime*.24);
    float ripple=4.*sin(p.x*.008+valleyTime*.15)+3.*sin(p.z*.013+valleyTime*.12);
@@ -36,6 +46,14 @@ vec3 valleyAir(vec3 rgb,vec3 p,float km,float mu){
    haze=mix(haze,vec3(.003,.005,.012)+day*vec3(.29,.38,.49),rain*.68);
  }
  return mix(haze,rgb,exp(-depth));
+}
+// The fog below cloud base cannot obscure a cloud viewed from above.
+// For an observer below it, integrate only up to the cloud entry height.
+vec3 cloudAir(vec3 rgb,vec3 ray,float distanceKm,float mu){
+ if(heightKm>=.62)return rgb;
+ float span=min(distanceKm,(.62-heightKm)/max(.0001,dot(ray,vertical)));
+ vec3 p=vec3(0.,1000.*(heightKm+span*dot(ray,vertical)),0.);
+ return valleyAir(rgb,airPoint(p,ray*span),span,mu);
 }
 vec3 valleySurface(vec3 c,float mu,float cosine,float shade,float rain){
  float daylight=smoothstep(-.05,.24,mu);

@@ -85,3 +85,38 @@ https://geo.api.gouv.fr/decoupage-administratif/communes
 34,969 names and reference points, rounded to 0.0001° and indexed locally
 by scripts/earth/france/communes.py. Distances use the mairie point, which
 may coincide with the commune centre. Labels indicate proximity only.
+
+## E19 · Across the Pyrenees
+
+National aerial photography from [PNOA Máxima Actualidad](https://pnoa.ign.es/pnoa-imagen/ortofotos-pnoa-maxima-actualidad) © Instituto Geográfico Nacional de España, O.A. Centro Nacional de Información Geográfica, CC BY 4.0 compatible. [France IGN](https://data.geopf.fr/) layers retain the E18 credits. Online tiles are reprojected onto meshes and shaded for the simulator.
+
+[EOxCloudless](https://cloudless.eox.at/) by [EOX IT Services GmbH](https://eox.at/) (Contains modified Copernicus Sentinel data 2016). [EOX Maps](https://maps.eox.at/), s2cloudless_3857. See [provider terms](https://cloudless.eox.at/documentation/license). This research demo uses the public viewing layer for non-commercial flight tests. No aerial tiles from these new providers are distributed in the standalone file.
+
+Boundaries simplified from [Natural Earth](https://www.naturalearthdata.com/) 1:10m Admin 0 countries, public domain. The southern boundary of Cerbère uses [Découpage administratif](https://geo.api.gouv.fr/communes/66048?format=geojson&geometry=contour), Licence Ouverte 2.0. Town names and coordinates adapted from [GeoNames](https://www.geonames.org/) cities15000 and ES extracts, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Build inputs retrieved 22 December 2026.
+
+[Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), Terrarium encoding. Elevations resampled for the simulator.
+
+* ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and
+  funded under National Science Foundation awards 1043681, 1559691, and 1542736;
+* Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017;
+* Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM)
+  Österreich;
+* Canada terrain data contains information licensed under the Open Government
+  Licence – Canada;
+* Europe terrain data produced using Copernicus data and information funded by the
+  European Union - EU-DEM layers;
+* Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration
+* Mexico terrain data source: INEGI, Continental relief, 2016;
+* New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New
+  Zealand and the New Zealand Government (All rights reserved);
+* Norway terrain data © Kartverket;
+* United Kingdom terrain data © Environment Agency copyright and/or database right
+  2015. All rights reserved;
+* United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data
+  courtesy of the U.S. Geological Survey.
+
+## E20 · Tomcat
+
+[F-14 Tomcat Top Gun (Gear UP) Downloadable](https://sketchfab.com/3d-models/f-14-tomcat-top-gun-gear-up-downloadable-9d2d0c87539046aa8c2198fcc47cdcf8) by [dwsd](https://sketchfab.com/dwsd), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). User-supplied GLB, unchanged. The application aligns and scales the model and adds exhaust effects.
+
+International buildings and woodland polygons from [OpenFreeMap](https://openfreemap.org/) · © [OpenMapTiles](https://openmaptiles.org/) · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Approximate extrusions and synthetic crowns are generated in memory. Online service coverage varies.

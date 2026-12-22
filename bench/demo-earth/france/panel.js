@@ -1,6 +1,10 @@
 import './style.css';
 import {beyond, Journey} from './flight.js';
-import {xy, tile, source, RAD, heights} from './grid.js';
+import {pick} from './picker.js';
+import {crossing, explorers, itinerary} from './routes.js';
+import {label, sources, url} from './world.js';
+import {decodeRaster} from './raster.js';
+import {xy, tile, RAD, heights} from './grid.js';
 import {transfer, validate} from './source.js';
 import {Stream, quantile} from './stream.js';
 import {clear, inventory, exportArea, importArea} from './storage.js';
@@ -10,14 +14,17 @@ import {VectorTile} from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 const $ = (id) => document.getElementById(id);
 const places = [
-  ...beyond.filter((_, i) => [0, 5, 8].includes(i)),
+  ...crossing,
+  ...explorers,
+  beyond[0],
+  beyond[8],
   [43.602, 1.44, 'Toulouse'],
   [48.85, 2.35, 'Paris'],
   [45.923, 6.87, 'Chamonix'],
   [45.8326, 6.8652, 'Mont Blanc'],
   [43.45, 4.43, 'Camargue'],
   [48.39, -4.485, 'Brest'],
-  [42.426, 3.16, 'Spanish border'],
+  [42.4351, 3.16, 'Spanish border'],
   [42.306, 9.15, 'Corse · Corte'],
   [-20.882, 55.45, 'La Réunion'],
   [4.938, -52.333, 'Guyane'],
@@ -38,128 +45,25 @@ const places = [
   [-22.35, 40.36, 'TAAF · Îles Éparses'],
   [-66.66, 140, 'TAAF · Terre Adélie'],
 ];
-function pick() {
-  const c = $('picker18'),
-    ctx = c.getContext('2d');
-  function show() {
-    const lat = +$('lat18').value,
-      lon = +$('lon18').value;
-    const outside = lat < 40 || lat > 52 || lon < -7 || lon > 11;
-    const x = (a) => 260 + (a - 2) * 16,
-      y = (b) => 135 + (46.3 - b) * 22;
-    ctx.fillStyle = '#061d2a';
-    ctx.fillRect(0, 0, 520, 270);
-    ctx.strokeStyle = '#153341';
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 520; i += 34) {
-      ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i, 270);
-      ctx.moveTo(0, i);
-      ctx.lineTo(520, i);
-      ctx.stroke();
-    }
-    for (const outline of [
-      [
-        [-4.8, 48.5],
-        [-3.4, 48.8],
-        [-1.6, 48.6],
-        [-1.9, 49.7],
-        [0.1, 49.5],
-        [1.6, 50.1],
-        [1.85, 51.1],
-        [3, 51],
-        [4.3, 50],
-        [5, 50.1],
-        [6.3, 49.5],
-        [8.2, 49],
-        [7.4, 47.5],
-        [6.1, 46.3],
-        [6.8, 46.4],
-        [7, 45.4],
-        [6.9, 44.3],
-        [7.5, 43.8],
-        [5.7, 43],
-        [4.5, 43.5],
-        [3.1, 43],
-        [3.1, 42.4],
-        [1.6, 42.5],
-        [-1.8, 43.35],
-        [-1.2, 45.7],
-        [-2.2, 47.3],
-        [-4.6, 48],
-      ],
-      [
-        [8.55, 42.3],
-        [9.4, 43],
-        [9.45, 41.7],
-        [9.1, 41.4],
-      ],
-    ]) {
-      ctx.beginPath();
-      for (const [a, b] of outline) ctx.lineTo(x(a), y(b));
-      ctx.closePath();
-      ctx.fillStyle = '#1f5559';
-      ctx.fill();
-      ctx.strokeStyle = '#58a69d';
-      ctx.stroke();
-    }
-    ctx.font = '18px system-ui';
-    ctx.fillStyle = '#cee0e6';
-    for (const [a, b, name] of [places[4], places[8], places[3], places[5], places[10]])
-      ctx.fillText('· ' + name.split(' ·')[0], x(b), y(a));
-    if (!outside) {
-      ctx.beginPath();
-      ctx.arc(x(lon), y(lat), 7, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffcb83';
-      ctx.fill();
-    }
-    ctx.fillStyle = '#9ac1c9';
-    ctx.font = '16px system-ui';
-    ctx.fillText(outside ? 'Overseas · check coverage' : 'Tap mainland or Corsica', 12, 255);
-  }
-  const set = (a, b) => {
-    $('lat18').value = a;
-    $('lon18').value = b;
-    show();
-  };
-  for (const [i, p] of places.entries()) $('place18').add(new Option(p[2], i));
-  $('place18').add(new Option('Custom coordinates', ''));
-  $('place18').onchange = () => {
-    const v = $('place18').value;
-    if (v !== '') set(...places[v]);
-  };
-  $('lat18').oninput = $('lon18').oninput = () => {
-    $('place18').value = '';
-    show();
-  };
-  c.onclick = (e) => {
-    $('place18').value = '';
-    set(
-      (46.3 - ((270 * e.offsetY) / c.clientHeight - 135) / 22).toFixed(5),
-      (2 + ((520 * e.offsetX) / c.clientWidth - 260) / 16).toFixed(5),
-    );
-  };
-  set(...places[0]);
-}
 function inset(f) {
   const canvas = $('inset'),
     s = f.stream;
   canvas.hidden = false;
   const c = canvas.getContext('2d'),
-    [x, y] = xy(f.lat, f.lon),
+    level = f.level || 14,
+    [x, y] = xy(f.lat, f.lon, level),
     size = 34;
   c.fillStyle = '#071e2b';
   c.fillRect(0, 0, 200, 165);
   for (const p of s.pages.values())
-    if (p.z === 16) {
+    if (p.z === level) {
       c.fillStyle = p.texture ? '#327e70' : p.dem ? '#485d64' : '#955f35';
       c.fillRect(100 + size * (p.x - x), 82 + size * (p.y - y), size - 1, size - 1);
     }
   c.strokeStyle = '#ffcb83';
   c.beginPath();
   c.moveTo(100, 82);
-  const k = (size * s.lead) / (611 * Math.cos(f.lat * RAD));
+  const k = (size * s.lead) / (611 * 2 ** (16 - level) * Math.cos(f.lat * RAD));
   c.lineTo(100 + k * Math.sin(f.heading), 82 - k * Math.cos(f.heading));
   c.stroke();
   c.fillStyle = 'white';
@@ -168,13 +72,18 @@ function inset(f) {
   c.fill();
   c.font = '11px monospace';
   c.fillText('N ↑  ' + f.lat.toFixed(4) + '  ' + f.lon.toFixed(4), 8, 15);
-  c.fillText('IGN  ' + f.level + '  /  ' + s.pending.size + ' pending', 8, 156);
+  c.fillText('Zoom  ' + f.level + '  /  ' + s.pending.size + ' pending', 8, 156);
 }
 export function france(state, tour, aircraft, manual, show) {
   const panel = $('france'),
     text = $('note18'),
     status = $('signal18');
-  pick();
+  pick(places);
+  $('air20').onchange = () => {
+    $('speed20').disabled = $('adapt20').disabled = $('air20').value !== 'jet';
+  };
+  const jetSpeed = () => Number($('speed20').value) / 3.6;
+  const adaptive = () => $('adapt20').value === 'auto';
   let generation = 0,
     paused = false;
   const active = () => (state.plane?.stream ? state.plane : null);
@@ -189,6 +98,9 @@ export function france(state, tour, aircraft, manual, show) {
     $('beyond18').textContent =
       'Beyond Lacabarède · ' + ($('offline18').checked ? 'cached' : 'online') + ' →';
     if (f) {
+      $('jetCommands').hidden = !f.jet;
+      $('cruise21').textContent = f.cruise ? 'Descend to terrain' : 'Jump to 16 km';
+      $('cruise21').disabled = !!(f.orbit || f.orbitTarget);
       $('stage18').textContent = f.orbitTarget ? 'Return to aircraft' : 'Camera to orbit';
       $('engine18').textContent = state.surveyStats.traversal.engine === 'NASA' ? 'Use Cube' : 'Use NASA';
       $('fallback18').textContent = f.high ? 'Return to DEM' : 'High fallback · 6,100 m';
@@ -239,9 +151,27 @@ export function france(state, tour, aircraft, manual, show) {
     $('go18').textContent = (active() ? 'Relocate' : 'Fly here') + (offline ? ' · cached →' : ' · online →');
     $('beyond18').textContent = 'Beyond Lacabarède · ' + (offline ? 'cached' : 'online') + ' →';
     $('test18').disabled = offline;
-    if (active()) active().stream.connect(!offline);
+    if (active()) {
+      active().stream.connect(!offline);
+      active().stream.update(active());
+    }
+  };
+  $('osm20').onchange = () => {
+    const f = active();
+    if (f) {
+      f.options.overlays = $('osm20').checked;
+      f.stream.update(f);
+    }
+  };
+  $('far21').onchange = () => {
+    const f = active();
+    if (f) {
+      f.options.horizon = $('far21').checked;
+      f.stream.update(f);
+    }
   };
   $('saver18').onchange = () => {
+    $('far21').disabled = $('saver18').checked;
     const f = active();
     if (f) {
       f.options.saver = $('saver18').checked;
@@ -255,12 +185,18 @@ export function france(state, tour, aircraft, manual, show) {
   async function launch(route) {
     const options = {
       ...position(),
+      jet: $('air20').value === 'jet',
+      jetSpeed: jetSpeed(),
+      adapt: adaptive(),
+      overlays: $('osm20').checked,
       online: !$('offline18').checked,
       store: $('store18').checked,
+      horizon: $('far21').checked,
       saver: $('saver18').checked,
       manual: $('manual18').checked,
     };
-    if (route)
+    if (route === 'border' || route === 'full') Object.assign(options, itinerary(route === 'border' ? 3 : 0));
+    else if (route)
       Object.assign(options, {
         lat: beyond[0][0],
         lon: beyond[0][1],
@@ -273,10 +209,10 @@ export function france(state, tour, aircraft, manual, show) {
     show();
     const ticket = ++generation;
     $('depart').hidden = false;
-    $('depart').textContent = 'Preparing Cessna…';
+    $('depart').textContent = options.jet ? 'Preparing F-14…' : 'Preparing Cessna…';
     let stream, f;
     try {
-      await aircraft.load();
+      await aircraft.load(options.jet);
       if (ticket !== generation) return;
       stream = new Stream(options);
       f = new Journey(options, stream);
@@ -293,7 +229,7 @@ export function france(state, tour, aircraft, manual, show) {
     state.plane = f;
     state.relocate = true;
     setView(state, f, 0);
-    if (route) {
+    if (route === true) {
       $('dusk').click();
       $('run').checked = true;
       $('duration').value = 24000;
@@ -319,6 +255,8 @@ export function france(state, tour, aircraft, manual, show) {
       setView(s, f, dt);
     }, Infinity);
   }
+  $('full19').onclick = run(() => launch('full'));
+  $('border19').onclick = run(() => launch('border'));
   $('go18').onclick = run(() => launch(false));
   $('beyond18').onclick = run(() => launch(true));
   $('legacy18').onclick = () => {
@@ -332,27 +270,26 @@ export function france(state, tour, aircraft, manual, show) {
     $('test18').disabled = true;
     for (const k of ['dem', 'rgb', 'map']) {
       if ($('offline18').checked) break;
-      const z = k === 'map' ? 15 : 16,
+      const z = k === 'map' ? 15 : 14,
         t = tile(z, ...xy(lat, lon, z).map(Math.floor));
-      text.textContent = 'Checking ' + k + '…';
+      const kind = sources(t, k)[0];
+      if (!kind) continue;
+      text.textContent = 'Checking ' + label[kind] + ' · ' + k + '…';
       try {
-        const {bytes} = await transfer(source(t, k), k, AbortSignal.timeout(18000));
+        const {bytes} = await transfer(url(t, kind), kind, AbortSignal.timeout(18000));
         let msg;
         if (k === 'dem') {
-          const d = heights(bytes);
+          const d = kind === 'dem' ? heights(bytes) : await decodeRaster(t, kind, bytes);
           msg = Math.round(d.min) + '–' + Math.round(d.max) + ' m · ' + d.missing + ' gaps';
         }
         if (k === 'rgb') {
-          const a = await createImageBitmap(new Blob([bytes]));
-          const ctx = new OffscreenCanvas(8, 8).getContext('2d');
-          ctx.drawImage(a, 0, 0, 8, 8);
-          const pixels = ctx.getImageData(0, 0, 8, 8).data.filter((_, i) => i % 4 !== 3);
-          msg = Math.min(...pixels) > 250 || Math.max(...pixels) < 5 ? 'Empty image' : a.width + ' px';
-          a.close();
+          const {image} = await decodeRaster(t, kind, bytes);
+          msg = image.width + ' px';
+          image.close();
         }
         if (k === 'map')
           msg = (new VectorTile(new Pbf(new Uint8Array(bytes))).layers.batiment?.length || 0) + ' footprints';
-        lines.push(t.key + ' · ' + msg);
+        lines.push(label[kind] + ' · ' + t.key + ' · ' + msg);
       } catch (e) {
         lines.push(k + ' · ' + e.message);
       }
@@ -374,7 +311,7 @@ export function france(state, tour, aircraft, manual, show) {
       const link = document.createElement('a');
       link.textContent = 'Download again · ' + (data.size / 1048576).toFixed(1) + ' MiB';
       link.style.color = '#abf8df';
-      link.download = 'IGN-local.e18';
+      link.download = data.name;
       const url = (link.href = URL.createObjectURL(data));
       output.replaceChildren(link);
       setTimeout(() => {
@@ -395,10 +332,21 @@ export function france(state, tour, aircraft, manual, show) {
   const action = (key, fn) =>
     ($(key).onclick = run(() => {
       const f = active();
-      if (!f) throw Error('Launch Fly France first');
+      if (!f) throw Error('Launch Fly World first');
       fn(f);
       close();
     }));
+  action('apply20', (f) => {
+    if (!f.jet || $('air20').value !== 'jet') throw Error('Choose F-14 or relocate to change aircraft');
+    f.aim = jetSpeed();
+    f.options.adapt = adaptive();
+    f.stream.update(f);
+  });
+  action('test20', (f) => {
+    if (!f.started || f.orbit || f.monitor) throw Error('Resume a flight without an active timer first');
+    if (tour.paused) paused = true;
+    measure(f, state, 60, $('trace18').checked);
+  });
   action('stage18', (f) => {
     f.orbitTarget = !f.orbitTarget;
   });
@@ -409,7 +357,7 @@ export function france(state, tour, aircraft, manual, show) {
     f.circle = !f.circle;
   });
   action('home18', (f) => {
-    if (f.options.route && f.lon > beyond[5][1] + 0.01) {
+    if (!f.options.crossing && f.options.route && f.lon > beyond[5][1] + 0.01) {
       f.route = beyond.slice(0, 6).reverse();
       f.index = 0;
       f.rejoin();
@@ -417,14 +365,19 @@ export function france(state, tour, aircraft, manual, show) {
   });
   action('goto18', (f) => {
     const {lat, lon} = position();
-    f.direct(lat, lon, 'Waypoint');
+    f.direct(lat, lon, places[$('place18').value]?.[2] || 'Waypoint');
   });
   action('heading18', (f) => {
     f.route = [];
     f.rejoin();
     f.target = position().heading * RAD;
   });
+  action('cruise21', (f) => {
+    f.toggleCruise();
+    state.relocate = true;
+  });
   action('fallback18', (f) => {
+    f.cruise = false;
     f.high = !f.high;
     if (f.high) {
       f.sim.pos.y = 6100;
@@ -438,6 +391,7 @@ export function france(state, tour, aircraft, manual, show) {
     ['long18', 1200],
   ])
     action(btn, (f) => {
+      if (f.monitor) throw Error('A test is already running');
       if (f.orbit || !f.started) throw Error('Return to active flight first');
       if (tour.paused) paused = true;
       measure(f, state, secs, $('trace18').checked);
@@ -448,6 +402,9 @@ export function france(state, tour, aircraft, manual, show) {
       generation++;
       active()?.stream.dispose();
       status.hidden = true;
+      $('eox19').hidden = true;
+      $('jet20').hidden = true;
+      $('world20').hidden = true;
       $('inset').hidden = true;
     },
     hud(f) {
@@ -457,14 +414,26 @@ export function france(state, tour, aircraft, manual, show) {
       const phase =
         f.orbit > 0
           ? 'Orbital camera'
-          : f.high
-            ? 'High fallback'
-            : !p
-              ? 'DEM hold'
-              : m.rendered
-                ? (p.origins.rgb === 'Cache' ? 'Cache' : 'IGN') + ' · ' + (p.z === 16 ? 'detail' : 'parent')
-                : 'Terrain only';
+          : f.cruise && f.auto
+            ? 'Cruise · 16 km'
+            : f.high
+              ? 'High fallback'
+              : !p
+                ? 'DEM hold'
+                : m.rendered
+                  ? p.origins.rgb + ' · ' + (p.z === 16 ? 'detail' : 'regional')
+                  : m.backdrop
+                    ? m.backdrop + ' · regional'
+                    : 'Loading imagery';
       status.hidden = false;
+      $('world20').hidden = !m.osm || f.orbit > 0 || !$('attribution').hidden;
+      $('jet20').hidden = !f.jet || f.orbit > 0;
+      if (f.jet) {
+        $('target20').textContent = 'SET ' + Math.round(f.aim * 3.6);
+        $('burn20').textContent = f.sim.burn > 0.45 ? 'AFTERBURNER' : s.regional ? 'REGIONAL' : 'CRUISE';
+        $('burn20').classList.toggle('hot', f.sim.burn > 0.45);
+      }
+      $('eox19').hidden = !m.eox || f.orbit > 0;
       status.classList.toggle('warn', !p || !!f.block);
       status.textContent =
         phase +
@@ -484,6 +453,12 @@ export function france(state, tour, aircraft, manual, show) {
                 : f.destination + (f.remaining ? ' · ' + (f.remaining / 1000).toFixed(1) + ' km' : ''));
       $('flyHeight').textContent = Number.isFinite(f.ground) ? Math.round(f.sim.pos.y - f.ground) : '–';
       $('data18').textContent = [
+        f.jet
+          ? 'F-14 · ' +
+            Math.round(f.sim.speed * 3.6) +
+            ' km/h · ' +
+            (s.regional ? 'Regional' : f.options.adapt ? 'Auto detail' : 'Keep detail')
+          : 'Cessna',
         state.surveyStats.traversal.engine +
           ' · ' +
           phase +
@@ -515,6 +490,9 @@ export function france(state, tour, aircraft, manual, show) {
           ' cache hits · ' +
           Math.round(quantile(m.total, 0.95)) +
           ' ms p95',
+        (f.options.horizon && !f.options.saver
+          ? 'Outer terrain · ' + (m.outer || 0) + '/18 tiles'
+          : 'Local terrain') + ($('depth21').checked ? ' · Terrain-aware clouds' : ' · Legacy clouds'),
         (m.town || 0) + ' buildings · ' + (m.crowns || 0) + ' trees · obstacles partial',
         'Live CPU ≈ ' +
           ((m.cpu || 0) / 1048576).toFixed(1) +
@@ -524,7 +502,18 @@ export function france(state, tour, aircraft, manual, show) {
           f.holds.toFixed(1) +
           ' s',
         s.storageError ? 'Storage denied' : s.lastError || '',
-        f.result ? 'Test complete · ' + f.result.meanFPS.toFixed(1) + ' FPS · export below' : '',
+        f.result
+          ? f.result.meanKmh.toFixed(0) +
+            ' km/h · ' +
+            f.result.meanFPS.toFixed(1) +
+            ' FPS · ' +
+            f.result.holdSeconds.toFixed(1) +
+            ' s held · ' +
+            f.result.imageryPct.toFixed(0) +
+            '% imagery · ' +
+            f.result.detailPct.toFixed(0) +
+            '% fine'
+          : '',
       ]
         .filter(Boolean)
         .join('\n');

@@ -1,10 +1,12 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {prepareTomcat} from './tomcat.js';
 import {prepareCessna} from '../../demo-flyby/cessna.js';
 import {basis} from './leg.js';
 
 const {damp} = T.MathUtils;
 const cabin = new T.Vector3(0, 0.595, -0.895);
+const jetCabin = new T.Vector3(0, 1.03, -4.25);
 const axes = new T.Euler(0, 0, 0, 'YXZ');
 export function setView(s, f, dt) {
   const sim = f.sim,
@@ -12,11 +14,17 @@ export function setView(s, f, dt) {
   const climb = Math.atan2(sim.vel.y, Math.hypot(sim.vel.x, sim.vel.z));
   f.climb = damp(f.climb || 0, climb, 3, dt);
   const bearing = f.heading + f.look;
-  const tilt = (f.cabin ? f.pitch - 0.125 : f.climb - 0.174) + f.lift;
-  const bank = f.cabin ? f.bank : f.bank * 0.27;
+  const tilt = (f.cabin ? f.pitch - (f.jet ? 0.075 : 0.125) : f.climb - (f.jet ? 0.247 : 0.174)) + f.lift;
+  const bank = f.cabin ? f.bank : Math.sin(f.bank) * 0.27;
   const offset = f.offset;
-  if (f.cabin) offset.copy(cabin).applyQuaternion(sim.q);
-  else {
+  if (f.cabin) offset.copy(f.jet ? jetCabin : cabin).applyQuaternion(sim.q);
+  else if (f.jet) {
+    // Leave room beneath the nozzles for both plumes and the touch deck.
+    const distance = Math.max(32, Math.min(64, (20 * innerHeight) / innerWidth));
+    const elevation = (innerHeight < 480 ? 0.16 : 0.191) - f.climb - f.lift;
+    const arm = distance * Math.cos(elevation);
+    offset.set(-Math.sin(bearing) * arm, distance * Math.sin(elevation), Math.cos(bearing) * arm);
+  } else {
     const trail = Math.max(21, (17 * innerHeight) / innerWidth);
     offset.set(
       -Math.sin(bearing) * trail,
@@ -48,7 +56,8 @@ export function aircraftView(renderer, signal) {
   const sky = new T.HemisphereLight(0xfffaff, 0x939578),
     sun = new T.DirectionalLight(0xfff5dd);
   scene.add(sky, sun);
-  let craft, request;
+  const fleet = new Map(),
+    requests = new Map();
   function release() {
     const mats = new Set(),
       tex = new Set();
@@ -67,23 +76,34 @@ export function aircraftView(renderer, signal) {
   }
   signal.addEventListener('abort', release, {once: true});
   renderer.domElement.addEventListener('webglcontextlost', release, {signal});
-  async function load() {
-    const response = await fetch(new URL('../../demo-flyby/assets/cessna.glb', import.meta.url), {signal});
+  async function load(jet) {
+    const path = jet
+      ? new URL('./tomcat.glb', import.meta.url)
+      : new URL('../../demo-flyby/assets/cessna.glb', import.meta.url);
+    const response = await fetch(path, {signal});
     if (!response.ok) throw Error('Missing aircraft');
     const gltf = await new GLTFLoader().parseAsync(await response.arrayBuffer(), '');
-    craft = prepareCessna(gltf.scene);
+    const craft = jet ? prepareTomcat(gltf.scene) : prepareCessna(gltf.scene);
+    fleet.set(jet, craft);
+    craft.model.visible = false;
     scene.add(craft.model);
     if (signal.aborted) release();
   }
   return {
-    load() {
-      return (request ??= load().catch((e) => {
-        request = null;
-        throw e;
-      }));
+    load(jet = false) {
+      if (!requests.has(jet))
+        requests.set(
+          jet,
+          load(jet).catch((e) => {
+            requests.delete(jet);
+            throw e;
+          }),
+        );
+      return requests.get(jet);
     },
     draw(s, light, dt) {
       const f = s.plane;
+      const craft = fleet.get(!!f?.jet);
       if (!craft || !f || f.orbit > 0 || (f.stream && !f.started)) return;
       const sim = f.sim,
         local = f.frame ?? basis;
@@ -95,7 +115,8 @@ export function aircraftView(renderer, signal) {
       sun.intensity = 2.3 * brightness;
       sky.intensity = 0.27 + 1.5 * brightness;
       craft.model.quaternion.copy(sim.q);
-      craft.glass.opacity = f.cabin ? 0.08 : 0.55;
+      for (const entry of fleet.values()) entry.model.visible = entry === craft && !(f.jet && f.cabin);
+      if (craft.glass) craft.glass.opacity = f.cabin ? 0.08 : 0.55;
       craft.update(s.hold ? 0 : dt, sim, day);
       camera.position.copy(f.offset);
       camera.quaternion.copy(f.rotation);

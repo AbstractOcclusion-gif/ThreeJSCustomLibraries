@@ -1,5 +1,14 @@
 import {SIDE} from './grid.js';
-const cap = {dem: SIDE * SIDE * 4, rgb: 800000, map: 1536000};
+const cap = {
+  catalog: 128000,
+  osm: 2400000,
+  dem: SIDE * SIDE * 4,
+  rgb: 800000,
+  map: 1536000,
+  terrarium: 400000,
+  pnoa: 800000,
+  eox: 800000,
+};
 export function validate(k, mime, size) {
   if (!Object.hasOwn(cap, k) || size > cap[k] || size <= 0 || (k === 'dem' && size !== cap.dem))
     throw Error('Invalid size');
@@ -7,7 +16,12 @@ export function validate(k, mime, size) {
     typeof mime !== 'string' ||
     !{
       dem: /^image\/x-bil\s*;\s*bits=32$/i,
+      terrarium: /^image\/png\b/i,
+      eox: /^image\/jpeg\b/i,
+      pnoa: /^image\/jpeg\b/i,
       rgb: /^image\/jpeg\b/i,
+      catalog: /^application\/json\b/i,
+      osm: /^application\/(x-protobuf|vnd.mapbox-vector-tile|octet-stream)\b/i,
       map: /^application\/(x-protobuf|vnd.mapbox-vector-tile|octet-stream)\b/i,
     }[k].test(mime)
   )
@@ -23,7 +37,7 @@ export async function transfer(url, k, signal) {
   });
   if (!r.ok) {
     const retry = r.headers.get('Retry-After');
-    throw Object.assign(Error('IGN ' + r.status), {
+    throw Object.assign(Error(k + ' ' + r.status), {
       permanent: r.status >= 400 && r.status < 500 && ![408, 429].includes(r.status),
       retry:
         r.status === 429 ? Math.max(5000, Number(retry) * 1000 || Date.parse(retry) - Date.now() || 0) : 0,

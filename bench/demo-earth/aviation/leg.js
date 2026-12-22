@@ -1,3 +1,5 @@
+import {rollInput} from './handling.js';
+import {FlightAir} from './turbulence.js';
 import {Euler, MathUtils, Vector3} from 'three';
 import {Biplane, STEP} from '../../demo-flyby/physics.mjs';
 import {routes} from '../horizon/route.js';
@@ -46,6 +48,7 @@ const angle = new Euler(0, 0, 0, 'YXZ');
 export class Leg {
   constructor(full = true) {
     this.sim = new Biplane();
+    this.air = new FlightAir();
     this.controls = {pitch: 0, roll: 0, yaw: 0, power: 0.28, shear: 0};
     this.start = full ? track[0].x : -2330;
     this.aim = speed;
@@ -61,6 +64,7 @@ export class Leg {
     this.bank = 0;
     this.pitch = 0.045;
     this.climb = 0;
+    this.air.clear();
     sim.reset(new Vector3(x, p.alt, p.z), wind, this.aim);
     sim.vel.set(Math.sin(this.heading) * this.aim, 0, -Math.cos(this.heading) * this.aim);
     sim.q.setFromEuler(angle.set(this.pitch, -this.heading, 0));
@@ -84,6 +88,7 @@ export class Leg {
     const sim = this.sim,
       p = sim.pos,
       c = this.controls;
+    this.air.step(sim, STEP, this.time);
     angle.setFromQuaternion(sim.q, 'YXZ');
     this.bank = -angle.z;
     this.pitch = angle.x;
@@ -97,11 +102,13 @@ export class Leg {
     if (this.stream) vert = Math.max(vert, clamp((this.floor + 18 - p.y) * 0.45, -10, 7));
     // Match the Flyby lift curve and induced drag, accounting for air density and bank.
     const dynamic = 0.5 * 1.225 * Math.exp(-p.y / 8900) * 17 * sim.speed ** 2;
-    const cl = (1250 * 9.81) / Math.max(1, dynamic * Math.cos(this.bank));
+    const free = this.auto ? 0 : rollInput(stick.x);
+    const liftFactor = lerp(Math.max(0.55, Math.cos(this.bank)), 1, free);
+    const cl = (1250 * 9.81) / Math.max(1, dynamic * liftFactor);
     const trim = (cl - 0.166) / 4.75;
     const climb = Math.atan2(sim.vel.y, Math.hypot(sim.vel.x, sim.vel.z));
     const desired = clamp(trim + 0.029 * (vert - sim.vel.y) + climb, -0.16, 0.27);
-    c.roll = clamp(2.35 * (targetBank - this.bank) + 0.44 * sim.rate.z, -1, 1);
+    c.roll = clamp(2.35 * wrap(targetBank - this.bank) + 0.44 * sim.rate.z, -1, 1);
     c.pitch = clamp(trim * 3.1 + 2.35 * (desired - this.pitch) - 0.39 * sim.rate.x, -0.8, 0.88);
     c.yaw = clamp(-0.08 * this.bank, -0.25, 0.25);
     c.power = clamp(
@@ -111,7 +118,13 @@ export class Leg {
       0.08,
       0.94,
     );
-    sim.advance(STEP, c, wind);
+    const acro = Math.max(free, MathUtils.smoothstep(Math.abs(this.bank), 1.1, 1.55));
+    c.roll = lerp(c.roll, clamp(stick.x * 1.15, -1, 1), free);
+    const elevator = (this.auto ? 0 : stick.y) + clamp(trim * 3.1, 0, 0.4) * Math.cos(this.bank);
+    c.pitch = lerp(c.pitch, clamp(elevator, -1, 1), acro);
+    c.yaw *= 1 - acro;
+    c.shear = this.air.shear;
+    sim.advance(STEP, c, this.air.vel);
     this.time += STEP;
   }
   advance(dt, stick, core) {

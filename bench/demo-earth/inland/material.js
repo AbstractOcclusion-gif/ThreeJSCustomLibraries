@@ -1,5 +1,5 @@
 import {districtGLSL} from '../horizon/lights.js';
-import {rangeGLSL} from '../weather/range.js';
+import {rangeGLSL, resolveGLSL} from '../weather/range.js';
 import {valleyHaze} from './mist.js';
 import {projectedLight} from '../weather/transmission.js';
 import {profileGLSL} from '../weather/profile.js';
@@ -129,6 +129,7 @@ ${districtGLSL}
 uniform bool useWater,showWays;
 ${valleyHaze}
 ${rangeGLSL}
+${resolveGLSL}
 ${profileGLSL}
 ${projectedLight}
 float noise2(vec2 a){return fract(sin(dot(a,vec2(41.3,287.3)))*1452.24);}
@@ -226,7 +227,8 @@ vec3 localColor(){
  shade*=mix(1.,.19+.81*opening,weight);
  }
  vec3 warm=mix(vec3(1.,.63,.32),vec3(1.,.94,.83),smoothstep(.05,.69,localSun.y));
- float rain=rainAt(world.x);
+ vec3 air=airPoint(world,relativePosition);
+ float rain=rainAt(air.x);
  vec3 rgb=valleySurface(c,localSun.y,cosine,shade,rain);
  #if defined(HORIZON) && defined(LAND)
  rgb+=districtLights(world.xz,dist,localSun.y);
@@ -241,12 +243,14 @@ vec3 localColor(){
  rgb+=rain*(.094*streak+.17*shade*pow(max(dot(reflect(-localSun,n),v),0.),24.));
  }
 
+ rgb=valleyAir(rgb,air,dist,dot(vertical,sun));
  if(puffSize.x>0.&&(heightKm>.62||world.y>620.)&&cloudAmount>0.){
- vec4 puff=texture2D(puffImage,gl_FragCoord.xy/puffSize);
+ vec2 uv=gl_FragCoord.xy/puffSize;
+ vec4 puff=clipWeather?resolveWeather(puffImage,uv,dist,heightKm):texture2D(puffImage,uv);
  float light=puff.r/max(.001,puff.g);
  vec3 clouds=vec3(.012,.017,.024)+daylight*(vec3(.04,.081,.14)+warm*light*1.36);
- float front=valleyMode>0.&&heightKm<lowBand.y?inFront(puff,dist):puff.a;
- rgb=mix(rgb,clouds,puff.g*front);
+ float front=clipWeather?1.:valleyMode>0.&&heightKm<lowBand.y?inFront(puff,dist):puff.a;
+ if(puff.g*front>.001)rgb=mix(rgb,cloudAir(clouds,relativePosition/dist,dist,dot(vertical,sun)),puff.g*front);
  }
  #if defined(HORIZON) && defined(LAND)
  if(surveyGrid){
@@ -254,9 +258,11 @@ vec3 localColor(){
  rgb=mix(rgb,vec3(.07,.87,.82),.74*(1.-smoothstep(.2,1.35,min(edge.x,edge.y))));
  }
  #endif
- return valleyAir(rgb,world,dist,dot(vertical,sun));
+ return rgb;
 }
 `;
 export const fragmentShader =
   fragment +
-  gradeShader('localColor()', '').replace('varying vec2 vUv;', '').replace('vUv-.5', 'gl_FragCoord.xy/viewport-.5');
+  gradeShader('localColor()', '')
+    .replace('varying vec2 vUv;', '')
+    .replace('vUv-.5', 'gl_FragCoord.xy/viewport-.5');

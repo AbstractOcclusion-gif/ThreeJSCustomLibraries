@@ -240,3 +240,186 @@ body:has(#panel:not([hidden])) :is(#signal18, #franceStart) {
     margin: 8px 0;
   }
 }
+#france a {
+  color: inherit;
+}
+#france .crossing19,
+#france .mapHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#france .crossing19 {
+  padding: 12px;
+  background: linear-gradient(105deg, #184c4c, #0d2937);
+  border: 1px solid #90e9d340;
+  border-radius: 14px;
+  margin: 6px 0 14px;
+  flex-wrap: wrap;
+}
+#france .crossing19 strong {
+  display: block;
+  font: 600 16px system-ui;
+  margin-top: 3px;
+}
+#france .crossing19 div {
+  flex: 1 0 180px;
+}
+#france .crossing19 button {
+  padding: 0 12px;
+  color: #c0f7e9;
+}
+#france #full19 {
+  background: #ffd293;
+  color: #1c2a30;
+}
+#france #map19 {
+  font-size: 12px;
+  padding: 0 5px;
+  min-height: 28px;
+  width: auto;
+  margin: 0;
+  color: #b1ecdd;
+  border: 0;
+  background: transparent;
+}
+#france #provider19 {
+  letter-spacing: 1px;
+}
+@media (max-width: 550px) {
+  #france .crossing19 div {
+    flex-basis: 100%;
+  }
+  #france .crossing19 button {
+    font-size: 12px;
+    flex: 1;
+    padding: 0 2px;
+  }
+}
+
+body.flying #attribution {
+  bottom: auto;
+  width: fit-content;
+  max-width: min(42vw, 375px);
+}
+
+#eox19 {
+  position: fixed;
+  z-index: 3;
+  right: var(--pad);
+  bottom: 4px;
+  max-width: min(26vw, 245px);
+  text-align: right;
+  font: 10px/1.2 system-ui;
+  color: #fff;
+  text-shadow:
+    0 1px 3px #001721,
+    0 0 4px #001721;
+}
+#eox19 a {
+  color: inherit;
+}
+@media (max-width: 550px) {
+  #eox19 {
+    bottom: auto;
+    top: 145px;
+    max-width: 44vw;
+  }
+}
+#france .hangar20 {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+#france .hangar20 small {
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+#france #air20 {
+  color: #ffd698;
+  font-weight: 650;
+}
+#france .hangar20 select:disabled {
+  opacity: 0.55;
+}
+#france #jetCommands[hidden],
+#jet20[hidden] {
+  display: none;
+}
+#france #apply20 {
+  color: #ffd698;
+}
+#jet20 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 6px 0 0;
+  color: #a6e7dc;
+  font: 600 10px/1.1 system-ui;
+  letter-spacing: 0.1em;
+}
+#jet20 b,
+#burn20.hot {
+  color: #ffc57a;
+}
+#world20 {
+  position: fixed;
+  z-index: 3;
+  left: var(--pad);
+  top: 118px;
+  color: #fff;
+  text-shadow:
+    0 1px 3px #001721,
+    0 0 4px #001721;
+  max-width: 24vw;
+  text-align: right;
+  font: 10px/1.15 system-ui;
+}
+#world20 a {
+  color: inherit;
+}
+@media (max-width: 550px) {
+  #world20 {
+    top: 150px;
+    bottom: auto;
+    max-width: 44vw;
+  }
+  #france .hangar20 {
+    gap: 4px;
+  }
+  #france .hangar20 select {
+    font-size: 12px;
+    padding: 2px;
+  }
+  #france .hangar20 small {
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+}
+
+@media (min-width: 700px) {
+  #flightDeck:has(#jet20:not([hidden])) {
+    padding: 8px 12px;
+    bottom: 10px;
+  }
+  #flightDeck:has(#jet20:not([hidden])) .telemetry {
+    margin: 3px 0 6px;
+  }
+}
+@media (min-width: 700px) and (max-height: 500px) {
+  #world20 {
+    top: 94px;
+  }
+  #flightDeck:has(#jet20:not([hidden])) .flightNav {
+    font-size: 12px;
+  }
+  #flightDeck:has(#jet20:not([hidden])) button {
+    min-height: 32px;
+  }
+  #jet20 {
+    margin-top: 2px;
+  }
+}

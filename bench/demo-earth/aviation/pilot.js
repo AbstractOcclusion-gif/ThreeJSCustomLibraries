@@ -163,7 +163,7 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
             ? 'Auto'
             : 'Rejoin';
       $('flyMode').classList.toggle('on', f.auto);
-      $('viewPlane').textContent = f.cabin ? 'Chase' : 'Cockpit';
+      $('viewPlane').textContent = f.cabin ? 'Chase' : f.jet ? 'Nose' : 'Cockpit';
       $('flyHold').textContent = tour.paused ? 'Resume' : 'Pause';
       $('flyHold').hidden = f.arrived;
       $('flightLabel').textContent = f.arrived
@@ -174,6 +174,8 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
       $('flySpeed').textContent = Math.round(sim.speed * 3.6);
       $('flyHeight').textContent = Number.isFinite(h) ? Math.round(sim.pos.y - h) : '–';
       if (f.stream) national.hud(f);
+      if (!f.block && f.air.mass > 0.06)
+        $('flightLabel').textContent = 'In cloud · ' + Math.round(100 * f.air.mass) + '%';
       updateCompass(f);
       $('needle').style.transform =
         'rotate(' + Math.atan2(Math.sin(f.course - f.heading), Math.cos(f.course - f.heading)) + 'rad)';

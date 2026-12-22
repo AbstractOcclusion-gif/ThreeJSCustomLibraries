@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Vector2} from 'three';
+import {Scene, Vector2} from 'three';
 import {Leg, length} from '../../bench/demo-earth/aviation/leg.js';
 import {puffPass} from '../../bench/demo-earth/weather/puffs.js';
 import {nav} from '../../bench/demo-earth/navigation.js';
@@ -49,7 +49,10 @@ test('Takeover, throttle, survey hold, terrain margin and recovery', () => {
 
 test('Valley cloud history tracks a moving eye and rejects jumps, lens changes and turns', (t) => {
   const old = globalThis.document;
-  globalThis.document = {getElementById: (id) => ({checked: id === 'puffs'})};
+  let terrainAware = false;
+  globalThis.document = {
+    getElementById: (id) => ({checked: id === 'puffs' || (id === 'depth21' && terrainAware)}),
+  };
   t.after(() => {
     if (old) globalThis.document = old;
     else delete globalThis.document;
@@ -76,17 +79,22 @@ test('Valley cloud history tracks a moving eye and rejects jumps, lens changes a
     u[k] = {value};
   const pass = puffPass(u, {field: {region: {}}, volume: {uniforms: {}}});
   t.after(() => pass.dispose());
+  const world = new Scene();
   const r = {
+    getClearAlpha: () => 1,
+    getClearColor() {},
+    setClearColor() {},
     getRenderTarget: () => null,
     setRenderTarget() {},
     render(scene) {
+      if (scene === world) return;
       assert.equal(scene.children[0].material.uniforms.sequence.value, 0);
     },
   };
   function step() {
     s.up.addScaledVector(s.east, 0.00000035).normalize();
     u.clockSeconds.value += 0.16;
-    pass.draw(r, s, 640, 400, 0);
+    pass.draw(r, s, 640, 400, 0, world);
     return s.cloudHistory;
   }
   assert.deepEqual([step(), step(), step(), step(), step()], [0, 0.5, 2 / 3, 0.75, 0.8]);
@@ -101,4 +109,15 @@ test('Valley cloud history tracks a moving eye and rejects jumps, lens changes a
   assert.equal(step(), 0);
   s.weatherUTC = 3600000;
   assert.equal(step(), 0);
+  // Neither enabling terrain depth nor reaching cruise should introduce
+  // a per-frame noise phase while the camera history accumulates.
+  terrainAware = true;
+  for (const km of [0.41, 16]) {
+    s.km = km;
+    assert.deepEqual([step(), step(), step(), step(), step()], [0, 0.5, 2 / 3, 0.75, 0.8]);
+    assert.equal(u.clipWeather.value, true);
+  }
+  terrainAware = false;
+  assert.equal(step(), 0);
+  assert.equal(u.clipWeather.value, false);
 });

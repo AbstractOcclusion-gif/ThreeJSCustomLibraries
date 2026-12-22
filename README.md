@@ -98,9 +98,9 @@ Run `npm run build:world-creator` to create `dist/world-creator-offline/World-Cr
 
 ### Earth to Space
 
-Open [Earth to Space](bench/demo-earth/) and choose **Fly France** for live IGN imagery and terrain. Try **Beyond Lacabarède** at sunset, take the stick to turn off route, then tap the status pill to return. Online flights send the area viewed to IGN. The standalone Lite build includes a short offline Thoré survey. Both Cube and NASA use the same local terrain stream.
+Open [Earth to Space](bench/demo-earth/) and choose **Fly World** to fly the F-14 or Cessna to Barcelona or pick a world map departure. Try **Beyond Lacabarède** at sunset, take the stick to turn off route, then tap the status pill to return. Online flights send the area viewed to IGN France, IGN Spain, AWS, EOX and optionally OpenFreeMap. The standalone Lite build includes a short offline Thoré survey. Both Cube and NASA use the same local terrain stream.
 
-Run `npm run test:earth` for the Earth tests or `npm run build:earth` for the single-file Lite demo. See the [flight card and full build instructions](docs/Earth-to-Space-E18.md) and [geodata credits](bench/demo-earth/maps/CREDITS.md). This is a visual simulation for play only.
+Run `npm run test:earth` for the Earth tests or `npm run build:earth` for the single-file Lite demo. See the [flight card and full build instructions](docs/Earth-to-Space-E20.md) and [geodata credits](bench/demo-earth/maps/CREDITS.md). This is a visual simulation for play only.
 
 ### Flyby
 

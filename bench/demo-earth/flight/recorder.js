@@ -39,7 +39,7 @@ export function recorder(signal) {
       const active = log.filter((r) => r.routeTime != null);
       const seconds = active.reduce((a, r) => a + r.interval, 0) / 1000;
       const simulationFactor = seconds ? (active.at(-1).routeTime - active[0].routeTime) / seconds : null;
-      report = {simulationFactor, version: 'E18.1', summary, total, frames: log};
+      report = {simulationFactor, version: 'E21.2', summary, total, frames: log};
       $('flightInfo').textContent = Object.entries(summary)
         .map(([k, v]) => k + '   ' + v.fps.toFixed(1) + ' FPS   ·   p90 ' + v.p90.toFixed(1) + ' ms')
         .join('\n');
@@ -60,7 +60,7 @@ export function recorder(signal) {
     const a = document.createElement('a');
     const url = URL.createObjectURL(new Blob([JSON.stringify(report)], {type: 'application/json'}));
     a.href = url;
-    a.download = 'Earth-E18.1-flight.json';
+    a.download = 'Earth-E21.2-flight.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };

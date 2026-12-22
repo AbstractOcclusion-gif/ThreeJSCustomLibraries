@@ -616,7 +616,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     $('time').textContent = iso.slice(11, 19);
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
-    $('stats').textContent = 'E18.1  /  ' + (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
+    $('stats').textContent = 'E21.2  /  ' + (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =
       canvas.width +
       ' × ' +

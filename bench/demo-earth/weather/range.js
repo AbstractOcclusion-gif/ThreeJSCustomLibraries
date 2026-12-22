@@ -11,3 +11,40 @@ float inFront(vec4 samples,float surfaceKm){
  return smoothstep(d-band,d+band,surfaceKm);
 }
 `;
+
+// During depth-clipped flight A carries logarithmic scene range even on
+// transparent pixels. Never interpolate a ridge and the sky before testing.
+export const resolveGLSL = `
+uniform bool clipWeather;
+// Past the end of the visible cloud volume, terrain and sky have the
+// same optical path. Do not manufacture an edge at the geometric horizon.
+float surfaceCode(float km,float eye){
+ float limit=mix(26.,255.,smoothstep(6.5,17.,eye));
+ return log2(1.+min(km,limit)*10.)/11.32;
+}
+vec4 gatherWeather(sampler2D image,vec2 uv,float z,bool previous){
+ ivec2 size=textureSize(image,0);
+ vec2 p=uv*vec2(size)-.5;
+ ivec2 base=ivec2(floor(p));
+ vec2 f=fract(p);
+ vec3 sum=vec3(0.);
+ float total=0.;
+ for(int i=0;i<4;i++){
+   ivec2 offset=ivec2(i%2,i/2);
+   vec4 tap=texelFetch(image,clamp(base+offset,ivec2(0),size-1),0);
+   vec2 w=mix(1.-f,f,vec2(offset));
+   float error=abs(z-tap.a);
+   // Do not pull distant clouds across a nearer ridge. Where the
+   // centre is farther away, a slightly nearer tap is conservative.
+   float width=tap.a>z?.029:.062;
+   float keep=previous?1.-smoothstep(.004,.018,error):1.-smoothstep(.005,width,error);
+   float weight=w.x*w.y*keep;
+   sum+=weight*tap.rgb;
+   total+=weight;
+ }
+ return vec4(sum/max(.015,total),total);
+}
+vec4 resolveWeather(sampler2D image, vec2 uv, float km,float eye){
+ return vec4(gatherWeather(image,uv,surfaceCode(km,eye),false).rgb,1.);
+}
+`;

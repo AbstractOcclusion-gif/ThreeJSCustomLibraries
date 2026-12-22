@@ -1,4 +1,4 @@
-import {rangeGLSL} from './range.js';
+import {rangeGLSL, resolveGLSL} from './range.js';
 import {projectedLight, receiverGLSL} from './transmission.js';
 import {weatherVariation} from './variation.js';
 import {cubeSampling} from './sampling.js';
@@ -10,6 +10,7 @@ export const cubeWeather =
 ${projectedLight}
 uniform float homeCover;
 ${rangeGLSL}
+${resolveGLSL}
 uniform bool shaftsOn,renderCell;
 float sunInAir(vec3 point,float z){
  if(!projected||!shaftsOn||z>=lowBand.y)return 1.;
@@ -105,23 +106,27 @@ vec3 overhead(vec3 color,vec3 origin,vec3 ray){
 }
 // Composite the closest puff layer after air scattering, on both sides
 // of the horizon. Ground haze must not cut across a foreground tower.
-float nearFraction(){return 1.-smoothstep(stormBand.y,iceBand.y,heightKm);}
+float nearFraction(){return clipWeather?1.:1.-smoothstep(stormBand.y,iceBand.y,heightKm);}
 vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
  if(renderCell){
    vec4 storm=puffAt();
    float f=(1.-smoothstep(142.,205.,heightKm))*(1.-smoothstep(130.,205.,radius*length(vertical-site)));
    return color*(1.-f*storm.a)+f*storm.rgb;
  }
- if(puffSize.x<1.||(!shaftsOn && heightKm>=iceBand.y))return color;
- vec4 p=puffAt();
+ if(puffSize.x<1.||(!clipWeather&&!shaftsOn && heightKm>=iceBand.y))return color;
+ vec4 p=clipWeather?resolveWeather(puffImage,gl_FragCoord.xy/puffSize,surfaceKm,heightKm):puffAt();
  if(p.g<.001&&!shaftsOn)return color;
  float mu=dot(vertical,sun);
  float sunlit=smoothstep(-.13,.3,mu);
  vec3 beam=toSun(3.,mu)*pow(max(.0,mu+.035),.57);
  float radiance=p.r/max(.001,p.g);
  vec3 tint=vec3(.009,.014,.025)+sunlit*vec3(.035,.075,.132)+beam*radiance*vec3(1.25,1.34,1.47);
- bool valleyDepth=homeCover>=0.&&heightKm<lowBand.y;
+ bool valleyDepth=!clipWeather&&homeCover>=0.&&heightKm<lowBand.y;
  float visible=valleyDepth?inFront(p,surfaceKm):p.a;
+ if(clipWeather){
+   tint=cloudAir(tint,ray,surfaceKm,mu);
+   tint=mix(tint,vec3(.39,.55,.75)*sunlit,.42*smoothstep(20.,155.,surfaceKm)*smoothstep(4.,15.,heightKm));
+ }
  color=mix(color,tint,nearFraction()*p.g*visible*(1.-.91*inspectSea));
  if(shaftsOn){
    float facing=max(0.,dot(ray,sun));
@@ -180,8 +185,8 @@ vec3 weatherLight(vec3 result,vec3 direct,vec3 n,vec3 ray,float cosine,float day
    projection.x=mix(projection.x,smoothstep(3.04,stormBand.y,heightKm),w);
    detail=mix(detail,hit.y-.87,w);
   }
-  vec4 cumulus=renderCell?vec4(0.):puffAt();
-  float puffWeight=(homeCover>=0.&&heightKm<lowBand.y&&puffSize.x>0.)?1.:cumulus.a;
+  vec4 cumulus=(renderCell||clipWeather)?vec4(0.):puffAt();
+  float puffWeight=clipWeather?1.:(homeCover>=0.&&heightKm<lowBand.y&&puffSize.x>0.)?1.:cumulus.a;
   vec3 optical=clamp(density*projection*decks*vec3(.965,.56,.20),0.,1.);
   float volumeAlpha=cumulus.g*(1.-nearFraction());
   optical.x=mix(optical.x,volumeAlpha,puffWeight);

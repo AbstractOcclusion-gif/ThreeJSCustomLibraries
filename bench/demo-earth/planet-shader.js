@@ -190,14 +190,15 @@ vec3 renderPlanet(vec2 uv) {
     float lit=smoothstep(-.18,.24,dot(closest,sun)/radius);
     outColor+=vec3(.025,.16,.50)*exp(-h/16.)*lit*smoothstep(70.,400.,heightKm);
   }
-  outColor=foreground(outColor,d,ground?t1:1.e5);
+
   if(valleyWeight+franceAir>0.){
     float span=min(14.,t1);
     vec3 rel=d*span-coreOrigin;
     vec3 p=vec3(dot(rel,coreEast),1000.*(heightKm+span*dot(d,vertical)),dot(rel,coreSouth));
+    p=airPoint(p,d*span);
     float layer=1.-smoothstep(.02,.4,dot(d,vertical));
     outColor=mix(outColor,valleyAir(outColor,p,span,dot(vertical,sun)),layer*max(franceAir,valleyWeight));
   }
-  return outColor;
+  return foreground(outColor,d,ground?t1:1.e5);
 }`;
 export const fragmentShader = planet + gradeShader('renderPlanet(vUv)', '');

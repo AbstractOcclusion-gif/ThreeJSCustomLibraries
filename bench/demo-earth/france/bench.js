@@ -21,6 +21,7 @@ export function measure(f, state, seconds, trace) {
     detail = 0,
     parent = 0,
     gap = 0,
+    imagery = 0,
     peakDraw = 0,
     peakTriangles = 0;
   f.result = null;
@@ -37,6 +38,7 @@ export function measure(f, state, seconds, trace) {
     modes.add(budget.mode);
     peakDraw = Math.max(peakDraw, a.calls);
     peakTriangles = Math.max(peakTriangles, a.triangles);
+    if (s.backdrop && !f.orbit) imagery += dt;
     if (f.level === 16 && s.rendered) detail += dt;
     else if (f.level) parent += dt;
     else gap += dt;
@@ -52,8 +54,16 @@ export function measure(f, state, seconds, trace) {
       mb = (s.bytes - bytes) / 1e6,
       distance = (f.distance - km) / 1000;
     f.result = {
-      version: 18,
-      release: 'E18.1',
+      version: 21,
+      extendedTerrain: !!f.options.horizon && !f.options.saver,
+      outerTiles: s.outer || 0,
+      terrainClouds: document.getElementById('depth21').checked,
+      aircraft: f.jet ? 'F-14' : 'Cessna',
+      meanKmh: (distance * 3600) / elapsed,
+      imageryPct: imagery / (10 * elapsed),
+      detailPct: detail / (10 * elapsed),
+      targetKmh: f.aim * 3.6,
+      release: 'E21.2',
       elapsed,
       browser: navigator.userAgent,
       engines: [...engines],
@@ -105,5 +115,5 @@ export function measure(f, state, seconds, trace) {
 }
 export function report(f) {
   if (!f?.result) throw Error('Finish a timed flight test first');
-  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E18.1-results.json');
+  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E21.2-results.json');
 }

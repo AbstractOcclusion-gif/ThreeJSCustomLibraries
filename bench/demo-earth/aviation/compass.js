@@ -55,8 +55,8 @@ export function nearest(cells, lat, lon) {
   return name ? {name, km: 2 * RADIUS * Math.asin(Math.sqrt(best))} : null;
 }
 
-async function loadNames() {
-  const r = await fetch(new URL('../maps/communes.gz', import.meta.url));
+async function loadNames(path) {
+  const r = await fetch(path);
   if (!r.ok) throw Error('Local name index unavailable');
   const bytes = await r.arrayBuffer();
   const blob = new Blob([bytes]);
@@ -80,12 +80,19 @@ export function compass() {
     if (mark.textContent === 'N') mark.className = 'north';
     tape.appendChild(mark);
   }
+  let international;
   let cells,
     previous,
     next = 0;
-  loadNames()
+  loadNames(new URL('../maps/communes.gz', import.meta.url))
     .then((data) => {
       cells = data;
+      next = 0;
+    })
+    .catch(() => {});
+  loadNames(new URL('../maps/world-names.gz', import.meta.url))
+    .then((data) => {
+      international = data;
       next = 0;
     })
     .catch(() => {});
@@ -98,7 +105,9 @@ export function compass() {
     if (f === previous && now < next) return;
     previous = f;
     next = now + 500;
-    const town = nearest(cells, lat, lon);
+    const fr = nearest(cells, lat, lon);
+    const world = nearest(international, lat, lon);
+    const town = fr && (!world || fr.km <= world.km) ? fr : world;
     place.textContent = town?.name ?? lat.toFixed(3) + '°, ' + lon.toFixed(3) + '°';
     distance.textContent = town ? (town.km < 0.1 ? '<100 m' : town.km.toFixed(1) + ' km') : '';
   };

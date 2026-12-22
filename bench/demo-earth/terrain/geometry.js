@@ -15,10 +15,10 @@ export function makeMesh(tile, buffer, material) {
   const mesh = new Mesh(geom, material);
   mesh.frustumCulled = false;
   mesh.userData = {tile, bytes: buffer.byteLength + indices.byteLength};
-  mesh.onBeforeRender = () => {
+  mesh.onBeforeRender = (_r, _s, _c, _g, active = material) => {
     material.uniforms.patchLevel.value = tile.z;
     material.uniforms.lod.value.set(mesh.userData.refine ?? 1, mesh.userData.distance ?? 0);
-    material.uniformsNeedUpdate = true;
+    active.uniformsNeedUpdate = true;
   };
   return mesh;
 }

@@ -20,7 +20,7 @@ import './weather/overlay.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E18.1 could not start. ' + error.message;
+  loading.textContent = 'E21.2 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -182,6 +182,7 @@ async function start() {
         programs: renderer.info.programs.length,
         links: renderer.info.programs.filter((p) => p.diagnostics?.runnable === false).length,
         clearance: state.clearance,
+        depthWeather: stats.depthWeather,
         weather: state.homeWeather,
         clock: state.homeTime,
         now,

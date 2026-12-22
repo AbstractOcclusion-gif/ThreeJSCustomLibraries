@@ -1,0 +1,130 @@
+import border from '../maps/cerbere.json' with {type: 'json'};
+import regions from '../maps/coverage.json' with {type: 'json'};
+import {ll, source, GRID, SIDE, at, clamp} from './grid.js';
+
+// Natural Earth is only a request hint. Keep mixed regional tiles on one
+// continuous surface and select national photography by fine tile centre.
+function contains(ring, y, x) {
+  let inside = false;
+  for (let i = 1; i < ring.length; i++) {
+    const [a, b] = ring[i - 1],
+      [c, d] = ring[i];
+    if (b > y !== d > y && x < a + ((c - a) * (y - b)) / (d - b)) inside = !inside;
+  }
+  return inside;
+}
+export function region(y, x) {
+  const u = (x - border.west) / border.step;
+  if (u >= 0 && u < border.edge.length - 1 && y > 42.42 && y < 42.44) {
+    const i = Math.floor(u);
+    return y >= border.edge[i] + (u - i) * (border.edge[i + 1] - border.edge[i]) ? 'Fr' : 'Sp';
+  }
+  for (const [country, [west, south, east, north], rings] of regions) {
+    if (x < west || x > east || y < south || y > north) continue;
+    if (contains(rings[0], y, x) && !rings.slice(1).some((r) => contains(r, y, x))) return country;
+  }
+  return 'World';
+}
+const memo = new Map();
+export function coverage(t) {
+  if (memo.has(t.key)) return memo.get(t.key);
+  let name = region(t.lat, t.lon);
+  if (t.z <= 14 && name !== 'World') {
+    for (const [x, y] of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ]) {
+      if (region(...ll(t.x + x, t.y + y, t.z)) !== name) {
+        name = 'World';
+        break;
+      }
+    }
+  }
+  if (memo.size >= 512) memo.clear();
+  memo.set(t.key, name);
+  return name;
+}
+export const label = {
+  dem: 'IGN',
+  rgb: 'IGN',
+  map: 'IGN',
+  osm: 'OpenFreeMap',
+  pnoa: 'PNOA',
+  eox: 'EOX',
+  terrarium: 'Mapzen',
+  inherit: 'Regional',
+};
+export function sources(t, k) {
+  const name = coverage(t);
+  if (k === 'map') return name === 'Fr' ? ['map'] : [];
+  if (t.z === 16) {
+    if (name === 'Fr') return [k];
+    if (name === 'Sp') return [k === 'dem' ? 'inherit' : 'pnoa'];
+    return [];
+  }
+  if (k === 'dem') return name === 'Fr' ? ['dem', 'terrarium'] : ['terrarium'];
+  return name === 'Fr' ? ['rgb', 'eox'] : name === 'Sp' ? ['pnoa', 'eox'] : ['eox'];
+}
+export function url(t, kind) {
+  if (kind === 'terrarium')
+    return 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + t.key + '.png';
+  if (kind === 'eox')
+    return (
+      'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/' +
+      t.z +
+      '/' +
+      t.y +
+      '/' +
+      t.x +
+      '.jpg'
+    );
+  if (kind === 'pnoa')
+    return (
+      'https://www.ign.es/wmts/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX=' +
+      t.z +
+      '&TILEROW=' +
+      t.y +
+      '&TILECOL=' +
+      t.x +
+      '&FORMAT=image/jpeg'
+    );
+  return source(t, kind);
+}
+// Terrarium encodes bathymetry too. This flight surface stops at sea level.
+// Sample pixel centres on the same vertex grid used by the existing guard.
+export function terrain(pixels) {
+  if (pixels.length !== 256 * 256 * 4) throw Error('Terrain dimensions');
+  const read = (x, y) => {
+    const i = 4 * (x + y * 256);
+    if (!pixels[i + 3]) throw Error('Missing elevation');
+    const v = pixels[i] * 256 + pixels[i + 1] + pixels[i + 2] / 256 - 32768;
+    if (v < -12000 || v > 9000) throw Error('Terrain range');
+    return Math.max(0, v);
+  };
+  return field((x, y) => {
+    const i = clamp(x * 2 - 1, 0, 255),
+      j = clamp(y * 2 - 1, 0, 255);
+    const a = clamp(x * 2, 0, 255),
+      b = clamp(y * 2, 0, 255);
+    return (read(i, j) + read(a, j) + read(i, b) + read(a, b)) / 4;
+  });
+}
+function field(sample) {
+  const h = new Float32Array(SIDE * SIDE);
+  let min = Infinity,
+    max = -Infinity;
+  for (let y = 0; y < SIDE; y++)
+    for (let x = 0; x < SIDE; x++) {
+      const v = sample(x, y);
+      if (!Number.isFinite(v)) throw Error('Incomplete parent');
+      min = Math.min(v, min);
+      max = Math.max(v, max);
+      h[x + y * SIDE] = v;
+    }
+  return {h, valid: new Uint8Array(h.length).fill(1), min, max, missing: 0};
+}
+export function inherit(t, dem) {
+  return field((x, y) => at(dem, ((t.x % 4) + x / GRID) / 4, ((t.y % 4) + y / GRID) / 4));
+}

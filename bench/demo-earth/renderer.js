@@ -1,3 +1,4 @@
+import {flightProbe} from './weather/flight-probe.js';
 import {liveView} from './france/display.js';
 import {inlandView} from './inland/display.js';
 import {districtMap} from './horizon/lights.js';
@@ -44,11 +45,16 @@ export async function makeView(renderer, shore) {
   const scene = new T.Scene();
   const values = {
     franceBits: 0,
+    midBits: 0,
+    farBits: 0,
+    midXY: new T.Vector2(),
+    farXY: new T.Vector2(),
     franceXY: new T.Vector2(),
     franceEast: new T.Vector3(),
     franceSouth: new T.Vector3(),
     corePhoto: 0,
     franceAir: 0,
+    worldFlight: false,
     valleyWeight: 0,
     valleyMode: 0,
     valleyTime: 0,
@@ -107,6 +113,7 @@ export async function makeView(renderer, shore) {
   });
   const stream = approach(renderer, {...uniforms});
   const puffs = puffPass(uniforms, shore);
+  const gusts = flightProbe({...uniforms, tower: shore.volume.uniforms.tower, eddy: shore.volume.uniforms.eddy});
   const continent = uniforms.continent;
 
   const {packMap, ...packUniforms} = shore.survey.uniforms;
@@ -138,6 +145,7 @@ export async function makeView(renderer, shore) {
   return {
     terrain,
     resetContext() {
+      gusts.dispose();
       puffs.resetContext();
       terrain.resetContext();
       shore.survey.resetContext();
@@ -159,6 +167,7 @@ export async function makeView(renderer, shore) {
         u.cityNorth.value.copy(destination.north);
         u.cityOffset.value.set(destination.i % 2, Math.floor(destination.i / 2));
       } else u.cityUp.value.setScalar(0);
+      u.worldFlight.value=!!state.plane?.stream;
       u.franceAir.value = state.plane?.stream ? 1 - T.MathUtils.smoothstep(state.km, 6, 14) : 0;
       const localSurvey = !state.plane?.stream && !!shore.survey.field?.core?.horizon;
       u.valleyWeight.value =
@@ -210,13 +219,15 @@ export async function makeView(renderer, shore) {
       const {width, height} = renderer.getRenderTarget() ?? renderer.domElement;
       const stats = terrain.step(state, frame, width, height, grid);
       if (visible) {
-        puffs.draw(renderer, state, width, height, level);
         if (state.plane?.stream) {
           inland.dispose();
           u.coreOn.value = 0;
           u.corePhoto.value = 0;
         } else inland.update(state, frame, sky, width, height, level, testing, {mode, seconds});
         live(state, width, height, grid, dt);
+        puffs.draw(renderer, state, width, height, level, scene, terrain.camera);
+        stats.depthWeather = u.clipWeather.value;
+        gusts.draw(renderer, state.plane, mode && u.puffSize.value.x && document.getElementById('gusts').checked);
         if (mode >= 3 && state.km < 1.6)
           stats.rain = mode === 3 ? 0.42 : T.MathUtils.smoothstep(seconds, 10, 38);
         renderer.render(scene, terrain.camera);
@@ -226,6 +237,7 @@ export async function makeView(renderer, shore) {
     dispose() {
       lamps.dispose();
       inland.dispose();
+      gusts.dispose();
       puffs.dispose();
       stream.dispose();
       terrain.dispose();

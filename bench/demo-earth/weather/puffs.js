@@ -1,6 +1,8 @@
+import {densityGLSL} from './mass.js';
 import {cellShader, planetaryCell} from '../storm/cloud-shader.js';
 import {sunColumns, shaftGLSL, useShafts, lightSteps} from './sun-columns.js';
-import {rangeGLSL} from './range.js';
+import {occlusionPass} from './occlusion.js';
+import {rangeGLSL, resolveGLSL} from './range.js';
 import {profileGLSL, bands} from './profile.js';
 import {weatherVariation} from './variation.js';
 import {STORM_CUT} from '../storm/field.js';
@@ -27,6 +29,8 @@ uniform vec3 oldForward,oldRight,oldTop,eyeDelta;
 uniform vec2 oldLens;
 uniform float windDelta;
 ${rangeGLSL}
+${resolveGLSL}
+uniform highp sampler2D surfaceDepth;
 uniform highp sampler3D tower,eddy;
 uniform highp sampler2DArray weatherCube;
 uniform vec3 vertical,forward,topDir,right,sun,site,siteEast,siteNorth;
@@ -40,6 +44,7 @@ ${cubeSampling}
 ${weatherGLSL}
 ${profileGLSL}
 ${weatherVariation}
+${densityGLSL}
 ${shaftGLSL}
 ${cellShader}
 float hash(vec2 p){
@@ -57,6 +62,12 @@ void main(){
  float disc=b*b-c;
  float ground=(disc>0.&&b<0.)?c/(-b+sqrt(disc)):1.e5;
 
+ if(clipWeather){
+   vec2 packedRange=texture2D(surfaceDepth,vUv).rg;
+   float sceneKm=exp2(dot(packedRange,vec2(256.,1.))*(8./257.))-1.;
+   ground=min(ground,sceneKm);
+   gl_FragColor.a=surfaceCode(ground,heightKm);
+ }
  ${planetaryCell}
  float pole=vertical.z<0.?-1.:1.;
  vec2 caps=stormOn>.5?stormBand:lowBand;
@@ -90,7 +101,7 @@ void main(){
    fade*=1.-smoothstep(6.,17.4,range);
    cover=.76;
  }
- if(homeCover<0.||heightKm>=lowBand.y)gl_FragColor.a=fade;
+ if(!clipWeather&&(homeCover<0.||heightKm>=lowBand.y))gl_FragColor.a=fade;
  if(cover<.015||fade<.001)return;
  vec2 offset=windAt(n,speed,pole)*clockSeconds*.001;
  // The storm is already aligned with the local Flyby field.
@@ -105,9 +116,12 @@ void main(){
  float sunlight=0.;
  float stride=(end-start)/float(marchCount);
  float curve=closeRange*.93;
- bool valleyDepth=homeCover>=0.&&heightKm<lowBand.y&&!matchBay;
+ bool valleyDepth=clipWeather||(homeCover>=0.&&heightKm<lowBand.y&&!matchBay);
  float jitter=fract(hash(floor(gl_FragCoord.xy))+sequence*.618034);
  float spread=mix(.89,.46,smoothstep(.12,.50,abs(mu)));
+ // Stable, low-amplitude interleaved noise for clipped flight rays.
+ // The motion of the eye and wind already varies the sampled density.
+ if(clipWeather)jitter=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
  if(valleyDepth)spread*=.18;
  float trans=1.,light=0.,depth=0.;
  vec3 tangent=ray-mu*vertical;
@@ -120,6 +134,17 @@ void main(){
   float f=(float(i)+.5+spread*(u-.5))/float(marchCount);
   float t=mix(start,end,mix(f,f*f,curve));
   float ds=stride*mix(1.,2.*f,curve);
+  if(clipWeather){
+    // Integrate partial steps at the end of a column. Never move a
+    // foreground sample behind the surface during the jitter phase.
+    float left=float(i)/float(marchCount);
+    float rightEdge=float(i+1)/float(marchCount);
+    float a=mix(start,end,mix(left,left*left,curve));
+    float b=mix(start,end,mix(rightEdge,rightEdge*rightEdge,curve));
+    ds=max(0.,min(ground,b)-a);
+    if(ds<=0.)break;
+    t=a+ds*(.5+spread*(u-.5));
+  }
   // Stable radial height close to the camera. Include planetary curvature.
   float alt=heightKm+t*mu+dot(tangent,tangent)*t*t/(2.*radius);
   float h=(alt-base)/thickness;
@@ -138,13 +163,8 @@ void main(){
     if(h>1.)continue;
   }
   vec3 pos=vec3(st+.5,h);
-  vec4 cell=textureLod(tower,pos,0.);
-  if(cell.r<cut-.13)continue;
-  vec4 curl=textureLod(eddy,pos*vec3(9.,9.,2.)+vec3(.11,.37,.09),0.)-.5;
-  pos+=curl.xyz*vec3(.024,.024,.059);
-  cell=textureLod(tower,pos,0.);
-  float d=cell.r-cut+.065*curl.w;
-  float mass=smoothstep(-.032,.094,d)*smoothstep(0.,.05,h)*(1.-smoothstep(.88,1.,h));
+  vec4 cell,curl;
+  float mass=cloudMass(pos,h,cut,cell,curl);
   if(mass<.002)continue;
   float shadowNear=textureLod(tower,pos+toLight*.44,0.).r;
   float shadowFar=textureLod(tower,pos+toLight*1.32,0.).r;
@@ -170,7 +190,7 @@ void main(){
  if(valleyDepth){
    float km=depth/max(1.-trans,.00001);
    float a=opacity*fade;
-   vec4 now=vec4(light*smoothstep(.02,.23,cover)*fade,a,sunlight,a*sqrt(km/64.));
+   vec4 now=vec4(light*smoothstep(.02,.23,cover)*fade,a,sunlight,clipWeather?surfaceCode(ground,heightKm):a*sqrt(km/64.));
    if(historyWeight>.0&&a>.012){
      vec3 east=normalize(vec3(-n.y,n.x,0.));
      vec3 wind=(speed.x*east+speed.y*cross(n,east))*.001;
@@ -178,11 +198,20 @@ void main(){
      float z=dot(previousRay,oldForward);
      vec2 uv=.5+.5*vec2(dot(previousRay,oldRight),dot(previousRay,oldTop))/(max(.001,z)*oldLens);
      if(z>0.&&all(greaterThan(uv,vec2(.002)))&&all(lessThan(uv,vec2(.998)))){
-       vec4 last=texture2D(history,uv);
-       float error=abs(cloudKm(last)-length(previousRay))/max(.3,km);
-       float accept=(1.-smoothstep(.064,.23,error))*(1.-smoothstep(.09,.4,abs(a-last.g)));
+       vec4 last;
+       float accept;
+       if(clipWeather){
+         // Reproject continuously as in Flyby. Reject individual taps
+         // outside the old surface before mixing across a silhouette.
+         last=gatherWeather(history,uv,now.a,true);
+         accept=last.a*(1.-smoothstep(.05,.29,abs(a-last.g)));
+       }else{
+         last=texture2D(history,uv);
+         float error=abs(cloudKm(last)-length(previousRay))/max(.3,km);
+         accept=(1.-smoothstep(.064,.23,error))*(1.-smoothstep(.09,.4,abs(a-last.g)));
+       }
        now.rgb=mix(now.rgb,last.rgb,accept*historyWeight);
-       now.a=now.g*sqrt(km/64.);
+       if(!clipWeather)now.a=now.g*sqrt(km/64.);
      }
    }
    gl_FragColor=now;
@@ -215,12 +244,16 @@ export function puffPass(uniforms, shore) {
   const eye = new Vector3(),
     previousEye = new Vector3();
   let viewKey = '';
+  const occlusion = occlusionPass(),
+    surfaceDepth = {value: null};
+  const clipWeather = (uniforms.clipWeather = {value: false});
   const marchCount = {value: 24};
   const material = new ShaderMaterial({
     vertexShader,
     fragmentShader,
     uniforms: {
       ...uniforms,
+      surfaceDepth,
       history,
       historyWeight,
       sequence,
@@ -250,7 +283,8 @@ export function puffPass(uniforms, shore) {
   const size = {value: new Vector2()};
   Object.assign(uniforms, {puffSize: size, puffImage: {value: buffer.texture}});
   return {
-    draw(renderer, s, w, h, level) {
+    draw(renderer, s, w, h, level, world, worldCamera) {
+      clipWeather.value = false;
       size.value.set(0, 0);
       s.cloudHistory = 0;
       renderCell.value = shaftsOn.value = projected.value = false;
@@ -285,10 +319,22 @@ export function puffPass(uniforms, shore) {
       const scale = [0.59, 0.62, 0.65, 0.69, 0.74, 0.79, 0.87][level];
       marchCount.value = [25, 26, 28, 30, 32, 36, 41][level];
       buffer.setSize(Math.ceil(w * scale), Math.ceil(h * scale));
-      // Keep the original stationary path outside the low valley.
-      const valley = uniforms.homeCover?.value >= 0 && s.km < bands.lowBand[1] && !uniforms.stormOn.value;
+      if (
+        world &&
+        uniforms.homeCover.value >= 0 &&
+        !uniforms.stormOn.value &&
+        !renderCell.value &&
+        s.km < 32 &&
+        document.getElementById('depth21').checked
+      ) {
+        surfaceDepth.value = occlusion.draw(renderer, world, worldCamera, buffer.width, buffer.height);
+        clipWeather.value = true;
+      }
+      const valley =
+        clipWeather.value ||
+        (uniforms.homeCover?.value >= 0 && s.km < bands.lowBand[1] && !uniforms.stormOn.value);
       const frameKey = valley
-        ? [w, h, level, s.homeWeather, uniforms.grouped.value, shaftsOn.value].join('/')
+        ? [w, h, level, clipWeather.value, s.homeWeather, uniforms.grouped.value, shaftsOn.value].join('/')
         : '';
       eye.copy(s.up).multiplyScalar(RADIUS + s.km);
       eyeDelta.value.subVectors(eye, previousEye);
@@ -363,11 +409,13 @@ export function puffPass(uniforms, shore) {
       buffer.dispose();
       prior.dispose();
       columns.dispose();
+      occlusion.dispose();
       material.dispose();
       quad.geometry.dispose();
     },
     dispose() {
       columns.dispose();
+      occlusion.dispose();
       material.dispose();
       quad.geometry.dispose();
       buffer.dispose();

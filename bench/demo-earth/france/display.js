@@ -2,15 +2,17 @@ import * as T from 'three';
 import {direction, eastAt, northAt, RADIUS} from '../navigation.js';
 import {townShape, crowns} from '../inland/display.js';
 import {vertexShader, fragmentShader} from '../inland/material.js';
-import {vertex, fragment} from './material.js';
-import {xy, id, ll, GRID, SIDE, RAD, at} from './grid.js';
+import {vertex, fragment, depthStart} from './material.js';
+import {xy, id, wrapX, ll, GRID, SIDE, RAD, at} from './grid.js';
 const earth = 1000 * RADIUS;
-function surface(p, fallback) {
-  const n = p.z === 16 ? 64 : p.z === 14 ? 64 : 32;
+function surface(p, fallback, ancestor) {
+  const n = p.z >= 14 ? 64 : p.z === 10 ? 64 : 32;
   const g = new T.PlaneGeometry(1, 1, n + 2, n + 2);
   const {position, normal, uv} = g.attributes;
   const metres = new T.BufferAttribute(new Float32Array(position.count), 1);
   g.setAttribute('metres', metres);
+  const initial = new T.BufferAttribute(new Float32Array(position.count), 1);
+  g.setAttribute('initialHeight', initial);
   const a = p.lat * RAD,
     sa = Math.sin(a),
     ca = Math.cos(a);
@@ -32,11 +34,13 @@ function surface(p, fallback) {
         a = iy * SIDE + ix;
       const edge = i < 0 || j < 0 || i > n || j > n;
       const height = valid[a] ? h[a] : fallback(direction(lat, p.lon + ((u - 0.5) * dl) / RAD));
-      const r = earth + height - (edge ? (p.z === 12 ? 1300 : p.z === 14 ? 110 : 48) : 0);
+      const r = earth + height - (edge ? (p.z <= 12 ? 1300 : p.z === 14 ? 110 : 48) : 0);
       const theta = (u - 0.5) * dl,
         b = c * Math.cos(theta);
       position.setXYZ(k, r * c * Math.sin(theta), r * (s * sa + b * ca) - earth, r * (b * sa - s * ca));
       metres.setX(k, height);
+      const parent = ancestor?.dem ? at(ancestor.dem, ((p.x % 4) + u) / 4, ((p.y % 4) + v) / 4) : NaN;
+      initial.setX(k, Number.isFinite(parent) ? parent : height);
       uv.setXY(k, u, v);
       const left = ix ? a - 1 : a,
         right = ix < GRID ? a + 1 : a,
@@ -54,7 +58,7 @@ function surface(p, fallback) {
   }
   return g;
 }
-function make(p, scene, common, fallback) {
+function make(p, scene, common, fallback, ancestor) {
   const up = direction(p.lat, p.lon),
     east = eastAt(up),
     south = northAt(up).negate();
@@ -68,6 +72,14 @@ function make(p, scene, common, fallback) {
     localEye: {value: new T.Vector3()},
     localSun: {value: new T.Vector3()},
     quality: {value: 1},
+    atlasUV: {
+      value: new T.Vector4(
+        p.x / 2 ** p.z,
+        0.5 - ll(p.x, p.y, p.z)[0] / 180,
+        1 / 2 ** p.z,
+        (ll(p.x, p.y, p.z)[0] - ll(p.x, p.y + 1, p.z)[0]) / 180,
+      ),
+    },
     ortho: {value: null},
     parentPhoto: {value: null},
     offsetUV: {value: new T.Vector3()},
@@ -76,6 +88,10 @@ function make(p, scene, common, fallback) {
     hasParent: {value: 0},
     fade: {value: 0},
     childrenMask: {value: 0},
+    grandMask: {value: 0},
+    grandOrigin: {value: new T.Vector2()},
+    tileUp: {value: up},
+    morph: {value: 0},
   };
   function mesh(g, defines) {
     const mat = new T.ShaderMaterial({
@@ -86,13 +102,14 @@ function make(p, scene, common, fallback) {
       side: T.DoubleSide,
       toneMapped: false,
     });
+    if (!defines) mat.userData.depthStart = depthStart;
     const m = new T.Mesh(g, mat);
     m.renderOrder = -p.z;
     group.add(m);
     return m;
   }
   const view = {up, group, uniforms, local};
-  if (p.dem) view.land = mesh(surface(p, fallback));
+  if (p.dem) view.land = mesh(surface(p, fallback, ancestor));
   if (p.map) {
     const {town, trees, lights} = p.map;
     if (town.length) view.town = mesh(townShape(town), {HOUSES: 1});
@@ -144,7 +161,7 @@ export function liveView(scene, u, renderer, fallback) {
     weatherMode: u.valleyMode,
   };
   return function draw(s, w, h, grid, dt) {
-    u.franceBits.value = 0;
+    u.franceBits.value = u.midBits.value = u.farBits.value = 0;
     const stream = s.plane?.stream;
     if (!stream) return;
     if (s.plane.orbit > 0.1) {
@@ -156,11 +173,26 @@ export function liveView(scene, u, renderer, fallback) {
     const [x, y] = xy(Math.asin(s.up.z) / RAD, Math.atan2(s.up.y, s.up.x) / RAD, 12);
     const x0 = Math.floor(x) - 1,
       y0 = Math.floor(y) - 1;
-    u.franceXY.value.set(x - x0, y - y0);
+
+    const grids = new Map();
+    for (const [z, bits, origin] of [
+      [12, u.franceBits, u.franceXY],
+      [10, u.midBits, u.midXY],
+      [8, u.farBits, u.farXY],
+    ]) {
+      const scale = 2 ** (12 - z),
+        a = Math.floor(x / scale) - 1,
+        b = Math.floor(y / scale) - 1;
+      grids.set(z, {bits, a, b});
+      origin.value.set(x / scale - a, y / scale - b);
+    }
+    let outer = 0;
     u.franceEast.value.copy(eastAt(s.up));
     u.franceSouth.value.copy(northAt(s.up)).negate();
     shared.viewport.value.set(w, h);
     shared.surveyGrid.value = grid;
+    let eox = false,
+      osm = false;
     let upload = false,
       town = 0,
       crowns = 0,
@@ -168,7 +200,7 @@ export function liveView(scene, u, renderer, fallback) {
     const pages = stream.pages;
     for (const p of pages.values()) {
       if (!p.dem && !p.map) continue;
-      const view = (p.view ??= make(p, scene, shared, fallback));
+      const view = (p.view ??= make(p, scene, shared, fallback, pages.get(id(p.z - 2, p.x >> 2, p.y >> 2))));
       const {group, uniforms: m, up} = view;
       const delta = up.clone().multiplyScalar(RADIUS).sub(eye);
       group.matrix.setPosition(delta);
@@ -176,10 +208,14 @@ export function liveView(scene, u, renderer, fallback) {
       group.visible = true;
       m.localEye.value.copy(view.local(delta)).multiplyScalar(-1000);
       m.localSun.value.copy(view.local(u.sun.value));
-      if (p.z === 12) {
-        const i = p.x - x0,
-          j = p.y - y0;
-        if (i >= 0 && i < 3 && j >= 0 && j < 3) u.franceBits.value |= 1 << (i + 3 * j);
+      m.morph.value = Math.min(1, m.morph.value + dt * 2);
+      m.grandMask.value = 0;
+      if (p.z <= 12) {
+        const {bits, a, b} = grids.get(p.z);
+        const i = wrapX(p.z, p.x - a),
+          j = p.y - b;
+        if (i < 3 && j >= 0 && j < 3) bits.value |= 1 << (i + 3 * j);
+        if (p.z < 12) outer++;
       }
       m.childrenMask.value = 0;
       if (p.rgb && !p.texture && !upload) {
@@ -196,10 +232,14 @@ export function liveView(scene, u, renderer, fallback) {
         if (a.length === 256) a.shift();
         a.push(performance.now() - t);
       }
+      if (p.texture && p.origins.rgb?.endsWith('EOX')) eox = true;
       if (p.texture) m.fade.value = Math.min(1, m.fade.value + dt * 2.7);
       if (p.map) {
+        const shift = p.z - 14;
         group.visible =
-          !!pages.get(id(14, p.x >> 1, p.y >> 1))?.dem && !!pages.get(id(12, p.x >> 3, p.y >> 3))?.dem;
+          !!pages.get(id(14, p.x >> shift, p.y >> shift))?.dem &&
+          !!pages.get(id(12, p.x >> (shift + 2), p.y >> (shift + 2)))?.dem;
+        if (!shift && group.visible) osm = true;
         const on = document.getElementById('homeTown').checked;
         if (view.town) {
           view.town.visible = on;
@@ -229,21 +269,29 @@ export function liveView(scene, u, renderer, fallback) {
     }
     // Recompute coverage from drawable cells only. A late image inherits parent colour.
     for (const p of pages.values()) {
-      if (!p.view?.land || p.z === 12) continue;
+      if (!p.view?.land) continue;
       const parent = pages.get(id(p.z - 2, p.x >> 2, p.y >> 2));
-      const root = pages.get(id(12, p.x >> (p.z - 12), p.y >> (p.z - 12)));
-      p.view.group.visible = !!(parent?.view && root?.view);
+      const root = p.z > 12 ? pages.get(id(12, p.x >> (p.z - 12), p.y >> (p.z - 12))) : null;
+      p.view.group.visible = p.z <= 12 || !!(parent?.view && root?.view);
+      if (p.z === 8) {
+        // A z12 patch may arrive before the intermediate DEM.
+        const m = p.view.uniforms;
+        m.grandMask.value = u.franceBits.value;
+        m.grandOrigin.value.set(((p.x * 16 - x0 + 6144) % 4096) - 2048, p.y * 16 - y0);
+      }
       if (!p.view.group.visible) continue;
       const m = p.view.uniforms;
       m.hasParent.value = 0;
       m.parentPhoto.value = null;
       if (parent?.view) {
         parent.view.uniforms.childrenMask.value |= 1 << ((p.x % 4) + 4 * (p.y % 4));
-        if (parent.texture) {
-          m.parentPhoto.value = parent.texture;
+        const ancestor = parent.texture ? parent : p.z === 16 ? root : null;
+        if (ancestor?.texture) {
+          const scale = 2 ** (p.z - ancestor.z);
+          m.parentPhoto.value = ancestor.texture;
           m.hasParent.value = 1;
-          m.parentSize.value = parent.rgb.image.width;
-          m.offsetUV.value.set((p.x % 4) / 4, (p.y % 4) / 4, 0.25);
+          m.parentSize.value = ancestor.rgb.image.width;
+          m.offsetUV.value.set((p.x % scale) / scale, (p.y % scale) / scale, 1 / scale);
         }
       }
     }
@@ -259,6 +307,17 @@ export function liveView(scene, u, renderer, fallback) {
     const stats = stream.stats;
     const sample = stream.sample(s.plane.lat, s.plane.lon);
     const center = sample?.p;
+    stats.outer = outer;
+    stats.eox = eox;
+    stats.osm = osm;
+    stats.backdrop = null;
+    for (const z of [16, 14, 12]) {
+      const [candidate] = stream.point(s.plane.lat, s.plane.lon, z);
+      if (candidate?.texture && candidate.view.group.visible) {
+        stats.backdrop = candidate.origins.rgb;
+        break;
+      }
+    }
     stats.rendered = !!(
       center?.view?.group.visible &&
       center?.texture &&

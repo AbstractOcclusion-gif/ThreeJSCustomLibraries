@@ -1,5 +1,7 @@
 import {Vector3, Euler, Quaternion} from 'three';
 import {STEP} from '../../demo-flyby/physics.mjs';
+import {overlayKey} from './overlays.js';
+import {stepJet, limits} from '../aviation/jet.js';
 import {Leg} from '../aviation/leg.js';
 import {direction, eastAt, northAt} from '../navigation.js';
 import {frame} from '../inland/field.js';
@@ -51,19 +53,23 @@ export function envelope(stream, lat, lon, radius) {
     let complete = true,
       high = -Infinity;
     for (let j = b; j <= d; j++)
-      for (let i = a; i <= c;) {
+      for (let i = a; i <= c; ) {
         const px = Math.floor(i / n),
           py = Math.floor(j / n),
           p = stream.pages.get(id(z, px, py));
         const end = Math.min(c, (px + 1) * n - 1);
         if (z === 15) {
           if (p?.map)
-            for (let k = i; k <= end; k++) roof = Math.max(roof, p.map.box[(j % 32) * 32 + (k % 32)]);
+            for (let k = i; k <= end; k++) roof = Math.max(roof, p.map.box[(j % 32) * 32 + ((k + 32) % 32)]);
+          const parent = stream.opts?.overlays ? stream.pages.get(overlayKey(px >> 1, py >> 1))?.map : null;
+          if (parent)
+            for (let k = i; k <= end; k++)
+              roof = Math.max(roof, parent.box[((j >> 1) % 32) * 32 + (((k >> 1) + 32) % 32)]);
         } else if (!p?.dem) complete = false;
         else {
           const {valid, h} = p.dem;
           for (let k = i; k <= end; k++) {
-            const q = (j % n) * SIDE + (k % n);
+            const q = (j % n) * SIDE + ((k + n) % n);
             if (!valid[q] || !valid[q + 1] || !valid[q + SIDE] || !valid[q + SIDE + 1]) {
               complete = false;
               continue;
@@ -85,6 +91,13 @@ export class Journey extends Leg {
     super();
     this.stream = stream;
     this.options = options;
+    this.jet = !!options.jet;
+    if (this.jet) {
+      this.aim = clamp(options.jetSpeed || limits.initial, limits.min, limits.max);
+      this.sim.jet = true;
+      this.sim.burn = 0;
+      this.path = 0;
+    }
     const {lat, lon, heading, route = [], agl} = options;
     this.lat = lat;
     this.lon = lon;
@@ -95,7 +108,7 @@ export class Journey extends Leg {
     this.index = 0;
     this.target = heading * RAD;
     this.heading = this.course = this.target;
-    this.pitch = 0.045;
+    this.pitch = this.jet ? 0.02 : 0.045;
     this.auto = !options.manual;
     this.clearance = agl;
     this.distance = this.shifts = this.holds = this.forced = 0;
@@ -130,6 +143,9 @@ export class Journey extends Leg {
     this.frame = next;
     this.shifts++;
   }
+  get aboveTerrain() {
+    return this.cruise && this.sim.pos.y > 10000;
+  }
   guide() {
     const {pos: p, vel: v} = this.sim;
     if (this.route[this.index]) {
@@ -138,16 +154,31 @@ export class Journey extends Leg {
       this.destination = name;
       this.remaining = distance;
       this.course = course(this.lat, this.lon, a, b);
-      if (distance < Math.max(240, this.aim * 6)) {
+      const radius = this.jet ? clamp(this.sim.speed * 4, 400, 1650) : Math.max(240, this.aim * 6);
+      if (distance < radius) {
         this.target = this.course;
         this.index++;
+        if (
+          this.auto &&
+          this.options.crossing &&
+          this.route === this.options.route &&
+          this.index === this.route.length
+        ) {
+          this.circle = true;
+        }
       }
     } else {
       this.course = this.target;
       this.remaining = 0;
       this.destination = 'Heading hold';
     }
-    if (this.circle) this.course = this.heading + 0.21;
+    if (this.circle) this.course = this.heading + (this.jet ? 0.39 : 0.21);
+    if (this.aboveTerrain) {
+      this.floor = 9500;
+      this.alt = limits.cruise;
+      this.block = '';
+      return true;
+    }
     if (this.high) {
       this.floor = 5850;
       this.alt = 6100;
@@ -158,7 +189,7 @@ export class Journey extends Leg {
     const check = (d, r) =>
       envelope(this.stream, ...geo(this.frame.normal(p.x + (v.x * d) / speed, p.z + (v.z * d) / speed)), r);
     const floor = check(0, 32),
-      ahead = check(36, 32);
+      ahead = check(this.jet ? Math.max(45, speed * 0.16) : 36, this.jet ? 48 : 32);
     if (!Number.isFinite(floor + ahead)) {
       this.block = 'DEM gap · Hold';
       return false;
@@ -169,13 +200,14 @@ export class Journey extends Leg {
     if (this.nextScan == null || this.time >= this.nextScan) {
       this.nextScan = this.time + 0.24;
       this.ridge = 0;
-      for (let d = 90; d <= 2400; d += 90) {
+      for (let d = 90; d <= (this.jet ? Math.max(2400, speed * 10) : 2400); d += 90) {
         const m = check(d, 62);
-        if (Number.isFinite(m)) this.ridge = Math.max(this.ridge, m + 35 - (d * 4.4) / speed);
+        if (Number.isFinite(m))
+          this.ridge = Math.max(this.ridge, m + (this.jet ? 140 : 35) - (d * (this.jet ? 22 : 4.4)) / speed);
       }
     }
     target = Math.max(target, this.ridge);
-    this.alt = Math.max(target, this.ground + this.clearance);
+    this.alt = this.cruise ? limits.cruise : Math.max(target, this.ground + this.clearance);
     return true;
   }
   advance(dt, stick) {
@@ -203,8 +235,14 @@ export class Journey extends Leg {
       this.auto = false;
       this.circle = false;
     }
-    this.aim = clamp(this.aim + stick.throttle * dt * 9, 45, 68);
-    if (!this.high && (!current || (s.point && !s.point(this.lat, this.lon, 12)[0]?.dem))) {
+    this.aim = this.jet
+      ? clamp(this.aim + stick.throttle * dt * limits.throttle, limits.min, limits.max)
+      : clamp(this.aim + stick.throttle * dt * 9, 45, 68);
+    if (
+      !this.high &&
+      !this.aboveTerrain &&
+      (!current || (s.point && !s.point(this.lat, this.lon, 12)[0]?.dem))
+    ) {
       this.block = 'DEM gap · Hold';
       this.holds += dt;
       return;
@@ -219,7 +257,8 @@ export class Journey extends Leg {
     const x = p.x,
       z = p.z;
     while (this.lag + 1e-8 >= STEP) {
-      this.step(stick);
+      if (this.jet) stepJet(this, stick);
+      else this.step(stick);
       this.lag -= STEP;
     }
     this.distance += Math.hypot(p.x - x, p.z - z);
@@ -229,13 +268,27 @@ export class Journey extends Leg {
       this.block = 'Terrain assist';
       p.y = this.floor;
       this.sim.vel.y = Math.max(0, this.sim.vel.y);
+      if (this.jet) this.path = Math.max(0, this.path);
     }
     this.minMargin = Math.min(this.minMargin, p.y - this.floor + 42);
-    if (p.y > Math.max(6500, this.floor)) {
-      p.y = Math.max(6500, this.floor);
+    if (p.y > Math.max(this.jet ? limits.ceiling : 6500, this.floor)) {
+      p.y = Math.max(this.jet ? limits.ceiling : 6500, this.floor);
       this.sim.vel.y = Math.min(0, this.sim.vel.y);
+      if (this.jet) this.path = Math.min(0, this.path);
     }
     s.update(this);
+  }
+  toggleCruise() {
+    if (!this.jet || this.orbit || this.orbitTarget) return;
+    this.high = false;
+    this.cruise = !this.cruise;
+    this.auto = true;
+    if (this.cruise) {
+      this.sim.pos.y = limits.cruise;
+      this.sim.vel.y = this.path = this.climb = 0;
+      this.started = true;
+    }
+    this.stream.update(this);
   }
   rejoin() {
     this.auto = true;
