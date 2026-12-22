@@ -37,6 +37,12 @@ export function weatherPanel(state, view, signal) {
     top.add(sky.tweaks, 'cover', 0, 100, 1).name('Cloud amount · %');
     top.add(sky.tweaks, 'rain', 0, 2, 0.05).name('Rain ×');
     top.add(sky.tweaks, 'gloom', 0, 1.5, 0.05).name('Dark clouds ×');
+    top.add(sky.tweaks, 'realBase').name('Real cloud base');
+    top.add(sky.tweaks, 'base', 200, 3000, 10).name('Or base at · m');
+    top
+      .add(RULES, 'realDepth')
+      .name('Real cloud depth')
+      .onChange(() => atlas.rebake());
     note.style.cssText = 'margin: 6px 8px; font-size: 12px; line-height: 1.4';
     top.$children.append(note);
 
@@ -113,6 +119,9 @@ export function weatherPanel(state, view, signal) {
       ['drizzle', 'Drizzle · mm/h', 1, 0.01],
       ['frontRain', 'Rain band · mm/h', 5, 0.05],
       ['mistWind', 'Mist wind · m/s', 10, 0.1],
+      ['mistSpread', 'Mist dryness · °C', 10, 0.1],
+      ['fogBase', 'Fog base · m', 500, 10],
+      ['snow', 'Snow · °C', 5, 0.1],
     ])
       ['from', 'full'].forEach((word, i) =>
         rules
@@ -159,7 +168,7 @@ export function weatherPanel(state, view, signal) {
     }
     const c = atlas.explain(state.up);
     note.textContent =
-      (sky.source === JUNE ? why(c).replace('\n', ' · ') : 'Preset') +
+      (sky.source === JUNE ? why(c).replaceAll('\n', ' · ') : 'Preset') +
       ' · fog floor ' +
       Math.round(fog.floor) +
       ' m';

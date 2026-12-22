@@ -65,6 +65,20 @@ float hash(vec2 p){
  return fract((v.x+v.y)*v.z);
 }
 ${clearRay23}
+// Entry and exit of the shell between the two altitudes.
+vec2 shellChord(vec2 caps,float r,float b){
+ vec2 delta=(heightKm-caps)*(r+radius+caps);
+ vec2 roots=sqrt(max(b*b-delta,vec2(0.)));
+ if(b*b<delta.y || (heightKm>caps.y&&b>0.))return vec2(1.,0.);
+ float start=heightKm>caps.y?delta.y/(-b+roots.y):0.;
+ float end=heightKm>caps.x&&b<0.&&b*b>delta.x?delta.x/(-b+roots.x):-b+roots.y;
+ if(heightKm<caps.x)start=-b+roots.x;
+ return vec2(start,end);
+}
+float roofAt(vec3 n){
+ readRegime(normalize(n));
+ return formationTop(1.04*layerShare(regime));
+}
 void main(){
  gl_FragColor=vec4(0.);
  #ifdef DISTANCE22
@@ -99,13 +113,17 @@ void main(){
  vec2 caps=stormOn>.5?stormBand:lowBand;
  float base=caps.x,ceiling=caps.y;
  float thickness=ceiling-base;
- if(formation!=vec4(0.)&&stormOn<.5)ceiling=caps.y=min(caps.y,formationRoof());
- vec2 delta=(heightKm-caps)*(r+radius+caps);
- vec2 roots=sqrt(max(b*b-delta,vec2(0.)));
- if(b*b<delta.y || (heightKm>ceiling&&b>0.))return;
- float start=heightKm>ceiling?delta.y/(-b+roots.y):0.;
- float end=heightKm>base&&b<0.&&b*b>delta.x?delta.x/(-b+roots.x):-b+roots.y;
- if(heightKm<base)start=-b+roots.x;
+ if((meteo||formation!=vec4(0.))&&stormOn<.5)ceiling=caps.y=min(caps.y,formationRoof());
+ vec2 chord=shellChord(caps,r,b);
+ if(meteo&&stormOn<.5&&chord.x<chord.y){
+   // Most archived decks are thin. Do not spend samples on the clear air above.
+   vec3 eye=vertical*r;
+   float far=min(min(chord.y,ground),chord.x+210.);
+   ceiling=caps.y=min(ceiling,max(roofAt(eye+ray*chord.x),max(roofAt(eye+ray*mix(chord.x,far,.5)),roofAt(eye+ray*far))));
+   chord=shellChord(caps,r,b);
+ }
+ float start=chord.x,end=chord.y;
+ if(start>end)return;
  // At grazing angles a full shell chord is hundreds of km. Reserve the
  // fine samples for the first visible cells and limit their reach in haze.
  float closeRange=1.-smoothstep(6.5,17.,heightKm);
@@ -512,7 +530,7 @@ export function puffPass(uniforms, shore) {
       const valley =
         near ||
         clipWeather.value ||
-        (uniforms.homeCover?.value >= 0 && s.km < bands.lowBand[1] && !uniforms.stormOn.value);
+        (uniforms.homeCover?.value >= 0 && s.km < bands.lowBand[1] + uniforms.cloudLift.value && !uniforms.stormOn.value);
       const revision = [
         unified,
         s.cloudReplay,

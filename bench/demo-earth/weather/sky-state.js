@@ -1,11 +1,12 @@
-import {MathUtils, Vector4} from 'three';
+import {MathUtils, Vector3, Vector4} from 'three';
 import {createWeatherSystem} from '../../../src/weather/index.js';
 import {COVER_BY_STATE} from '../../demo-flyby/weather-panel.js';
 import {setFront} from '../../demo-flyby/weather.js';
-import {eastAt} from '../navigation.js';
-import {mistChance} from './regime.js';
+import {eastAt, northAt, RADIUS, REGION_CENTER} from '../navigation.js';
+import {BOTTOM} from '../storm/field.js';
+import {mistChance, snowShare} from './regime.js';
 
-const {smoothstep, clamp, damp} = MathUtils;
+const {smoothstep, clamp, damp, lerp} = MathUtils;
 // Two sources describe the same sky: the June archive, read at the aircraft, or
 // one of the library's weather presets, everywhere. Both end as preset weights,
 // so fog, rain, gloom and light follow one path.
@@ -28,6 +29,16 @@ const SECONDS = 6,
   FOLLOW = 1.2;
 // Rain in mm/h. The archive is an hourly mean over 50 km, showers inside it are stronger.
 const RAIN = {start: 0.1, full: 2, storm: 4, severe: 8};
+// Cloud base in metres above the sea. Higher up the low band would run into the middle one.
+const BASE = {lowest: 200, highest: 3000};
+// The base belongs to the place below the aircraft. From orbit one value cannot
+// serve the whole disc, and Collioure keeps the sky that Flyby 17 built for it.
+const LIFT_KM = [18, 31],
+  COAST_KM = [18, 52],
+  JUMP_KM = 40;
+// The distant march stops at the tallest archived cloud within its reach.
+const REACH_KM = [90, 200],
+  BEARINGS = 6;
 
 // Weights of the presets that resemble the archived conditions at one place.
 export function juneWeights(c, sun, morning) {
@@ -36,18 +47,45 @@ export function juneWeights(c, sun, morning) {
     dry = 1 - rainy - stormy;
   const overcast = smoothstep(c.low, 0.8, 1) * dry,
     broken = smoothstep(c.low, 0.5, 0.75) * (dry - overcast);
-  return {rainy, stormy, overcast, 'cloudy 3': broken, foggy: mistChance(c, sun, morning), snowy: 0};
+  const snowy = rainy * snowShare(c.temperature ?? Infinity);
+  return {
+    rainy: rainy - snowy,
+    stormy,
+    overcast,
+    'cloudy 3': broken,
+    foggy: mistChance(c, sun, morning),
+    snowy,
+  };
 }
 
 export function createSkyState(atlas, states, localWeather) {
   const {weather} = createWeatherSystem({weather: {states, initial: 'cloudy 2', seed: 17}});
   const weights = Object.fromEntries(weather.names.map((n) => [n, 0])),
     front = new Vector4();
-  const tweaks = {manual: false, cover: 40, rain: 1, gloom: 1};
+  const tweaks = {manual: false, cover: 40, rain: 1, gloom: 1, realBase: true, base: BOTTOM};
+  const seen = new Vector3();
   let source = JUNE,
     wait = 0,
     fresh = true,
+    here = null,
     aim = {...weights};
+  const probe = new Vector3();
+  const share = (up) => 1 - clamp(atlas.regime(up)[3], 0, 0.9);
+  function tallest(up) {
+    const east = eastAt(up),
+      north = northAt(up);
+    let top = share(up);
+    for (const km of REACH_KM)
+      for (let k = 0; k < BEARINGS; k++) {
+        const a = (2 * Math.PI * k) / BEARINGS;
+        probe
+          .copy(up)
+          .addScaledVector(east, (Math.cos(a) * km) / RADIUS)
+          .addScaledVector(north, (Math.sin(a) * km) / RADIUS);
+        top = Math.max(top, share(probe.normalize()));
+      }
+    return top;
+  }
   const sky = {
     tweaks,
     names: weather.names,
@@ -75,23 +113,36 @@ export function createSkyState(atlas, states, localWeather) {
         localWeather.transitionTo(next, {seconds: SECONDS});
       } else localWeather.transitionTo('cloudy 2', {seconds: SECONDS});
     },
+    // Metres above the sea, as drawn.
+    base: BOTTOM,
     update(s, dt, sun) {
+      wait -= dt;
+      const jumped = seen.distanceTo(s.up) * RADIUS > JUMP_KM;
+      if (jumped || fresh || wait <= 0) {
+        wait = READ_EVERY;
+        here = atlas.explain(s.up);
+        aim = juneWeights(here, sun.dot(s.up), eastAt(s.up).dot(sun) > 0);
+        if (atlas.uniforms.meteo.value) atlas.uniforms.formationFrame.value.w = tallest(s.up);
+      }
+      seen.copy(s.up);
+      const real = clamp(here.ground + here.above, BASE.lowest, BASE.highest),
+        away =
+          smoothstep(s.up.distanceTo(REGION_CENTER) * RADIUS, ...COAST_KM) *
+          (1 - smoothstep(s.km, ...LIFT_KM)),
+        base = s.storm || s.flybyPass ? BOTTOM : lerp(BOTTOM, tweaks.realBase ? real : tweaks.base, away);
+      sky.base = jumped ? base : damp(sky.base, base, 1 / FOLLOW, dt);
+      atlas.uniforms.cloudLift.value = (sky.base - BOTTOM) / 1000;
       if (COVER_BY_STATE[source] !== undefined) {
         weather.update(dt);
         Object.assign(weights, weather.weightsByName);
         sky.amount = weather.names.reduce((sum, n) => sum + weights[n] * COVER_BY_STATE[n], 0) / 100;
         sky.rain = clamp(weather.rain, 0, 1);
       } else {
-        wait -= dt;
-        if (fresh || wait <= 0) {
-          wait = READ_EVERY;
-          aim = juneWeights(atlas.explain(s.up), sun.dot(s.up), eastAt(s.up).dot(sun) > 0);
-        }
         for (const n in weights)
           weights[n] = fresh ? (aim[n] ?? 0) : damp(weights[n], aim[n] ?? 0, 1 / FOLLOW, dt);
         fresh = false;
         sky.amount = null;
-        sky.rain = clamp(weights.rainy * 0.65 + weights.stormy, 0, 1);
+        sky.rain = clamp((weights.rainy + weights.snowy) * 0.65 + weights.stormy, 0, 1);
       }
       if (tweaks.manual) sky.amount = tweaks.cover / 100;
       sky.rain = clamp(sky.rain * tweaks.rain, 0, 1);

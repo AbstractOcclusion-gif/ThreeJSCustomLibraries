@@ -1,7 +1,7 @@
 import {AIR, airGLSL} from './sun-columns.js';
 import {localWeight} from './flyby-field.js';
 import {layers17} from './flyby-compose.js';
-import {rangeGLSL, resolveGLSL} from './range.js';
+import {farDeckGLSL, rangeGLSL, resolveGLSL} from './range.js';
 import {projectedLight, receiverGLSL} from './transmission.js';
 import {weatherVariation} from './variation.js';
 import {cubeSampling} from './sampling.js';
@@ -15,6 +15,7 @@ uniform float homeCover;
 uniform bool unified22,nearField;
 ${rangeGLSL}
 ${resolveGLSL}
+${farDeckGLSL}
 uniform bool shaftsOn,renderCell;
 float sunInAir(vec3 point,float z){
  if(!projected||!shaftsOn||z>=lowBand.y)return 1.;
@@ -79,7 +80,7 @@ vec3 skyColumn(vec3 ground,vec3 ray,float b,float h){
  float path=h*(2.*radius+h)/(sqrt(b*b+h*(2.*radius+h))+b);
  return normalize(ground*radius-ray*path);
 }
-const vec3 columnKm=vec3(DECK,(midBand.x+midBand.y)*.5,(iceBand.x+iceBand.y)*.5);
+#define columnKm vec3(DECK,(midBand.x+midBand.y)*.5,(iceBand.x+iceBand.y)*.5)
 vec3 forecast(vec3 ground,vec3 ray,float b,vec3 p,out vec2 speed){
  vec4 flow=mix(flowAt(p,weatherTime.x,0.),flowAt(p,weatherTime.y,0.),weatherTime.z)*.5;
  speed=flow.xy;
@@ -148,7 +149,7 @@ vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
  vec3 tint=vec3(.009,.014,.025)+sunlit*vec3(.035,.075,.132)+beam*radiance*vec3(1.25,1.34,1.47);
  bool valleyDepth=!clipWeather&&homeCover>=0.&&heightKm<lowBand.y;
  float visible=valleyDepth?inFront(p,surfaceKm):p.a;
- if(unified22&&clipWeather)visible=farDeck(ray,vertical,heightKm);
+ if(unified22&&clipWeather)visible=farDeck(ray,vertical,heightKm)*hazedDeck(ray,vertical,heightKm);
  if(clipWeather){
    tint=cloudAir(tint,ray,surfaceKm,mu);
    tint=mix(tint,vec3(.39,.55,.75)*sunlit,.42*smoothstep(20.,155.,surfaceKm)*smoothstep(4.,15.,heightKm));

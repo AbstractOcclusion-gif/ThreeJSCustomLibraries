@@ -93,13 +93,14 @@ export function flightProbe(uniforms, source) {
   return {
     reset,
     draw(renderer, f, enabled) {
-      const km = (f?.sim?.pos.y ?? 0) * 0.001;
+      const km = (f?.sim?.pos.y ?? 0) * 0.001,
+        level = km - uniforms.cloudLift.value;
       if (
         !enabled ||
         !f ||
         f.orbit ||
-        km < (uniforms.fly17?.value ? localBase : bands.lowBand[0]) - 0.01 ||
-        km > (uniforms.fly17?.value ? localTop : bands.lowBand[1]) + 0.01
+        level < (uniforms.fly17?.value ? localBase : bands.lowBand[0]) - 0.01 ||
+        level > (uniforms.fly17?.value ? localTop : bands.lowBand[1]) + 0.01
       ) {
         if (current) reset();
         return;

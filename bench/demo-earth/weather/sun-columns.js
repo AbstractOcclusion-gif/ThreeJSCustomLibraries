@@ -82,7 +82,7 @@ void main(){
  vec2 shift=windAt(n,slope,pole);
  vec4 path=vec4(0.);
  float opacity=0.;
- const float dz=(lowBand.y-lowBand.x)/8.;
+ float dz=(lowBand.y-lowBand.x)/8.;
  for(int i=0;i<8;i++){
    float h=1.-(float(i)+.5)/8.;
    float z=mix(lowBand.x,lowBand.y,h);

@@ -52,7 +52,7 @@ vec4 regionalCells(vec2 p){
    float pattern=meteo?min(1.,length(regime.xy)+abs(regime.z)):1.;
    mass=mix(mass,mix(BANK_MEAN,mass,.3),pattern)+form.x/.93;
    // Reach the same altitude as the tops of the local march.
-   float summit=${localBase}+${(localTop - localBase).toFixed(3)}/form.y;
+   float summit=cloudLift+${localBase}+${(localTop - localBase).toFixed(3)}/form.y;
    crown=1.-((lowBand.y-lowBand.x)/max(.15,summit-lowBand.x)-1.)/.87;
  }
  return vec4(uv,mass,crown);
@@ -65,7 +65,8 @@ float cellCut(float cover,vec4 cells){
 float crownScale(vec4 cells){
  return grouped?1.+.87*(1.-clamp(cells.w,!meteo&&formation==vec4(0.)?0.:-30.,1.)):1.+.42*(.5-cells.w);
 }
-float formationRoof(){return ${localBase}+${(localTop - localBase).toFixed(3)}*formationFrame.w;}
+float formationTop(float share){return cloudLift+${localBase}+${(localTop - localBase).toFixed(3)}*share;}
+float formationRoof(){return formationTop(formationFrame.w);}
 float bankCover(float cover,vec4 cells,float grain){
  // Approximate integrated extinction from the same threshold as the march.
  float cut=cellCut(cover,cells);

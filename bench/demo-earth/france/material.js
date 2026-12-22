@@ -7,7 +7,7 @@ import {surveyGLSL} from '../survey/shader.js';
 import {scattering} from '../atmosphere.js';
 import {gradeShader} from '../../../src/camera/grade-shader.js';
 import {valleyHaze} from '../inland/mist.js';
-import {rangeGLSL, resolveGLSL} from '../weather/range.js';
+import {farDeckGLSL, rangeGLSL, resolveGLSL} from '../weather/range.js';
 import {profileGLSL} from '../weather/profile.js';
 import {projectedLight} from '../weather/transmission.js';
 // The globe stays underneath the live tiles. Resolve cells from eye-relative
@@ -126,6 +126,7 @@ uniform vec4 atlasUV;
   'uniform bool shaftsOn;' +
   airGLSL +
   profileGLSL +
+  farDeckGLSL +
   projectedLight +
   `
 uniform sampler2D optics;

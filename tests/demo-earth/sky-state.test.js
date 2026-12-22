@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Vector3} from 'three';
 import {DEFAULT_WEATHER_STATES} from '../../src/weather/index.js';
 import {COVER_BY_STATE} from '../../bench/demo-flyby/weather-panel.js';
+import {REGION_CENTER} from '../../bench/demo-earth/navigation.js';
 import {FORMATIONS} from '../../bench/demo-earth/weather/formations.js';
 import {classify, coverForRain, mistChance} from '../../bench/demo-earth/weather/regime.js';
 import {FORMATION_OF, JUNE, createSkyState, juneWeights} from '../../bench/demo-earth/weather/sky-state.js';
@@ -11,11 +12,23 @@ const states = [
   ...DEFAULT_WEATHER_STATES.map((s) => ({...s})),
   {...DEFAULT_WEATHER_STATES[1], name: 'snowy', snow: 1, rain: 0, next: {clear: 1}},
 ];
-const night = {sea: false, low: 0.1, rain: 0, surface: [1, 0], aloft: [2, 0], sun: -0.4};
+const night = {
+  sea: false,
+  low: 0.1,
+  rain: 0,
+  surface: [1, 0],
+  aloft: [2, 0],
+  sun: -0.4,
+  ground: 300,
+  above: 900,
+};
+const uniforms = {cloudLift: {value: 0}, meteo: {value: false}};
 const make = (conditions = night) => {
   const local = [];
-  const sky = createSkyState({explain: () => conditions}, states, {transitionTo: (n) => local.push(n)});
-  return {sky, local, s: {up: new Vector3(1, 0, 0)}, sun: new Vector3(-1, 0, 0)};
+  const sky = createSkyState({explain: () => conditions, uniforms}, states, {
+    transitionTo: (n) => local.push(n),
+  });
+  return {sky, local, s: {up: new Vector3(1, 0, 0), km: 2}, sun: new Vector3(-1, 0, 0)};
 };
 
 test('every library preset has a cloud amount and a formation', () => {
@@ -70,11 +83,42 @@ test('cumulus over land flattens after sunset while the sea keeps its pattern', 
   const c = {low: 0.35, rain: 0, surface: [8, 0], aloft: [13, 0]};
   assert.ok(classify({...c, sea: false, sun: 0.8}).streets > 0.35);
   assert.equal(classify({...c, sea: false, sun: -0.2}).streets, 0);
-  assert.ok(classify({...c, sea: false, sun: -0.2}).flat > 0.5);
+  assert.ok(classify({...c, sea: false, sun: -0.2}).flat > 0.25);
   assert.ok(classify({...c, sea: true, sun: -0.2}).streets > 0.35);
 });
 
 test('rain never falls from an open sky', () => {
   assert.equal(coverForRain(0), 0);
   assert.ok(coverForRain(3) >= 0.6);
+});
+
+test('the cloud base follows the archive, the panel, and Flyby near orbit and Collioure', () => {
+  const base = (change, tweaks = {}) => {
+    const {sky, s, sun} = make();
+    Object.assign(sky.tweaks, tweaks);
+    sky.update({...s, ...change}, 0.1, sun);
+    return sky.base;
+  };
+  assert.equal(base({}), 1200);
+  assert.equal(base({}, {realBase: false, base: 700}), 700);
+  assert.equal(base({km: 400}), 520);
+  assert.equal(base({up: REGION_CENTER}), 520);
+  assert.equal(base({storm: true}), 520);
+});
+
+test('snow replaces rain in the cold, and cloud on the ground is fog', () => {
+  const wet = {...night, rain: 2, low: 0.9};
+  assert.ok(juneWeights({...wet, temperature: -3}, 0.5, true).snowy > 0.9);
+  assert.equal(juneWeights({...wet, temperature: 12}, 0.5, true).snowy, 0);
+  const cloud = {...night, sea: true, low: 0.9, sun: 0.8};
+  assert.ok(mistChance({...cloud, above: 40}, 0.8, false) > 0.9);
+  assert.equal(mistChance({...cloud, above: 600}, 0.8, false), 0);
+  assert.equal(mistChance({...night, spread: 8}, -0.4, false), 0);
+});
+
+test('an archived depth sets the height of the towers', () => {
+  const c = {low: 0.9, rain: 0, surface: [5, 0], aloft: [6, 0], sea: true};
+  assert.ok(Math.abs(classify({...c, depth: 1152}).flat - 0.5) < 1e-9);
+  assert.equal(classify({...c, depth: 6000}).flat, 0);
+  assert.equal(classify({...c, depth: 200}).flat, 0.75);
 });

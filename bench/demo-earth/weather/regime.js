@@ -10,8 +10,7 @@ const {smoothstep, clamp} = MathUtils;
 const between = (x, a, b, c, d) => smoothstep(x, a, b) * (1 - smoothstep(x, c, d));
 
 // Rolls need wind and some shear, cells form over the sea with little shear.
-// Rain opens closed cells. Temperature and humidity are not in the archive
-// yet, so cloud base and storm growth cannot be decided here.
+// Rain opens closed cells. The depth of the cloud comes from the archive.
 export const RULES = {
   streetWind: [5, 8, 17, 23], // m/s, mean of 10 m and 850 hPa
   streetShear: [1.5, 3.5], // m/s between them
@@ -29,13 +28,23 @@ export const RULES = {
   mistCover: [0.4, 0.8],
   mistDusk: [-0.35, -0.05],
   mistDawn: [0.12, 0.4],
+  mistSpread: [1, 4], // °C between the air and its dew point: only moist air condenses
+  // Cloud that reaches the ground is fog, on land or at sea.
+  fogBase: [60, 220], // m
+  fogCover: [0.3, 0.8],
+  snow: [0, 2.5], // °C at 2 m, all snow below, all rain above
+  realDepth: true,
 };
 
 const NIGHT_FLATTENING = 0.6,
-  MIST_SHARE = 0.45; // of Flyby's full fog
+  GUESSED_THINNING = 0.52,
+  MIST_SHARE = 0.45, // of Flyby's full fog
+  LAYER = 2304, // m, Flyby's tower layer
+  NO_CLOUD = 100, // m
+  THINNEST = 0.25; // of the layer. Thinner sheets fall between the steps of the distant march
 
 // Cover 0–1, rain in mm/h, winds in m/s as [east, north].
-export function classify({low, rain, surface, aloft, sea, sun = 1}) {
+export function classify({low, rain, surface, aloft, sea, depth = 0, sun = 1}) {
   const r = RULES;
   const mean = [0.5 * (surface[0] + aloft[0]), 0.5 * (surface[1] + aloft[1])],
     wind = Math.hypot(...mean),
@@ -53,11 +62,13 @@ export function classify({low, rain, surface, aloft, sea, sun = 1}) {
     between(low, ...r.streetCover) *
     (1 - front) *
     (1 - Math.max(closed, open));
-  // A full, dry deck is shallow, and so is what is left of the day's cumulus
-  // over land at night. Rain needs depth.
-  const flat =
+  // Without an archived depth: a full, dry deck is shallow, and so is what is left
+  // of the day's cumulus over land at night. Rain needs depth.
+  const guess =
+    GUESSED_THINNING *
     Math.max(closed, smoothstep(low, ...r.sheetCover), NIGHT_FLATTENING * (1 - heating)) *
     (1 - Math.max(wet, front));
+  const flat = r.realDepth && depth > NO_CLOUD ? 1 - clamp(depth / LAYER, THINNEST, 1) : guess;
   return {streets, cells: closed - open, flat, front, wind, shear, mean};
 }
 
@@ -67,27 +78,35 @@ const RAIN_COVER = 0.6,
   RAIN_FROM = [0.2, 2];
 export const coverForRain = (rain) => RAIN_COVER * smoothstep(rain, ...RAIN_FROM);
 
-// Mist needs a cold ground. Sea fog depends on the water temperature, which the
-// archive does not hold yet.
-export function mistChance({sea, low, rain, surface}, sun, morning) {
-  if (sea) return 0;
-  const r = RULES,
-    cold = morning ? 1 - smoothstep(sun, ...r.mistDawn) : 1 - smoothstep(sun, ...r.mistDusk);
-  return (
+// Fog is the archived cloud that touches the ground.
+export const groundFog = ({low, above = Infinity}) =>
+  (1 - smoothstep(above, ...RULES.fogBase)) * smoothstep(low, ...RULES.fogCover);
+// Thinner mist, which the model cannot resolve, needs moist air over a cold ground.
+export function mistChance(c, sun, morning) {
+  const {sea, low, rain, surface, spread = 0} = c,
+    fog = groundFog(c),
+    r = RULES;
+  if (sea) return fog;
+  const cold = morning ? 1 - smoothstep(sun, ...r.mistDawn) : 1 - smoothstep(sun, ...r.mistDusk);
+  const mist =
     MIST_SHARE *
     cold *
+    (1 - smoothstep(spread, ...r.mistSpread)) *
     (1 - smoothstep(Math.hypot(...surface), ...r.mistWind)) *
     (1 - smoothstep(low, ...r.mistCover)) *
-    (1 - smoothstep(rain, ...r.drizzle))
-  );
+    (1 - smoothstep(rain, ...r.drizzle));
+  return Math.max(fog, mist);
 }
 
+export const snowShare = (temperature) => 1 - smoothstep(temperature, ...RULES.snow);
+
 export function nameRegime(c) {
+  if (c.fog > 0.5) return 'Fog';
   if (c.front > 0.5) return 'Rain band';
   if (c.cells > 0.35) return 'Closed cells';
   if (c.cells < -0.35) return 'Open cells';
   if (c.streets > 0.35) return 'Cloud streets';
-  if (c.flat > 0.5) return 'Low deck';
+  if (c.flat > 0.5 && c.low > 0.6) return 'Low deck';
   return 'Scattered cumulus';
 }
 

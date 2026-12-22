@@ -71,6 +71,7 @@ test('Valley cloud history tracks a moving eye and rejects jumps, lens changes a
     vertical: s.up,
     clockSeconds: 0,
     gulf: {},
+    cloudLift: 0,
     homeCover: 0.56,
     forward: s.north.clone(),
     right: s.east.clone(),

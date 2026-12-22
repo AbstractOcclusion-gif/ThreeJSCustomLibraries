@@ -17,6 +17,7 @@ import {
 import {createCloudFlight} from '../../../src/weather/three/cloud-flight.js';
 import {updateFlightLight} from '../../demo-flyby/clock.js';
 import {eastAt, northAt} from '../navigation.js';
+import {BOTTOM} from '../storm/field.js';
 import {flybyFrame, localCut} from './flyby-field.js';
 import {convergence} from './near-flight.js';
 import {chartPoint, chartVector} from './formations.js';
@@ -115,7 +116,7 @@ export function flybyBridge(u, shore, vertexShader) {
     axis17: uniform(frame.east),
     south17: uniform(frame.south),
     eye17: uniform(frame.centre),
-    uCloudBottom: uniform(520),
+    uCloudBottom: uniform(BOTTOM),
     uCloudThickness: uniform(2304),
     uCloudDetail: uniform(0.319),
     uCloudOffset: uniform(frame.wind),
@@ -243,6 +244,7 @@ export function flybyBridge(u, shore, vertexShader) {
       common.amount.value = amount;
       common.cut.value = localCut(amount);
       common.elapsed.value = time;
+      common.uCloudBottom.value = BOTTOM + 1000 * u.cloudLift.value;
       if (s.sky) volume.uniforms.front.value.copy(s.sky.front);
       const lens = u.lens.value;
       camera.fov = MathUtils.radToDeg(2 * Math.atan(lens.y));

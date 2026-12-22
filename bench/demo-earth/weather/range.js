@@ -22,18 +22,6 @@ float surfaceCode(float km,float eye){
  float limit=mix(26.,255.,smoothstep(6.5,17.,eye));
  return log2(1.+min(km,limit)*10.)/11.32;
 }
-const float DECK=1.7;
-// Seen from high up, the march thins out long before the limb, so the far
-// deck fades there. Rays that pass above the base keep the value of the
-// tangent ray: a different one would draw a line along the horizon.
-float farDeck(vec3 ray,vec3 up,float eye){
- float high=smoothstep(8.,14.7,eye);
- if(high<=0.)return 1.;
- float b=dot(up,ray)*(6371.+eye);
- float c=(eye-DECK)*(12742.+eye+DECK);
- float reach=b<0.&&b*b>c?c/(-b+sqrt(b*b-c)):sqrt(c);
- return mix(1.,1.-smoothstep(44.,200.,reach),high);
-}
 vec4 gatherWeather(sampler2D image,vec2 uv,float z,bool previous){
  ivec2 size=textureSize(image,0);
  vec2 p=uv*vec2(size)-.5;
@@ -58,5 +46,29 @@ vec4 gatherWeather(sampler2D image,vec2 uv,float z,bool previous){
 }
 vec4 resolveWeather(sampler2D image, vec2 uv, float km,float eye){
  return vec4(gatherWeather(image,uv,surfaceCode(km,eye),false).rgb,1.);
+}
+`;
+
+// After profileGLSL, which declares cloudLift.
+export const farDeckGLSL = `
+#define DECK (1.7+cloudLift)
+// Seen from high up, the march thins out long before the limb, so the far
+// deck fades there. Rays that pass above the base keep the value of the
+// tangent ray: a different one would draw a line along the horizon.
+float farDeck(vec3 ray,vec3 up,float eye){
+ float high=smoothstep(8.,14.7,eye);
+ if(high<=0.)return 1.;
+ float b=dot(up,ray)*(6371.+eye);
+ float c=(eye-DECK)*(12742.+eye+DECK);
+ float reach=b<0.&&b*b>c?c/(-b+sqrt(b*b-c)):sqrt(c);
+ return mix(1.,1.-smoothstep(44.,200.,reach),high);
+}
+// From below the base, distant clouds stand behind tens of kilometres of hazy air
+// and fade into the sky.
+float hazedDeck(vec3 ray,vec3 up,float eye){
+ float below=1.-smoothstep(DECK-1.2,DECK-.7,eye);
+ float b=dot(up,ray)*(6371.+eye);
+ float t=-b+sqrt(max(0.,b*b+(DECK-eye)*(12742.+eye+DECK)));
+ return mix(1.,exp(-max(0.,t-30.)/90.),below);
 }
 `;

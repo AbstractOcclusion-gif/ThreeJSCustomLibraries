@@ -11,6 +11,7 @@ function describe(v) {
   if (speed < 0.005) return 'Calm';
   return speed.toFixed(2) + ' m/s ' + compass[(Math.round((Math.atan2(...v) * 4) / Math.PI) + 8) % 8];
 }
+const tens = (m) => Math.round(m / 10) * 10;
 export function why(c) {
   return (
     c.name +
@@ -22,7 +23,11 @@ export function why(c) {
     c.shear.toFixed(0) +
     ' m/s · rain ' +
     c.rain.toFixed(1) +
-    ' mm/h'
+    ' mm/h\n' +
+    `${c.temperature.toFixed(0)} °C · dew point ${(c.temperature - c.spread).toFixed(0)} °C` +
+    (c.sea ? ` · water ${c.water.toFixed(0)} °C` : '') +
+    `\nCloud base ${tens(c.above)} m above ground` +
+    (c.low > 0.05 && c.depth > 100 ? ` · ${tens(c.depth)} m deep` : '')
   );
 }
 function probe(s, atlas, elapsed) {

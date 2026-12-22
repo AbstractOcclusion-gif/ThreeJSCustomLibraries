@@ -133,7 +133,8 @@ vec3 patternAt(vec2 p,float heading){
  p-=vec2(${ANCHOR.join(',')});
  return textureLod(weatherCube,vec3(vec2(dot(p,axis),dot(p,vec2(-axis.y,axis.x)))/${FORMATION_SPAN_KM}.,${FORMATION_LAYER}.),0.).rgb;
 }
-// G comes from regime.js: street axis and weight, cells, flatness.
+// G comes from regime.js: street axis and weight, cells, missing share of the full depth.
+float layerShare(vec4 g){return 1.-clamp(g.w,0.,.9);}
 vec2 regimeAt(vec2 p,vec4 g){
  vec3 t=patternAt(p,0.);
  float streets=length(g.xy),lane=.5;
@@ -144,7 +145,7 @@ vec2 regimeAt(vec2 p,vec4 g){
    if(blend>0.)lane=mix(lane,patternAt(p,k+1.).r,blend);
  }
  float shift=streets*(lane-.5)+g.z*(t.g-.5);
- return vec2(${CONTRAST}*shift,1.+(.9-.6*g.w)*(1.-t.b)*min(1.,streets+abs(g.z)+g.w)+1.1*g.w);
+ return vec2(${CONTRAST}*shift,(1.+(.9-.6*g.w)*(1.-t.b)*min(1.,streets+abs(g.z)+g.w))/layerShare(g));
 }
 vec2 formationAt(vec2 p){
  if(formation==vec4(0.))return vec2(0.,1.);
@@ -205,9 +206,12 @@ export function organise(source) {
   patch("abs(cut)", "abs(cut17)");
   patch("vec3(p.xz/span+.5,h)", "vec3(p.xz/span+.5,min(1.,h*top17))");
   // End the ray at the highest top. Thin decks need every sample.
-  patch('uCloudBottom+uCloudThickness-eye.y', 'uCloudBottom+uCloudThickness*formationFrame.w-eye.y');
+  patch('uCloudBottom+uCloudThickness-eye.y', 'uCloudBottom+uCloudThickness*(meteo?1.04*layerShare(regimeNear):formationFrame.w)-eye.y');
   // Flattened towers bring the next surface closer than the field says.
   patch("(-raw-51.)*.85", "(-raw-51.)*.85/top17");
+  // So do the steps through them and the folds that bend the field.
+  patch("float localStep=clamp(7.+at*.015,7.,98.);", "float localStep=clamp(7.+at*.015,7.,98.)/length(dir*vec3(1.,top17,1.));");
+  patch("lookup(p+warp*freq)", "lookup(p+warp*freq*vec3(1.,1./top17,1.))");
   patch("vec4 lookup(vec3 p){", "vec4 lookup(vec3 p){\n place17(p);");
   patch(
     "(p.y-uCloudBottom)/uCloudThickness),0.)",

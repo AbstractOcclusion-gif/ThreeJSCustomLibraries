@@ -50,6 +50,7 @@ test('Native pass transports the sun, packs both layers and rejects incompatible
   flybyPass(flight, 6);
   const entries = {
     clockSeconds: 6,
+    cloudLift: 0,
     homeCover: -1,
     sun: flight.up,
     forward: flight.north,

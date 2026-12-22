@@ -46,6 +46,7 @@ test('Switch on a frozen ray, reject incompatible frames and release optional MR
     clockSeconds: 15,
     weatherTime: {w: 1},
     gulf: {},
+    cloudLift: 0,
     homeCover: 0.56,
     vertical: s.up,
     sun: s.up.clone(),

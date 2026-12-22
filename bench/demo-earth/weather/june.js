@@ -1,8 +1,9 @@
 import {BANK_LAYER, makeBanks} from './banks.js';
 import {FORMATION_LAYER, createFormations, makeFormations} from './formations.js';
 import {FOG_LAYER, fogLayer} from './height-fog.js';
+import {loadAir} from './air.js';
 import {skyAt} from '../sky.js';
-import {bakeRegimes, classify, coverForRain, nameRegime} from './regime.js';
+import {bakeRegimes, classify, coverForRain, groundFog, nameRegime} from './regime.js';
 import {DataArrayTexture, RepeatWrapping, LinearFilter, Vector3, Vector4} from 'three';
 import {loadPacked} from '../../demo-flyby/coast.js';
 import coast from '../maps/coast.json' with {type: 'json'};
@@ -68,10 +69,11 @@ export function oceanAt(gulf, ocean, lon, lat, h) {
 }
 
 export async function makeJune() {
-  const [raw, bay, global] = await Promise.all([
+  const [raw, bay, global, air] = await Promise.all([
     loadPacked(new URL('../maps/june.gz', import.meta.url)),
     loadPacked(new URL('../maps/lion.gz', import.meta.url)),
     loadPacked(new URL('../maps/current.gz', import.meta.url)),
+    loadAir(),
   ]);
   if (
     raw.byteLength !== BANK_LAYER * SLAB ||
@@ -103,6 +105,7 @@ export async function makeJune() {
     sun: suns[slot].dot(p),
     surface: windOf(p, slot, 2, 2, 3),
     aloft: windOf(p, slot, 1, 0, 2),
+    ...air(faceUV(p), slot),
     sea: oceanAt(gulf, ocean, Math.atan2(p.y, p.x) * degrees, Math.asin(p.z) * degrees, HOURS[slot]) !== null,
   });
   const bake = () =>
@@ -129,6 +132,8 @@ export async function makeJune() {
     decks: {value: layers},
     upperWind: {value: breeze},
     cellPhase: {value: drift},
+    // How far the low clouds stand above Flyby's fixed base, in km.
+    cloudLift: {value: 0},
   };
   function read(p, group, channel) {
     const [a, b, t] = slots;
@@ -203,16 +208,15 @@ export async function makeJune() {
         from = conditions(p, a),
         to = conditions(p, b),
         mix = (x, y) => x * (1 - t) + y * t;
-      const c = {
-        low: mix(from.low, to.low),
-        sun: mix(from.sun, to.sun),
-        rain: mix(from.rain, to.rain),
-        surface: from.surface.map((x, i) => mix(x, to.surface[i])),
-        aloft: from.aloft.map((x, i) => mix(x, to.aloft[i])),
-        sea: from.sea,
-      };
+      const c = {};
+      for (const [key, x] of Object.entries(from))
+        c[key] = Array.isArray(x)
+          ? x.map((v, i) => mix(v, to[key][i]))
+          : typeof x === 'number'
+            ? mix(x, to[key])
+            : x;
       const regime = classify(c);
-      return {...c, ...regime, name: nameRegime(regime)};
+      return {...c, ...regime, name: nameRegime({...c, ...regime, fog: groundFog(c)})};
     },
     pressure: (p) => 900 + read(p, 3, 0) / 1.5,
     coverage: (p) => [0, 1, 2].map((k) => read(p, 0, k) / 255),
