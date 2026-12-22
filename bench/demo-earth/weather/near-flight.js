@@ -5,6 +5,9 @@ export const nearShare = [0.42, 0.45, 0.49, 0.53, 0.58, 0.64, 0.71];
 export const detailShare = [0.42, 0.47, 0.53, 0.59, 0.66, 0.74, 0.84];
 export const nearSteps = [46, 48, 50, 53, 56, 60, 64];
 export const coreSettings = {firstMetres: 7, visibilityMetres: 105, history: 0.78};
+// A full-width dither that moves every frame only settles over a longer history.
+// Each retained frame adds one phase of the sequence to the average.
+export const convergence = {history: 0.93, frames: 16};
 
 // The first cell is independent of the horizon. Reserve short strides only
 // when that sample lands in the bank. Blend the tail back into the full

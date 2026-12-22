@@ -105,6 +105,14 @@ export const march22 = `
    // Limit screen-locked displacement on nearby steep density gradients.
    if(steady)dither*=mix(.48,1.,smoothstep(.45,6.,cursor));
    samplePhase=i==0?.5:mix(scramble,fract(scramble+sequence*.618034),.64*variation);
+   // The boundaries depend on the length of the ray through the shell, so a
+   // reduced or fixed offset prints them as rows. Cover the whole interval.
+   #ifndef PACKED23
+   if(detailed){
+     dither=1.;
+     samplePhase=fract(jitter+sequence*.618034);
+   }
+   #endif
    #endif
    float t=cursor+ds*(.5+dither*(samplePhase-.5));
    cursor+=ds;

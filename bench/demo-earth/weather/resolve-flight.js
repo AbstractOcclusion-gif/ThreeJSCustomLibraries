@@ -151,7 +151,8 @@ void main(){
    float travelKm=length(eyeDelta)+.012*abs(windDelta);
    float parallax=travelKm/max(.06,distanceKm);
    float trust=1.-smoothstep(.004,.075,parallax);
-   confidence=trust*smoothstep(.04,.65,length(offset));
+   // A moving dither has to settle on a still camera too.
+   confidence=trust*(detailed?1.:smoothstep(.04,.65,length(offset)));
    valid=mix(valid,1.,trust*.98);
  }
  if(valid<=0.)return;

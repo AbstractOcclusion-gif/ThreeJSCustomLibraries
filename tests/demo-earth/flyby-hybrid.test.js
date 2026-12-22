@@ -5,6 +5,7 @@ import {nav, direction, RADIUS} from '../../bench/demo-earth/navigation.js';
 import {flybyPass} from '../../bench/demo-earth/flight/atlantic.js';
 import {flybyFrame, localCut, localLimit, localShare} from '../../bench/demo-earth/weather/flyby-field.js';
 import {flybyBridge} from '../../bench/demo-earth/weather/flyby-bridge.js';
+import {convergence} from '../../bench/demo-earth/weather/near-flight.js';
 
 test('Calibration, pass and metre coordinates agree with the ranked Flyby field', () => {
   assert.deepEqual([0, 0.17, 0.4, 0.69, 0.95, 1].map(localCut), [434, 138.47, -5.41, -149.43, -322.59, -562]);
@@ -67,7 +68,8 @@ test('Native pass transports the sun, packs both layers and rejects incompatible
     },
     '',
   );
-  const kept = [];
+  const kept = [],
+    shifts = [];
   let target;
   const renderer = {
     getDrawingBufferSize: (s) => s.set(400, 200),
@@ -79,7 +81,7 @@ test('Native pass transports the sun, packs both layers and rejects incompatible
       if (uniforms.kept) kept.push(uniforms.kept.value);
       if (uniforms.flightSteps) {
         assert.equal(uniforms.flightSteps.value, 34);
-        assert.equal(uniforms.ditherShift.value, 0);
+        shifts.push(uniforms.ditherShift.value);
         assert.equal(uniforms.cut.value, -5.41);
         assert.ok(Math.abs(uniforms.sunDirection.value.y - 1) < 1e-6);
       }
@@ -97,6 +99,7 @@ test('Native pass transports the sun, packs both layers and rejects incompatible
   bridge.prepare(flight, false);
   assert.equal(u.fly17.value, false);
   draw(true);
-  assert.deepEqual(kept, [0, 0.78, 0, 0]);
+  assert.deepEqual(kept, [0, convergence.history, 0, 0]);
+  assert.equal(new Set(shifts).size, shifts.length, 'Each frame needs its own dither phase');
   bridge.dispose();
 });

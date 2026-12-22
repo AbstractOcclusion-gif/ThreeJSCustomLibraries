@@ -1,6 +1,6 @@
 import {localLimit, localShare, localWeight} from './flyby-field.js';
 import {flybyBridge} from './flyby-bridge.js';
-import {detailShare, nearShare, nearSteps, coreSettings} from './near-flight.js';
+import {convergence, detailShare, nearShare, nearSteps, coreSettings} from './near-flight.js';
 import {flightTarget, flightHistory, metadata23, reproject23} from './resolve-flight.js';
 import {detail22, march22, steps22} from './volume.js';
 import {metadata22, project22, depthHistory} from './depth-history.js';
@@ -441,6 +441,8 @@ export function puffPass(uniforms, shore) {
       const depth = unified && clipping && lab?.checked;
       const half = near && renderer.extensions?.has('EXT_color_buffer_float');
       configure(near ? (half ? 'fp16' : 'packed') : depth ? 'lab' : 'standard');
+      // Byte targets round away the small steps of a long history. They keep the fixed dither.
+      const converging = detailed.value && half;
       const scale = hybrid
         ? localShare[level]
         : detailed.value
@@ -563,7 +565,7 @@ export function puffPass(uniforms, shore) {
           oldTop.value.dot(uniforms.topDir.value) > 0.99 &&
           Math.abs(s.weatherUTC - previousTime) < 60000 &&
           Math.abs(windDelta.value) < 0.75;
-        frames = valid ? Math.min(4, frames + 1) : 0;
+        frames = valid ? Math.min(converging ? convergence.frames : 4, frames + 1) : 0;
       }
       viewKey = frameKey;
       const age = shore.field.cell?.age ?? -1;
@@ -572,13 +574,14 @@ export function puffPass(uniforms, shore) {
       previousDrift = uniforms.clockSeconds.value;
       pose = key;
       previousTime = s.weatherUTC;
-      historyWeight.value = Math.min(near ? coreSettings.history : 1, frames / (frames + 1));
+      const limit = converging ? convergence.history : near ? coreSettings.history : 1;
+      historyWeight.value = Math.min(limit, frames / (frames + 1));
       if (renderCell.value)
         historyWeight.value = Math.min(historyWeight.value, shore.field.cell.flash > 0.01 ? 0.08 : 0.4);
       // A moving valley camera already supplies subpixel variation. Avoid a new random phase every frame.
       if (near) {
         if (!frames) sequence.value = 0;
-        else if (Math.abs(windDelta.value) > 0.00001 || eyeDelta.value.lengthSq() > 1e-10)
+        else if (converging || Math.abs(windDelta.value) > 0.00001 || eyeDelta.value.lengthSq() > 1e-10)
           sequence.value = (sequence.value + 1) % 64;
       } else sequence.value = frames && !valley && !unified ? (sequence.value + 1) % 256 : 0;
       history.value = prior.texture;

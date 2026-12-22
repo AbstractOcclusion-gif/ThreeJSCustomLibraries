@@ -17,6 +17,7 @@ import {
 import {createCloudFlight} from '../../../src/weather/three/cloud-flight.js';
 import {updateFlightLight} from '../../demo-flyby/clock.js';
 import {flybyFrame, localCut} from './flyby-field.js';
+import {convergence} from './near-flight.js';
 
 // Native Flyby reads hardware perspective depth. Convert the Earth occluder's
 // log radial km on the GPU. A 1 km projection near plane preserves precision
@@ -65,7 +66,7 @@ const look = {
   insideVisibility: 105,
   insideExtinction: -Math.log(0.02) / 105,
   insideSunlight: 0.21,
-  smoothing: 0.78,
+  smoothing: convergence.history,
 };
 const uniform = (value) => ({value});
 const target = () => new WebGLRenderTarget(1, 1, {depthBuffer: false, type: HalfFloatType});
@@ -116,18 +117,13 @@ export function flybyBridge(u, shore, vertexShader) {
   const viewport = new Vector2();
   let resources;
   function allocate(renderer) {
-    // Keep Earth’s sampling phase fixed while using Flyby’s original march,
-    // wind history and neighbourhood clamp. Only the local pass sees this
-    // adapter. Never patch the shared renderer or Flyby's material source.
+    // Only the local pass sees this adapter. Never patch the shared renderer
+    // or Flyby's material source.
     const stable = {
       // The coastal transition draws Earth into a smaller offscreen buffer.
       getDrawingBufferSize: (size) => size.copy(viewport),
       setRenderTarget: (target) => renderer.setRenderTarget(target),
-      render(scene, camera) {
-        const shift = scene.children[0].material.uniforms.ditherShift;
-        if (shift) shift.value = 0;
-        renderer.render(scene, camera);
-      },
+      render: (scene, camera) => renderer.render(scene, camera),
     };
     const local = createCloudFlight({
       cumulus: volume,

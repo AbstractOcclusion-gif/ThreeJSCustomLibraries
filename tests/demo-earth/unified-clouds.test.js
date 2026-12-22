@@ -60,7 +60,8 @@ test('Switch on a frozen ray, reject incompatible frames and release optional MR
   const world = new Scene();
   const original = {};
   let target = original,
-    extra = 0;
+    extra = 0,
+    phase = 0;
   const renderer = {
     getClearAlpha: () => 1,
     getClearColor() {},
@@ -73,13 +74,16 @@ test('Switch on a frozen ray, reject incompatible frames and release optional MR
       if (scene === world) return;
       if (target.textures.length === 2) extra++;
       if (scene.children[0].material.uniforms.marchCount)
-        assert.equal(scene.children[0].material.uniforms.sequence.value, 0);
+        phase = scene.children[0].material.uniforms.sequence.value;
     },
   };
   const draw = (level = 0) => {
     pass.draw(renderer, s, 432, 243, level, world);
     assert.equal(target, original);
     assert.equal(u.clockSeconds.value, 15);
+    // Only the float pipeline of E23.2 converges over moving phases.
+    const moving = s.cloudPass?.model === 'E23.2' && s.cloudPass.pipeline === 'fp16' && s.cloudHistory > 0;
+    assert.equal(phase > 0, moving);
     return s.cloudHistory;
   };
   assert.deepEqual([draw(), draw()], [0, 0.5]);
