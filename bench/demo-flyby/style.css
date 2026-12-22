@@ -1217,3 +1217,57 @@ body:not(.twin) #leftHint,
     --stick-base: calc(var(--gap) + 110px);
   }
 }
+#hangar:has(#jet:not([hidden])) button {
+  grid-column: span 2;
+}
+#practice {
+  margin: 14px 0 8px;
+}
+#starts button {
+  color: #acebde;
+  background: #245058;
+}
+#landAction {
+  color: #062d30;
+  background: #89e9cd;
+  right: var(--gap);
+  bottom: calc(var(--gap) + 52px);
+  min-width: 84px;
+}
+.parked :is(#hover, #level),
+.wreck #landAction {
+  display: none !important;
+}
+.parked #landAction {
+  bottom: var(--gap);
+}
+.twin #landAction {
+  right: calc(var(--gap) + var(--ring) + 14px);
+}
+body:not(.twin) #landAction {
+  right: calc(var(--gap) + 90px);
+  bottom: var(--gap);
+}
+@media (max-width: 850px) {
+  .twin #landAction {
+    right: var(--gap);
+    bottom: calc(var(--stick-base) + var(--ring) + 94px);
+  }
+  .twin.parked #landAction {
+    bottom: calc(var(--stick-base) + var(--ring) + 42px);
+  }
+  body:not(.twin) #landAction {
+    right: var(--gap);
+    bottom: calc(var(--gap) + 244px);
+  }
+}
+
+body:has(#warning:not([hidden])) #msg {
+  display: none;
+}
+#starts {
+  grid-template-columns: repeat(2, 1fr);
+}
+#starts:has(#roofStart[hidden]) #stripStart {
+  grid-column: span 2;
+}

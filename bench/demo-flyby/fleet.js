@@ -1,3 +1,4 @@
+import {addGear} from './alloy.js';
 import * as T from 'three';
 
 // Only the development server and the private offline build resolve these.
@@ -6,7 +7,15 @@ export const sources = {
   drone: '/flyby/s9_drone.glb',
   ufo: '/flyby/bob_lazar_ufo.glb',
 };
+export const jetSource = '/flyby/f-14_tomcat_top_gun_gear_up_downloadable.glb';
 const specs = {
+  jet: {
+    name: 'F-14',
+    yaw: Math.PI / 2,
+    scale: 0.0764,
+    origin: [148, 85, 29.7],
+    frame: {preview: 20, flight: 27, width: 17},
+  },
   helicopter: {
     name: 'Helicopter',
     yaw: -Math.PI / 2,
@@ -23,9 +32,9 @@ const specs = {
   drone: {
     name: 'S9 drone',
     yaw: Math.PI,
-    scale: 0.36,
+    scale: 0.072,
     origin: [0.03, -0.12, -0.23],
-    frame: {preview: 4.6, flight: 6.4, width: 4.8},
+    frame: {preview: 1.65, flight: 2.45, width: 1.5},
     speed: 32,
     climb: 11,
     turn: 1.85,
@@ -118,6 +127,7 @@ export function prepareVehicle(id, {scene}) {
     }
     (mount || model).add(m);
   });
+  const gear = id === 'jet' ? addGear(model) : null;
   const running = new T.Group();
   running.name = 'running';
   model.add(running);
@@ -138,6 +148,7 @@ export function prepareVehicle(id, {scene}) {
     id,
     ...spec,
     model,
+    gear,
     sound: new T.Vector3(),
     update(dt, sim) {
       for (const {mount, axis, rate} of spinners) mount.rotateOnAxis(axis, dt * rate * (0.68 + 0.46 * sim.rpm));
@@ -182,11 +193,17 @@ export function makeHoverPilot() {
       pitch = nextPitch;
       roll = nextRoll;
       sim.q.setFromEuler(angles.set(pitch, heading, roll, 'YXZ'));
-      const horizontal = speed * forward * (forward < 0 ? 0.45 : 1);
+      const scale =
+        input.precision && !trial ? 0.13 + 0.87 * Math.pow(Math.max(Math.abs(forward), Math.abs(input.roll)), 3) : 1;
+      const horizontal = scale * speed * forward * (forward < 0 ? 0.45 : 1);
       const sin = Math.sin(heading),
         cos = Math.cos(heading);
-      target.set(-sin * horizontal + cos * lateral, trial?.drop ?? vertical * climb, -cos * horizontal - sin * lateral);
-      if (!trial) target.addScaledVector(p.subVectors(air.vel, air.mean), drift);
+      target.set(
+        -sin * horizontal + cos * lateral * scale,
+        trial?.drop ?? vertical * (input.precision ? Math.min(climb, 4.4) : climb),
+        -cos * horizontal - sin * lateral * scale,
+      );
+      if (!trial && !input.precision) target.addScaledVector(p.subVectors(air.vel, air.mean), drift);
       const oldY = sim.vel.y;
       sim.vel.lerp(target, 1 - Math.exp(-response * dt));
       sim.pos.addScaledVector(sim.vel, dt);

@@ -6,6 +6,8 @@ import {createForest} from './forest.js';
 import {createSurf} from './surf.js';
 import {loadCoast} from './coast.js';
 import {shelfField} from './waterline.js';
+import {createBuildings} from './buildings.js';
+import {gradeStrip, createMarkings} from './airfield.js';
 import {createVillage} from './village.js';
 
 const RINGS = {levels: 8, cells: 64, cellSize: 6, snapCells: 4, normalDetail: 1, skySamples: 0};
@@ -100,7 +102,7 @@ function cullSeabed({meshes}) {
   }
 }
 
-export async function makeTerrain(scene, water, fog, networks) {
+export async function makeTerrain(scene, water, fog, networks, landing = false) {
   const loader = new T.TextureLoader();
   const [world, region, bay, roofs] = await Promise.all([
     loadCoast(networks?.cuts),
@@ -127,6 +129,7 @@ export async function makeTerrain(scene, water, fog, networks) {
     'seaLight',
   ])
     shared[key] = water[key];
+  if (landing) gradeStrip(world);
   const extra = networks?.attach(scene, world, shared, lighting);
   const clip = createTerrainClipmap({
     world,
@@ -148,13 +151,16 @@ export async function makeTerrain(scene, water, fog, networks) {
   });
   // Depth-test land first so inland pixels skip expensive water shading.
   for (const ring of clip.rings) for (const mesh of ring.meshes) mesh.renderOrder = -2;
-  const village = createVillage(new Int16Array(roofs), world, shared, lighting);
-  const landmarks = createLandmarks(world, shared, lighting);
+  const buildings = landing ? createBuildings() : null;
+  const village = createVillage(new Int16Array(roofs), world, shared, lighting, buildings);
+  const markings = landing ? createMarkings(scene, buildings.pads, shared, lighting) : null;
+  const landmarks = createLandmarks(world, shared, lighting, buildings);
   const forest = createForest(world, shared, lighting, water);
   scene.add(clip.group, village.mesh, forest.group, landmarks.mesh);
   let lastX = Infinity,
     lastZ = Infinity;
   return {
+    buildings,
     heightAt: world.heightAt,
     clearance: extra?.height ?? world.heightAt,
     update(camera, heights, foam, dt) {
@@ -168,6 +174,7 @@ export async function makeTerrain(scene, water, fog, networks) {
       }
       landmarks.update(camera);
       village.update(camera);
+      markings?.update(camera);
       forest.update(camera);
       surf.update(heights, foam);
     },
@@ -176,6 +183,7 @@ export async function makeTerrain(scene, water, fog, networks) {
       clip.dispose();
       landmarks.dispose();
       village.dispose();
+      markings?.dispose();
       forest.dispose();
       extra?.dispose();
       surf.dispose();

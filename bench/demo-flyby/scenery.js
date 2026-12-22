@@ -112,7 +112,7 @@ const surface = `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
  }`;
-export async function createScenery(scene, view, volume, wind, weather, fog, networks) {
+export async function createScenery(scene, view, volume, wind, weather, fog, networks, landing = false) {
   const bytes = await fetch(new URL('./assets/spectrum.rgba', import.meta.url)).then((r) => r.arrayBuffer());
   const slopes = new T.DataTexture(new Uint8Array(bytes), 256, 256, T.RGBAFormat);
   slopes.wrapS = slopes.wrapT = T.RepeatWrapping;
@@ -177,7 +177,7 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
   return textureGrad(waves,oceanAperiodicSampleUv(q,cell),dx,dy)-.5;
  }`,
     ) + surface;
-  const terrain = await makeTerrain(scene, material.uniforms, fog.uniforms, networks);
+  const terrain = await makeTerrain(scene, material.uniforms, fog.uniforms, networks, landing);
   sea.setEnvironment(view.environment);
   scene.add(sea.mesh);
   const controls = {foam: 1, glint: 1};
@@ -195,6 +195,7 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
     setMode(name) {
       this.mode = name;
     },
+    buildings: terrain.buildings,
     ground: terrain.heightAt,
     clearance: terrain.clearance,
     height(p, camera) {

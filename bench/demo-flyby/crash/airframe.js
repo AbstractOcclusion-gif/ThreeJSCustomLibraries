@@ -40,19 +40,39 @@ export function makeDetector(scenery, camera, samples = probes) {
     scenery.height(offset.copy(p).addScaledVector(axisX, dx).addScaledVector(axisZ, dz), camera);
   const axisX = new T.Vector3(1, 0, 0),
     axisZ = new T.Vector3(0, 0, 1);
-  return (sim) => {
-    if (sim.pos.y > Math.max(24, scenery.clearance(sim.pos.x, sim.pos.z)) + 14) return;
+  const buildings = scenery.buildings;
+  return (sim, rolling = false) => {
+    const terrain = !rolling && sim.pos.y <= Math.max(24, scenery.clearance(sim.pos.x, sim.pos.z)) + 14;
+    const nearby = buildings && sim.pos.y < buildings.highest + 12 ? buildings.near(sim.pos.x, sim.pos.z) : null;
+    if (!terrain && !nearby?.length) return;
+    let structure;
     let deepest = 0,
       hit;
     for (const probe of samples) {
       arm.copy(probe.local).applyQuaternion(sim.q);
       p.copy(sim.pos).add(arm);
+      if (nearby?.length) {
+        const contact = buildings.contact(p, nearby);
+        if (contact && (!structure || contact.depth > structure.depth)) {
+          const velocity = sim.rate.clone().applyQuaternion(sim.q).cross(arm).add(sim.vel);
+          structure = {
+            ...contact,
+            key: probe.key,
+            point: p.clone().addScaledVector(contact.normal, contact.depth),
+            wet: false,
+            speed: velocity.length(),
+            closing: Math.max(0, -velocity.dot(contact.normal)),
+          };
+        }
+      }
+      if (!terrain) continue;
       const depth = scenery.height(p, camera) - p.y;
       if (depth > deepest) {
         deepest = depth;
         hit = probe;
       }
     }
+    if (structure) return structure;
     if (!hit) return;
     arm.copy(hit.local).applyQuaternion(sim.q);
     p.copy(sim.pos).add(arm);

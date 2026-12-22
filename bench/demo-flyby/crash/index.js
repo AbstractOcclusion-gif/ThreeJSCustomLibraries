@@ -28,7 +28,7 @@ export async function createCrash({scene, camera, scenery, rig, sim, sound, rend
     vehicle;
   const skins = new Map();
   if (skin) layer.add(...Object.values(skin.groups));
-  const shadows = makeShadows(layer, scenery.clearance);
+  const shadows = makeShadows(layer, (x, z) => scenery.buildings?.surface(x, z)?.y ?? scenery.clearance(x, z));
   const fx = await makeEffects(layer, scenery, renderer, volumeEnabled);
   let wreck, first, heading;
   const target = new T.Vector3(),
@@ -61,9 +61,14 @@ export async function createCrash({scene, camera, scenery, rig, sim, sound, rend
       const label =
         wreck.soft && !n
           ? 'Touchdown'
-          : (first.wet
-              ? 'Water'
-              : (profile?.labels[Object.keys(profile.parts).indexOf(first.key) - 1] ?? labels[first.key])) + ' impact';
+          : first.wall
+            ? 'Wall strike'
+            : first.building
+              ? 'Roof strike'
+              : (first.wet
+                  ? 'Water'
+                  : (profile?.labels[Object.keys(profile.parts).indexOf(first.key) - 1] ?? labels[first.key])) +
+                ' impact';
       return (
         label +
         ' · ' +
@@ -72,9 +77,15 @@ export async function createCrash({scene, camera, scenery, rig, sim, sound, rend
         (n ? n + (n === 1 ? ' part' : ' parts') + ' detached' : 'Intact')
       );
     },
-    check() {
-      const hit = detect(sim);
+    check(landing) {
+      if (landing?.grounded && sim.speed === 0) return false;
+      const hit = detect(sim, landing?.grounded);
       if (!hit) return false;
+      if (landing?.accept(hit)) {
+        sound(hit, true);
+        return false;
+      }
+      if (landing) hit.rejected = true;
       first = hit;
       heading = Math.atan2(-sim.vel.x, -sim.vel.z);
       layer.visible = true;
@@ -110,7 +121,13 @@ export async function createCrash({scene, camera, scenery, rig, sim, sound, rend
       target.copy(sim.pos).lerp(first.point, 0.4 * (1 - T.MathUtils.smoothstep(wreck.age, 0.35, 1.35)));
       target.y += 0.45 * (profile?.radius ?? 1);
       camera.position.copy(target).addScaledVector(behind, distance);
-      camera.position.y = Math.max(camera.position.y, scenery.height(camera.position) + 1.8);
+      camera.position.y = Math.max(
+        camera.position.y,
+        Math.max(
+          scenery.height(camera.position),
+          scenery.buildings?.surface(camera.position.x, camera.position.z)?.y ?? 0,
+        ) + 1.8,
+      );
       camera.up.copy(up);
       camera.lookAt(target);
       camera.rotateZ(0.023 * Math.exp(-wreck.age * 5) * Math.sin(48 * wreck.age));

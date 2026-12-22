@@ -25,6 +25,8 @@ const HIT = new Vector3();
 function defineDrives(sound) {
   const ctx = sound.context;
   const loops = {
+    jet: (t) =>
+      0.125 * Math.sin(106 * t) + 0.052 * Math.sin(540 * t) + 0.045 * Math.sin(1081 * t) + 0.11 * (Math.random() - 0.5),
     helicopter: (t) =>
       (0.39 + 0.61 * Math.pow(0.5 + 0.5 * Math.cos(17 * t), 6)) *
       (0.36 * Math.sin(68 * t) + 0.21 * Math.sin(136 * t) + 0.13 * Math.sin(238 * t)),
