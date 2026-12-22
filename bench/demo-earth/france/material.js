@@ -1,3 +1,4 @@
+import {seaGLSL} from '../weather/sea.js';
 import {fogTapGLSL} from '../weather/height-fog.js';
 import {AIR, airGLSL} from '../weather/sun-columns.js';
 import {localWeight} from '../weather/flyby-field.js';
@@ -143,10 +144,13 @@ uniform sampler2D continent,pyr;
 uniform vec4 ready;
 ${surveyGLSL('continent')}
 ${regionalGLSL}
+${seaGLSL}
+uniform vec2 seaWind;
+float chartOcean(vec2 uv){return 1.-smoothstep(.18,.75,texture2D(weather,uv).g);}
 // Light the borrowed globe colour exactly as the globe beside this tile.
-vec3 globeSurface(vec2 uv,float d,float mu,float cosine,float shade){
- vec3 c=texture2D(globe,uv).rgb;
- float ocean=1.-smoothstep(.18,.75,texture2D(weather,uv).g);
+vec3 globeSurface(vec2 uv,float d,float mu,float cosine,float shade,out float ocean,out vec3 c){
+ c=texture2D(globe,uv).rgb;
+ ocean=chartOcean(uv);
  regions(c,ocean,uv,d);
  vec3 n=normalize(vertical*(radius+heightKm)+relativePosition);
  if(packMix>0.&&dot(n,packUp)>.9998){
@@ -183,6 +187,7 @@ ${cellClip}
    c=mix(c,texture2D(ortho,insetUV(tile,photoSize)).rgb,own/max(.0001,all));
    photo=all;
  }
+ vec3 raw=c;
  c=clamp((c-vec3(.053,.065,.09))*1.19+vec3(.029,.039,.017),.037,.98);
  float shade=1.;
  if(projected&&castShadows&&cloudAmount>0.){
@@ -193,8 +198,26 @@ ${cellClip}
  vec3 air=airPoint(world,relativePosition);
  float cosine=max(0.,dot(localSun,n));
  vec3 rgb=valleySurface(c,mu,cosine,shade,rainAt(air.x));
- if(photo<1.)rgb=mix(globeSurface(atlasUV.xy+tile*atlasUV.zw,d,mu,cosine,shade),rgb,photo);
  vec3 dir=relativePosition/max(.0001,d);
+ float ocean=0.;
+ vec3 chart=vec3(0.);
+ // The map also tells the open sea, where a photograph may hold clouds or nothing.
+ bool low=world.y<3.;
+ vec2 globeUV=atlasUV.xy+tile*atlasUV.zw;
+ if(photo<1.)rgb=mix(globeSurface(globeUV,d,mu,cosine,shade,ocean,chart),rgb,photo);
+ else if(low)ocean=chartOcean(globeUV);
+ if(seaLook.w>.5&&(low||ocean>.01)){
+   // Sea level, flat, and blue rather than bright: beaches, surf and quays stay photographs.
+   float level=(1.-smoothstep(.4,2.2,world.y))*smoothstep(.97,.995,n.y);
+   float blue=smoothstep(-.03,.045,raw.b-raw.r)*(1.-smoothstep(.5,.72,dot(raw,vec3(.3,.5,.2))));
+   float wet=level*max(blue,smoothstep(.93,1.,ocean));
+   wet=mix(ocean,wet,photo);
+   if(wet>.004){
+     vec3 up=normalize(vertical*(radius+heightKm)+relativePosition);
+     Sea sea=seaSurface(up,dir,relativePosition,seaWind,seaBody(mix(chart,raw,photo)),mu);
+     rgb=mix(rgb,sea.rest+sea.direct*1.85*shade*toSun(0.,mu),wet);
+   }
+ }
  if(d>2.)rgb=mix(rgb,scatter(vertical*(radius+heightKm),dir,0.,d,true,rgb),smoothstep(2.,9.,d));
  rgb=mix(rgb,valleyAir(rgb,air,d,mu),1.-smoothstep(6.,14.,heightKm));
  if(puffSize.x>0.&&cloudAmount>0.&&(fly17||heightKm>.62||world.y>620.)){

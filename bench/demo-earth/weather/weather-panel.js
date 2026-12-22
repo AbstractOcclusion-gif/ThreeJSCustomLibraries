@@ -14,7 +14,7 @@ const REFRESH_MS = 300;
 const labels = () => Object.fromEntries([...$('homeSky').options].map((o) => [o.text, o.value]));
 
 export function weatherPanel(state, view, signal) {
-  const {sky, fog, light, atlas, post, banks} = view;
+  const {sky, fog, sea, light, atlas, post, banks} = view;
   const menu = $('homeSky'),
     pick = {weather: sky.source, bank: 'Valley dawn', look: 'Original'},
     note = document.createElement('p');
@@ -85,6 +85,12 @@ export function weatherPanel(state, view, signal) {
     air.add(light, 'anisotropy', 0, 0.9, 0.01).name('Glow around the sun');
     air.add(light, 'shade', 0, 1, 0.01).name('Shadow depth');
 
+    const ocean = gui.addFolder('Ocean');
+    ocean.add(sea.tweaks, 'on').name('Waves and reflections');
+    ocean.add(sea.tweaks, 'waves', 0, 2, 0.05).name('Wave steepness ×');
+    ocean.add(sea.tweaks, 'glitter', 0, 3, 0.05).name('Sun glitter ×');
+    ocean.add(sea.tweaks, 'foam', 0, 3, 0.05).name('Whitecaps ×');
+
     const fx = gui.addFolder('Post effects'),
       looks = post.settings;
     fx.add(pick, 'look', Object.keys(EARTH_LOOKS))
@@ -149,6 +155,7 @@ export function weatherPanel(state, view, signal) {
   const settings = () => ({
     weather: {source: sky.source, ...sky.tweaks},
     fog: fog.tweaks,
+    sea: sea.tweaks,
     light,
     post: post.settings,
     rules: RULES,

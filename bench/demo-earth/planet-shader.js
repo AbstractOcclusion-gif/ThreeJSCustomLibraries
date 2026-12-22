@@ -1,3 +1,4 @@
+import {seaGLSL} from './weather/sea.js';
 import {districtGLSL} from './horizon/lights.js';
 import {valleyHaze} from './inland/mist.js';
 import {surveyGLSL} from './survey/shader.js';
@@ -75,7 +76,9 @@ vec3 sky(vec3 d){
 
 ${orbitalClouds}
 ${cubeWeather}
-${regionalGLSL}vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
+${regionalGLSL}
+${seaGLSL}
+vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
   vec2 uv=uvOf(n);
   // Avoid selecting the coarsest mip at the longitude discontinuity.
   vec2 dx=dFdx(uv),dy=dFdy(uv);
@@ -144,7 +147,8 @@ ${regionalGLSL}vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float
   float glint=(pow(reflection,210.)*.61+pow(reflection,42.)*.078)*ocean;
   // The wide footprint of wind-roughened water remains visible through
   // openings. Keep this term in direct so it follows the same shadows.
-  if(ocean>.01&&reflection>.73&&distanceKm<100.){
+  bool waves=seaLook.w>.5&&ocean>.01;
+  if(!waves&&ocean>.01&&reflection>.73&&distanceKm<100.){
     vec2 seaUV=plane(n,sign(n.z+.00001));
     vec2 ripple=fieldNoise(seaUV*vec2(.13,.41)).rg-.5;
     float sparkle=clamp(1.+dot(ripple,vec2(.32,.54)),.67,1.35);
@@ -159,6 +163,15 @@ ${regionalGLSL}vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float
   vec3 shaded=normalize(n+(e*slope.x+cross(n,e)*slope.y)*strength);
   float incident=max(.13*mu,dot(shaded,sun));
   vec3 direct=(base*(1.85*pow(max(incident,0.),.65))+glint)*beam*mix(relief,1.,ocean);
+  if(waves){
+    vec3 cell=cubeUV(n);
+    vec2 gale=mix(flowAt(cell,weatherTime.x,96.),flowAt(cell,weatherTime.y,96.),weatherTime.z).zw/3.;
+    // From space the sea keeps the blue of the map. Below, clear deep water, and the map near coasts.
+    vec3 body=mix(seaBody(albedo),base,smoothstep(12.,60.,heightKm));
+    Sea sea=seaSurface(n,ray,ray*distanceKm,gale,body,mu);
+    diffuse=mix(diffuse,sea.rest,ocean);
+    direct=mix(direct,sea.direct*1.85*beam,ocean);
+  }
   vec3 lights=max(vec3(0.),city-vec3(.045,.047,.09));
   lights*=lights*vec3(3.2,2.4,1.8);
   // A single orbital night texel covers entire towns at this altitude.

@@ -55,6 +55,7 @@ export async function makeFlight(renderer, budget, signal) {
     sky: planet.sky,
     fog: planet.fog,
     light: planet.light,
+    sea: planet.sea,
     post: planet.post,
     clearance: (s) => shore.safeAltitude(s, planet.terrain.clearance(s.up)),
     draw(s, basis, sky, utc, level, clouds, dt, grid, testing) {

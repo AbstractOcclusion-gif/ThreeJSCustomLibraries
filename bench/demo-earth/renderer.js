@@ -6,6 +6,7 @@ import {valley} from './inland/tour.js';
 import {reliefTexture} from './terrain/normal.js';
 import {puffPass} from './weather/puffs.js';
 import {createHeightFog} from './weather/height-fog.js';
+import {createSea} from './weather/sea.js';
 import {createSkyState, FRONT} from './weather/sky-state.js';
 import {createEarthPost} from './post.js';
 import {AIR_TWEAKS} from './weather/sun-columns.js';
@@ -128,6 +129,7 @@ export async function makeView(renderer, shore) {
   const puffs = puffPass(uniforms, shore);
   const {volume: nearClouds, frame: nearFrame, sun: nearSun} = puffs.bridge;
   const fog = createHeightFog(uniforms, nearFrame, (up) => liveGround(up) ?? terrain.ground(up));
+  const sea = createSea(uniforms, nearFrame, shore.atlas);
   // Streamed tiles are finer than the globe under them.
   let tiles = null;
   const liveGround = (up) =>
@@ -173,6 +175,7 @@ export async function makeView(renderer, shore) {
     terrain,
     sky,
     fog,
+    sea,
     light,
     post,
     resetContext() {
@@ -293,6 +296,7 @@ export async function makeView(renderer, shore) {
         }
         const {dusk, flightLight} = nearClouds.uniforms;
         sky.dusk = dusk.value;
+        sea.update(state, dt);
         tiles = state.plane?.stream ?? null;
         fog.update(state, dt, {
           weights: sky.weights,

@@ -1,10 +1,18 @@
 import {BANK_LAYER, makeBanks} from './banks.js';
 import {FORMATION_LAYER, createFormations, makeFormations} from './formations.js';
-import {FOG_LAYER, fogLayer} from './height-fog.js';
+import {fogLayer, FOG_LAYER} from './height-fog.js';
+import {SEA_LAYER, seaLayer} from './sea.js';
 import {loadAir} from './air.js';
 import {skyAt} from '../sky.js';
 import {bakeRegimes, classify, coverForRain, groundFog, nameRegime} from './regime.js';
-import {DataArrayTexture, RepeatWrapping, LinearFilter, Vector3, Vector4} from 'three';
+import {
+  DataArrayTexture,
+  RepeatWrapping,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  Vector3,
+  Vector4,
+} from 'three';
 import {loadPacked} from '../../demo-flyby/coast.js';
 import coast from '../maps/coast.json' with {type: 'json'};
 import {REGION_CENTER} from '../navigation.js';
@@ -69,11 +77,12 @@ export function oceanAt(gulf, ocean, lon, lat, h) {
 }
 
 export async function makeJune() {
-  const [raw, bay, global, air] = await Promise.all([
+  const [raw, bay, global, air, spectrum] = await Promise.all([
     loadPacked(new URL('../maps/june.gz', import.meta.url)),
     loadPacked(new URL('../maps/lion.gz', import.meta.url)),
     loadPacked(new URL('../maps/current.gz', import.meta.url)),
     loadAir(),
+    fetch(new URL('../../demo-flyby/assets/spectrum.rgba', import.meta.url)).then((r) => r.arrayBuffer()),
   ]);
   if (
     raw.byteLength !== BANK_LAYER * SLAB ||
@@ -81,7 +90,7 @@ export async function makeJune() {
     global.byteLength !== 2 * 86 * 180 * 2
   )
     throw Error('June payload dimensions');
-  const data = new Uint8Array((FOG_LAYER + 1) * SLAB),
+  const data = new Uint8Array((SEA_LAYER + 1) * SLAB),
     gulf = new Int16Array(bay),
     ocean = new Int16Array(global);
   data.set(new Uint8Array(raw));
@@ -90,6 +99,7 @@ export async function makeJune() {
   const patterns = makeFormations(N);
   data.set(patterns, FORMATION_LAYER * SLAB);
   data.set(fogLayer(N), FOG_LAYER * SLAB);
+  data.set(seaLayer(new Uint8Array(spectrum), N), SEA_LAYER * SLAB);
   // The archive leaves one quadrant of the wind slices empty. Fill it with
   // the regime of each cell, so that shaders read it without another texture.
   const wet = (p, slot) => (lookup(data, p, slot, 0, 3) / 75) ** 2;
@@ -113,10 +123,13 @@ export async function makeJune() {
       data.set(bytes, (36 + 6 * slot + face) * SLAB + 4 * ((j + S) * N + i + S)),
     );
   bake();
-  const texture = new DataArrayTexture(data, N, N, FOG_LAYER + 1);
-  // The final four slices are periodic. Measured faces stay inside their edge texel centres.
+  const texture = new DataArrayTexture(data, N, N, SEA_LAYER + 1);
+  // The final five slices are periodic. Measured faces stay inside their edge texel centres.
   texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.minFilter = texture.magFilter = LinearFilter;
+  // Only the sea reads past the first mip level.
+  texture.generateMipmaps = true;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.magFilter = LinearFilter;
   texture.needsUpdate = true;
   const stamp = new Vector4(),
     local = new Vector4(),
