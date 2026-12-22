@@ -1,3 +1,4 @@
+import {harbourView} from './architecture-views.js';
 import {loadColours} from './true-colours.js';
 import {makeLanding, makeContactShadow} from './landing.js';
 import {createFog} from './fog.js';
@@ -82,6 +83,7 @@ async function start() {
   ]);
   const budget = flightBudget();
   volume.budget = budget;
+  colours.architecture = {enabled: true, budget};
   const foreground = new T.Scene();
   const {rig, prop} = aircraft;
   const cabinCamera = new T.PerspectiveCamera(cockpitFov, 1, 0.04, 45);
@@ -108,7 +110,7 @@ async function start() {
   const banks = createFog(view, volume, wind, weather);
   const scenery = await createScenery(scene, view, volume, wind, weather, banks, undefined, true, colours);
   function paint(on) {
-    colours.enabled.value = on;
+    colours.architecture.enabled = on;
     $('colourCheck').checked = on;
     $('before').setAttribute('aria-pressed', String(!on));
     $('after').setAttribute('aria-pressed', String(on));
@@ -291,7 +293,26 @@ async function start() {
       say('Wings level');
     }
   }
+  const harbour = scenery.buildings.pads.find((b) => b.site.code === '01');
+  let inspecting = false;
+  function inspect(view) {
+    if (view) run(false);
+    inspecting = view;
+    document.body.classList.toggle('inspecting', !!view);
+    for (const [id, label] of [
+      ['facade', 'Façade'],
+      ['roofs', 'Roofs'],
+    ]) {
+      const button = $(id + 'View');
+      button.textContent = view === id ? 'Back' : label;
+      button.setAttribute('aria-pressed', String(view === id));
+    }
+    volume.resetHistory();
+    rays.reset();
+  }
+  for (const id of ['facade', 'roofs']) $(id + 'View').onclick = () => inspect(inspecting === id ? false : id);
   function cameraFrame(dt, realDt) {
+    if (inspecting) return harbourView(camera, harbour, inspecting);
     forward.set(0, 0, -1).applyQuaternion(orientation);
     if (Math.hypot(forward.x, forward.z) > 0.03) yaw = Math.atan2(-forward.x, -forward.z);
     // Transport the chase frame through vertical flight, including inverted loops.
@@ -391,6 +412,7 @@ async function start() {
     power(+e.target.value);
   };
   function run(on) {
+    if (on && inspecting) inspect(false);
     if (down && on) route('bay');
     running = on;
     audio.sync();
@@ -404,6 +426,7 @@ async function start() {
     volume.resetHistory();
   }
   function teleport(zone) {
+    if (inspecting) inspect(false);
     $('comparison').hidden = true;
     trial = null;
     landing.reset(aircraft.craft?.id ?? 'cessna');
@@ -464,6 +487,7 @@ async function start() {
     setCam(views[(views.indexOf(cam) + 1) % views.length]);
   }
   function setCam(next) {
+    if (inspecting) inspect(false);
     rays.reset();
     cam = next;
     orbit = cam.orbit;
@@ -579,6 +603,7 @@ async function start() {
       sim.q.setFromAxisAngle(up, code === '01' ? 0.14 : -1.88);
       hoverStart();
       $('comparison').hidden = false;
+      $('facadeView').hidden = $('roofsView').hidden = code !== '01';
       orbit = code === '01' ? 1.19 : 0.7;
       lift = code === '01' ? 0.46 : 0.54;
       say(pad.site.name + ' · Ease down or tap Land');
@@ -678,6 +703,7 @@ async function start() {
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) < 5 && !drag.moved) return;
+    if (inspecting) inspect(false);
     drag.moved = true;
     if (cam === cockpit) {
       orbit = clamp(drag.a + (dx * 2.4) / innerWidth, -0.78, 0.78);
@@ -712,7 +738,7 @@ async function start() {
     }
     if (e.code === 'KeyC') switchCam();
     if (e.code === 'KeyL') recovery(!recovering);
-    if (e.code === 'KeyB') paint(!colours.enabled.value);
+    if (e.code === 'KeyB') paint(!colours.architecture.enabled);
     if (e.code === 'KeyM') $('mapKey').click();
     if (e.code === 'KeyR') teleport('reset');
     if (e.code === 'Escape') {

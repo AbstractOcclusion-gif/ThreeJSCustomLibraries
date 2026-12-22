@@ -7,7 +7,7 @@ The 32 km square is centred at Lambert-93 (707000, 6159000) m. Positive X runs e
 - [IGN Géoplateforme](https://data.geopf.fr/wms-r?SERVICE=WMS&REQUEST=GetCapabilities) RGE ALTI high-resolution elevation and BD ORTHO aerial photography, accessed 21 December 2026 via WMS-r. [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/). Elevations resampled and filtered with TerraSketch, imagery colour-adjusted and compressed. Gaps in the southern imagery use synthetic ground colour.
 - [Mapzen terrain tiles](https://registry.opendata.aws/terrain-tiles/) N42E002 and N42E003 fill missing southern border elevations. European relief uses Copernicus data and information funded by the European Union (EU-DEM). Global GMTED2010 and SRTM courtesy of USGS, ETOPO1 from NOAA. [Source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 - IGN BD TOPO buildings, accessed 21 December 2026 via Géoplateforme WFS under the same Licence Ouverte 2.0. TerraSketch resolves the footprints and estimates missing heights and roof pitches. The bay pack uses 6,548 oriented house approximations and 36 more detailed footprints. Façades, roofs, tower, battlements and window lighting are illustrative.
-- Tree density combines the TerraSketch forest channel with aerial colour and excludes water and the bay building footprints. Individual trees are procedural. Flyby 17 C03 and C04 add aircraft contact with buildings. Trees remain visual only.
+- Tree density combines the TerraSketch forest channel with aerial colour and excludes water and the bay building footprints. Individual trees are procedural. Flyby 17 has supported aircraft contact with buildings since C03. Trees remain visual only.
 - Offshore depths are synthetic. The library's Ocean Shore bake supplies distance, direction and slope to the surf shader. Only the detailed bay grid supports individual breakers. Their foam fades with pixel footprint and range. The regional layer provides shoal colour at greater distances.
 
 ## Rebuilding the regional pack
@@ -20,7 +20,7 @@ The offline HTML and the gallery use the checked-in assets directly. The optiona
 
 ## Flyby 17 C04 · True Colours
 
-Open Settings → Rooftop 01. Before shows the C03 shaders and After shows C04. The buttons work while hovering, paused and parked. The True Colours checkbox in Settings and B on a keyboard control the same switch. The original C03 shape records and contact geometry are shared by both modes.
+True Colours supplies the underlying building and ground materials for both views in C05.
 
 The colour bake uses IGN BD ORTHO and BD TOPO, retrieved from Géoplateforme on 22 December 2026 under Licence Ouverte 2.0. It matches the TerraSketch oriented rectangles to source polygons, trims their edges, rejects deep shadow, bright clipping and likely vegetation, then estimates a median roof colour. The 61 occupied tiles were requested at 20 cm per pixel in dense areas and 40 cm elsewhere. Actual detail depends on the underlying imagery. This build matched 6,548 polygons and accepted 6,274 roof samples. The other 274 use stable fallback colours. Colours include a correction for haze and dynamic lighting. Rooftop practice pads retain their own materials.
 
@@ -29,3 +29,11 @@ Wall and shutter combinations are illustrative, inspired by [Collioure's colour 
 - `colours.bin` contains 16 bytes per regular lot in the same order as `buildings.bin`. The four groups contain roof RGB and covering, wall RGB and storey count, shutter RGB and finish, then four side occlusion factors.
 - `harbour.webp` is a 2048² north-first crop over 1,600 m, from x = −800 to 800 and z = 0 to 1,600. It includes local darkening around the rendered footprints. It fades into the original image toward the edges and at distance.
 - Both assets ship in the offline HTML. To rebuild them after a change to the lot layout, run `scripts/bake-flyby-colours.py` by absolute path in a separate empty directory with Python, NumPy, SciPy and Pillow. The working directory caches five WFS replies and 61 aerial tiles. Keep those inputs for a reproducible bake. Live sources may change. The script writes the two derived assets in this repository. Run `node scripts/build-flyby.mjs` to package the HTML.
+
+## Flyby 17 C05 · Living Architecture
+
+With a vertical aircraft available, open Settings → Rooftop 01. Compare Before (C04) and After (C05) while hovering, paused or parked. Façade and Roofs pause at fixed viewpoints. Back restores the flight camera while paused. Fly resumes flight. The Living Architecture checkbox and the B key control the same detail layer from any location.
+
+The C05 layer uses C04 storey counts, window spacing, roof pitch, shutter colours and neighbouring wall coverage. It places balconies, ironwork, flower boxes, awnings, shutters, gutters, chimney pots, ridge tiles, aerials, skylights, solar panels and rooftop equipment procedurally. These features are illustrative. No new survey or colour bake is required.
+
+The renderer groups nearby parts into at most four instanced draws for solids, cutouts, chimney pots and contact shadows. Flight quality adjusts the detail radius and instance budget. The landing zones remain clear, and switching detail levels leaves the underlying building contacts unchanged. Individual fixtures have no collision shapes.
