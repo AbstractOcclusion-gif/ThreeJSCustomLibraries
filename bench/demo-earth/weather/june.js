@@ -1,0 +1,167 @@
+import {BANK_LAYER, makeBanks} from './banks.js';
+import {DataArrayTexture, RepeatWrapping, LinearFilter, Vector3, Vector4} from 'three';
+import {loadPacked} from '../../demo-flyby/coast.js';
+import coast from '../maps/coast.json' with {type: 'json'};
+import {REGION_CENTER} from '../navigation.js';
+
+export const MIDNIGHT = Date.UTC(2020, 5, 21);
+export const HOURS = [0, 6, 9, 12, 18, 24];
+const N = 193,
+  S = 96,
+  SLAB = N * N * 4;
+const {floor, abs, max, min} = Math;
+export const coriolis = (sinLat) => 2 * 7.292115e-5 * sinLat;
+export function bracket(h) {
+  const hour = max(0, min(h, 24));
+  let i = 0;
+  while (i < 4 && hour > HOURS[i + 1]) i++;
+  return [i, i + 1, (hour - HOURS[i]) / (HOURS[i + 1] - HOURS[i])];
+}
+// Inverse of terrain/projection.cube. Each face includes both edge nodes.
+export function faceUV({x, y, z}) {
+  let a = abs(x),
+    b = abs(y),
+    c = abs(z);
+  if (a >= b && a >= c) return [x >= 0 ? 0 : 1, y / x, z / a];
+  if (b >= c) return [y >= 0 ? 2 : 3, -x / y, z / b];
+  return [z >= 0 ? 4 : 5, x / c, y / z];
+}
+export function lookup(data, p, slot, group, channel) {
+  const [face, u, v] = faceUV(p),
+    s = group ? S : N;
+  const x = (u + 1) * 0.5 * (s - 1),
+    y = (v + 1) * 0.5 * (s - 1);
+  const a = min(floor(x), s - 2),
+    b = min(floor(y), s - 2);
+  const dx = x - a,
+    dy = y - b;
+  const start =
+    ((group ? 36 : 0) + 6 * slot + face) * SLAB +
+    4 * ((b + (group === 3 ? S : 0)) * N + a + (group === 2 ? S : 0)) +
+    channel;
+  const end = start + 4 * N;
+  return (data[start] * (1 - dx) + data[start + 4] * dx) * (1 - dy) + (data[end] * (1 - dx) + data[end + 4] * dx) * dy;
+}
+export function oceanAt(gulf, ocean, lon, lat, h) {
+  const j = Math.round((lat - 41) / 0.04),
+    i = Math.round((lon - 1.6) / 0.08);
+  if (i >= 0 && i < 46 && j >= 0 && j < 76) {
+    let t = min(7, floor(h / 3)),
+      a = h / 3 - t,
+      idx = (t * 76 + j) * 46 + i;
+    const read = (k) => ((1 - a) * gulf[k + idx] + a * gulf[k + idx + 76 * 46]) * 0.001;
+    if (gulf[idx] === -30000 || gulf[idx + 76 * 46] === -30000) return null;
+    return [read(0), read(76 * 46 * 9)];
+  }
+  // Ocean land masks stay discrete so dry cells cannot pull water ashore.
+  const x = Math.round(lon * 0.5 + 180) % 180,
+    y = Math.round((lat + 80) * 0.5);
+  if (y < 0 || y >= 86 || ocean[y * 180 + x] === -30000) return null;
+  return [ocean[y * 180 + x] * 0.001, ocean[86 * 180 + y * 180 + x] * 0.001];
+}
+
+export async function makeJune() {
+  const [raw, bay, global] = await Promise.all([
+    loadPacked(new URL('../maps/june.gz', import.meta.url)),
+    loadPacked(new URL('../maps/lion.gz', import.meta.url)),
+    loadPacked(new URL('../maps/current.gz', import.meta.url)),
+  ]);
+  if (
+    raw.byteLength !== BANK_LAYER * SLAB ||
+    bay.byteLength !== 2 * 9 * 76 * 46 * 2 ||
+    global.byteLength !== 2 * 86 * 180 * 2
+  )
+    throw Error('June payload dimensions');
+  const data = new Uint8Array((BANK_LAYER + 1) * SLAB),
+    gulf = new Int16Array(bay),
+    ocean = new Int16Array(global);
+  data.set(new Uint8Array(raw));
+  data.set(makeBanks(N), BANK_LAYER * SLAB);
+  const texture = new DataArrayTexture(data, N, N, BANK_LAYER + 1);
+  // The final two slices are periodic. Measured faces stay inside their edge texel centres.
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.needsUpdate = true;
+  const stamp = new Vector4(),
+    local = new Vector4(),
+    layers = new Vector3(1, 1, 1),
+    breeze = new Vector4(),
+    drift = new Vector4();
+  let hour = 9,
+    slots = bracket(hour);
+  const uniforms = {
+    weatherCube: {value: texture},
+    weatherTime: {value: stamp},
+    nearCover: {value: local},
+    decks: {value: layers},
+    upperWind: {value: breeze},
+    cellPhase: {value: drift},
+  };
+  function read(p, group, channel) {
+    const [a, b, t] = slots;
+    return (1 - t) * lookup(data, p, a, group, channel) + t * lookup(data, p, b, group, channel);
+  }
+  function vector(p, level) {
+    if (level === 4)
+      return oceanAt(gulf, ocean, (Math.atan2(p.y, p.x) * 180) / Math.PI, (Math.asin(p.z) * 180) / Math.PI, hour);
+    const [group, ch, scale] = [
+      [2, 2, 3],
+      [1, 0, 2],
+      [1, 2, 2],
+      [2, 0, 1.35],
+    ][level];
+    return [(read(p, group, ch) - 128) / scale, (read(p, group, ch + 1) - 128) / scale];
+  }
+  const atBay = {};
+  function update(utc, dt, s, clouds, testing) {
+    hour = (((utc % 86400000) + 86400000) % 86400000) / 3600000;
+    slots = bracket(hour);
+    const [a, b, w] = slots;
+    const vals = coast[a].map((x, i) => x + (coast[b][i] - x) * w);
+    const mid = vector(REGION_CENTER, 2),
+      high = vector(REGION_CENTER, 3);
+    const storm = Boolean(s.storm) && !testing;
+    layers.set(...(clouds && !testing ? s.decks || [1, 1, 1] : [0, 0, 0]));
+    const phase = hour * 3600;
+    stamp.set(a, b, w, phase);
+    local.set(vals[0], vals[1], vals[2], storm ? 1 : 0);
+    breeze.set(...mid, ...high);
+    // Integrate small-scale structure in simulation seconds, separately from
+    // hourly macro fields. A clock jump invalidates the advected detail.
+    const delta = atBay.hour === undefined ? 0 : hour - atBay.hour;
+    if (abs(delta) > 0.15) drift.set(0, 0, 0, 0);
+    const step = Math.min(4, Math.max(dt, delta * 3600));
+    drift.addScaledVector(breeze, step * 0.001);
+    for (let k = 0; k < 4; k++) drift.setComponent(k, drift.getComponent(k) % 1024);
+    Object.assign(atBay, {
+      hour,
+      local,
+      layers,
+      wind: vals.slice(4, 6),
+      current: oceanAt(gulf, ocean, 3.2, 42.52, hour),
+      pressure: vals[6] / 100,
+      high,
+      mid,
+    });
+  }
+  return {
+    uniforms,
+    atBay,
+    update,
+    vector,
+    pressure: (p) => 900 + read(p, 3, 0) / 1.5,
+    coverage: (p) => [0, 1, 2].map((k) => read(p, 0, k) / 255),
+    dispose() {
+      texture.dispose();
+    },
+  };
+}
+
+// Free horizontal motion in a local tangent plane. Archived winds already
+// contain rotational effects, so this is only applied in the comparison.
+export function inertial([east, north], sinLat, seconds) {
+  const angle = coriolis(sinLat) * seconds,
+    c = Math.cos(angle),
+    s = Math.sin(angle);
+  return [east * c + north * s, north * c - east * s];
+}

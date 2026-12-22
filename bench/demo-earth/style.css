@@ -1,0 +1,841 @@
+:root {
+  color-scheme: dark;
+  --a: #ffcb83;
+  --hair: #dbe9ff30;
+  --pad: clamp(14px, 3vw, 34px);
+  font:
+    14px system-ui,
+    sans-serif;
+  color: #f1f6ff;
+  background: #030711;
+}
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  margin: 0;
+  overscroll-behavior: none;
+  user-select: none;
+  overflow: hidden;
+}
+body,
+canvas {
+  touch-action: none;
+}
+canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+[hidden],
+.clean :is(header, #dash, #marker, .touch-controls) {
+  display: none !important;
+}
+svg {
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  width: 20px;
+  height: 20px;
+}
+header,
+.brand,
+nav,
+button,
+.route,
+.heading,
+label {
+  display: flex;
+  align-items: center;
+}
+header,
+#dash,
+#marker,
+#panel,
+#loading {
+  position: fixed;
+  z-index: 3;
+}
+header {
+  left: var(--pad);
+  right: var(--pad);
+  top: max(18px, env(safe-area-inset-top));
+  justify-content: space-between;
+  pointer-events: none;
+}
+nav {
+  gap: 7px;
+  pointer-events: auto;
+}
+.brand {
+  gap: 12px;
+  text-shadow: 0 1px 5px #000;
+}
+.brand svg {
+  height: 42px;
+  width: 42px;
+  stroke-width: 1.4;
+  color: var(--a);
+}
+b {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 2.6px;
+}
+small,
+#clock,
+#measure,
+output {
+  font:
+    12px ui-monospace,
+    monospace;
+  letter-spacing: 0.6px;
+}
+small {
+  display: block;
+  color: #cad7ec;
+  margin-top: 5px;
+  font-size: 11px;
+}
+button,
+input,
+summary,
+.touch-stick {
+  cursor: pointer;
+}
+button {
+  color: inherit;
+  border: 1px solid var(--hair);
+  border-radius: 24px;
+  padding: 0 14px;
+  min-height: 42px;
+  min-width: 42px;
+  justify-content: center;
+  gap: 8px;
+  font: 550 13px system-ui;
+  background: #081324a8;
+  touch-action: manipulation;
+}
+button:hover,
+button.active,
+.touch-button.held {
+  border-color: var(--a);
+  color: var(--a);
+  background: #292420df;
+}
+nav button:not(#clock) {
+  padding: 0;
+}
+#clock svg {
+  width: 16px;
+  color: var(--a);
+}
+#dash {
+  bottom: max(15px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  text-shadow:
+    0 1px 3px #08152d,
+    0 0 7px #08152d,
+    0 0 14px #08152d;
+  pointer-events: none;
+}
+.alt {
+  font-size: clamp(22px, 3.8vh, 38px);
+  font-weight: 420;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+  line-height: 1.35;
+}
+.alt em {
+  font: 14px system-ui;
+  color: var(--a);
+}
+.route {
+  padding: 0 2px;
+  gap: 12px;
+  pointer-events: auto;
+}
+#range {
+  width: clamp(100px, 20vw, 255px);
+}
+input[type='range'] {
+  height: 34px;
+  margin: 0;
+  touch-action: none;
+}
+input {
+  accent-color: var(--a);
+}
+input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+}
+input[type='number'],
+input[type='date'] {
+  background: #182435;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  padding: 8px;
+  font: 14px monospace;
+}
+input[type='number'] {
+  width: 98px;
+}
+#marker {
+  transform: translate(-50%, -50%);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: white;
+}
+#marker i {
+  width: 13px;
+  height: 13px;
+  box-shadow:
+    0 0 0 1px #15181b,
+    0 1px 9px #000;
+  border: 2px solid #fff6d8;
+  border-radius: 100%;
+  background: #ffad5244;
+  border-color: #ffc372;
+}
+#marker span {
+  position: absolute;
+  bottom: 39px;
+  white-space: nowrap;
+  left: 34px;
+  letter-spacing: 1.5px;
+  font: 650 10px system-ui;
+  letter-spacing: 1.6px;
+  background: #060f20bf;
+  padding: 6px 9px;
+  border-radius: 5px;
+}
+#marker span:before {
+  content: '';
+  position: absolute;
+  right: 100%;
+  top: 60%;
+  width: 23px;
+  border-top: 1px solid #fff;
+  transform-origin: right;
+  transform: rotate(-48deg);
+}
+#panel {
+  z-index: 8;
+  right: var(--pad);
+  top: 73px;
+  width: min(330px, 91vw);
+  max-height: calc(100dvh - 88px);
+  overflow: auto;
+  background: #091322f7;
+  border: 1px solid var(--hair);
+  border-radius: 16px;
+  padding: 14px 18px;
+  touch-action: pan-y;
+}
+.heading,
+label {
+  justify-content: space-between;
+}
+.heading {
+  margin-bottom: 10px;
+  color: var(--a);
+}
+#close {
+  background: none;
+  font-size: 24px;
+  border: 0;
+  padding: 0;
+}
+label {
+  min-height: 44px;
+}
+#hour,
+#clean {
+  width: 100%;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 9px 0;
+}
+.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+p,
+details {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #b8c8db;
+}
+#loading {
+  inset: 0;
+  background: #030711;
+  display: grid;
+  place-items: center;
+  z-index: 12;
+  letter-spacing: 1px;
+  padding: 24px;
+}
+.touch .touch-stick {
+  left: var(--pad);
+  bottom: var(--pad);
+  width: 126px;
+  height: 126px;
+  border: 1px solid #d6e8ff50;
+  background: radial-gradient(circle, transparent 45%, #8392ad20 46%, transparent 48%), #06122465;
+}
+.touch .touch-stick:before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 3px dotted #e8f4ff4a;
+  border-radius: 100%;
+  clip-path: polygon(
+    47% 0,
+    53% 0,
+    53% 47%,
+    100% 47%,
+    100% 53%,
+    53% 53%,
+    53% 100%,
+    47% 100%,
+    47% 53%,
+    0 53%,
+    0 47%,
+    47% 47%
+  );
+}
+.touch .touch-knob {
+  width: 48px;
+  height: 48px;
+  margin: -24px;
+  background: #c1deff42;
+  border: 1px solid #e6f3ff88;
+}
+.touch .touch-buttons {
+  right: var(--pad);
+  bottom: var(--pad);
+  gap: 10px;
+}
+.touch .touch-button {
+  width: 58px;
+  height: 58px;
+  font: 300 28px system-ui;
+  background: #0b1528bb;
+  border: 1px solid #d6e8ff50;
+}
+@media (max-width: 700px) {
+  .brand svg,
+  #full {
+    display: none;
+  }
+  .brand b {
+    font-size: 10px;
+    letter-spacing: 1.6px;
+  }
+  small {
+    font-size: 10px;
+  }
+  .route {
+    gap: 5px;
+  }
+  #range {
+    width: 16vw;
+  }
+  .route button {
+    padding: 0 9px;
+    font-size: 11px;
+  }
+  .touch .touch-stick {
+    width: 92px;
+    height: 92px;
+  }
+  .touch .touch-knob {
+    width: 38px;
+    height: 38px;
+    margin: -19px;
+  }
+  .touch .touch-button {
+    width: 48px;
+    height: 48px;
+  }
+}
+@media (max-width: 490px) {
+  .route {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 154px;
+    margin: auto;
+  }
+  #range {
+    grid-row: 1;
+    grid-column: span 2;
+    width: 100%;
+  }
+  #dash {
+    bottom: 12px;
+  }
+  #clock svg {
+    display: none;
+  }
+  #clock {
+    padding: 0 9px;
+  }
+  nav {
+    gap: 4px;
+  }
+  #coords {
+    font-size: 9px;
+  }
+  .touch .touch-stick {
+    left: 6px;
+    width: 80px;
+    height: 80px;
+  }
+  #stats {
+    letter-spacing: 0;
+  }
+  .touch .touch-buttons {
+    right: 9px;
+  }
+}
+@media (max-height: 500px) {
+  header {
+    top: 8px;
+  }
+  #dash {
+    bottom: 6px;
+  }
+  #panel {
+    top: 54px;
+    max-height: calc(100dvh - 62px);
+  }
+}
+#dive {
+  background: var(--a);
+  color: #141c29;
+  min-width: 76px;
+  font-weight: 700;
+}
+#orbit {
+  min-width: 74px;
+}
+#seaState {
+  grid-template-columns: repeat(2, 1fr);
+}
+#seaState .active {
+  color: var(--a);
+}
+#setupPane .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#setupPane .slider {
+  width: 100%;
+}
+#setupPane summary {
+  margin: 10px 0;
+  color: #ffda9d;
+}
+#setupPane details {
+  border-bottom: 1px solid var(--hair);
+  padding-bottom: 5px;
+}
+#setupPane details details {
+  padding-left: 12px;
+}
+#panel {
+  touch-action: pan-y;
+}
+.guiding #lab,
+.guiding #marker {
+  display: none;
+}
+#flightInfo {
+  white-space: pre-line;
+  font:
+    12px/1.7 ui-monospace,
+    monospace;
+  font-variant-numeric: tabular-nums;
+}
+#saveFlight {
+  color: var(--a);
+  margin: 10px 0;
+  width: 100%;
+}
+
+#weatherViews button,
+#fogPanel .selected,
+#mistKey.on {
+  color: var(--a);
+  border-color: #80dfd977;
+  background: #19333e;
+}
+#fogModes,
+#zoneViews {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#fogPanel button {
+  padding: 0 6px;
+}
+#watchDawn {
+  width: 100%;
+}
+#fogPanel .fx-slider {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 102px 1fr 48px;
+  font-size: 12px;
+  gap: 6px;
+}
+#fogPanel .slider {
+  min-width: 0;
+}
+#fogPanel output {
+  text-align: right;
+}
+#fogPanel small {
+  color: var(--a);
+}
+
+#networkViews button {
+  border-color: #9cedfc55;
+  color: #bceefa;
+}
+#viewPane > small {
+  display: block;
+  color: var(--a);
+  margin-top: 14px;
+  letter-spacing: 1.6px;
+}
+#attribution {
+  position: fixed;
+  left: var(--pad);
+  top: 168px;
+  white-space: nowrap;
+  z-index: 3;
+  font: 10px system-ui;
+  color: #eee;
+  background: #0a1325c9;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+#attribution a {
+  color: inherit;
+}
+@media (max-width: 550px) {
+  #attribution {
+    font-size: 9px;
+    bottom: auto;
+    top: 166px;
+  }
+}
+@media (max-width: 520px) {
+  #marker span {
+    bottom: 42px;
+    left: 8px;
+    font-size: 9px;
+  }
+  #marker span:before {
+    display: none;
+  }
+}
+#launchHome,
+#homeInfo {
+  position: fixed;
+  z-index: 4;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(5, 20, 29, 0.85);
+  border: 1px solid #85e2dc84;
+  box-shadow: 0 6px 26px #01101c44;
+  padding: 12px 19px;
+  border-radius: 15px;
+  color: #f6fffe;
+}
+#launchHome {
+  bottom: max(118px, 22%);
+  display: block;
+  font-size: 16px;
+  height: auto;
+  white-space: nowrap;
+  font-weight: 600;
+}
+#launchHome small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 2px;
+  margin-bottom: 6px;
+  color: #87e9dc;
+}
+#homeInfo {
+  pointer-events: none;
+  bottom: max(113px, 17%);
+  white-space: pre;
+  text-align: center;
+  font: 11px/1.5 monospace;
+  padding: 6px 12px;
+}
+#homeTour {
+  width: 100%;
+  margin: 8px 0;
+  background: #17565d;
+  color: white;
+}
+#homeSky {
+  font: inherit;
+  background: #14303d;
+  color: white;
+  border: 1px solid #51817f;
+  border-radius: 8px;
+  padding: 7px;
+}
+.clean :is(#launchHome, #homeInfo),
+body:has(#panel:not([hidden])) :is(#launchHome, #homeInfo) {
+  display: none;
+}
+#viewPane button:disabled {
+  opacity: 0.42;
+}
+#fullValley {
+  width: 100%;
+  margin: 8px 0;
+  background: #146a69;
+  color: white;
+  font-weight: 650;
+}
+#mount {
+  margin-top: 8px;
+}
+#inset {
+  position: fixed;
+  inset: auto;
+  top: 82px;
+  right: 14px;
+  width: min(200px, 25vw);
+  height: auto;
+  z-index: 5;
+  pointer-events: none;
+  border-radius: 12px;
+  box-shadow: 0 3px 14px #0005;
+}
+.clean #inset,
+body:has(#panel:not([hidden])) #inset {
+  display: none;
+}
+#launchHome[hidden] {
+  display: none;
+}
+
+#flightDeck,
+#depart {
+  position: fixed;
+  z-index: 5;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 11px 14px;
+  background: #061922dc;
+  color: #f6faf9;
+  border: 1px solid #d5faff38;
+  border-radius: 17px;
+  box-shadow: 0 6px 26px #00121e44;
+  text-align: center;
+  white-space: nowrap;
+  bottom: var(--pad);
+}
+#flightDeck {
+  display: none;
+}
+#depart {
+  bottom: 38%;
+  pointer-events: none;
+}
+#depart[hidden],
+.flying :is(#dash, #lab, #marker),
+.flying:not(:has(#homeDebug:checked)) #homeInfo {
+  display: none;
+}
+body.flying:not(.clean):has(#panel[hidden]) #flightDeck {
+  display: block;
+}
+#flightDeck .flightNav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  letter-spacing: 0.03em;
+  font-size: 14px;
+}
+#flightDeck .telemetry {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: #c0d3d9;
+  margin: 6px 0 10px;
+}
+#flightDeck i {
+  font-size: 16px;
+  font-weight: 650;
+  font-style: normal;
+  color: white;
+}
+#flyBearing {
+  margin: 0 14px;
+}
+#flightDeck .airButtons {
+  display: flex;
+  gap: 5px;
+}
+#flightDeck button {
+  min-height: 36px;
+  font-size: 13px;
+  border-radius: 10px;
+  padding: 0 12px;
+  background: #ffffff14;
+}
+#flightDeck button.on,
+#flyPlane {
+  background: #a9ebd9;
+  color: #102b2d;
+}
+#flyPlane {
+  width: 100%;
+  margin: 7px 0;
+  font-weight: 700;
+}
+.flying #attribution {
+  bottom: 141px;
+}
+.flying #homeInfo {
+  bottom: 145px;
+}
+@media (max-height: 500px) {
+  #flightDeck {
+    padding: 7px 10px;
+    bottom: 6px;
+  }
+  #flightDeck .telemetry {
+    margin: 2px 0 5px;
+  }
+  #flightDeck button {
+    min-height: 32px;
+  }
+  .flying #attribution {
+    bottom: 114px;
+  }
+}
+.preparing #depart {
+  inset: 0;
+  transform: none;
+  z-index: 6;
+  display: grid;
+  place-content: center;
+  gap: 14px;
+  color: #ffda91;
+  border: none;
+  border-radius: 0;
+  background: radial-gradient(ellipse at 50% 70%, #1d4655, #091829 86%);
+  font:
+    600 clamp(20px, 3vw, 34px) Georgia,
+    serif;
+}
+.preparing #depart::after {
+  content: 'PREPARING TERRAIN  /  IGN';
+  letter-spacing: 0.2em;
+  color: #b0d7dc;
+  font:
+    11px system-ui,
+    sans-serif;
+}
+.preparing :is(header, .touch-controls) {
+  z-index: 7;
+}
+
+/* E18.1 • fixed heading index over a moving, true-north compass card */
+#flightCompass {
+  display: none;
+  width: 272px;
+  padding: 4px 11px 7px;
+  border: 1px solid #d5faff38;
+  border-radius: 15px;
+  background: #061922dc;
+  box-shadow: 0 4px 18px #00121e2e;
+  color: #fff;
+  overflow: hidden;
+  pointer-events: none;
+}
+body.flying:not(.clean):has(#panel[hidden]) #flightCompass {
+  display: block;
+}
+#flightCompass .rose {
+  position: relative;
+  height: 31px;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
+}
+#compassTape {
+  position: absolute;
+  left: 50%;
+  top: 0;
+}
+#compassTape span {
+  position: absolute;
+  width: 68px;
+  text-align: center;
+  font: 650 12px/16px system-ui;
+  transform: translateX(-50%);
+}
+#compassTape .north { color: #ffcb83; }
+#compassTape span::after {
+  content: '';
+  display: block;
+  height: 7px;
+  background: linear-gradient(white,white) center top / 2px 7px no-repeat,
+    repeating-linear-gradient(90deg, #d5e5ea 0 1px, transparent 1px 7.5556px) center bottom / 61.5px 3px no-repeat;
+}
+#flightCompass .rose::after {
+  content: '';
+  position: absolute;
+  bottom: 1px;
+  left: calc(50% - 5px);
+  border: 5px solid transparent;
+  border-top: 0;
+  border-bottom: 7px solid #ffcb83;
+}
+#flightCompass .locality {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+#flightCompass svg { width: 14px; height: 14px; color: #a9ebd9; flex: none; }
+#placeName { text-overflow: ellipsis; overflow: hidden; }
+#placeDistance { color: #a9ebd9; font: 12px ui-monospace, monospace; }
+#flightDeck #flyBearing { color: #ffda91; font-variant-numeric: tabular-nums; margin: 0 8px; }
+@media (min-width: 1000px) {
+  #flightCompass { position: absolute; top: -4px; left: 50%; transform: translateX(-50%); }
+}
+@media (min-width: 861px) and (max-width: 999px) {
+  #flightCompass { width: 240px; }
+}
+@media (max-width: 860px) {
+  #flightCompass { position: absolute; top: 52px; right: 0; width: min(46vw, 260px); }
+  #signal18 { max-width: 44vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-height: 390px), (max-width: 520px) {
+  #flightCompass .rose { display: none; }
+  #flightCompass { padding: 7px; top: 57px; }
+  #flightCompass .locality { font-size: 12px; }
+}

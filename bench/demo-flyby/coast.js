@@ -9,11 +9,16 @@ export const REGION = 32000,
   SOUTH = 1000;
 const clamp = (n) => Math.min(SIZE - 1, Math.max(0, n));
 
-function grid(data, offset, width) {
+function grid(data, offset, width, cuts) {
   const heights = new Uint16Array(data, offset, COUNT);
   const forest = new Uint8Array(data, offset + COUNT * 2, COUNT);
   for (let i = 0; i < COUNT; i += SIZE) {
     for (let j = i + 1; j < i + SIZE; j++) heights[j] += heights[j - 1];
+  }
+  if (cuts) {
+    if (cuts.byteLength !== COUNT) throw Error('Incorrect coastal elevation delta');
+    const delta = new Int8Array(cuts);
+    for (let i = 0; i < COUNT; i++) heights[i] += delta[i];
   }
   const scale = SIZE / width;
   function at(x, z) {
@@ -36,10 +41,10 @@ function grid(data, offset, width) {
   return {at, canopy};
 }
 
-export function decodeCoast(data) {
+export function decodeCoast(data, cuts) {
   if (data.byteLength !== COUNT * 6) throw Error('Invalid Collioure heightmap');
   const outer = grid(data, 0, REGION),
-    inner = grid(data, COUNT * 3, BAY);
+    inner = grid(data, COUNT * 3, BAY, cuts);
   function heightAt(x, z) {
     if (Math.max(Math.abs(x), Math.abs(z)) >= REGION / 2) return -42;
     const r = Math.max(Math.abs(x), Math.abs(z - SOUTH));
@@ -63,8 +68,8 @@ export async function loadPacked(url) {
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(stream).arrayBuffer();
 }
-export async function loadCoast() {
-  return decodeCoast(await loadPacked(new URL('./assets/collioure.gz', import.meta.url)));
+export async function loadCoast(cuts) {
+  return decodeCoast(await loadPacked(new URL('./assets/collioure.gz', import.meta.url)), cuts);
 }
 export const gridGLSL = `
 vec2 detailUV(vec2 p){return (p-vec2(0.,${SOUTH}.))/${BAY}.+.5;}

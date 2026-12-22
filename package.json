@@ -63,6 +63,8 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
+    "build:earth": "node scripts/build-earth.mjs",
+    "test:earth": "node --test tests/demo-earth/*.test.js",
     "stage:webaquarium": "node scripts/stage-webaquarium.mjs",
     "textures:fetch": "node scripts/fetch-terrain-textures.mjs",
     "preview": "vite preview --host 0.0.0.0",
@@ -89,15 +91,17 @@
     "build:world-creator": "node scripts/build-world-creator.mjs"
   },
   "peerDependencies": {
-    "three": "^0.180.0",
-    "cannon-es": "^0.20.0"
+    "cannon-es": "^0.20.0",
+    "three": "^0.180.0"
   },
   "devDependencies": {
-    "lil-gui": "^0.20.0",
-    "three": "^0.180.0",
-    "vite": "^6.4.1",
+    "@mapbox/vector-tile": "^2.0.4",
     "cannon-es": "^0.20.0",
-    "jolt-physics": "1.1.1"
+    "jolt-physics": "1.1.1",
+    "lil-gui": "^0.20.0",
+    "pbf": "^4.0.1",
+    "three": "^0.180.0",
+    "vite": "^6.4.1"
   },
   "peerDependenciesMeta": {
     "cannon-es": {

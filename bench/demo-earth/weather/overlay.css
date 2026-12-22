@@ -1,0 +1,53 @@
+#streams {
+  pointer-events: none;
+  z-index: 1;
+}
+#wxStrip,
+#wxRead {
+  font:
+    12px/1.6 ui-monospace,
+    monospace;
+  color: #9fe9ee;
+  white-space: pre-line;
+}
+#wxStrip {
+  text-align: center;
+  margin-top: 6px;
+  border-top: 1px solid #ffffff24;
+  padding-top: 5px;
+}
+#wxRead {
+  background: #091729;
+  border-radius: 12px;
+  padding: 9px 12px;
+  margin: 9px 0;
+}
+#weatherBtn {
+  color: #9fe9ee;
+}
+#weatherPane .active,
+#weatherBtn.active {
+  background: #99eaf2;
+  color: #091729;
+}
+#weatherPane .grid {
+  margin: 8px 0 14px;
+}
+@media (max-width: 395px) {
+  .brand b {
+    letter-spacing: 0.3px;
+    font-size: 9px;
+  }
+  nav button:not(#clock) {
+    width: 39px;
+    padding: 0;
+  }
+}
+@media (max-width: 355px) {
+  .brand b {
+    display: none;
+  }
+  #stats {
+    max-width: 62px;
+  }
+}

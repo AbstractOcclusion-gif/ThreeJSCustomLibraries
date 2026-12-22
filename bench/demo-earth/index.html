@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="data:,"><title>Earth to Space · E18.1</title>
+</head><body>
+<header>
+  <div class="brand"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="13"/><ellipse cx="21" cy="21" rx="22" ry="6" transform="rotate(-35 21 21)"/><circle cx="33" cy="8" r="2" fill="currentColor"/></svg>
+  <div><b>EARTH TO SPACE</b><small id="stats">E18.1 &nbsp; / &nbsp; INITIALIZING</small></div></div>
+  <div id="flightCompass" aria-label="Aircraft heading and nearest town">
+    <div class="rose"><div id="compassTape" aria-hidden="true"></div></div>
+    <div class="locality"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="2.8"/></svg><span id="placeName"></span><span id="placeDistance"></span></div>
+  </div>
+  <nav>
+    <button id="clock" title="UTC time controls"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><span id="utc">09:00 UTC</span></button>
+    <button id="weatherBtn" aria-label="June weather" title="June weather"><svg viewBox="0 0 24 24"><path d="M3 8h9a3 3 0 1 0-3-3M1 12h18a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3"/></svg></button>
+    <button id="views" aria-label="Flight views" title="Flight views"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/><circle cx="12" cy="12" r="4"/></svg></button>
+    <button id="full" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M3 3l6 6m6 6 6 6"/></svg></button>
+    <button id="settings" aria-label="Flight settings" title="Flight settings"><svg viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
+  </nav>
+</header>
+<button id="launchHome" disabled><small>THORÉ &nbsp; / &nbsp; IGN</small>Fly the Cessna &nbsp; →</button>
+<button id="franceStart">Fly France &nbsp; ↗</button>
+<button id="signal18" hidden></button>
+<dialog id="france">
+<header><div><small>E18.1 &nbsp; / &nbsp; CESSNA</small><h2>Fly France</h2></div><button id="close18" aria-label="Close">×</button></header>
+<div id="session18" hidden>
+<div class="commands"><button id="stage18">Chase ↗ Orbit</button><button id="circle18">Circle</button><button id="home18">Return to start</button><button id="engine18">Swap engine</button><button id="goto18">Fly to selection</button><button id="heading18">Set heading</button><button id="retry18">Retry</button><button id="fallback18">High fallback · 6,100 m</button></div>
+<output id="data18"></output>
+</div>
+<div class="flightGrid">
+<section>
+<small>LOCATION &nbsp; / &nbsp; WGS84</small>
+<select id="place18" aria-label="Destination"></select>
+<canvas id="picker18" width="520" height="270" aria-label="Choose a point in metropolitan France"></canvas>
+<div class="pair"><label>Latitude<input type="number" step="any" id="lat18" min="-84" max="84"></label><label>Longitude<input type="number" step="any" id="lon18" min="-180" max="180"></label></div>
+<div class="pair"><label>Heading °<input id="hdg18" type="number" min="0" max="360" value="105"></label><label>Clearance m<input type="number" min="150" max="3500" value="260" id="agl18"></label></div>
+</section>
+<section>
+<small>IGN &nbsp; / &nbsp; GÉOPLATEFORME</small>
+<p>Online flights send the viewed area to IGN. Use Wi-Fi. Data use can be high. No GPS. For play only, obstacles are incomplete.</p>
+<label>Data saver · regional detail<input type="checkbox" id="saver18"></label>
+<label>Remember tiles · 96 MiB / 7 days<input id="store18" type="checkbox" checked></label>
+<label>Cached only · no requests<input id="offline18" type="checkbox"></label>
+<label>Manual departure<input id="manual18" type="checkbox"></label>
+<button id="go18" class="primary">Fly here · online →</button>
+<button id="beyond18">Beyond Lacabarède · sunset →</button>
+<button id="legacy18">Original Thoré · offline</button>
+<output id="note18"></output>
+</section>
+</div>
+<details id="tools18"><summary>Connection, saved tiles &amp; tablet tests</summary>
+<p>Check requests one terrain grid, one photograph and one vector tile at your selected position. Local packs contain precise locations. Import only packs you trust.</p>
+<div class="commands"><button id="test18">Check IGN</button><button id="clear18">Clear cache</button><button id="save18">Save pack</button><button id="open18">Open pack</button><input id="file18" hidden type="file" accept=".e18"></div>
+<output id="check18"></output>
+<p>During flight, start a timed test with the current settings. Keep the tab visible. Use Auto quality for the long test.</p>
+<label>Include precise trace in results<input type="checkbox" id="trace18"></label>
+<div class="commands"><button id="short18">1 minute</button><button id="long18">20 minutes</button><button id="report18">Export results</button></div>
+</details>
+<footer>© IGN · BD ORTHO, RGE ALTI, BD TOPO · Licence Ouverte 2.0<br>Nearby towns · API Découpage administratif, France · 22 Dec 2026 · distance to town hall</footer>
+</dialog>
+<output id="depart" hidden></output>
+<section id="flightDeck">
+<div class="flightNav"><svg id="needle" width="19" height="19" viewBox="0 0 24 24"><path d="M12 1L22 22 12 17 2 22Z" fill="#ffda91"/></svg><strong id="flightLabel"></strong></div>
+<div class="telemetry"><i id="flySpeed"></i> km/h <i id="flyBearing"></i> <i id="flyHeight"></i> m AGL</div>
+<div class="airButtons"><button id="flyMode">Auto</button><button id="viewPlane">Cockpit</button><button id="flyHold">Pause</button><button id="leavePlane">Exit</button></div>
+</section>
+<canvas id="inset" width="200" height="165" hidden></canvas><output id="homeInfo" hidden></output>
+<div id="coastStrip"  hidden></div>
+<section id="lab">
+  <div class="toolbar">
+    <div class="switch"><button id="Cube">Cube</button><button id="NASA">NASA</button></div>
+    <button id="gridToggle" title="Show patch borders">Grid</button>
+    <button id="runAB">Run A/B</button>
+  </div>
+  <progress id="progress" value="0" max="1"></progress>
+  <div id="wxStrip" hidden></div>
+  <div id="packLine" hidden></div>
+  <div id="readout">Building terrain…</div>
+</section>
+<dialog id="results">
+  <div class="heading"><b>STREAMING RESULTS</b><button id="endResults" aria-label="Close results">×</button></div>
+  <small id="conditions"></small>
+  <table><thead><tr><th>Terrain</th><th>Cube</th><th>NASA</th></tr></thead><tbody id="table"></tbody></table>
+  <p>Full detail counts frames with tiles and no visible patch above the error target. The globe fills in during initial loads. Mesh data excludes textures. Traversal measures the synchronous update only.</p>
+  <button id="export">Save measurements</button>
+</dialog>
+<button id="marker" title="Dive to sea level"><i></i><span id="targetName">COLLIOURE</span></button>
+<div id="attribution" hidden><b id="cityName"></b> · OpenFreeMap · © OpenMapTiles · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>
+<div id="dash">
+  <small id="coords"></small>
+  <div class="alt"><span id="altitude"></span> <em id="units">km</em></div>
+  <div class="route"><button id="dive">Dive</button><input id="range" type="range" min="0" max="1" step="any" aria-label="Altitude"><button id="orbit">Orbit</button></div>
+</div>
+<aside id="panel" hidden>
+  <div class="heading"><b id="name"></b><button id="close" aria-label="Close">×</button></div>
+  <section id="weatherPane" hidden>
+    <div id="wxRead"></div>
+    <small>FLOW · ABOVE 10 KM</small>
+    <div id="flows" class="grid">
+      <button id="noFlow">Off</button><button id="surfaceFlow">Wind · 10 m</button>
+      <button id="lowFlow">850 hPa</button><button id="midFlow">500 hPa</button>
+      <button id="highFlow">250 hPa</button><button id="seaFlow">Sea currents</button>
+      <button id="inertia">Coriolis</button><button id="zones">Cube zones</button>
+    </div>
+    <small>CLOUD LAYERS</small>
+    <div class="grid three" id="layers"><button id="lowDeck">Low</button><button id="midDeck">Middle</button><button id="highDeck">Ice</button></div>
+    <p>Use Views for flights. Drag Earth to explore. Flow arrows show direction with exaggerated motion. Sea currents fade the clouds to reveal the coast. Cube edges are gold, subdivisions blue.</p>
+    <p>Coriolis rotates a free parcel from the 10 m wind over six hours. Grey shows the starting direction. Reanalysis winds already include Earth’s rotation.</p>
+    <p>ERA5 cloud cover and 10 m wind · NOAA NCEP winds aloft · HYCOM sea surface at 09 UTC, every 3 h in the Gulf of Lion. The probe samples below the craft. Land and missing ocean samples show a dash.</p>
+  </section>
+  <section id="timePane" hidden>
+    <p>Weather replays 21 June 2020 by UTC. Date changes the Sun, Moon and stars.</p>
+    <label>Date <input type="date" id="date" min="1900-01-01" max="2100-12-31"></label>
+    <label for="hour">Hour · UTC <output id="time"></output></label>
+    <input type="range" id="hour">
+    <div class="grid"><button id="day">Day</button><button id="dusk">Sunset</button><button id="night">Night</button><button id="now">Now</button></div>
+    <label>Advance time<input id="run" type="checkbox" checked></label>
+    <label>Day duration · s<input type="number" id="duration" value="1800"></label>
+  </section>
+  <section id="viewPane" hidden>
+    <button id="franceView">Fly France ↗</button><small id="corridorStatus">THORÉ &nbsp; / &nbsp; IGN</small>
+    <button id="flyPlane" disabled>Fly from Mazamet →</button>
+    <p>Move the stick to take control. Up climbs. Use + / − for speed. Drag to look around. Tap Rejoin to follow the valley again.</p>
+    <button id="fullValley">From Home to the Horizon →</button>
+    <div class="grid"><button id="boundary">Boundary · 60 s</button><button id="saint" disabled>Saint-Amans reversal</button><button id="arrival" disabled>Mazamet arrival</button><button id="returnValley" disabled>Return home</button></div>
+    <div class="grid" id="mount"></div>
+    <p id="mountNote">Reading the Thoré valley survey… IGN · 1.95 m ground · 0.98 m imagery · 3.91 m obstacle maxima.</p>
+    <button id="homeTour">▶ &nbsp; From orbit to home · 170 s</button>
+    <div class="grid">
+      <button id="homeLoop">Low valley loop</button><button id="homeChurch">Church &amp; bridge</button>
+      <button id="homeMeadow">East meadow</button><button id="lookBack">Look back</button>
+    </div>
+    <label>Simulated sky<select id="homeSky"><option value="1">Broken cumulus</option><option value="0">Clear</option><option value="2">Morning mist</option><option value="3">Showers</option><option value="4">Storm approach</option></select></label>
+    <div class="grid"><button id="homeClear">Clear sky</button><button id="homeMark">Mark this view</button><button id="homeRecall" disabled>Recall</button><button id="homeForget" disabled>Clear mark</button></div>
+    <details><summary>Valley layers · session mark only</summary>
+      <label>Buildings &amp; bridges<input type="checkbox" checked id="homeTown"></label>
+      <label>Tree crowns<input type="checkbox" checked id="homeTrees"></label>
+      <label>Thoré surface<input type="checkbox" checked id="homeWater"></label>
+      <label>Flight diagnostics<input type="checkbox" id="homeDebug"></label>
+      <p>© IGN · LiDAR HD, BD TOPO &amp; BD ORTHO · Licence Ouverte 2.0. Roof forms and trees reconstructed. Flight simulation only.</p>
+    </details>
+    <small>E18.1 · FRANCE → CATALONIA</small>
+    <div class="grid">
+      <button id="borderRun">Spain · 114 s</button><button id="portbou">Portbou</button>
+      <button id="creus">Cap de Creus</button><button id="cadaques">Cadaqués</button>
+      <button id="coastalRun">Coast · 68 s</button><button id="banyuls">Banyuls</button>
+      <button id="cerbere">Cerbère turn</button><button id="capBear">Cap Béar</button>
+    </div>
+    <div id="destinations"></div>
+    <div id="packStatus" role="status">Reading survey…</div>
+    <label>Embedded coast<input type="checkbox" checked id="embedded"></label>
+    <div class="grid"><button id="importPack">Add packs…</button><button id="importZip">Add ZIP…</button>
+      <button id="unload">Unload all</button><button id="restorePacks" hidden>Restore included</button></div>
+    <input id="zipFile" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
+    <input id="packFile" type="file" multiple hidden>
+    <div id="hosted" hidden><div class="grid"><button id="streamPacks">Stream regions</button><button id="clearPacks">Clear cache</button></div></div>
+    <label>Ease terrain changes<input type="checkbox" id="morph" checked></label>
+    <label>Regional roads &amp; rail<input type="checkbox" checked id="routes"></label>
+    <label>50 m contours<input type="checkbox" id="contours"></label>
+    <details><summary>Survey notes &amp; normals</summary>
+      <p>Nine surveys per corridor. Terrain grid 31.25 m, imagery 15.625 m. The low pass ends at Portbou. South of it, climb to 2 km. Tap a destination above to fly there. Add ZIP opens the supplied survey ZIP directly. Leave it zipped. Add packs also accepts the original files. Unload clears the list.</p>
+      <label>Reconstruct in shader<input type="checkbox" id="reconstruct"></label>
+    </details>
+    <small>E12 · SIMULATED STORM · COLLIOURE</small>
+    <div class="grid">
+      <button id="chase">Storm chase · 60 s</button><button id="growth">Watch it grow</button>
+      <button id="stormSpace">Orbital view</button><button id="anvil">Anvil</button>
+      <button id="curtain">Rain curtain</button><button id="electric">Twilight</button>
+      <button id="clearing">Clearing</button>
+    </div>
+    <div id="cellPanel" hidden>
+      <label>Storm age <output id="cellRead"></output></label>
+      <input id="cellTime" type="range" min="0" max="60" step="0.1" aria-label="Storm age">
+      <label>Animate storm<input id="playCell" type="checkbox"></label>
+    </div>
+    <p>Chase the cell from orbit to the bay. Pause stops the flight and storm together. Reopen Views to scrub the storm at your current position. Lightning and sound are in Settings.</p>
+    <small>CLOUD FLIGHTS</small>
+    <div class="grid">
+      <button id="shadeRun">Shadow flight · 36 s</button><button id="shoreLight">Brittany coast</button>
+      <button id="landLight">Land shadows</button><button id="oceanLight">Atlantic glint</button>
+      <button id="sunRun">Sunrise · 36 s</button><button id="sunEdge">Silver lining</button>
+      <button id="morningLight">Morning shafts</button><button id="brightGaps">Sunlit gaps</button>
+      <button id="rayDeck">Light from above</button><button id="tileCheck">Azores · 1,800 km</button>
+      <button id="bankLook">Above the banks</button><button id="bankOrbit">Banks · 225 km</button>
+      <button id="cloudRun">Cloud run · 36 s</button><button id="bank8">Banked orbit</button>
+      <button id="check13">Storm · 13 km</button><button id="wideClouds">Azores · 88 km</button>
+      <button id="strato">Stratosphere</button><button id="puffTop">Cumulus tops</button>
+      <button id="horizon8">Blue horizon</button><button id="peaks8">4K · Himalayas</button>
+    </div>
+    <p>Pause to hover or steer to take over. Compare Cloud shadows and Volumetric sunlight in Settings. Low cloud drift ×30 speeds up planetary clouds while the Sun stays on the selected clock.</p>
+    <small>21 JUNE 2020 · 09 UTC</small>
+    <div class="grid">
+      <button id="juneDive">June descent</button><button id="ice">High ice</button>
+      <button id="atlantic">Atlantic low</button><button id="coastalFlow">Gulf current</button>
+      <button id="winter">Southern winter</button><button id="seam">Cube seam</button>
+    </div>
+    <p>Open the wind icon to change altitude bands, see currents or try Coriolis.</p>
+    <small>GULF OF LION · SIMULATED STORM</small>
+    <div class="grid">
+      <button id="cyclone">Storm from orbit</button><button id="crown">Cloud tops</button>
+      <button id="core">Inside the storm</button><button id="rainBay">Rain over the bay</button>
+    </div>
+    <p>Tap Dive to follow the storm to sea level. Steer to take control. The sliders menu controls storm, lightning and sound.</p>
+    <small>COLLIOURE · IGN</small>
+    <div class="grid" id="networkViews">
+      <button id="stream">Ravaner</button><button id="river">La Massane</button>
+      <button id="viaduct">D914 viaduct</button><button id="power">63 kV line</button>
+      <button id="roads">Coastal roads</button><button id="breakers">Rough coast</button>
+    </div>
+    <small>WORLD · TERRAIN &amp; MAPS</small>
+    <div class="grid">
+      <button id="porto">Porto</button><button id="sfo">San Francisco</button>
+      <button id="kyoto">Kyoto</button><button id="cape">Cape Town</button>
+    </div>
+    <small>FLIGHT &amp; WEATHER</small>
+    <div class="grid" id="weatherViews"><button id="pattern">Cloud map</button><button id="dawnMist">Dawn mist</button></div>
+    <p>Aircraft adapted from <a href="https://sketchfab.com/3d-models/plane-cedc8a07370747f7b0d14400cdf2faf9">Plane</a> by osmosikum · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+    <div id="record"  hidden><div id="flightInfo"></div><button id="saveFlight">Save flight report</button></div>
+    <div class="grid"><button id="deck">Clouds</button><button id="surf">Sea level</button></div><div class="grid"><button id="coast">Coast</button><button id="review" hidden>Last results</button></div>
+    <div class="grid"><button id="home">Earth</button><button id="bay">Bay</button><button id="rim">Horizon</button><button id="down">Look down</button><button id="sun">Sun</button><button id="moon">Moon</button></div>
+    <p>Survey views hold daylight and hide clouds. Rough coast also selects heavy waves. World locations use 5.1 km terrain maps. Detailed Flyby flight covers Collioure.</p>
+    <p>Dive follows a 41 s approach to the bell tower. Tap Pause to hover, Orbit to reverse or steer to take over. Flyby takes over near Collioure and continues to Portbou with the pack. After a flight you can save the readings here. Low flight is available over loaded, verified IGN pages. Elsewhere the 2 km safety floor remains.</p><p>Moon uses 14× magnification. Sun and Moon move you into space with a clear line of sight. Horizon sets a grazing view at your current altitude.</p>
+    <p>Steer with the stick or WASD. Drag Earth to pan. Select Horizon and drag to turn. Pinch, scroll or hold + / − to change altitude. Tap the map pin to descend.</p>
+  </section>
+  <section id="setupPane" hidden>
+    <label>Cloud shadows<input type="checkbox" id="shadows" checked></label>
+    <label>Low cloud drift ×30<input type="checkbox" id="fastWind"></label>
+    <label>Volumetric sunlight<input type="checkbox" id="beams" checked></label>
+    <label>Cloud banks<input type="checkbox" checked id="banks"></label>
+    <label>3D cumulus<input type="checkbox" checked id="puffs"></label>
+    <label>Terrain normals<input type="checkbox" checked id="relief"></label>
+    <label>Simulated storm<input id="storm" type="checkbox"></label>
+    <label>Clouds<input type="checkbox" id="clouds" checked></label>
+    <label>Lightning<input type="checkbox" id="strikes"></label>
+    <label>Engine, wind, rain, thunder &amp; surf<input type="checkbox" id="sound"></label>
+    <label>Ambience<input id="wind" type="range"></label>
+    <details><summary>Collioure · Ground features</summary>
+      <label>Roads<input id="showRoads" type="checkbox" checked></label>
+      <label>Rivers<input id="showRivers" type="checkbox" checked></label>
+      <label>Fill seasonal streams<input id="rainBeds" type="checkbox"></label>
+      <label>Bridges<input id="showSpans" type="checkbox" checked></label>
+      <label>Power lines<input id="showPower" type="checkbox" checked></label>
+      <p>These switches control the rendered features. The aerial photo and carved terrain stay in place.</p>
+    </details>
+    <details id="mistDetails"><summary>Flyby 17 · Mist</summary>
+      <div class="row"><button id="mistKey">Mist</button><small>Local flight · Collioure</small></div>
+      <div id="fogPanel">
+        <div class="grid" id="fogModes"><button>Off</button><button>Auto</button><button>Manual</button></div>
+        <p id="fogState"></p>
+        <div class="grid" id="fogPaths">
+          <button>A · Stock</button><button>B · Layer</button><button>C · Banks</button> <button>D · Zones</button
+          ><button>E · Climate</button>
+        </div>
+        <div id="climatePanel" hidden>
+          <button id="watchDawn">Watch dawn · 36 s</button>
+          <p id="thermometer"></p>
+          <div class="fx-slider">
+            <label for="humidity">Base humidity</label>
+            <input id="humidity" class="slider" type="range" min="35" max="100" step="1" />
+            <output id="humidityOut" for="humidity"></output>
+          </div>
+          <div class="fx-slider">
+            <label for="tempDelta">Air temp. Δ</label>
+            <input id="tempDelta" class="slider" type="range" min="-6" max="9" step=".5" value="0" />
+            <output id="tempOut" for="tempDelta"></output>
+          </div>
+          <div class="row"><button id="localWeather">Follow weather</button><small id="climateState"></small></div>
+        </div>
+        <div id="pockets">
+          <p>Terrain zones · Tap to isolate or combine</p>
+          <div class="grid" id="zoneKeys"></div>
+        </div>
+        <div class="grid" id="zoneViews">
+          <button id="basin">Basin</button><button id="valleys">Valley view</button
+          ><button id="overlook">Sea inlet</button>
+        </div>
+        <div class="grid" id="fogPresets"></div>
+        <label>Smooth scenery edges · C / D / E<input id="softEdges" type="checkbox" /></label>
+        <details id="fogEdit">
+          <summary>Tune the bank</summary>
+          <div id="fogSliders"></div>
+        </details>
+        </div>
+    </details>
+    <details><summary>Flyby ocean &amp; light</summary><div class="grid" id="seaState">
+          <button class="selected" data-mode="auto">Auto</button><button data-mode="calm">Calm</button
+          ><button data-mode="rolling">Rolling</button><button data-mode="rough">Rough</button>
+        </div>
+        <details id="seaDetail">
+          <summary>Wave heights &amp; tiling</summary>
+          <div id="waveControls"></div>
+          <p id="waveMode">Hs combines wind waves and swell.</p>
+          <p>↑ Above the manual slider range</p>
+        </details>
+        <div class="row"><label for="foam">Whitecaps</label><output id="foamVal">100%</output></div>
+        <input class="slider" type="range" min="0" max="200" value="100" step="5" id="foam" />
+        <div class="row"><label for="glint">Sun glitter</label><output id="glintVal">100%</output></div>
+        <input class="slider" type="range" min="0" max="200" value="100" step="5" id="glint" />
+        <label>God rays<input id="shafts" type="checkbox" checked /></label>
+        <label>Film colour &amp; vignette<input id="film" type="checkbox" checked /></label>
+        <div class="row"><label for="bloom">Bloom</label><output id="bloomVal">24%</output></div>
+        <input class="slider" type="range" min="0" max="80" step="2" value="24" id="bloom" /></details>
+    <details><summary>Terrain comparison</summary><p>Cube uses our own quadtree. NASA uses 3DTilesRendererJS with the same worker terrain. Grid marks patch edges. Run A/B isolates the planetary engines on the original E02 route to 2 km. It replays the same 300 poses twice, uncapped at a fixed resolution, with warm imagery and a fresh mesh cache. Do not rotate during a run. Repeating reverses the order.</p></details>
+    <div class="grid three" id="quality"><button>Eco</button><button class="active">Auto</button><button>Fine</button></div>
+    <label>30 FPS pacing<input type="checkbox" id="pace" checked></label>
+    <label>Show destination<input type="checkbox" id="pin" checked></label>
+    <p id="measure"></p><button id="clean">Hide controls</button>
+    <p>Tap the screen to restore controls.</p>
+    <details><summary>Sources · E18.1</summary><p>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Copernicus WorldDEM-30 · DLR, Airbus, EU and ESA. OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors.</p><p>Modified Copernicus Climate Change Service information (2020) · ERA5 via ARCO · NOAA PSL NCEP/NCAR Reanalysis · HYCOM + NCODA GOFS 3.1. Cloud shapes and local effects are simulated.</p><p>Collioure · IGN BD TOPO, Licence Ouverte 2.0. World samples · OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors (ODbL), Mapzen terrain tiles. Full credits embedded in the HTML.</p><p>Earth by Solar System Scope, CC BY 4.0, resized and merged by Three.js. NASA Blue Marble Next Generation by Reto Stöckli. IGN aerial photography via TerraSketch, Licence Ouverte 2.0. Plane by osmosikum, CC BY 4.0, adapted in Flyby. Wind by SamsterBirdies and waves by ghosttropic, CC0. GEBCO 2026 Grid. NASA-AMMOS 3DTilesRendererJS core, Apache 2.0. Full credits in the HTML source. Simulated weather and approximate astronomy.</p></details>
+  </section>
+</aside>
+<div id="loading">Preparing Earth, ocean and clouds…</div>
+<script type="module" src="./main.js"></script>
+</body></html>

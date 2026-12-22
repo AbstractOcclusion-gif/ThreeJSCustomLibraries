@@ -1,0 +1,10 @@
+# E13 · Côte Vermeille on the Galaxy Tab A9
+
+1. Save **Earth-to-Space-E13.html** and **Vermeille.earthpack** to Downloads. Go offline. Open the HTML directly in a WebGL2 browser in landscape. The first shader compilation takes a moment. The pack is already embedded for this first flight.
+2. Tap the viewfinder beside the clock, then **Coast · 68 s**. Watch Port-Vendres and Cap Béar, then the bay at Banyuls. Near 39 seconds you should be at 290 m off Cerbère. The camera turns back sharply and climbs to 11 km. The flight uses simulation time. Pause with the bottom button or steer to take over.
+3. For an import check, choose **Views → Banyuls**. In Views, enable **50 m contours**, switch off **Use embedded coast** and close the panel. The gold lines disappear. Return to **Open pack…**, choose Vermeille.earthpack and close the panel. Look for **File**, the lines on the hills and 15.6 m RGB at full detail. Try an unrelated small file. The previous terrain should remain. **Unload** releases the survey. Pick the same file to reload.
+4. Choose **Cerbère turn** with the pack loaded for the 310 m view. Unload while hovering to climb smoothly toward 2 km. Reload and select the view again to descend. The coast uses real 31.25 m terrain and 15.625 m imagery. It looks softer than the Collioure bay. The sea floor is simulated.
+5. For comparison, turn contours off. At **Banyuls**, toggle **Settings → Terrain normals** and then **Views → Survey notes & normals → Reconstruct in shader**. Try Clouds, Storm and Cloud shadows. Return to **Views → Storm chase** for E12.
+6. For a sustained check, use **Eco**, 30 FPS pacing and the same orientation. Select Cube and run the coast twice, then NASA twice. Save the flight report from Views after each pass. Watch p90 and heat after a few minutes. The 30 FPS budget is 33.3 ms. Try Auto next. **Run A/B** is the older planetary traversal test.
+
+The optional Cape-Town.earthpack in the source ZIP uses **Views → Cape Town** at 2.2 km. It replaces the selected French pack. Switch the embedded coast back on to return. All terrain is for visual experiments only.

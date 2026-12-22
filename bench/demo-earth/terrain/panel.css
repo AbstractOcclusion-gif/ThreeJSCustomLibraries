@@ -1,0 +1,243 @@
+#lab {
+  position: fixed;
+  z-index: 4;
+  left: var(--pad);
+  top: 80px;
+  background: #051021dc;
+  border: 1px solid #d5e8ff2b;
+  border-radius: 16px;
+  padding: 8px 10px 9px;
+  width: 318px;
+  max-width: calc(100vw - 2 * var(--pad));
+}
+.toolbar,
+.switch {
+  display: flex;
+  align-items: center;
+}
+.toolbar {
+  gap: 7px;
+  justify-content: space-between;
+}
+.switch {
+  border-radius: 24px;
+  background: #253349;
+}
+#lab button {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.switch button {
+  border-color: transparent;
+  background: none;
+}
+#lab .active {
+  color: #0a1d2b;
+  background: #94e5ee;
+  border-color: transparent;
+}
+#runAB {
+  background: var(--a);
+  color: #152136;
+  font-weight: 650;
+  min-width: 84px;
+}
+#progress {
+  width: 100%;
+  height: 5px;
+  border: 0;
+  accent-color: var(--a);
+  display: none;
+  margin-top: 8px;
+}
+#readout {
+  font:
+    11.5px ui-monospace,
+    monospace;
+  text-align: center;
+  color: #dae6f2;
+  margin-top: 8px;
+  white-space: nowrap;
+}
+#results {
+  border: 1px solid #d2e8ff40;
+  color: white;
+  background: #091322fa;
+  width: min(420px, 95vw);
+  padding: 16px 20px;
+  max-height: 92dvh;
+  border-radius: 20px;
+  overflow: auto;
+  touch-action: pan-y;
+}
+#results::backdrop {
+  background: #01091485;
+}
+#results table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin: 12px auto;
+  font-variant-numeric: tabular-nums;
+}
+#results td,
+#results th {
+  text-align: right;
+  padding: 7px 4px;
+  border-bottom: 1px solid #cedfff24;
+}
+#results th {
+  color: #94e5ee;
+}
+#results :is(td, th):first-child {
+  text-align: left;
+}
+#results p {
+  font-size: 12px;
+}
+#export {
+  width: 100%;
+  color: var(--a);
+}
+.clean #lab,
+.testing :is(#marker, .touch-controls, #dash nav, header nav, .route) {
+  display: none !important;
+}
+.testing #progress {
+  display: block;
+}
+.testing :is(#gridToggle, .switch, canvas) {
+  pointer-events: none;
+}
+.testing #stats {
+  display: none;
+}
+#panel {
+  z-index: 10;
+}
+@media (max-height: 500px) {
+  #lab {
+    top: 58px;
+  }
+}
+@media (max-width: 365px) {
+  #lab {
+    padding: 7px;
+  }
+  #lab button {
+    padding: 0 9px;
+  }
+  #readout {
+    font-size: 10px;
+  }
+}
+#loading {
+  z-index: 15;
+}
+@media (max-height: 550px) {
+  #results {
+    padding: 10px 14px;
+    width: min(510px, 95vw);
+    max-height: 97dvh;
+  }
+  #results table {
+    margin: 5px auto;
+    font-size: 12px;
+  }
+  #results th,
+  #results td {
+    padding: 3px 4px;
+  }
+  #results p {
+    font-size: 11px;
+    margin: 6px auto;
+  }
+  #results button {
+    height: 34px;
+    min-height: 34px;
+  }
+}
+#coastStrip {
+  display: none;
+}
+.guiding:not(.clean) #coastStrip {
+  display: block;
+  position: fixed;
+  left: var(--pad);
+  top: 76px;
+  padding: 7px 10px;
+  background: #061529ce;
+  border-radius: 8px;
+  color: #a7ebe0;
+  font:
+    11px ui-monospace,
+    monospace;
+}
+@media (max-height: 500px) {
+  .guiding:not(.clean) #coastStrip {
+    top: 55px;
+  }
+}
+#packStatus,
+#packLine {
+  font:
+    11px/1.55 ui-monospace,
+    monospace;
+  color: #a7ebe0;
+  white-space: pre-line;
+  font-variant-numeric: tabular-nums;
+}
+#packStatus {
+  padding: 9px 10px;
+  background: #123242;
+  border-radius: 10px;
+}
+#packLine {
+  text-align: center;
+  margin-top: 6px;
+}
+#viewPane #coastalRun {
+  color: #102337;
+  background: #94e5ee;
+  font-weight: 650;
+}
+#viewPane details {
+  margin: 0 0 16px;
+}
+#destinations {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0;
+}
+#destinations button {
+  background: #14374a;
+  color: #c5f8ee;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+#viewPane #borderRun {
+  background: #96efc4;
+  color: #082439;
+  font-weight: 700;
+}
+#attribution {
+  max-width: calc(100vw - 2 * var(--pad));
+  white-space: normal;
+  line-height: 1.4;
+}
+#attribution b {
+  letter-spacing: normal;
+}
+.guiding #attribution {
+  top: 111px;
+}
+@media (max-height: 500px) {
+  .guiding #attribution {
+    top: 89px;
+  }
+}
+.clean #attribution {
+  top: auto;
+  bottom: max(6px, env(safe-area-inset-bottom));
+}

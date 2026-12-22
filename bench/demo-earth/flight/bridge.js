@@ -1,0 +1,114 @@
+import * as T from 'three';
+import {makeShore} from './shore.js';
+import {makeView} from '../renderer.js';
+import {cameraFrame, nav} from '../navigation.js';
+import {skyAt} from '../sky.js';
+import {atSite, track, weight, BASE} from './track.js';
+
+// Render both only in the joining band. The planetary pass needs its own
+// depth attachment, so the two cameras never compete for depth precision.
+export async function makeFlight(renderer, budget, signal) {
+  const shore = await makeShore(renderer, budget, signal);
+  const planet = await makeView(renderer, shore);
+  const target = new T.WebGLRenderTarget(1, 1, {colorSpace: T.SRGBColorSpace});
+  const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const overlay = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.MeshBasicMaterial({
+      map: target.texture,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      toneMapped: false,
+    }),
+  );
+  // Trigger the background sky pass and then its cached cloud variant
+  // before the pilot takes control. Both use a small temporary drawing buffer.
+  const first = nav();
+  track(first, 19);
+  const aspect = innerWidth / innerHeight;
+  renderer.setSize(Math.round(180 * aspect), 180, false);
+  const sky = skyAt(Date.UTC(2020, 5, 21, 9), first.up, first.km);
+  shore.atlas.update(Date.UTC(2020, 5, 21, 9), 0, first, true, false);
+  for (let i = 0; i < 2; i++) {
+    shore.draw(first, cameraFrame(first, aspect), sky, true, 1 / 60);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+  shore.reset();
+  // Predict the first planetary view south of Portbou. Prime a bounded
+  // traversal without drawing a second scene during the local flight.
+  const exit = nav();
+  atSite(exit, 6280, 13600, 2.52, 0.68, 3.3);
+  let prefetched = 0,
+    generation = -1;
+  let previous = 0,
+    priorAltitude = 0;
+  return {
+    terrain: planet.terrain,
+    resetContext() {
+      target.dispose();
+      planet.resetContext();
+    },
+    survey: shore.survey,
+    atlas: shore.atlas,
+    banks: shore.banks,
+    clearance: (s) => shore.safeAltitude(s, planet.terrain.clearance(s.up)),
+    draw(s, basis, sky, utc, level, clouds, dt, grid, testing) {
+      const mix = testing || s.plane?.stream ? 0 : weight(s);
+      shore.atlas.update(utc, dt, s, clouds, testing);
+      shore.field.step(
+        !testing && clouds && s.storm && !!shore.atlas.atBay.layers.x,
+        testing ? 0 : dt,
+        s.cellTime,
+        document.getElementById('strikes').checked,
+        shore.atlas.atBay.wind,
+      );
+      s.eyeKm = s.km;
+      const {width, height} = renderer.domElement;
+      const combined = mix > 0 && mix < 1;
+      let result;
+      if (combined) {
+        // The full-size waves and atmosphere are both visible in this band.
+        // Limit the additional planetary pass to 58% of its usual pixel count.
+        target.setSize(Math.ceil(0.76 * width), Math.ceil(0.76 * height));
+        renderer.setRenderTarget(target);
+      }
+      // Warm the next visibility set just before the return flight reveals it.
+      const climbing = s.surveyZone > 0 && s.km > priorAltitude && s.km > 0.65;
+      priorAltitude = s.km;
+      if (generation !== shore.survey.epoch) {
+        generation = shore.survey.epoch;
+        planet.releaseSite();
+        prefetched = 0;
+      }
+      if (mix === 1 && s.portZone === 1 && s.km < 1.6 && prefetched < 42) {
+        const ahead = planet.terrain.step(exit, cameraFrame(exit, width / height), width, height, false);
+        prefetched++;
+        if (ahead.level >= 11 && ahead.pending === 0 && ahead.visible > 0) prefetched = 42;
+      } else if (mix < 1 || climbing || (s.km > BASE - 0.85 && s.km <= BASE)) {
+        result = planet.draw(s, basis, sky, utc, level, clouds, dt, grid, mix < 1, testing);
+      }
+      if (combined) renderer.setRenderTarget(null);
+      if (mix > 0) {
+        if (previous === 0) shore.reset();
+        const stats = shore.draw(s, basis, sky, clouds, dt);
+        if (combined) {
+          overlay.material.opacity = 1 - mix;
+          renderer.autoClear = false;
+          renderer.render(overlay, camera);
+          renderer.autoClear = true;
+        }
+        if (mix >= 0.5) result = {stats, resident: 4};
+      }
+      previous = mix;
+      return result;
+    },
+    dispose() {
+      target.dispose();
+      overlay.geometry.dispose();
+      overlay.material.dispose();
+      planet.dispose();
+      shore.dispose();
+    },
+  };
+}

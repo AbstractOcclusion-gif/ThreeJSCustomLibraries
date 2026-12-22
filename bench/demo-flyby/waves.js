@@ -1,3 +1,4 @@
+import {shoreGain} from './waterline.js';
 import * as T from 'three';
 import {makeBands, waveGain} from './spectrum.js';
 // Share the Gerstner band constants with surface contact. Precompute wave
@@ -53,6 +54,7 @@ export function bindWaves(material) {
         y = 0;
       const limit = Math.max(1.9, camera.y * 0.042, 0.172 * Math.hypot(p.x - camera.x, p.z - camera.z));
       for (let step = 0; step < 3; step++) {
+        const gain = u.wideShelf ? shoreGain(u, x, z) : 1;
         let dx = 0,
           dz = 0;
         y = 0;
@@ -60,7 +62,7 @@ export function bindWaves(material) {
           const w = waves[i],
             b = bands[i],
             phase = w.x * x + w.y * z + w.z;
-          const amp = w.w * T.MathUtils.smoothstep(b.length, 0.7 * limit, 1.5 * limit);
+          const amp = gain * w.w * T.MathUtils.smoothstep(b.length, 0.7 * limit, 1.5 * limit);
           const shift = (amp * Math.cos(phase)) / b.k;
           y += amp * Math.sin(phase);
           dx += shift * w.x;
