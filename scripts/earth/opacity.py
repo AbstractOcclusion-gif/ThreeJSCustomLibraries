@@ -1,6 +1,6 @@
 """Reproduce the short E21.1 opacity check in Chromium with Playwright.
-Usage: python scripts/earth/opacity.py dist/Earth-to-Space-E23.1.html steady
-Use a fresh launch with steady, near, old, new, history or base (original standalone).
+Usage: python scripts/earth/opacity.py dist/Earth-to-Space-E23.2.html detail
+Use a fresh launch with detail, steady, near, old, new, history or base (original standalone).
 Readback is deliberately confined to this external diagnostic.
 """
 
@@ -44,7 +44,7 @@ gl.drawElements=function(...args){
  orig.apply(this,args)
  if(samples>=13)return
  const prog=gl.getParameter(gl.CURRENT_PROGRAM)
- const near=['near','steady'].includes(document.getElementById('cloud22')?.value)
+ const near=['near','steady','detail'].includes(document.getElementById('cloud22')?.value)
  if(near){
    if(!gl.getUniformLocation(prog,'motion23'))return
  }else{
@@ -78,7 +78,7 @@ for leg in ("thore", "jet"):
     for mode in sys.argv[2:] or ["new"]:
         if mode != "base":
             t.evaluate(
-                """mode=>{document.querySelector('#cloud22').value=['near','steady'].includes(mode)?mode:mode=='old'?'legacy':'unified';let h=document.getElementById("depthHistory22");h.checked=mode=='history';}""",
+                """mode=>{document.querySelector('#cloud22').value=['near','steady','detail'].includes(mode)?mode:mode=='old'?'legacy':'unified';let h=document.getElementById("depthHistory22");h.checked=mode=='history';}""",
                 mode,
             )
         # A null time step would hand timing back to the normal frame loop.

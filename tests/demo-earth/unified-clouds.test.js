@@ -4,7 +4,7 @@ import {Scene, Vector2} from 'three';
 import {nav} from '../../bench/demo-earth/navigation.js';
 import {puffPass} from '../../bench/demo-earth/weather/puffs.js';
 import {orbitToBank, cloudCrossing} from '../../bench/demo-earth/flight/atlantic.js';
-import {nearSteps, nearShare, coreSettings} from '../../bench/demo-earth/weather/near-flight.js';
+import {detailShare, nearSteps, nearShare, coreSettings} from '../../bench/demo-earth/weather/near-flight.js';
 import {flightTarget} from '../../bench/demo-earth/weather/resolve-flight.js';
 import {HalfFloatType, UnsignedByteType, RedFormat} from 'three';
 import {steps22} from '../../bench/demo-earth/weather/volume.js';
@@ -121,6 +121,15 @@ test('Switch on a frozen ray, reject incompatible frames and release optional MR
   nodes.cloud22.value = 'steady';
   assert.deepEqual([draw(), draw()], [0, 0.5]);
   assert.equal(s.cloudPass.model, 'E23.1');
+  nodes.cloud22.value = 'detail';
+  assert.deepEqual([draw(), draw()], [0, 0.5]);
+  assert.equal(s.cloudPass.model, 'E23.2');
+  assert.equal(s.cloudPass.clock, 15);
+  assert.equal(nodes.depthHistory22.disabled, true);
+  assert.equal(draw(6), 0);
+  assert.deepEqual([s.cloudPass.width, s.cloudPass.height, s.cloudPass.steps], [363, 205, 64]);
+  nodes.cloud22.value = 'steady';
+  assert.deepEqual([draw(), draw()], [0, 0.5]);
   assert.equal(s.cloudPass.pipeline, 'fp16');
   assert.deepEqual([s.cloudPass.width, s.cloudPass.height, s.cloudPass.steps], [182, 103, 46]);
   // A continuous turn may move more than 16 pixels at the screen edge.
@@ -209,5 +218,14 @@ test('E23 spends fewer potential ray samples per display pixel at every tier', (
   for (const [level, share] of nearShare.entries()) {
     assert.ok(nearSteps[level] >= steps22[level] && nearSteps[level] <= 64);
     assert.ok(share * share * nearSteps[level] < old[level] * old[level] * steps22[level]);
+  }
+});
+
+test('Detail keeps the Eco grid and adds resolution progressively with available headroom', () => {
+  assert.equal(detailShare.length, nearShare.length);
+  assert.equal(detailShare[0], nearShare[0]);
+  for (let i = 1; i < detailShare.length; i++) {
+    assert.ok(detailShare[i] > nearShare[i]);
+    assert.ok(detailShare[i] > detailShare[i - 1] && detailShare[i] <= 1);
   }
 });

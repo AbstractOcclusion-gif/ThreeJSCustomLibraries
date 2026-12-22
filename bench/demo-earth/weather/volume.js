@@ -1,4 +1,4 @@
-import {setup23,stride23,interior23} from './near-flight.js';
+import {setup23, stride23, interior23} from './near-flight.js';
 
 // Tiers follow flightBudget. Distances are slant range in km, including
 // the clear part of the ray above or below the shell.
@@ -140,6 +140,15 @@ export const march22 = `
      vec3 path=vec3(toLight.xy,toLight.z*crown);
      float occlusion=textureLod(tower,pos+path*.29,0.).r-cut;
      beam=exp(-1.6*smoothstep(-.065,.125,occlusion));
+     #ifdef NEAR23
+     // A short second sun ray samples the local face while the column
+     // texture carries the shadow of the rest of the bank.
+     if(detailed&&near22>0.){
+       float slope=cell.r-textureLod(tower,pos+path*.095,0.).r;
+       float facing=smoothstep(-.072,.083,slope-.044*noise.y-.024*noise.z);
+       beam*=mix(1.,.73+.54*facing,near22);
+     }
+     #endif
      if(useGrid22){
        vec2 grid=(axis22*t+slope22*(referenceKm-alt))/sunSpan;
        float extent=max(abs(grid.x),abs(grid.y));

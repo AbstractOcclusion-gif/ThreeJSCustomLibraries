@@ -24,7 +24,7 @@ export function flightTarget(half) {
 
 export const metadata23 = `
 #ifdef NEAR23
-uniform bool steady;
+uniform bool steady,detailed;
 layout(location=1) out vec4 meta23;
 float range23(float km){
  #ifdef PACKED23
@@ -81,7 +81,7 @@ varying vec2 vUv;
 uniform highp sampler2D raw23,motion23,lastRange23,history;
 uniform float historyWeight,windDelta;
 uniform vec3 eyeDelta;
-uniform bool steady;
+uniform bool steady,detailed;
 layout(location=1) out vec4 rangeOut;
 ${resolveGLSL}
 void main(){
@@ -96,6 +96,7 @@ void main(){
  vec3 centre=now.rgb;
  vec3 filtered=now.rgb*4.;
  float total=4.;
+ vec2 slope=vec2(0.);
  vec3 lo=now.rgb,hi=now.rgb;
  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
    if(x==0&&y==0)continue;
@@ -104,6 +105,7 @@ void main(){
      float weight=float(2-abs(x))*float(2-abs(y));
      filtered+=weight*tap.rgb;
      total+=weight;
+     if(detailed)slope+=vec2(x,y)*weight*(tap.r-centre.r);
      lo=min(lo,tap.rgb);
      hi=max(hi,tap.rgb);
    }
@@ -119,6 +121,14 @@ void main(){
  float roughness=smoothstep(.04,.28,hi.r-lo.r);
  float spatial=.48+.24*nearWeight+.19*roughness;
  now.rgb=mix(now.rgb,filtered/total,spatial);
+ // Keep the transmittance filter. Resolve small variations of light
+ // inside a continuous cloud without sharpening the silhouette.
+ if(detailed){
+   float body=smoothstep(.04,.55,now.g)*(1.-smoothstep(.15,.55,hi.g-lo.g));
+   // An isolated hot sample has no consistent slope across the kernel.
+   float alignment=length(slope)/max(.016,hi.r-lo.r);
+   now.r=mix(now.r,centre.r,body*.47*smoothstep(.95,3.,alignment));
+ }
  gl_FragColor.rgb=now.rgb;
  if(meta.y<=0.||historyWeight<=0.||(!steady&&now.g<.012))return;
  vec2 offset=meta.zw;
@@ -157,7 +167,11 @@ void main(){
  vec3 margin=(hi-lo)*.18+.0008;
  // Avoid stacking a full spatial blur on top of subpixel history filtering.
  if(steady)now.rgb=mix(now.rgb,centre,.28*confidence*keep);
- gl_FragColor.rgb=mix(now.rgb,clamp(last.rgb,lo-margin,hi+margin),keep);
+ vec3 retained=vec3(keep);
+ // Give high-contrast light a little more time to converge in a turn.
+ // No extra weight on disocclusion, changing opacity or low confidence.
+ if(detailed)retained.r+=.045*confidence*smoothstep(.56,.78,keep)*roughness;
+ gl_FragColor.rgb=mix(now.rgb,clamp(last.rgb,lo-margin,hi+margin),retained);
 }
 `;
 
@@ -172,6 +186,7 @@ export function flightHistory(uniforms, vertexShader, half) {
     uniforms: {
       history: uniforms.history,
       steady: uniforms.steady,
+      detailed: uniforms.detailed,
       windDelta: uniforms.windDelta,
       eyeDelta: uniforms.eyeDelta,
       historyWeight: uniforms.historyWeight,

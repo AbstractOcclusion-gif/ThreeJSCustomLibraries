@@ -1,7 +1,8 @@
 """Measure cloud shimmer while turning the frozen Atlantic camera.
 Run once per mode with Python Playwright, e.g.
-  python scripts/earth/motion.py dist/Earth-to-Space-E23.1.html steady
-  python scripts/earth/motion.py dist/Earth-to-Space-E23.1.html near
+  python scripts/earth/motion.py dist/Earth-to-Space-E23.2.html detail
+  python scripts/earth/motion.py dist/Earth-to-Space-E23.2.html steady
+  python scripts/earth/motion.py dist/Earth-to-Space-E23.2.html detail core fine
 
 Read floating point cloud history in the external test only. Use current
 and previous camera axes to compare corresponding world rays. Discard
@@ -28,17 +29,20 @@ def setup(url, w, h):
 
 
 
-if len(sys.argv)!=3 or sys.argv[2] not in ("near","steady"):
-    raise SystemExit("Supply an Earth HTML file and either near or steady.")
-mode=sys.argv[2]
+views = {"edge": 5, "core": 18, "exit": 30}
+mode = sys.argv[2] if len(sys.argv) > 2 else "detail"
+view = sys.argv[3] if len(sys.argv) > 3 else "edge"
+quality = sys.argv[4] if len(sys.argv) > 4 else "eco"
+if len(sys.argv) < 2 or view not in views or mode not in ("near", "steady", "detail") or quality not in ("eco", "fine"):
+    raise SystemExit("Supply an Earth HTML file, mode, view and fixed quality.")
 t=setup(Path(sys.argv[1]).resolve().as_uri()+'?survey-test',400,225)
 t.set_default_timeout(220000)
 t.wait_for_function('window.surveyTest?.frame && document.getElementById("loading").hidden')
 print(t.title())
 ev=t.evaluate
-ev("""()=>{
+ev("""quality=>{
  window.$=id=>document.getElementById(id);window.press=id=>$(id).click()
- document.querySelector('#quality button').click()
+ document.querySelectorAll('#quality button')[quality==='eco'?0:2].click()
  const c=document.querySelector('canvas'),g=c.getContext('webgl2'),draw=g.drawElements
  window.plan=[];window.metrics=[]
  c.addEventListener('pointerdown',e=>{window.pID=e.pointerId;window.startX=e.clientX;window.startY=e.clientY})
@@ -84,16 +88,16 @@ ev("""()=>{
   // Wait for the renderer to store this frame’s axes before moving.
   if(step)queueMicrotask(()=>c.dispatchEvent(new PointerEvent('pointermove',{pointerId:pID,clientX:startX+=step,clientY:startY,buttons:1})))
  }
-}""")
-ev("mode=>{$('cloud22').value=mode;press('edge23')}",mode)
-t.wait_for_function("surveyTest.frame.cloudPass?.clock===5")
+ }""", quality)
+ev("([mode,view])=>{$('cloud22').value=mode;press(view+'23')}", [mode,view])
+t.wait_for_function("seconds=>surveyTest.frame.cloudPass?.clock===seconds", arg=views[view])
 ev('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))')
 t.mouse.move(191,115)
 t.mouse.down()
 state=ev("surveyTest.frame.cloudPass")
 print(state)
 assert state["pipeline"]=="fp16" and ev("$('freeze22').checked")
-assert state["model"]==("E23.1" if mode=="steady" else "E23")
+assert state["model"]=={"near":"E23","steady":"E23.1","detail":"E23.2"}[mode]
 # The first six frames warm the history. Input affects the following frame.
 ev("steps=>startTrial(steps)", [1] * 8 + [-1] * 8 + [5] * 4 + [-5] * 4 + [20, -20, 26, -26] + [0] * 4)
 t.wait_for_function('!plan.length')

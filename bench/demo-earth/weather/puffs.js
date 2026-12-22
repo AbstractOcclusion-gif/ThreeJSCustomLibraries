@@ -1,4 +1,4 @@
-import {nearShare, nearSteps, coreSettings} from './near-flight.js';
+import {detailShare, nearShare, nearSteps, coreSettings} from './near-flight.js';
 import {flightTarget, flightHistory, metadata23, reproject23} from './resolve-flight.js';
 import {detail22, march22, steps22} from './volume.js';
 import {metadata22, project22, depthHistory} from './depth-history.js';
@@ -292,7 +292,8 @@ export function puffPass(uniforms, shore) {
   const clipWeather = (uniforms.clipWeather = {value: false});
   const unified22 = (uniforms.unified22 = {value: false});
   const nearField = (uniforms.nearField = {value: false});
-  const steady = {value: false};
+  const steady = {value: false},
+    detailed = {value: false};
   const useGrid22 = {value: false};
   let extra = null,
     pipeline = 'standard';
@@ -332,6 +333,7 @@ export function puffPass(uniforms, shore) {
       surfaceDepth,
       useGrid22,
       steady,
+      detailed,
       history,
       historyWeight,
       sequence,
@@ -364,10 +366,11 @@ export function puffPass(uniforms, shore) {
     draw(renderer, s, w, h, level, world, worldCamera) {
       const choice = document.getElementById('cloud22')?.value;
       const unified = (unified22.value =
-        (choice === 'unified' || choice === 'near' || choice === 'steady') &&
+        (choice === 'unified' || choice === 'near' || choice === 'steady' || choice === 'detail') &&
         !uniforms.stormOn.value &&
         !shore.field.cell);
-      steady.value = unified && choice === 'steady';
+      detailed.value = unified && choice === 'detail';
+      steady.value = detailed.value || (unified && choice === 'steady');
       const near = (nearField.value = steady.value || (unified && choice === 'near'));
       s.cloudPass = null;
       clipWeather.value = false;
@@ -419,7 +422,11 @@ export function puffPass(uniforms, shore) {
       const depth = unified && clipping && lab?.checked;
       const half = near && renderer.extensions?.has('EXT_color_buffer_float');
       configure(near ? (half ? 'fp16' : 'packed') : depth ? 'lab' : 'standard');
-      const scale = near ? nearShare[level] : [0.59, 0.62, 0.65, 0.69, 0.74, 0.79, 0.87][level];
+      const scale = detailed.value
+        ? detailShare[level]
+        : near
+          ? nearShare[level]
+          : [0.59, 0.62, 0.65, 0.69, 0.74, 0.79, 0.87][level];
       marchCount.value = near
         ? nearSteps[level]
         : unified
@@ -431,7 +438,7 @@ export function puffPass(uniforms, shore) {
         clipWeather.value = true;
       }
       s.cloudPass = {
-        model: steady.value ? 'E23.1' : near ? 'E23' : unified ? 'E22' : 'E21.2',
+        model: detailed.value ? 'E23.2' : steady.value ? 'E23.1' : near ? 'E23' : unified ? 'E22' : 'E21.2',
         width: buffer.width,
         height: buffer.height,
         steps: marchCount.value,
@@ -461,6 +468,7 @@ export function puffPass(uniforms, shore) {
         s.cloudReplay,
         pipeline,
         steady.value,
+        detailed.value,
         s.plane?.shifts,
         s.plane?.cabin,
         s.surveyStats?.traversal?.engine,

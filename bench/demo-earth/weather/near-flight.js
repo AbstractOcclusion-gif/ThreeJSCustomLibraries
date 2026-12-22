@@ -1,5 +1,8 @@
 // Cost is spent along the ray. Keep enough image samples for ridge silhouettes.
 export const nearShare = [0.42, 0.45, 0.49, 0.53, 0.58, 0.64, 0.71];
+// Keep Eco at the proven E23.1 ray count. Spend available headroom
+// on the width of the bank as well as the steps through it.
+export const detailShare = [0.42, 0.47, 0.53, 0.59, 0.66, 0.74, 0.84];
 export const nearSteps = [46, 48, 50, 53, 56, 60, 64];
 export const coreSettings = {firstMetres: 7, visibilityMetres: 105, history: 0.78};
 
@@ -29,6 +32,9 @@ export const interior23 = `
  float core23=smoothstep(.018,.156,noise.w)*(1.-smoothstep(.18,1.1,t));
  if(core23>.001){
    vec3 fold=(vec3(region.xy*cellSpan,h*3.48)+clockSeconds*vec3(.00146,-.00313,-.00036))/.154;
+   // Stationary scales in the advected field avoid swimming as the eye moves.
+   float fibres=detailed?smoothstep(.03,.52,eyeMass)*(1.-smoothstep(.055,.185,t)):0.;
+
    vec4 billow=textureLod(eddy,fold,0.);
    float streak=textureLod(eddy,fold.yzx*1.96+billow.xyz*.21,0.).w;
    float cloudLight=.64+.66*smoothstep(.18,.81,billow.w*.7+streak*.3)+.19*dot(ray,sun);
@@ -42,6 +48,10 @@ export const interior23 = `
      float periphery=1.-pow(max(0.,dot(ray,forward)),4.);
      float fibre=smoothstep(.39,.75,dot(curl.xw,vec2(.55,.45)))-.43;
      fringe23+=eyeMass*fibre*(.09+.13*periphery)*(1.-smoothstep(.017,.026,t));
+   }
+   if(fibres>0.){
+     float curl=textureLod(eddy,fold*2.6,0.).w;
+     milk*=1.+fibres*(.76*(smoothstep(.18,.82,curl)-.5)+.13*noise.z);
    }
    milk*=1.+fringe23;
    shade=mix(shade,milk,.87*core23);
