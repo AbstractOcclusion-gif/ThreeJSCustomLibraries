@@ -7,6 +7,7 @@ import {bindSurfaceLight} from './surface-light.js';
 import * as T from 'three';
 import {makeJune} from '../weather/june.js';
 import {organise} from '../weather/formations.js';
+import {localFog} from '../weather/height-fog.js';
 import {extendFlight} from '../weather/decks.js';
 import {currentDrift} from '../weather/surface.js';
 import {loadCumulus} from '../../../src/weather/three/cumulus.js';
@@ -101,7 +102,7 @@ export async function makeShore(renderer, budget, signal) {
   // Snapshot Flyby after its own weather and fog hooks, before Earth's
   // coastal extensions. Textures are borrowed and stay owned by shore.
   const flyby = {
-    shader: organise(volume.fragmentShader),
+    shader: localFog(organise(volume.fragmentShader)),
     uniforms: {...volume.uniforms},
     map: view.sky.cloudUniforms.tCloudWeather,
   };
@@ -183,7 +184,10 @@ export async function makeShore(renderer, budget, signal) {
     camera.updateMatrixWorld();
     const strikes = $('strikes').checked;
     const event = storm.prepare(position, dt, strikes);
-    if (!field.active) weather.setScales({wind: Math.hypot(east, north) / 1.5, rain: 0});
+    // The archive has no rain here. A chosen preset brings its own.
+    const preset = weather.names.includes(s.sky?.source);
+    if (!field.active)
+      weather.setScales({wind: preset ? 1 : Math.hypot(east, north) / 1.5, rain: preset ? 1 : 0});
     const sun = lighting(system, volume, sky, dt);
     banks.prepare(weather.weightsByName, system.day);
     view.update(dt);
@@ -249,6 +253,7 @@ export async function makeShore(renderer, budget, signal) {
     draw,
     safeAltitude,
     flyby,
+    weather,
     volume,
     banks,
     wind,

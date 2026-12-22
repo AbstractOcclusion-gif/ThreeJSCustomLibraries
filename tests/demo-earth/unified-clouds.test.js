@@ -55,7 +55,7 @@ test('Switch on a frozen ray, reject incompatible frames and release optional MR
     lens: new Vector2(0.8, 0.5),
   };
   const u = Object.fromEntries(Object.entries(values).map(([k, value]) => [k, {value}]));
-  const pass = puffPass(u, {field: {region: {}}, volume: {uniforms: {}}});
+  const pass = puffPass(u, {atlas: {vector: () => [0, 0]}, field: {region: {}}, volume: {uniforms: {}}});
   t.after(() => pass.dispose());
   const world = new Scene();
   const original = {};

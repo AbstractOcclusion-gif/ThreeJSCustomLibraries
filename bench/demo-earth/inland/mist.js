@@ -1,6 +1,10 @@
 // The same world-space optical depth is used for near meshes, distant
 // terrain and grazing sky rays. Positions are metres, path lengths km.
+import {planetFogGLSL} from '../weather/height-fog.js';
+
 export const valleyHaze = `
+${planetFogGLSL}
+uniform float hazeAmount,skyRain,skyGloom;
 uniform float valleyMode,valleyTime;
 uniform vec3 franceEast,franceSouth;
 uniform bool worldFlight;
@@ -11,7 +15,7 @@ vec3 airPoint(vec3 p,vec3 rel){
  return vec3(dot(rel,franceEast)*1000.,p.y,dot(rel,franceSouth)*1000.);
 }
 float rainAt(float east){
- return valleyMode<3.?0.:valleyMode<4.?1.:smoothstep(10.,38.,valleyTime-east/68.);
+ return valleyMode<4.?skyRain:smoothstep(10.,38.,valleyTime-east/68.);
 }
 float layerMean(float a,float b){
  // Integral of exp along a linear height profile, capped below the layer.
@@ -32,24 +36,19 @@ vec3 valleyAir(vec3 rgb,vec3 p,float km,float mu){
  float air=layerMean((440.-eye)/390.,(440.-p.y)/390.);
  // Approach a finite boundary-layer column continuously. The global
  // Rayleigh and aerosol path is integrated independently on long rays.
- float depth=.092*air*(km<8.?km:8.+12.*(1.-exp(-(km-8.)/12.)));
- if(valleyMode==2.){
-   float base=348.-min(38.,valleyTime*.24);
-   float ripple=4.*sin(p.x*.008+valleyTime*.15)+3.*sin(p.z*.013+valleyTime*.12);
-   float density=layerMean((base-eye)/30.,(base+ripple-p.y)/30.);
-   depth+=1.49*km*density;
-   haze=mix(haze,vec3(.67,.686,.706)+dusk*vec3(.16,.05,0.),.58*day);
- }
+ float depth=hazeAmount*.092*air*(km<8.?km:8.+12.*(1.-exp(-(km-8.)/12.)));
  float rain=rainAt(p.x);
  if(rain>0.){
    depth+=rain*.61*min(14.,km)*layerMean((550.-eye)/460.,(550.-p.y)/460.);
    haze=mix(haze,vec3(.003,.005,.012)+day*vec3(.29,.38,.49),rain*.68);
  }
- return mix(haze,rgb,exp(-depth));
+ return heightFog(mix(haze,rgb,exp(-depth)),p);
 }
 // The fog below cloud base cannot obscure a cloud viewed from above.
 // For an observer below it, integrate only up to the cloud entry height.
 vec3 cloudAir(vec3 rgb,vec3 ray,float distanceKm,float mu){
+ // A front darkens its own clouds, with Flyby's tint.
+ rgb*=mix(vec3(1.),vec3(.16,.204,.30),skyGloom);
  if(heightKm>=.62)return rgb;
  float span=min(distanceKm,(.62-heightKm)/max(.0001,dot(ray,vertical)));
  vec3 p=vec3(0.,1000.*(heightKm+span*dot(ray,vertical)),0.);

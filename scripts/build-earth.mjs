@@ -155,7 +155,7 @@ const html = read(bench + '/index.html')
   );
 if (html.includes('src="./main.js"') || !html.includes('base64,')) throw Error('Offline build failed');
 mkdirSync('dist', {recursive: true});
-writeFileSync(allInOne ? 'dist/Earth-to-Space-E28-Flight.html' : 'dist/Earth-to-Space-E28.html', html);
+writeFileSync(allInOne ? 'dist/Earth-to-Space-E29-Flight.html' : 'dist/Earth-to-Space-E29.html', html);
 // Optional tablet edition. Pico comes from the recovery archive.
 const valley = {'Lacabarede.earthpack': readSurvey('Lacabarede')};
 writeFileSync('dist/E14-Lacabarede.zip', zipSync(valley, {level: 0, mtime: new Date(2026, 11, 21)}));
@@ -175,8 +175,8 @@ if (process.argv[2] === '--tablet') {
   });
   const tablet = html
     .replace('</body>', () => tags.join('') + '</body>')
-    .replaceAll('E28 · FRANCE → CATALONIA', 'E28 · ALL REGIONS')
-    .replace('Earth to Space · E28</title>', 'Earth to Space · E28 Tablet</title>');
-  writeFileSync('dist/Earth-to-Space-E28-Tablet.html', tablet);
+    .replaceAll('E29 · FRANCE → CATALONIA', 'E29 · ALL REGIONS')
+    .replace('Earth to Space · E29</title>', 'Earth to Space · E29 Tablet</title>');
+  writeFileSync('dist/Earth-to-Space-E29-Tablet.html', tablet);
   writeFileSync('dist/E14-Regions.zip', zipSync(files, {level: 0, mtime: new Date(2026, 11, 21)}));
 }

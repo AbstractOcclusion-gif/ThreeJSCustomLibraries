@@ -5,6 +5,9 @@ import {districtMap} from './horizon/lights.js';
 import {valley} from './inland/tour.js';
 import {reliefTexture} from './terrain/normal.js';
 import {puffPass} from './weather/puffs.js';
+import {createHeightFog} from './weather/height-fog.js';
+import {createSkyState, FRONT} from './weather/sky-state.js';
+import {AIR_TWEAKS} from './weather/sun-columns.js';
 import {nearby} from './terrain/cities.js';
 import {terrainView} from './terrain/render.js';
 import {approach, layers} from './approach.js';
@@ -41,6 +44,10 @@ async function loadMap(key, maxSize) {
   t.needsUpdate = true;
   return t;
 }
+// Presets describe the sky around the aircraft. From higher up the archive returns.
+const PRESET_CEILING = 31;
+// Cloud amount to the cover scale that the near march reads back in flyby-bridge.js.
+const coverOf = (amount) => amount && Math.min(1, amount / 0.8 + 0.05);
 export async function makeView(renderer, shore) {
   const scene = new T.Scene();
   const values = {
@@ -64,6 +71,10 @@ export async function makeView(renderer, shore) {
     coreSouth: new T.Vector3(),
     coreOrigin: new T.Vector3(),
     homeCover: -1,
+    skyRain: 0,
+    skyGloom: 0,
+    airMedium: new T.Vector4(),
+    airSun: new T.Vector2(),
     site: REGION_CENTER,
     cityUp: new T.Vector3(),
     cityEast: new T.Vector3(),
@@ -113,6 +124,11 @@ export async function makeView(renderer, shore) {
   });
   const stream = approach(renderer, {...uniforms});
   const puffs = puffPass(uniforms, shore);
+  const {volume: nearClouds, frame: nearFrame, sun: nearSun} = puffs.bridge;
+  const fog = createHeightFog(uniforms, nearFrame, (up) => terrain.ground(up));
+  Object.assign(nearClouds.uniforms, fog.uniforms, {fogField: {value: fog.near}});
+  const sky = createSkyState(shore.atlas, shore.weather.states, shore.weather);
+  const light = {...AIR_TWEAKS};
   const gusts = flightProbe(
     {...uniforms, tower: shore.volume.uniforms.tower, eddy: shore.volume.uniforms.eddy},
     shore.flyby?.shader,
@@ -148,6 +164,9 @@ export async function makeView(renderer, shore) {
   const inland = inlandView(scene, shore.survey, uniforms, renderer);
   return {
     terrain,
+    sky,
+    fog,
+    light,
     resetContext() {
       gusts.dispose();
       puffs.resetContext();
@@ -160,7 +179,7 @@ export async function makeView(renderer, shore) {
       inland.releaseStale();
       uniforms.bayPhoto.value = survey.value;
     },
-    draw(state, frame, sky, utc, level, clouds, dt, grid, visible, testing) {
+    draw(state, frame, orbit, utc, level, clouds, dt, grid, visible, testing) {
       const resident = stream.step(state, dt);
       const u = uniforms;
 
@@ -171,9 +190,12 @@ export async function makeView(renderer, shore) {
         u.cityNorth.value.copy(destination.north);
         u.cityOffset.value.set(destination.i % 2, Math.floor(destination.i / 2));
       } else u.cityUp.value.setScalar(0);
-      u.worldFlight.value=!!state.plane?.stream;
-      u.franceAir.value = state.plane?.stream ? 1 - T.MathUtils.smoothstep(state.km, 6, 14) : 0;
       const localSurvey = !state.plane?.stream && !!shore.survey.field?.core?.horizon;
+      // Low air exists everywhere. Only the home survey keeps its own frame.
+      u.worldFlight.value = !localSurvey;
+      u.franceAir.value = localSurvey || testing ? 0 : 1 - T.MathUtils.smoothstep(state.km, 6, 14);
+      u.franceEast.value.copy(eastAt(state.up));
+      u.franceSouth.value.copy(northAt(state.up)).negate();
       u.valleyWeight.value =
         localSurvey && !testing
           ? T.MathUtils.smoothstep(state.up.dot(valley), 0.99998, 0.99999) *
@@ -209,24 +231,38 @@ export async function makeView(renderer, shore) {
       u.topDir.value = frame.top;
       u.forward.value = frame.forward;
       u.lens.value.set((innerWidth / innerHeight) * frame.half, frame.half);
-      u.sun.value = sky.sun;
-      u.moon.value = sky.moon;
-      u.moonRadius.value = sky.moonSize;
-      u.sidereal.value = sky.sidereal;
+      u.sun.value = orbit.sun;
+      u.moon.value = orbit.moon;
+      u.moonRadius.value = orbit.moonSize;
+      u.sidereal.value = orbit.sidereal;
       u.wind.value = (((utc - Date.UTC(2026, 8, 22, 16)) / 86400000) * 0.023) % 1;
+      const approaching = sky.source === FRONT;
+      state.homeWeather = approaching ? 4 : sky.rain > 0.3 ? 3 : 1;
       const mode =
         clouds &&
         !testing &&
         (state.plane?.stream || shore.survey.field?.core?.horizon || state.up.dot(valley) > 0.99998) &&
         !shore.field.active
-          ? state.homeWeather || 1
+          ? state.homeWeather
           : 0;
       const seconds = state.homeTime ?? 0;
-      u.valleyMode.value = Math.abs(mode);
+      u.valleyMode.value = mode;
+      u.skyRain.value = clouds && !testing ? sky.rain : 0;
+      u.skyGloom.value = testing ? 0 : Math.min(1, sky.front.x);
+      // The menu can still force an arrangement of its own.
+      const {formations} = shore.atlas;
+      if (document.getElementById('formation').value === 'weather' && formations.name !== sky.formation)
+        formations.choose(sky.formation, state.up);
       u.valleyTime.value = seconds;
-      u.homeCover.value = state.formationCover ? state.formationCover : mode > 0
-        ? [0, 0.56, 0.26, 0.88, 0.62 + 0.34 * T.MathUtils.smoothstep(seconds, 2, 45)][mode]
-        : -1;
+      u.homeCover.value = state.formationCover
+        ? state.formationCover
+        : testing || state.km > PRESET_CEILING
+          ? -1
+          : approaching && mode
+            ? 0.62 + 0.34 * T.MathUtils.smoothstep(seconds, 2, 45)
+            : sky.amount === null
+              ? -1
+              : coverOf(sky.amount);
       u.cloudAmount.value = clouds && !testing && shore.atlas.atBay.layers.lengthSq() ? 1 : 0;
       u.samples.value = [4, 5, 6, 8, 9, 10, 12][level];
       const {width, height} = renderer.getRenderTarget() ?? renderer.domElement;
@@ -236,7 +272,7 @@ export async function makeView(renderer, shore) {
           inland.dispose();
           u.coreOn.value = 0;
           u.corePhoto.value = 0;
-        } else inland.update(state, frame, sky, width, height, level, testing, {mode: Math.abs(mode), seconds});
+        } else inland.update(state, frame, orbit, width, height, level, testing, {mode, seconds});
         live(state, width, height, grid, dt);
         state.cloudMeter?.begin();
         try {
@@ -244,13 +280,28 @@ export async function makeView(renderer, shore) {
         } finally {
           state.cloudMeter?.end();
         }
+        const {dusk, flightLight} = nearClouds.uniforms;
+        fog.update(state, dt, {
+          weights: sky.weights,
+          dusk: dusk.value,
+          day: flightLight.value.w,
+          sun: nearSun,
+          storm: sky.storm,
+          rain: sky.weights.rainy,
+        });
+        u.airMedium.value.set(light.density, light.baseKm, light.scaleKm, light.anisotropy);
+        u.airSun.value.set(T.MathUtils.lerp(light.day, light.dusk, dusk.value), light.shade);
         stats.depthWeather = u.clipWeather.value;
         const key = [mode, u.fly17.value, u.unified22.value, u.grouped.value].join('/');
         if (key !== probeKey) gusts.reset();
         probeKey = key;
-        gusts.draw(renderer, state.plane, mode && u.puffSize.value.x && document.getElementById('gusts').checked);
-        if (mode >= 3 && state.km < 1.6)
-          stats.rain = mode === 3 ? 0.42 : T.MathUtils.smoothstep(seconds, 10, 38);
+        gusts.draw(
+          renderer,
+          state.plane,
+          mode && u.puffSize.value.x && document.getElementById('gusts').checked,
+        );
+        if (state.km < 1.6 && (approaching || u.skyRain.value > 0.01))
+          stats.rain = approaching ? T.MathUtils.smoothstep(seconds, 10, 38) : u.skyRain.value;
         renderer.render(scene, terrain.camera);
       }
       return {resident, stats};
@@ -260,6 +311,7 @@ export async function makeView(renderer, shore) {
       inland.dispose();
       gusts.dispose();
       puffs.dispose();
+      fog.dispose();
       stream.dispose();
       terrain.dispose();
       for (const key of [...Object.keys(maps), 'optics']) {

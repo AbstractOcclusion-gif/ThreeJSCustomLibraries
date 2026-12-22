@@ -52,6 +52,9 @@ export async function makeFlight(renderer, budget, signal) {
     survey: shore.survey,
     atlas: shore.atlas,
     banks: shore.banks,
+    sky: planet.sky,
+    fog: planet.fog,
+    light: planet.light,
     clearance: (s) => shore.safeAltitude(s, planet.terrain.clearance(s.up)),
     draw(s, basis, sky, utc, level, clouds, dt, grid, testing) {
       const mix = testing || s.plane?.stream ? 0 : weight(s);

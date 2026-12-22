@@ -11,7 +11,7 @@ function describe(v) {
   if (speed < 0.005) return 'Calm';
   return speed.toFixed(2) + ' m/s ' + compass[(Math.round((Math.atan2(...v) * 4) / Math.PI) + 8) % 8];
 }
-function why(c) {
+export function why(c) {
   return (
     c.name +
     '\n' +

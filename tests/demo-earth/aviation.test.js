@@ -68,6 +68,7 @@ test('Valley cloud history tracks a moving eye and rejects jumps, lens changes a
     sun: s.up.clone(),
     grouped: true,
     stormOn: 0,
+    vertical: s.up,
     clockSeconds: 0,
     gulf: {},
     homeCover: 0.56,
@@ -77,7 +78,7 @@ test('Valley cloud history tracks a moving eye and rejects jumps, lens changes a
     lens: new Vector2(0.88, 0.52),
   }))
     u[k] = {value};
-  const pass = puffPass(u, {field: {region: {}}, volume: {uniforms: {}}});
+  const pass = puffPass(u, {atlas: {vector: () => [0, 0]}, field: {region: {}}, volume: {uniforms: {}}});
   t.after(() => pass.dispose());
   const world = new Scene();
   const r = {

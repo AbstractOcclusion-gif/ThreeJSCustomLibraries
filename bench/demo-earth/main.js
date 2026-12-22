@@ -16,12 +16,13 @@ import {comparison} from './terrain/comparison.js';
 import './style.css';
 import './terrain/panel.css';
 import {instruments} from './weather/instruments.js';
+import {weatherPanel} from './weather/weather-panel.js';
 import './weather/overlay.css';
 
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E28 could not start. ' + error.message;
+  loading.textContent = 'E29 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -45,8 +46,10 @@ async function start() {
     ui = controls(canvas, state, budget, signal, view.survey, aircraft),
     audio = windAudio(signal);
   state.formations = view.atlas.formations;
+  state.sky = view.sky;
   state.formations.choose(document.getElementById('formation').value, state.up);
-  const flow = instruments(view.atlas, signal);
+  const flow = instruments(view.atlas, signal),
+    lab29 = weatherPanel(state, view, signal);
   const record = recorder(signal);
   const lab = comparison(state, ui, view.terrain, budget, signal);
   const meter = (state.cloudMeter = cloudMeter(renderer, state, signal));
@@ -138,6 +141,7 @@ async function start() {
       state.clearance = null;
       state.plane.stream.commit();
     } else guard(state, view.survey, view.clearance(state), dt);
+    view.sky.update(state, dt, sky.sun);
     const basis = cameraFrame(state, innerWidth / innerHeight);
     const {resident: count, stats} = view.draw(
       state,
@@ -219,6 +223,7 @@ async function start() {
     audio(state.km, motion, stats, state.hold ? null : state.plane?.sim);
     ui.hud(now, basis, count, stats);
     flow(state, basis, now, lab.running);
+    lab29(now);
     if (!lab.running && !frozen) budget.sample(stats.local ? view.banks : undefined);
     if (!lab.running && !frozen && level === 0 && budget.mode === 'auto' && budget.fps && now >= nextReview) {
       nextReview = now + 1200;

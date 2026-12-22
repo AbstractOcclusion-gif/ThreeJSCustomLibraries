@@ -8,29 +8,39 @@ import {cubeSampling} from './sampling.js';
 import {weatherVariation} from './variation.js';
 import {profileGLSL} from './profile.js';
 
-// The air that makes shafts visible. Kilometres above sea level.
-export const AIR = {reachKm: '9.', scaleKm: '1.15', density: '.085', gain: '8.'};
+// The air that makes shafts visible: Flyby 17's medium (demo-flyby/light.js), in
+// kilometres. It is even up to its base and thins out above.
+export const AIR = {reachKm: '9.'};
+export const AIR_TWEAKS = Object.freeze({
+  density: 0.049,
+  baseKm: 0.49,
+  scaleKm: 0.9,
+  anisotropy: 0.51,
+  day: 4.7, // strength of the sun in the air, by day and at dusk
+  dusk: 9,
+  shade: 0.8, // how much shaded air darkens what is behind it
+});
 
 // Shared by the globe and by both detailed terrain materials.
 export const airGLSL = `
+uniform vec4 airMedium;
+uniform vec2 airSun;
 // What the air along the ray takes from the light behind it.
 float sunAir(vec3 ray,float km){
- float mu=dot(vertical,ray)/${AIR.scaleKm};
- float path=abs(mu*km)<.001?km:(1.-exp(-mu*km))/mu;
+ float end=heightKm+km*dot(vertical,ray);
+ float path=km*layerMean((airMedium.y-heightKm)/airMedium.z,(airMedium.y-end)/airMedium.z);
  float weight=(1.-smoothstep(16.,27.,heightKm))*smoothstep(.004,.012,abs(vertical.z));
- return weight*(1.-exp(-${AIR.density}*exp(-heightKm/${AIR.scaleKm})*path));
+ return weight*(1.-exp(-airMedium.x*path));
 }
 // Shafts need both parts: sunlit air glows, mostly towards the sun, and
 // shaded air only dims what is behind it.
 vec3 litAir(vec3 color,vec3 ray,float mu,float air,float open,vec3 beam){
  air*=smoothstep(.04,.115,mu);
- const float g=.6;
+ float g=airMedium.w;
  float phase=(1.-g*g)/(12.566*pow(1.+g*g-2.*g*dot(ray,sun),1.5));
- color*=1.-.8*air*(1.-open);
- // The mean over the ray flattens the pattern. Restore its contrast, and
- // let the glow saturate so that it cannot burn out a bright sky.
- vec3 glow=beam*(${AIR.gain}*phase*air*open*open*open);
- return color+glow*(1.-.75*smoothstep(.25,1.1,max(color.r,color.g)));
+ color*=1.-airSun.y*air*(1.-open);
+ // One direction of light has one phase, so the lit share is the whole integral.
+ return color+beam*(airSun.x*phase*air*open);
 }
 `;
 
@@ -112,6 +122,7 @@ ${visibilityGLSL}
 uniform sampler2D sunColumns;
 uniform int airSteps;
 uniform bool shaftsOn;
+uniform vec4 airMedium;
 // Share of the air along a ray that the sun reaches, weighted by its density.
 // A mean between 0 and 1 filters and reprojects better than radiance does.
 // globe.js applies the amount of air, the phase and the colour.
@@ -129,7 +140,7 @@ float integrateSun(vec3 ray,float limit,float noise){
    float x=(float(i)+noise)/float(airSteps);
    float t=limit*x*x;
    float z=max(0.,heightKm+mu*t+(1.-mu*mu)*t*t/(2.*radius));
-   float weight=x*exp(-z/${AIR.scaleKm}-t*${AIR.density});
+   float weight=x*exp(-max(0.,z-airMedium.y)/airMedium.z-t*airMedium.x);
    float lit=1.;
    if(z<lowBand.y){
      vec2 uv=uv0+slopeRay*(t/sunSpan);

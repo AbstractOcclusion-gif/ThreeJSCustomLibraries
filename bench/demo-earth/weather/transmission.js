@@ -33,6 +33,12 @@ float lightAt(vec3 offset,float z,out float weight){
    (1.-smoothstep(19.,27.,heightKm));
  return transmissionAt(textureLod(gulf,uv+.5,0.),z);
 }
+// Sun on the fog banks. Outside the grid assume broken cloud, as Flyby does.
+float airLight(vec3 offset,float km){
+ if(!projected||!castShadows)return .68;
+ float weight,open=lightAt(offset,km,weight);
+ return mix(.68,open,weight);
+}
 `;
 
 export const receiverGLSL = `

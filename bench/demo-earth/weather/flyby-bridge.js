@@ -148,7 +148,6 @@ export function flybyBridge(u, shore, vertexShader) {
       dusk: uniform(0),
       flash: uniform(0),
       front: uniform(new Vector4()),
-      fogProfile: uniform(new Vector4()),
       zoneSteps: uniform(0),
       zoneSigma: uniform(0),
     },
@@ -195,9 +194,20 @@ export function flybyBridge(u, shore, vertexShader) {
   function project(v, out) {
     return out.set(frame.east.dot(v), u.vertical.value.dot(v), frame.south.dot(v));
   }
+  // The fog follows the same frame and light, with or without clouds.
+  function follow(s, time, wind) {
+    if (frame.move(s.up, time, wind, s.cloudReplay)) volume.revision++;
+    project(u.sun.value, sun);
+    updateFlightLight({sunDir: sun}, volume);
+  }
   return {
+    frame,
+    volume,
+    sun,
     prepare(s, enabled, share) {
-      const time = u.clockSeconds.value;
+      const time = u.clockSeconds.value,
+        wind = shore.atlas.vector(s.up, 1);
+      follow(s, time, wind);
       if (!enabled) {
         if (common.fly17.value) volume.revision++;
         common.fly17.value = false;
@@ -207,8 +217,6 @@ export function flybyBridge(u, shore, vertexShader) {
       common.fly17.value = true;
       volume.budget.tier.share = share;
       volume.budget.tier.steps = shore.volume.budget.tier.steps;
-      const wind = shore.atlas.vector(s.up, 1);
-      if (frame.move(s.up, time, wind, s.cloudReplay)) volume.revision++;
       // variation.js places the distant columns with the same product.
       a.copy(eastAt(s.up)).multiplyScalar(wind[0]).addScaledVector(northAt(s.up), wind[1]);
       chartPoint(s.up, common.chart17.value).addScaledVector(chartVector(s.up, a, moved), -time * 0.001);
@@ -218,15 +226,16 @@ export function flybyBridge(u, shore, vertexShader) {
       const cover = u.homeCover.value;
       const amount = s.flybyPass
         ? 0.4
-        : cover >= 0
-          ? MathUtils.clamp((cover - 0.05) * 0.8, 0, 0.98)
-          : shore.atlas.coverage(s.up)[0];
+        : !s.formationCover && s.sky?.amount != null
+          ? s.sky.amount
+          : cover >= 0
+            ? MathUtils.clamp((cover - 0.05) * 0.8, 0, 0.98)
+            : shore.atlas.coverage(s.up)[0];
       if (Math.abs(amount - common.amount.value) > 0.015) volume.revision++;
       common.amount.value = amount;
       common.cut.value = localCut(amount);
       common.elapsed.value = time;
-      project(u.sun.value, sun);
-      updateFlightLight({sunDir: sun}, volume);
+      if (s.sky) volume.uniforms.front.value.copy(s.sky.front);
       const lens = u.lens.value;
       camera.fov = MathUtils.radToDeg(2 * Math.atan(lens.y));
       camera.aspect = lens.x / lens.y;

@@ -1,4 +1,5 @@
 import {profileGLSL} from './profile.js';
+import {fogTapGLSL} from './height-fog.js';
 
 // Three pressure bands on the globe. Inside the regional flight zone the
 // two upper bands are integrated over depth by both rendering passes.
@@ -7,6 +8,7 @@ ${profileGLSL}
 uniform highp sampler2DArray weatherCube;
 uniform vec4 weatherTime,nearCover,upperWind,cellPhase;
 uniform vec3 decks;
+${fogTapGLSL}
 vec4 fieldNoise(vec2 p){
  return textureLod(weatherCube,vec3(p,72.),0.);
 }

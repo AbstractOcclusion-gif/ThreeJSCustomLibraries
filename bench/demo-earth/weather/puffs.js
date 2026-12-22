@@ -377,6 +377,7 @@ export function puffPass(uniforms, shore) {
   const size = {value: new Vector2()};
   Object.assign(uniforms, {puffSize: size, puffImage: {value: buffer.texture}});
   return {
+    bridge,
     draw(renderer, s, w, h, level, world, worldCamera) {
       const choice = document.getElementById('cloud22')?.value;
       const request = choice === 'hybrid';

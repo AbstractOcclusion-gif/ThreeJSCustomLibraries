@@ -1,6 +1,8 @@
 import {BANK_LAYER, makeBanks} from './banks.js';
 import {FORMATION_LAYER, createFormations, makeFormations} from './formations.js';
-import {bakeRegimes, classify, nameRegime} from './regime.js';
+import {FOG_LAYER, fogLayer} from './height-fog.js';
+import {skyAt} from '../sky.js';
+import {bakeRegimes, classify, coverForRain, nameRegime} from './regime.js';
 import {DataArrayTexture, RepeatWrapping, LinearFilter, Vector3, Vector4} from 'three';
 import {loadPacked} from '../../demo-flyby/coast.js';
 import coast from '../maps/coast.json' with {type: 'json'};
@@ -42,7 +44,10 @@ export function lookup(data, p, slot, group, channel) {
     4 * ((b + (group >= 3 ? S : 0)) * N + a + (group === 2 || group === 4 ? S : 0)) +
     channel;
   const end = start + 4 * N;
-  return (data[start] * (1 - dx) + data[start + 4] * dx) * (1 - dy) + (data[end] * (1 - dx) + data[end + 4] * dx) * dy;
+  return (
+    (data[start] * (1 - dx) + data[start + 4] * dx) * (1 - dy) +
+    (data[end] * (1 - dx) + data[end + 4] * dx) * dy
+  );
 }
 export function oceanAt(gulf, ocean, lon, lat, h) {
   const j = Math.round((lat - 41) / 0.04),
@@ -74,13 +79,15 @@ export async function makeJune() {
     global.byteLength !== 2 * 86 * 180 * 2
   )
     throw Error('June payload dimensions');
-  const data = new Uint8Array((FORMATION_LAYER + 1) * SLAB),
+  const data = new Uint8Array((FOG_LAYER + 1) * SLAB),
     gulf = new Int16Array(bay),
     ocean = new Int16Array(global);
   data.set(new Uint8Array(raw));
+  for (let k = 0; k < 36 * SLAB; k += 4) data[k] = max(data[k], 255 * coverForRain((data[k + 3] / 75) ** 2));
   data.set(makeBanks(N), BANK_LAYER * SLAB);
   const patterns = makeFormations(N);
   data.set(patterns, FORMATION_LAYER * SLAB);
+  data.set(fogLayer(N), FOG_LAYER * SLAB);
   // The archive leaves one quadrant of the wind slices empty. Fill it with
   // the regime of each cell, so that shaders read it without another texture.
   const wet = (p, slot) => (lookup(data, p, slot, 0, 3) / 75) ** 2;
@@ -89,18 +96,22 @@ export async function makeJune() {
     (lookup(data, p, slot, group, channel + 1) - 128) / scale,
   ];
   const degrees = 180 / Math.PI;
+  const suns = HOURS.map((h) => skyAt(MIDNIGHT + h * 3600000, new Vector3(1, 0, 0), 0).sun);
   const conditions = (p, slot) => ({
     low: lookup(data, p, slot, 0, 0) / 255,
     rain: wet(p, slot),
+    sun: suns[slot].dot(p),
     surface: windOf(p, slot, 2, 2, 3),
     aloft: windOf(p, slot, 1, 0, 2),
     sea: oceanAt(gulf, ocean, Math.atan2(p.y, p.x) * degrees, Math.asin(p.z) * degrees, HOURS[slot]) !== null,
   });
-  bakeRegimes(S, HOURS.length, conditions, (slot, face, i, j, bytes) =>
-    data.set(bytes, (36 + 6 * slot + face) * SLAB + 4 * ((j + S) * N + i + S)),
-  );
-  const texture = new DataArrayTexture(data, N, N, FORMATION_LAYER + 1);
-  // The final three slices are periodic. Measured faces stay inside their edge texel centres.
+  const bake = () =>
+    bakeRegimes(S, HOURS.length, conditions, (slot, face, i, j, bytes) =>
+      data.set(bytes, (36 + 6 * slot + face) * SLAB + 4 * ((j + S) * N + i + S)),
+    );
+  bake();
+  const texture = new DataArrayTexture(data, N, N, FOG_LAYER + 1);
+  // The final four slices are periodic. Measured faces stay inside their edge texel centres.
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.minFilter = texture.magFilter = LinearFilter;
   texture.needsUpdate = true;
@@ -125,7 +136,13 @@ export async function makeJune() {
   }
   function vector(p, level) {
     if (level === 4)
-      return oceanAt(gulf, ocean, (Math.atan2(p.y, p.x) * 180) / Math.PI, (Math.asin(p.z) * 180) / Math.PI, hour);
+      return oceanAt(
+        gulf,
+        ocean,
+        (Math.atan2(p.y, p.x) * 180) / Math.PI,
+        (Math.asin(p.z) * 180) / Math.PI,
+        hour,
+      );
     const [group, ch, scale] = [
       [2, 2, 3],
       [1, 0, 2],
@@ -148,7 +165,7 @@ export async function makeJune() {
     layers.set(...(clouds && !testing ? s.decks || [1, 1, 1] : [0, 0, 0]));
     const phase = hour * 3600;
     stamp.set(a, b, w, phase);
-    local.set(vals[0], vals[1], vals[2], storm ? 1 : 0);
+    local.set(s.sky?.amount ?? vals[0], vals[1], vals[2], storm ? 1 : 0);
     breeze.set(...mid, ...high);
     // Integrate small-scale structure in simulation seconds, separately from
     // hourly macro fields. A clock jump invalidates the advected detail.
@@ -170,6 +187,11 @@ export async function makeJune() {
   }
   return {
     uniforms,
+    // After a change of RULES.
+    rebake() {
+      bake();
+      texture.needsUpdate = true;
+    },
     atBay,
     formations,
     update,
@@ -183,6 +205,7 @@ export async function makeJune() {
         mix = (x, y) => x * (1 - t) + y * t;
       const c = {
         low: mix(from.low, to.low),
+        sun: mix(from.sun, to.sun),
         rain: mix(from.rain, to.rain),
         surface: from.surface.map((x, i) => mix(x, to.surface[i])),
         aloft: from.aloft.map((x, i) => mix(x, to.aloft[i])),

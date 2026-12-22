@@ -1,0 +1,134 @@
+import GUI from 'lil-gui';
+import {APPEARANCE_FIELDS} from '../../../src/weather/three/settings.js';
+import {BANKS} from '../../demo-flyby/fog.js';
+import {JUNE} from './sky-state.js';
+import {RULES} from './regime.js';
+import {why} from './instruments.js';
+
+const $ = (id) => document.getElementById(id);
+const BANK_FIELDS = Object.keys(BANKS['Valley dawn']);
+const REFRESH_MS = 300;
+// The menu of the Weather pane owns the names, so both always agree.
+const labels = () => Object.fromEntries([...$('homeSky').options].map((o) => [o.text, o.value]));
+
+export function weatherPanel(state, view, signal) {
+  const {sky, fog, light, atlas} = view;
+  const menu = $('homeSky'),
+    pick = {weather: sky.source, bank: 'Valley dawn'},
+    note = document.createElement('p');
+  let gui = null,
+    source = null,
+    next = 0;
+  function choose(name) {
+    state.homeTime = 0;
+    sky.choose(name);
+    menu.value = name;
+  }
+  menu.onchange = () => choose(menu.value);
+
+  function build() {
+    gui = new GUI({title: 'Weather lab'});
+    gui.domElement.id = 'weatherLab';
+    const top = gui.addFolder('Weather');
+    source = top.add(pick, 'weather', labels()).name('Source').onChange(choose);
+    top.add(sky.tweaks, 'manual').name('Set cloud amount');
+    top.add(sky.tweaks, 'cover', 0, 100, 1).name('Cloud amount · %');
+    top.add(sky.tweaks, 'rain', 0, 2, 0.05).name('Rain ×');
+    top.add(sky.tweaks, 'gloom', 0, 1.5, 0.05).name('Dark clouds ×');
+    note.style.cssText = 'margin: 6px 8px; font-size: 12px; line-height: 1.4';
+    top.$children.append(note);
+
+    const mist = gui.addFolder('Height fog and mist');
+    const mode = mist.add(fog.tweaks, 'mode', ['Off', 'Auto', 'Manual']).name('Banks');
+    mist.add(fog.tweaks, 'amount', 0, 4, 0.05).name('Auto density ×');
+    mist.add(fog.tweaks, 'lift', -100, 400, 5).name('Raise · m');
+    mist.add(fog.tweaks, 'haze', 0, 3, 0.05).name('Blue haze ×');
+    const manual = mist.addFolder('Manual bank').close();
+    const refresh = () => manual.controllers.forEach((c) => c.updateDisplay());
+    manual
+      .add(pick, 'bank', Object.keys(BANKS))
+      .name('Preset')
+      .onChange((name) => {
+        Object.assign(fog.tweaks, BANKS[name]);
+        mode.setValue('Manual');
+        refresh();
+      });
+    for (const key of BANK_FIELDS) {
+      const {min, max, step, label} = APPEARANCE_FIELDS[key];
+      manual
+        .add(fog.tweaks, key, min, max, step)
+        .name(label.replace('Bank ', ''))
+        .onChange(() => mode.setValue('Manual'));
+    }
+
+    const air = gui.addFolder('Volumetric light');
+    air.add($('beams'), 'checked').name('Light shafts').listen();
+    air.add(light, 'density', 0, 0.3, 0.001).name('Air density · 1/km');
+    air.add(light, 'baseKm', 0, 3, 0.01).name('Even up to · km');
+    air.add(light, 'scaleKm', 0.1, 4, 0.05).name('Fades over · km');
+    air.add(light, 'day', 0, 30, 0.1).name('Strength · day');
+    air.add(light, 'dusk', 0, 30, 0.1).name('Strength · dusk');
+    air.add(light, 'anisotropy', 0, 0.9, 0.01).name('Glow around the sun');
+    air.add(light, 'shade', 0, 1, 0.01).name('Shadow depth');
+
+    // Thresholds of the June rules. The whole planet is classified again.
+    const rules = gui.addFolder('June rules').close();
+    for (const [key, name, max, step] of [
+      ['streetWind', 'Street wind · m/s', 25, 0.5],
+      ['streetShear', 'Street shear · m/s', 10, 0.1],
+      ['closedCover', 'Closed cells cover', 1, 0.01],
+      ['openCover', 'Open cells cover', 1, 0.01],
+      ['drizzle', 'Drizzle · mm/h', 1, 0.01],
+      ['frontRain', 'Rain band · mm/h', 5, 0.05],
+      ['mistWind', 'Mist wind · m/s', 10, 0.1],
+    ])
+      ['from', 'full'].forEach((word, i) =>
+        rules
+          .add(RULES[key], i, 0, max, step)
+          .name(name + ' · ' + word)
+          .onFinishChange(() => atlas.rebake()),
+      );
+
+    gui
+      .add({copy: () => navigator.clipboard?.writeText(JSON.stringify(settings(), null, 2))}, 'copy')
+      .name('Copy settings');
+    gui
+      .add(
+        {
+          reset() {
+            gui.reset();
+            atlas.rebake();
+          },
+        },
+        'reset',
+      )
+      .name('Reset all');
+    gui.add({hide: () => gui.hide()}, 'hide').name('Close');
+  }
+  const settings = () => ({
+    weather: {source: sky.source, ...sky.tweaks},
+    fog: fog.tweaks,
+    light,
+    rules: RULES,
+  });
+  $('weatherLabOpen').onclick = () => {
+    if (!gui) build();
+    else gui.show(gui._hidden);
+  };
+  signal.addEventListener('abort', () => gui?.destroy(), {once: true});
+  return function refresh(now) {
+    if (menu.value !== sky.source) menu.value = sky.source;
+    if (!gui || gui._hidden || now < next) return;
+    next = now + REFRESH_MS;
+    if (pick.weather !== sky.source) {
+      pick.weather = sky.source;
+      source.updateDisplay();
+    }
+    const c = atlas.explain(state.up);
+    note.textContent =
+      (sky.source === JUNE ? why(c).replace('\n', ' · ') : 'Preset') +
+      ' · fog floor ' +
+      Math.round(fog.floor) +
+      ' m';
+  };
+}

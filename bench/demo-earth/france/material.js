@@ -1,3 +1,4 @@
+import {fogTapGLSL} from '../weather/height-fog.js';
 import {AIR, airGLSL} from '../weather/sun-columns.js';
 import {localWeight} from '../weather/flyby-field.js';
 import {layers17} from '../weather/flyby-compose.js';
@@ -59,13 +60,19 @@ varying vec2 tile;
 export const vertex =
   shared +
   `
-attribute float metres,initialHeight;
+attribute float metres;
+attribute vec2 initialHeight; // of the parent tile, and of what lies under that
 uniform float morph;
 // How far the ground next door has risen to its own heights.
-uniform vec4 joined;
+uniform vec4 joined,parentJoined;
+uniform vec2 parentCorner;
+uniform float parentMorph;
 uniform vec3 tileUp;
 void main(){
- float rise=(initialHeight-metres)*(1.-morph*inside(uv,joined));
+ // The parent is itself eased toward the globe at its open edges.
+ float parent=parentMorph*inside(parentCorner+uv*.25,parentJoined);
+ float under=mix(initialHeight.y,initialHeight.x,parent);
+ float rise=(under-metres)*(1.-morph*inside(uv,joined));
  world=vec3(position.x,metres+rise,position.z);
  relativePosition=(modelMatrix*vec4(position,1.)).xyz+tileUp*(rise*.001);
  norm=normal;
@@ -76,13 +83,19 @@ const cellUniforms = `
 uniform int childrenMask,grandMask;
 uniform vec2 grandOrigin;
 `;
-const cellClip = ` ivec2 ij=ivec2(clamp(floor(tile*4.),vec2(0.),vec2(3.)));
+// Keep a hair of the parent under each open edge of a child as well.
+const cellClip = ` vec2 lap=vec2(.02,-.02),cellAt=tile*4.;
+ bool hidden=true;
+ for(int k=0;k<4;k++){
+   ivec2 ij=ivec2(clamp(floor(cellAt+vec2(k<2?lap.x:lap.y,k%2==0?lap.x:lap.y)),vec2(0.),vec2(3.)));
+   if((childrenMask&(1<<(ij.x+4*ij.y)))==0)hidden=false;
+ }
  if(grandMask!=0){
    ivec2 g=ivec2(floor(tile*16.+grandOrigin));
    if(all(greaterThanEqual(g,ivec2(0)))&&all(lessThan(g,ivec2(3)))&&
       (grandMask&(1<<(g.x+3*g.y)))!=0)discard;
  }
- if((childrenMask&(1<<(ij.x+4*ij.y)))!=0)discard;
+ if(hidden)discard;
 `;
 export const depthStart =
   shared +
@@ -107,6 +120,8 @@ uniform vec4 atlasUV;
   rangeGLSL +
   resolveGLSL +
   layers17 +
+  'uniform highp sampler2DArray weatherCube;' +
+  fogTapGLSL +
   'uniform bool shaftsOn;' +
   airGLSL +
   profileGLSL +

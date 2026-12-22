@@ -72,7 +72,7 @@ test('Light cache follows wind and gives the storm slot back on all exit paths',
     gulf: region,
   }))
     u[key] = {value};
-  const pass = puffPass(u, {field: {region}, volume: {uniforms: {}}});
+  const pass = puffPass(u, {atlas: {vector: () => [0, 0]}, field: {region}, volume: {uniforms: {}}});
   t.after(() => pass.dispose());
   let target = null,
     draws = 0;

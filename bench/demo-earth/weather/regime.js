@@ -12,7 +12,7 @@ const between = (x, a, b, c, d) => smoothstep(x, a, b) * (1 - smoothstep(x, c, d
 // Rolls need wind and some shear, cells form over the sea with little shear.
 // Rain opens closed cells. Temperature and humidity are not in the archive
 // yet, so cloud base and storm growth cannot be decided here.
-export const RULES = Object.freeze({
+export const RULES = {
   streetWind: [5, 8, 17, 23], // m/s, mean of 10 m and 850 hPa
   streetShear: [1.5, 3.5], // m/s between them
   streetCover: [0.05, 0.15, 0.6, 0.8],
@@ -22,28 +22,64 @@ export const RULES = Object.freeze({
   drizzle: [0.03, 0.15], // mm/h
   frontRain: [0.4, 1.5], // mm/h, deep cloud without either pattern
   sheetCover: [0.8, 0.97],
-});
+  // Over land the sun drives the towers: sine of its elevation.
+  landHeating: [0.05, 0.35],
+  // Ground mist: clear, dry and nearly calm nights over land, until the sun is up.
+  mistWind: [1, 2.8], // m/s at 10 m
+  mistCover: [0.4, 0.8],
+  mistDusk: [-0.35, -0.05],
+  mistDawn: [0.12, 0.4],
+};
+
+const NIGHT_FLATTENING = 0.6,
+  MIST_SHARE = 0.45; // of Flyby's full fog
 
 // Cover 0–1, rain in mm/h, winds in m/s as [east, north].
-export function classify({low, rain, surface, aloft, sea}) {
+export function classify({low, rain, surface, aloft, sea, sun = 1}) {
   const r = RULES;
   const mean = [0.5 * (surface[0] + aloft[0]), 0.5 * (surface[1] + aloft[1])],
     wind = Math.hypot(...mean),
     shear = Math.hypot(aloft[0] - surface[0], aloft[1] - surface[1]);
+  const heating = sea ? 1 : smoothstep(sun, ...r.landHeating);
   const front = smoothstep(rain, ...r.frontRain),
     calm = (1 - smoothstep(shear, ...r.cellShear)) * (sea ? 1 : 0),
     wet = smoothstep(rain, ...r.drizzle);
   const closed = smoothstep(low, ...r.closedCover) * calm * (1 - wet) * (1 - front);
   const open = between(low, ...r.openCover) * calm * wet * (1 - front);
   const streets =
+    heating *
     between(wind, ...r.streetWind) *
     smoothstep(shear, ...r.streetShear) *
     between(low, ...r.streetCover) *
     (1 - front) *
     (1 - Math.max(closed, open));
-  // A full, dry deck is shallow. Rain needs depth.
-  const flat = Math.max(closed, smoothstep(low, ...r.sheetCover)) * (1 - Math.max(wet, front));
+  // A full, dry deck is shallow, and so is what is left of the day's cumulus
+  // over land at night. Rain needs depth.
+  const flat =
+    Math.max(closed, smoothstep(low, ...r.sheetCover), NIGHT_FLATTENING * (1 - heating)) *
+    (1 - Math.max(wet, front));
   return {streets, cells: closed - open, flat, front, wind, shear, mean};
+}
+
+// The archive counts deep showers apart from low cloud, which would let rain fall
+// from an open sky. Rain in mm/h brings at least this much low cloud.
+const RAIN_COVER = 0.6,
+  RAIN_FROM = [0.2, 2];
+export const coverForRain = (rain) => RAIN_COVER * smoothstep(rain, ...RAIN_FROM);
+
+// Mist needs a cold ground. Sea fog depends on the water temperature, which the
+// archive does not hold yet.
+export function mistChance({sea, low, rain, surface}, sun, morning) {
+  if (sea) return 0;
+  const r = RULES,
+    cold = morning ? 1 - smoothstep(sun, ...r.mistDawn) : 1 - smoothstep(sun, ...r.mistDusk);
+  return (
+    MIST_SHARE *
+    cold *
+    (1 - smoothstep(Math.hypot(...surface), ...r.mistWind)) *
+    (1 - smoothstep(low, ...r.mistCover)) *
+    (1 - smoothstep(rain, ...r.drizzle))
+  );
 }
 
 export function nameRegime(c) {

@@ -9,7 +9,6 @@ export function pilotHome(s, survey, tour, {aircraft, manual, show, hold, epoch,
     pending = null,
     climb = 0,
     waiting = false;
-  s.homeWeather = 1;
   s.homeTime = 0;
   let visit = {utc: epoch, clouds: true, run: false};
   function restoreWeather() {
@@ -19,19 +18,16 @@ export function pilotHome(s, survey, tour, {aircraft, manual, show, hold, epoch,
     $('clouds').checked = visit.clouds;
     $('run').checked = visit.run;
   }
-  function preset() {
-    const mode = Number($('homeSky').value);
-    s.homeWeather = mode;
+  // The weather of a prepared view, at its hour of 21 June.
+  function preset(name, hours = 0) {
+    s.sky.choose(name);
     s.homeTime = 0;
     june();
-    hold(epoch + (mode === 2 ? -3.5 : 0) * HOUR);
+    hold(epoch + hours * HOUR);
     $('puffs').checked = $('shadows').checked = true;
-    $('clouds').checked = mode !== 0;
   }
-  $('homeSky').onchange = preset;
   $('homeClear').onclick = () => {
-    $('homeSky').value = '0';
-    preset();
+    preset('clear');
     show();
   };
   function fly(action, wait = true, stage = bridgeView) {
@@ -111,8 +107,6 @@ export function pilotHome(s, survey, tour, {aircraft, manual, show, hold, epoch,
       (o) => valleyLoop(o, 0),
     );
   function sea(seconds) {
-    $('homeSky').value = '2';
-    preset();
     $('formation').value = 'sea';
     // The clouds do not wait for the terrain that fly() may still load.
     const clouds = () => {
@@ -128,14 +122,14 @@ export function pilotHome(s, survey, tour, {aircraft, manual, show, hold, epoch,
       true,
       (o) => seaClimb(o, seconds),
     );
+    preset('cloudy 1', -3.5);
     clouds();
   }
+  // fly() restores the visitor's clock first, so the view sets its own after it.
   $('shafts27').onclick = () => {
-    $('homeSky').value = '1';
-    preset();
-    hold(epoch - 3.2 * HOUR);
-    $('beams').checked = true;
     fly(() => shaftView(s), true, shaftView);
+    preset('cloudy 2', -3.2);
+    $('beams').checked = true;
   };
   $('sea27').onclick = () => sea(0);
   $('under27').onclick = () => sea(4);

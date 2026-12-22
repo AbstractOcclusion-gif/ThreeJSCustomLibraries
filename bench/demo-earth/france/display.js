@@ -5,13 +5,28 @@ import {vertexShader, fragmentShader} from '../inland/material.js';
 import {vertex, fragment, depthStart} from './material.js';
 import {xy, id, wrapX, ll, GRID, SIDE, RAD, at} from './grid.js';
 const earth = 1000 * RADIUS;
+const seatOf = (parent, grand) => (parent?.dem ? 1 : 0) + (grand?.dem ? 2 : 0);
+// Heights of the ground this tile replaces: its open edges rest on them.
+function seat(g, p, fallback, ancestor, grand) {
+  const {uv, initialHeight} = g.attributes;
+  for (let k = 0; k < uv.count; k++) {
+    const u = uv.getX(k),
+      v = uv.getY(k);
+    const far = grand?.dem ? at(grand.dem, ((p.x % 16) + u) / 16, ((p.y % 16) + v) / 16) : NaN;
+    const globe = Number.isFinite(far) ? far : fallback(direction(...ll(p.x + u, p.y + v, p.z)));
+    const parent = ancestor?.dem ? at(ancestor.dem, ((p.x % 4) + u) / 4, ((p.y % 4) + v) / 4) : globe;
+    initialHeight.setXY(k, Number.isFinite(parent) ? parent : globe, globe);
+  }
+  initialHeight.needsUpdate = true;
+  g.userData.seat = seatOf(ancestor, grand);
+}
 function surface(p, fallback, ancestor) {
   const n = p.z >= 14 ? 64 : p.z === 10 ? 64 : 32;
   const g = new T.PlaneGeometry(1, 1, n + 2, n + 2);
   const {position, normal, uv} = g.attributes;
   const metres = new T.BufferAttribute(new Float32Array(position.count), 1);
   g.setAttribute('metres', metres);
-  const initial = new T.BufferAttribute(new Float32Array(position.count), 1);
+  const initial = new T.BufferAttribute(new Float32Array(2 * position.count), 2);
   g.setAttribute('initialHeight', initial);
   const a = p.lat * RAD,
     sa = Math.sin(a),
@@ -39,11 +54,6 @@ function surface(p, fallback, ancestor) {
         b = c * Math.cos(theta);
       position.setXYZ(k, r * c * Math.sin(theta), r * (s * sa + b * ca) - earth, r * (b * sa - s * ca));
       metres.setX(k, height);
-      const parent = ancestor?.dem ? at(ancestor.dem, ((p.x % 4) + u) / 4, ((p.y % 4) + v) / 4) : NaN;
-      initial.setX(
-        k,
-        Number.isFinite(parent) ? parent : fallback(direction(lat, p.lon + ((u - 0.5) * dl) / RAD)),
-      );
       uv.setXY(k, u, v);
       const left = ix ? a - 1 : a,
         right = ix < GRID ? a + 1 : a,
@@ -59,6 +69,7 @@ function surface(p, fallback, ancestor) {
         );
     }
   }
+  seat(g, p, fallback, ancestor);
   return g;
 }
 function make(p, scene, common, fallback, ancestor) {
@@ -92,6 +103,9 @@ function make(p, scene, common, fallback, ancestor) {
     fade: {value: 0},
     edges: {value: new T.Vector4()},
     joined: {value: new T.Vector4()},
+    parentJoined: {value: new T.Vector4()},
+    parentCorner: {value: new T.Vector2((p.x % 4) / 4, (p.y % 4) / 4)},
+    parentMorph: {value: 0},
     parentEdges: {value: new T.Vector4()},
     childrenMask: {value: 0},
     grandMask: {value: 0},
@@ -291,15 +305,6 @@ export function liveView(scene, u, renderer, fallback) {
       }
       bytes += view.bytes + (p.texture ? (p.rgb.image.width ** 2 * 16) / 3 : 0);
     }
-    // How far the photograph and the ground across each side have arrived.
-    for (const p of pages.values()) {
-      if (!p.view?.land) continue;
-      SIDES.forEach(([dx, dy], i) => {
-        const next = pages.get(id(p.z, p.x + dx, p.y + dy))?.view;
-        p.view.uniforms.edges.value.setComponent(i, next?.land ? next.uniforms.fade.value : 0);
-        p.view.uniforms.joined.value.setComponent(i, next?.land ? next.uniforms.morph.value : 0);
-      });
-    }
     // Recompute coverage from drawable cells only. A late image inherits parent colour.
     for (const p of pages.values()) {
       if (!p.view?.land) continue;
@@ -314,6 +319,9 @@ export function liveView(scene, u, renderer, fallback) {
       }
       if (!p.view.group.visible) continue;
       const m = p.view.uniforms;
+      const grand = pages.get(id(p.z - 4, p.x >> 4, p.y >> 4)),
+        {geometry} = p.view.land;
+      if (geometry.userData.seat !== seatOf(parent, grand)) seat(geometry, p, fallback, parent, grand);
       m.hasParent.value = 0;
       m.parentPhoto.value = null;
       if (parent?.view) {
@@ -328,6 +336,20 @@ export function liveView(scene, u, renderer, fallback) {
           m.offsetUV.value.set((p.x % scale) / scale, (p.y % scale) / scale, 1 / scale);
         }
       }
+    }
+    // How far the photograph and the ground across each side have arrived.
+    for (const p of pages.values()) {
+      if (!p.view?.land) continue;
+      SIDES.forEach(([dx, dy], i) => {
+        const next = pages.get(id(p.z, p.x + dx, p.y + dy))?.view,
+          present = next?.land && next.group.visible;
+        p.view.uniforms.edges.value.setComponent(i, present ? next.uniforms.fade.value : 0);
+        p.view.uniforms.joined.value.setComponent(i, present ? next.uniforms.morph.value : 0);
+      });
+      const above = pages.get(id(p.z - 2, p.x >> 2, p.y >> 2))?.view,
+        under = p.view.uniforms;
+      under.parentMorph.value = above?.land ? above.uniforms.morph.value : 0;
+      if (above?.land) under.parentJoined.value.copy(above.uniforms.joined.value);
     }
     const cpu = [...pages.values()].reduce(
       (a, p) =>

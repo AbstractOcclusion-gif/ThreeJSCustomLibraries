@@ -1,3 +1,4 @@
+import {fogTapGLSL} from '../weather/height-fog.js';
 import {AIR, airGLSL} from '../weather/sun-columns.js';
 import {localWeight} from '../weather/flyby-field.js';
 import {layers17} from '../weather/flyby-compose.js';
@@ -130,6 +131,8 @@ uniform float heightKm,cloudAmount,landDetail;
 uniform sampler2D gulf,puffImage,ortho,groundMask,bayPhoto;
 ${districtGLSL}
 uniform bool useWater,showWays;
+uniform highp sampler2DArray weatherCube;
+${fogTapGLSL}
 ${valleyHaze}
 ${rangeGLSL}
 ${resolveGLSL}
