@@ -118,6 +118,22 @@ test('Switch on a frozen ray, reject incompatible frames and release optional MR
   assert.deepEqual([s.cloudPass.width, s.cloudPass.height, s.cloudPass.steps], [182, 103, 46]);
   for (let i = 0; i < 6; i++) draw();
   assert.equal(s.cloudHistory, coreSettings.history);
+  nodes.cloud22.value = 'steady';
+  assert.deepEqual([draw(), draw()], [0, 0.5]);
+  assert.equal(s.cloudPass.model, 'E23.1');
+  assert.equal(s.cloudPass.pipeline, 'fp16');
+  assert.deepEqual([s.cloudPass.width, s.cloudPass.height, s.cloudPass.steps], [182, 103, 46]);
+  // A continuous turn may move more than 16 pixels at the screen edge.
+  u.forward.value.applyAxisAngle(s.up, 0.12);
+  u.right.value.applyAxisAngle(s.up, 0.12);
+  assert.ok(draw() > 0.5);
+  u.forward.value.applyAxisAngle(s.up, 0.25);
+  u.right.value.applyAxisAngle(s.up, 0.25);
+  assert.deepEqual([draw(), draw()], [0, 0.5]);
+  nodes.cloud22.value = 'near';
+  assert.deepEqual([draw(), draw()], [0, 0.5]);
+  nodes.cloud22.value = 'steady';
+  assert.deepEqual([draw(), draw()], [0, 0.5]);
   s.plane.shifts++;
   assert.equal(draw(), 0);
   assert.equal(draw(), 0.5);

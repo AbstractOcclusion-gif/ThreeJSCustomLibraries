@@ -24,6 +24,7 @@ export function flightTarget(half) {
 
 export const metadata23 = `
 #ifdef NEAR23
+uniform bool steady;
 layout(location=1) out vec4 meta23;
 float range23(float km){
  #ifdef PACKED23
@@ -43,8 +44,10 @@ export const reproject23 = `
    (valleyDepth?opacity23*sqrt(km23/64.):fade);
  gl_FragColor=vec4(light*blend23,opacity23,sunlight,code23);
  meta23.x=range23(km23);
- if(historyWeight>0.&&opacity23>.012){
-   float hit23=max(.018,km23);
+ // At a receding edge a transparent ray has no measured distance.
+ // Rotation still projects it exactly. Use a far anchor for that case.
+ if(historyWeight>0.&&(steady||opacity23>.012)){
+   float hit23=steady&&opacity23<=.012?max(1.,start):max(.018,km23);
    vec3 p23=normalize(vertical*r+ray*hit23);
    vec3 east23=normalize(vec3(-p23.y,p23.x,.000001));
    vec2 flow=flow22(p23);
@@ -53,10 +56,19 @@ export const reproject23 = `
    float z23=dot(before23,oldForward);
    vec2 uv23=.5+.5*vec2(dot(before23,oldRight),dot(before23,oldTop))/(max(.001,z23)*oldLens);
    vec2 delta23=(uv23-vUv)*vec2(textureSize(history,0));
-   if(z23>0.&&max(abs(delta23.x),abs(delta23.y))<15.8){
+   bool onScreen=all(greaterThan(uv23,vec2(0.))) && all(lessThan(uv23,vec2(1.)));
+   float travel=max(abs(delta23.x),abs(delta23.y));
+   bool reuse=steady?onScreen:travel<15.8;
+   #ifdef PACKED23
+     if(steady)reuse=reuse&&travel<43.;
+   #endif
+   if(z23>0.&&reuse){
      meta23.y=range23(length(before23));
      #ifdef PACKED23
-      meta23.zw=(128.+8.*delta23)/255.;
+      // E23.1 keeps eighth-pixel accuracy up to 12 pixels and
+      // uses the remaining codes for wider turns on byte targets.
+      vec2 packedDelta=steady?sign(delta23)*min(8.*abs(delta23),84.+abs(delta23)):8.*delta23;
+      meta23.zw=(128.+packedDelta)/255.;
      #else
       meta23.zw=delta23;
      #endif
@@ -67,7 +79,9 @@ export const reproject23 = `
 const resolve23 = `
 varying vec2 vUv;
 uniform highp sampler2D raw23,motion23,lastRange23,history;
-uniform float historyWeight;
+uniform float historyWeight,windDelta;
+uniform vec3 eyeDelta;
+uniform bool steady;
 layout(location=1) out vec4 rangeOut;
 ${resolveGLSL}
 void main(){
@@ -78,7 +92,8 @@ void main(){
  gl_FragColor=now;
  // Use the same neighbourhood for reconstruction and history bounds.
  // A depth break excludes a tap even if its colour matches perfectly.
- if(now.g<.001)return;
+ if(now.g<.001&&(!steady||meta.y<=0.))return;
+ vec3 centre=now.rgb;
  vec3 filtered=now.rgb*4.;
  float total=4.;
  vec3 lo=now.rgb,hi=now.rgb;
@@ -102,12 +117,14 @@ void main(){
  #endif
  float nearWeight=1.-smoothstep(.5,4.,distanceKm);
  float roughness=smoothstep(.04,.28,hi.r-lo.r);
- now.rgb=mix(now.rgb,filtered/total,.48+.24*nearWeight+.19*roughness);
+ float spatial=.48+.24*nearWeight+.19*roughness;
+ now.rgb=mix(now.rgb,filtered/total,spatial);
  gl_FragColor.rgb=now.rgb;
- if(meta.y<=0.||historyWeight<=0.||now.g<.012)return;
+ if(meta.y<=0.||historyWeight<=0.||(!steady&&now.g<.012))return;
  vec2 offset=meta.zw;
  #ifdef PACKED23
  offset=(offset*255.-128.)/8.;
+ if(steady)offset=sign(offset)*max(abs(offset),abs(offset)*8.-84.);
  #endif
  vec2 uv=vUv+offset/vec2(size);
  if(any(lessThan(uv,vec2(.001)))||any(greaterThan(uv,vec2(.999))))return;
@@ -117,13 +134,29 @@ void main(){
  #else
  float valid=1.-smoothstep(.12,.43,abs(old-meta.y)/max(.15,meta.y));
  #endif
+ // Rotation has a unique previous ray even when the opacity moment
+ // jumps between two depth layers. Only translation creates parallax.
+ float confidence=0.;
+ if(steady){
+   float travelKm=length(eyeDelta)+.012*abs(windDelta);
+   float parallax=travelKm/max(.06,distanceKm);
+   float trust=1.-smoothstep(.004,.075,parallax);
+   confidence=trust*smoothstep(.04,.65,length(offset));
+   valid=mix(valid,1.,trust*.98);
+ }
  if(valid<=0.)return;
  vec4 last=clipWeather?gatherWeather(history,uv,now.a,true):vec4(texture2D(history,uv).rgb,1.);
  // Transmittance alone cannot detect a moving shadow inside an opaque core.
  float lighting=1.-smoothstep(.085,.38,abs(last.r-now.r));
  float keep=historyWeight*valid*lighting*last.a*(1.-smoothstep(.09,.36,abs(last.g-now.g)));
+ if(steady){
+   float reactive=1.-smoothstep(.13,.5,abs(last.g-now.g))*smoothstep(.09,.43,abs(last.r-now.r));
+   keep=mix(keep,historyWeight*last.a*valid*reactive,confidence);
+ }
  if(keep<.001)return;
  vec3 margin=(hi-lo)*.18+.0008;
+ // Avoid stacking a full spatial blur on top of subpixel history filtering.
+ if(steady)now.rgb=mix(now.rgb,centre,.28*confidence*keep);
  gl_FragColor.rgb=mix(now.rgb,clamp(last.rgb,lo-margin,hi+margin),keep);
 }
 `;
@@ -138,6 +171,9 @@ export function flightHistory(uniforms, vertexShader, half) {
   const material = new ShaderMaterial({
     uniforms: {
       history: uniforms.history,
+      steady: uniforms.steady,
+      windDelta: uniforms.windDelta,
+      eyeDelta: uniforms.eyeDelta,
       historyWeight: uniforms.historyWeight,
       clipWeather: uniforms.clipWeather,
       raw23: {value: raw.texture},

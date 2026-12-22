@@ -101,6 +101,8 @@ export const march22 = `
    float scramble=fract(52.9829189*fract(dot(spun23,vec2(.06711056,.00583715))+.38*float(i)));
    float variation=(1.-smoothstep(.12,1.65,cursor))*smoothstep(.28,.75,historyWeight);
    dither=mix(dither,.43,1.-smoothstep(.3,1.8,cursor));
+   // Limit screen-locked displacement on nearby steep density gradients.
+   if(steady)dither*=mix(.48,1.,smoothstep(.45,6.,cursor));
    samplePhase=i==0?.5:mix(scramble,fract(scramble+sequence*.618034),.64*variation);
    #endif
    float t=cursor+ds*(.5+dither*(samplePhase-.5));

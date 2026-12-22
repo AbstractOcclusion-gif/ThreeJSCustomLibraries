@@ -292,6 +292,7 @@ export function puffPass(uniforms, shore) {
   const clipWeather = (uniforms.clipWeather = {value: false});
   const unified22 = (uniforms.unified22 = {value: false});
   const nearField = (uniforms.nearField = {value: false});
+  const steady = {value: false};
   const useGrid22 = {value: false};
   let extra = null,
     pipeline = 'standard';
@@ -330,6 +331,7 @@ export function puffPass(uniforms, shore) {
       ...uniforms,
       surfaceDepth,
       useGrid22,
+      steady,
       history,
       historyWeight,
       sequence,
@@ -362,8 +364,11 @@ export function puffPass(uniforms, shore) {
     draw(renderer, s, w, h, level, world, worldCamera) {
       const choice = document.getElementById('cloud22')?.value;
       const unified = (unified22.value =
-        (choice === 'unified' || choice === 'near') && !uniforms.stormOn.value && !shore.field.cell);
-      const near = (nearField.value = unified && choice === 'near');
+        (choice === 'unified' || choice === 'near' || choice === 'steady') &&
+        !uniforms.stormOn.value &&
+        !shore.field.cell);
+      steady.value = unified && choice === 'steady';
+      const near = (nearField.value = steady.value || (unified && choice === 'near'));
       s.cloudPass = null;
       clipWeather.value = false;
       size.value.set(0, 0);
@@ -426,7 +431,7 @@ export function puffPass(uniforms, shore) {
         clipWeather.value = true;
       }
       s.cloudPass = {
-        model: near ? 'E23' : unified ? 'E22' : 'E21.2',
+        model: steady.value ? 'E23.1' : near ? 'E23' : unified ? 'E22' : 'E21.2',
         width: buffer.width,
         height: buffer.height,
         steps: marchCount.value,
@@ -455,6 +460,7 @@ export function puffPass(uniforms, shore) {
         unified,
         s.cloudReplay,
         pipeline,
+        steady.value,
         s.plane?.shifts,
         s.plane?.cabin,
         s.surveyStats?.traversal?.engine,
