@@ -1,3 +1,4 @@
+import {flybyDensity, localBase, localTop} from './flyby-field.js';
 import {detail22} from './volume.js';
 import {
   Mesh,
@@ -15,7 +16,7 @@ import {weatherVariation} from './variation.js';
 import {profileGLSL, bands} from './profile.js';
 import {densityGLSL} from './mass.js';
 
-const fragmentShader = `
+const fragmentShader = (source) => `
 uniform highp sampler3D tower,eddy;
 uniform highp sampler2DArray weatherCube;
 uniform vec4 weatherTime,nearCover;
@@ -27,9 +28,17 @@ ${cubeSampling}
 ${profileGLSL}
 ${weatherVariation}
 ${detail22}
+${flybyDensity(source)}
+uniform vec3 vertical;
 ${densityGLSL}
 void main(){
  vec3 p=centre+tip*(floor(gl_FragCoord.x)-1.);
+ if(fly17){
+   vec3 delta=p-vertical*radius;
+   float sampled=flyMass(delta,(length(p)-radius)*1000.,0.);
+   gl_FragColor=vec4(sampled,0.,0.,1.);
+   return;
+ }
  vec3 n=normalize(p);
  float pole=n.z<0.?-1.:1.;
  vec3 chart=cubeUV(n);
@@ -52,7 +61,7 @@ void main(){
 }`;
 
 // Left wing, fuselage, right wing. At most one asynchronous read in flight.
-export function flightProbe(uniforms) {
+export function flightProbe(uniforms, source) {
   const centre = new Vector3(),
     tip = new Vector3(),
     arm = new Vector3();
@@ -63,7 +72,7 @@ export function flightProbe(uniforms) {
   const material = new ShaderMaterial({
     uniforms: {...uniforms, centre: {value: centre}, tip: {value: tip}},
     vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader,
+    fragmentShader: fragmentShader(source),
     depthTest: false,
     depthWrite: false,
   });
@@ -85,7 +94,13 @@ export function flightProbe(uniforms) {
     reset,
     draw(renderer, f, enabled) {
       const km = (f?.sim?.pos.y ?? 0) * 0.001;
-      if (!enabled || !f || f.orbit || km < bands.lowBand[0] - 0.01 || km > bands.lowBand[1] + 0.01) {
+      if (
+        !enabled ||
+        !f ||
+        f.orbit ||
+        km < (uniforms.fly17?.value ? localBase : bands.lowBand[0]) - 0.01 ||
+        km > (uniforms.fly17?.value ? localTop : bands.lowBand[1]) + 0.01
+      ) {
         if (current) reset();
         return;
       }

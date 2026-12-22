@@ -1,3 +1,4 @@
+import {localWeight} from './flyby-field.js';
 import {setup23, stride23, interior23} from './near-flight.js';
 
 // Tiers follow flightBudget. Distances are slant range in km, including
@@ -173,6 +174,7 @@ export const march22 = `
    #ifdef NEAR23
    ${interior23}
    #endif
+   if(fly17)sigma*=mix(1.,smoothstep(8.4,11.9,t),${localWeight});
    float alpha=1.-exp(-mass*ds*sigma*(1.-smoothstep(.77,1.,(t-start)/max(.001,reach))*fadeExit22));
    depth+=trans*alpha*t;
    light+=trans*alpha*shade;

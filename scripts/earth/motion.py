@@ -1,8 +1,8 @@
 """Measure cloud shimmer while turning the frozen Atlantic camera.
 Run once per mode with Python Playwright, e.g.
-  python scripts/earth/motion.py dist/Earth-to-Space-E23.2.html detail
-  python scripts/earth/motion.py dist/Earth-to-Space-E23.2.html steady
-  python scripts/earth/motion.py dist/Earth-to-Space-E23.2.html detail core fine
+  python scripts/earth/motion.py dist/Earth-to-Space-E24.html detail
+  python scripts/earth/motion.py dist/Earth-to-Space-E24.html hybrid
+  python scripts/earth/motion.py dist/Earth-to-Space-E24.html detail core fine
 
 Read floating point cloud history in the external test only. Use current
 and previous camera axes to compare corresponding world rays. Discard
@@ -33,7 +33,7 @@ views = {"edge": 5, "core": 18, "exit": 30}
 mode = sys.argv[2] if len(sys.argv) > 2 else "detail"
 view = sys.argv[3] if len(sys.argv) > 3 else "edge"
 quality = sys.argv[4] if len(sys.argv) > 4 else "eco"
-if len(sys.argv) < 2 or view not in views or mode not in ("near", "steady", "detail") or quality not in ("eco", "fine"):
+if len(sys.argv) < 2 or view not in views or mode not in ("near", "steady", "detail", "hybrid") or quality not in ("eco", "fine"):
     raise SystemExit("Supply an Earth HTML file, mode, view and fixed quality.")
 t=setup(Path(sys.argv[1]).resolve().as_uri()+'?survey-test',400,225)
 t.set_default_timeout(220000)
@@ -46,7 +46,7 @@ ev("""quality=>{
  const c=document.querySelector('canvas'),g=c.getContext('webgl2'),draw=g.drawElements
  window.plan=[];window.metrics=[]
  c.addEventListener('pointerdown',e=>{window.pID=e.pointerId;window.startX=e.clientX;window.startY=e.clientY})
- let prev=null,basis,last
+ let prev=null,basis,last,retention
  window.startTrial=(dx)=>{plan=Array(6).fill(0).concat(dx);metrics=[];prev=null}
  function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]}
  g.drawElements=function(...args){
@@ -58,10 +58,22 @@ ev("""quality=>{
    basis=['forward','right','topDir','lens'].map(get)
    return
   }
-  if(!g.getUniformLocation(p,'motion23'))return
-  const [,,w,h]=g.getParameter(g.VIEWPORT),buf=new Float32Array(w*h*4)
+  const hybrid=$('cloud22').value==='hybrid'
+  if(g.getUniformLocation(p,'motion23'))retention=get('historyWeight')
+  if(!g.getUniformLocation(p,hybrid?'localLayer':'motion23'))return
+  let [,,w,h]=g.getParameter(g.VIEWPORT),buf=new Float32Array(w*h*4)
   g.readPixels(0,0,w,h,g.RGBA,g.FLOAT,buf)
   if(g.getError())throw Error('Read failed')
+  if(hybrid){
+    // Reconstruct foreground + distance before measuring. Earth stores
+    // opacity in G and Flyby stores transmittance in A.
+    w/=2
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=4*(x+y*w),f=4*(x+y*2*w),l=f+4*w,trans=buf[l+3]
+      buf[i]=buf[l]+trans*buf[f]
+      buf[i+1]=1-trans*(1-buf[f+1])
+    }
+  }
   if(prev){
     const [F,R,T,L]=basis,[f,r,u,l]=last
     let n=0,e=0,a=0,q=0,j=0,grad=0,sharp=0,move=0
@@ -81,7 +93,7 @@ ev("""quality=>{
      sharp+=Math.abs(buf[ix]-buf[ix-4])
      move+=Math.abs(X-x)
     }
-    metrics.push([n,e/n*255,a/n*255,q/n*100,j/n*100,grad/n*255,sharp/n*255,move/n,get('historyWeight')])
+    metrics.push([n,e/n*255,a/n*255,q/n*100,j/n*100,grad/n*255,sharp/n*255,move/n,retention])
   }
   last=basis;prev=buf
   const step=plan.shift()
@@ -97,7 +109,7 @@ t.mouse.down()
 state=ev("surveyTest.frame.cloudPass")
 print(state)
 assert state["pipeline"]=="fp16" and ev("$('freeze22').checked")
-assert state["model"]=={"near":"E23","steady":"E23.1","detail":"E23.2"}[mode]
+assert state["model"]=={"near":"E23","steady":"E23.1","detail":"E23.2","hybrid":"E24"}[mode]
 # The first six frames warm the history. Input affects the following frame.
 ev("steps=>startTrial(steps)", [1] * 8 + [-1] * 8 + [5] * 4 + [-5] * 4 + [20, -20, 26, -26] + [0] * 4)
 t.wait_for_function('!plan.length')

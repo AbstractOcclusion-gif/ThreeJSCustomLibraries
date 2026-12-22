@@ -1,3 +1,4 @@
+import {layers17} from './flyby-compose.js';
 import {rangeGLSL, resolveGLSL} from './range.js';
 import {projectedLight, receiverGLSL} from './transmission.js';
 import {weatherVariation} from './variation.js';
@@ -24,9 +25,11 @@ uniform vec2 puffSize;
 uniform sampler2D puffImage;
 ${cubeSampling}
 ${weatherVariation}
+${layers17}
 vec4 puffAt(){
  if(puffSize.x<1.)return vec4(0.);
  vec2 uv=gl_FragCoord.xy/puffSize;
+ if(fly17)return texture2D(puffImage,vec2(uv.x*.5,uv.y));
  if(nearField||heightKm>=iceBand.y)return texture2D(puffImage,uv);
  vec2 d=(.84*(1.-smoothstep(iceBand.x,iceBand.y,heightKm)))/puffSize;
  return .25*(texture2D(puffImage,uv+d)+texture2D(puffImage,uv-d)
@@ -120,8 +123,10 @@ vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
    return color*(1.-f*storm.a)+f*storm.rgb;
  }
  if(puffSize.x<1.||(!clipWeather&&!shaftsOn && nearFraction()<=0.))return color;
- vec4 p=clipWeather?resolveWeather(puffImage,gl_FragCoord.xy/puffSize,surfaceKm,heightKm):puffAt();
- if(p.g<.001&&!shaftsOn)return color;
+ vec4 nativeLayer=vec4(0.,0.,0.,1.),p;
+ if(fly17)layers17(gl_FragCoord.xy/puffSize,surfaceCode(surfaceKm,heightKm),p,nativeLayer);
+ else p=clipWeather?resolveWeather(puffImage,gl_FragCoord.xy/puffSize,surfaceKm,heightKm):puffAt();
+ if(!fly17&&p.g<.001&&!shaftsOn)return color;
  float mu=dot(vertical,sun);
  float sunlit=smoothstep(-.13,.3,mu);
  vec3 beam=toSun(3.,mu)*pow(max(.0,mu+.035),.57);
@@ -146,6 +151,7 @@ vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
    vec3 tintSun=toSun(1.6,mu)*vec3(1.,.86,.66);
    color+=tintSun*air*(.21+1.6*pow(facing,10.));
  }
+ if(fly17)color=compose17(color,nativeLayer,1.-.91*inspectSea);
  return color;
 }
 ${receiverGLSL}
@@ -203,7 +209,7 @@ vec3 weatherLight(vec3 result,vec3 direct,vec3 n,vec3 ray,float cosine,float day
   if(unified22&&puffSize.x>0.){
     float rayKm=length(vertical*(radius+heightKm)-lowCentre*(radius+min(heightKm,columnKm.x)));
     puffWeight=1.-smoothstep(44.,200.,rayKm);
-    if(clipWeather&&(heightKm>18.||puffWeight<1.)){
+    if(!fly17&&clipWeather&&(heightKm>18.||puffWeight<1.)){
       float km=length(vertical*(radius+heightKm)-n*(radius+elevation));
       cumulus=resolveWeather(puffImage,gl_FragCoord.xy/puffSize,km,heightKm);
     }

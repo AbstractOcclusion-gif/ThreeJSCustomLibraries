@@ -1,3 +1,5 @@
+import {localWeight} from './flyby-field.js';
+import {flybyDensity} from './flyby-field.js';
 import {detail22} from './volume.js';
 import {lightBasis, visibilityGLSL} from './transmission.js';
 import {Mesh, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget} from 'three';
@@ -12,12 +14,12 @@ export const lightSteps = [8, 9, 10, 11, 12, 14, 16];
 export function useShafts(enabled, km, cosine, latitudeZ, storm) {
   return Boolean(enabled && !storm && km < 27 && cosine > 0.04 && Math.abs(latitudeZ) > 0.004);
 }
-const fragmentShader = `
+const fragmentShader = (source) => `
 varying vec2 vUv;
 uniform float homeCover;
 uniform highp sampler3D tower,eddy;
 uniform highp sampler2DArray weatherCube;
-uniform vec3 sun,vertical,site;
+uniform vec3 sun,vertical,site;uniform float heightKm;
 uniform vec4 weatherTime,nearCover;
 const float radius=${RADIUS}.;
 ${lightBasis}
@@ -25,6 +27,7 @@ ${cubeSampling}
 ${profileGLSL}
 ${weatherVariation}
 ${detail22}
+${flybyDensity(source)}
 void main(){
  vec3 east,north;vec2 slope;
  lightFrame(east,north,slope);
@@ -54,11 +57,19 @@ void main(){
      if(homeCover<0.)cover=mix(blendCloud(axis,localFlow).x,nearCover.x,1.-smoothstep(18.,52.,length(axis-site)*radius));
    }else cell=regionalCells(centre+shift*(z-referenceKm));
    float level=h*crownScale(cell);
-   if(level<1.){
+   float portion=1.;
+   if(fly17){
+     vec2 q=p+slope*(z-referenceKm);
+     vec3 offset=east*q.x+north*q.y;
+     float d=length(vec3(q,z-heightKm));
+     portion=mix(1.,smoothstep(8.4,11.9,d),${localWeight});
+     if(portion<1.)opacity+=(1.-portion)*5.93*flyMass(offset,z*1000.,d*1000.);
+   }
+   if(level<1.&&portion>0.){
      if(unified22){
        vec3 pos=vec3(cell.xy+.5,level);
        vec4 source=textureLod(tower,pos,0.),detail;
-       opacity+=mass22(pos,level,cellCut(cover,cell),0.,source,detail)*smoothstep(.02,.23,cover);
+       opacity+=portion*mass22(pos,level,cellCut(cover,cell),0.,source,detail)*smoothstep(.02,.23,cover);
      }else{
        float density=textureLod(tower,vec3(cell.xy+.5,level),0.).r-cellCut(cover,cell);
        opacity+=smoothstep(-.044,.10,density)*(1.-smoothstep(.88,1.,level));
@@ -107,13 +118,13 @@ float integrateSun(vec3 ray,float limit,float noise){
 }
 `;
 const resolution = [152, 168, 184, 200, 224, 240, 256];
-export function sunColumns(uniforms, camera) {
+export function sunColumns(uniforms, camera, source) {
   const map = new WebGLRenderTarget(1, 1, {depthBuffer: false});
   const scene = new Scene();
   const material = new ShaderMaterial({
     uniforms,
     vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader,
+    fragmentShader: fragmentShader(source),
     depthTest: false,
     depthWrite: false,
   });
@@ -128,6 +139,9 @@ export function sunColumns(uniforms, camera) {
       const key = [
         size,
         uniforms.unified22.value,
+        uniforms.fly17?.value
+          ? [uniforms.heightKm.value, uniforms.cut.value, ...uniforms.eye17.value].join(',')
+          : '',
         ...uniforms.vertical.value,
         ...uniforms.sun.value.toArray().map((x) => Math.round(x * 1800)),
         uniforms.grouped.value,

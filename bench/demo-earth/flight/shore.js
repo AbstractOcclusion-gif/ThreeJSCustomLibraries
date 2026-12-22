@@ -97,6 +97,13 @@ export async function makeShore(renderer, budget, signal) {
   const [field, atlas] = await Promise.all([makeField(volume.uniforms.tower.value.image, wind), makeJune()]);
   field.step(true, 0);
   const banks = createFog(view, volume, wind, weather);
+  // Snapshot Flyby after its own weather and fog hooks, before Earth's
+  // coastal extensions. Textures are borrowed and stay owned by shore.
+  const flyby = {
+    shader: volume.fragmentShader,
+    uniforms: {...volume.uniforms},
+    map: view.sky.cloudUniforms.tCloudWeather,
+  };
   banks.path = 'E';
   const readings = bindFog(banks, {
     volume,
@@ -240,6 +247,7 @@ export async function makeShore(renderer, budget, signal) {
   return {
     draw,
     safeAltitude,
+    flyby,
     volume,
     banks,
     wind,

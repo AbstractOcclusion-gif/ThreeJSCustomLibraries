@@ -63,6 +63,14 @@ export function cloudCrossing(s, seconds) {
   s.roll = 0.12 * Math.sin((seconds * Math.PI) / 18);
 }
 
+// Flyby's core sits at x=z=0. Approach it heading north, exactly as
+// in the reference preset, while the independent Earth sun stays live.
+export function flybyPass(s, seconds) {
+  positionView(s, [39, -26, 2, 88, 0]);
+  s.move(0, (0.16 * seconds - 3.06) / RADIUS);
+  s.flybyPass = true;
+}
+
 export function alongSun(s, time) {
   const f = MathUtils.clamp(time / DURATION, 0, 1);
   const low = 0.57;

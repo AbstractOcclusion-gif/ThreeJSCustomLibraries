@@ -77,7 +77,7 @@ export function cloudMeter(renderer, state, signal) {
         ? [
             p.model,
             p.width + '×' + p.height,
-            p.steps,
+            p.localSteps ? p.localSteps + '+' + p.steps : p.steps,
             p.separateDepth ? 'depth' : 'standard',
             budget.mode,
           ].join(' · ')

@@ -1,3 +1,4 @@
+import {layers17} from '../weather/flyby-compose.js';
 import {scattering} from '../atmosphere.js';
 import {gradeShader} from '../../../src/camera/grade-shader.js';
 import {valleyHaze} from '../inland/mist.js';
@@ -83,6 +84,7 @@ uniform vec4 atlasUV;
   valleyHaze +
   rangeGLSL +
   resolveGLSL +
+  layers17 +
   profileGLSL +
   projectedLight +
   `
@@ -119,9 +121,11 @@ ${cellClip}
  vec3 dir=relativePosition/max(.0001,d);
  if(d>2.)rgb=mix(rgb,scatter(vertical*(radius+heightKm),dir,0.,d,true,rgb),smoothstep(2.,9.,d));
  rgb=mix(rgb,valleyAir(rgb,air,d,mu),1.-smoothstep(6.,14.,heightKm));
- if(puffSize.x>0.&&cloudAmount>0.&&(heightKm>.62||world.y>620.)){
+ if(puffSize.x>0.&&cloudAmount>0.&&(fly17||heightKm>.62||world.y>620.)){
  vec2 uv=gl_FragCoord.xy/puffSize;
- vec4 puff=clipWeather?resolveWeather(puffImage,uv,d,heightKm):texture2D(puffImage,uv);
+ vec4 local17=vec4(0.,0.,0.,1.),puff;
+ if(fly17)layers17(uv,surfaceCode(d,heightKm),puff,local17);
+ else puff=clipWeather?resolveWeather(puffImage,uv,d,heightKm):texture2D(puffImage,uv);
  float front=clipWeather?1.:valleyMode>0.&&heightKm<lowBand.y?inFront(puff,d):puff.a;
  vec3 cloud=vec3(.012,.017,.024)+smoothstep(-.05,.24,mu)*(vec3(.04,.081,.14)+vec3(1.,.91,.78)*puff.r/max(.001,puff.g)*1.36);
  if(front*puff.g>.001){
@@ -133,6 +137,7 @@ ${cellClip}
    }
    rgb=mix(rgb,cloudAir(cloud,dir,d,mu),front*puff.g);
  }
+ if(fly17)rgb=compose17(rgb,local17,1.);
  }
  if(surveyGrid){
  vec2 edge=min(tile,1.-tile)/max(fwidth(tile),vec2(.000001));

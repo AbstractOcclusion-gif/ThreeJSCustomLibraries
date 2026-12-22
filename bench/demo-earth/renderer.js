@@ -113,7 +113,10 @@ export async function makeView(renderer, shore) {
   });
   const stream = approach(renderer, {...uniforms});
   const puffs = puffPass(uniforms, shore);
-  const gusts = flightProbe({...uniforms, tower: shore.volume.uniforms.tower, eddy: shore.volume.uniforms.eddy});
+  const gusts = flightProbe(
+    {...uniforms, tower: shore.volume.uniforms.tower, eddy: shore.volume.uniforms.eddy},
+    shore.flyby?.shader,
+  );
   let probeKey = '';
   const continent = uniforms.continent;
 
@@ -242,7 +245,7 @@ export async function makeView(renderer, shore) {
           state.cloudMeter?.end();
         }
         stats.depthWeather = u.clipWeather.value;
-        const key = [mode, u.unified22.value, u.grouped.value].join('/');
+        const key = [mode, u.fly17.value, u.unified22.value, u.grouped.value].join('/');
         if (key !== probeKey) gusts.reset();
         probeKey = key;
         gusts.draw(renderer, state.plane, mode && u.puffSize.value.x && document.getElementById('gusts').checked);

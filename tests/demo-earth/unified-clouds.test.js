@@ -110,6 +110,11 @@ test('Switch on a frozen ray, reject incompatible frames and release optional MR
   assert.deepEqual([draw(), draw()], [0, 0.5]);
   assert.equal(s.cloudPass.pipeline, 'packed');
   assert.equal(s.cloudPass.model, 'E23');
+  nodes.cloud22.value = 'hybrid';
+  assert.equal(draw(), 0);
+  assert.equal(s.cloudPass.model, 'E23.2');
+  assert.equal(u.fly17.value, false);
+  nodes.cloud22.value = 'near';
   assert.equal(u.nearField.value, true);
   assert.equal(nodes.depthHistory22.disabled, true);
   renderer.extensions = {has: (name) => name === 'EXT_color_buffer_float'};

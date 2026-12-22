@@ -1,3 +1,5 @@
+import {localLimit, localShare, localWeight} from './flyby-field.js';
+import {flybyBridge} from './flyby-bridge.js';
 import {detailShare, nearShare, nearSteps, coreSettings} from './near-flight.js';
 import {flightTarget, flightHistory, metadata23, reproject23} from './resolve-flight.js';
 import {detail22, march22, steps22} from './volume.js';
@@ -52,7 +54,7 @@ ${densityGLSL}
 ${detail22}
 ${metadata22}
 ${metadata23}
-uniform bool useGrid22;
+uniform bool useGrid22,fly17;
 ${shaftGLSL}
 ${cellShader}
 float hash(vec2 p){
@@ -78,7 +80,9 @@ void main(){
  if(clipWeather){
    vec2 packedRange=texture2D(surfaceDepth,vUv).rg;
    float sceneKm=exp2(dot(packedRange,vec2(256.,1.))*(8./257.))-1.;
-   ground=min(ground,sceneKm);
+   // The coarse ocean mesh can lie behind the analytic sphere.
+   // Match the exact surface that will perform the final depth test.
+   ground=fly17&&sceneKm<254.9?sceneKm:min(ground,sceneKm);
    gl_FragColor.a=surfaceCode(ground,heightKm);
  }
  ${planetaryCell}
@@ -98,7 +102,10 @@ void main(){
  float reach22=mix(38.,210.,smoothstep(3.,48.,start));
  float fadeExit22=step(start+reach22,min(end,ground));
  end=min(min(end,ground),start+(unified22?reach22:mix(230.,26.,closeRange)));
+ // Flyby already fades its extinction over 8.4–11.9 km along the ray.
  if(start>=end)return;
+ // Keep the shaft integral even when the entire shell is local.
+ if(fly17)start=min(end,max(start,8.4*${localWeight}));
  float mid=mix(start,end,mix(.56,.23,closeRange));
  float fade=1.-smoothstep(55.,205.,mid);
  // Fade through the shared orbital columns across the chart change.
@@ -292,6 +299,7 @@ export function puffPass(uniforms, shore) {
   const clipWeather = (uniforms.clipWeather = {value: false});
   const unified22 = (uniforms.unified22 = {value: false});
   const nearField = (uniforms.nearField = {value: false});
+  const bridge = flybyBridge(uniforms, shore, vertexShader);
   const steady = {value: false},
     detailed = {value: false};
   const useGrid22 = {value: false};
@@ -350,7 +358,7 @@ export function puffPass(uniforms, shore) {
     depthTest: false,
     depthWrite: false,
   });
-  const columns = sunColumns(material.uniforms, camera);
+  const columns = sunColumns(material.uniforms, camera, shore.flyby?.shader);
   const renderCell = (uniforms.renderCell = {value: false});
   const projected = (uniforms.projected = {value: false});
   const castShadows = (uniforms.castShadows = {value: true});
@@ -365,11 +373,18 @@ export function puffPass(uniforms, shore) {
   return {
     draw(renderer, s, w, h, level, world, worldCamera) {
       const choice = document.getElementById('cloud22')?.value;
+      const request = choice === 'hybrid';
       const unified = (unified22.value =
-        (choice === 'unified' || choice === 'near' || choice === 'steady' || choice === 'detail') &&
+        (choice === 'unified' ||
+          choice === 'near' ||
+          choice === 'steady' ||
+          choice === 'detail' ||
+          request) &&
         !uniforms.stormOn.value &&
         !shore.field.cell);
-      detailed.value = unified && choice === 'detail';
+      const supported = request && shore.flyby && renderer.extensions?.has('EXT_color_buffer_float');
+      const hybrid = Boolean(unified && supported && s.km < localLimit);
+      detailed.value = unified && (choice === 'detail' || request);
       steady.value = detailed.value || (unified && choice === 'steady');
       const near = (nearField.value = steady.value || (unified && choice === 'near'));
       s.cloudPass = null;
@@ -385,6 +400,8 @@ export function puffPass(uniforms, shore) {
         s.km > 205 ||
         !document.getElementById('puffs').checked
       ) {
+        bridge.prepare(s, false);
+        bridge.dispose();
         pose = '';
         viewKey = '';
         const status = document.getElementById('cost22');
@@ -392,6 +409,8 @@ export function puffPass(uniforms, shore) {
         if (status && status.textContent !== text) status.textContent = text;
         return;
       }
+      bridge.prepare(s, hybrid, localShare[level]);
+      if (!hybrid) bridge.dispose();
       renderCell.value = Boolean(shore.field.cell);
       const beams = document.getElementById('beams').checked;
       const active = useShafts(
@@ -413,7 +432,7 @@ export function puffPass(uniforms, shore) {
       if (lab) lab.disabled = !unified || near;
       const clipping = Boolean(
         world &&
-        (uniforms.homeCover.value >= 0 || uniforms.valleyMode?.value > 0) &&
+        (hybrid || uniforms.homeCover.value >= 0 || uniforms.valleyMode?.value > 0) &&
         !uniforms.stormOn.value &&
         !renderCell.value &&
         s.km < 32 &&
@@ -422,26 +441,43 @@ export function puffPass(uniforms, shore) {
       const depth = unified && clipping && lab?.checked;
       const half = near && renderer.extensions?.has('EXT_color_buffer_float');
       configure(near ? (half ? 'fp16' : 'packed') : depth ? 'lab' : 'standard');
-      const scale = detailed.value
-        ? detailShare[level]
+      const scale = hybrid
+        ? localShare[level]
+        : detailed.value
+          ? detailShare[level]
+          : near
+            ? nearShare[level]
+            : [0.59, 0.62, 0.65, 0.69, 0.74, 0.79, 0.87][level];
+      marchCount.value = hybrid
+        ? [22, 24, 26, 28, 30, 34, 38][level]
         : near
-          ? nearShare[level]
-          : [0.59, 0.62, 0.65, 0.69, 0.74, 0.79, 0.87][level];
-      marchCount.value = near
-        ? nearSteps[level]
-        : unified
-          ? steps22[level]
-          : [25, 26, 28, 30, 32, 36, 41][level];
-      buffer.setSize(Math.ceil(w * scale), Math.ceil(h * scale));
+          ? nearSteps[level]
+          : unified
+            ? steps22[level]
+            : [25, 26, 28, 30, 32, 36, 41][level];
+      const round = hybrid ? Math.round : Math.ceil;
+      buffer.setSize(Math.max(1, round(w * scale)), Math.max(1, round(h * scale)));
       if (clipping) {
         surfaceDepth.value = occlusion.draw(renderer, world, worldCamera, buffer.width, buffer.height);
         clipWeather.value = true;
       }
       s.cloudPass = {
-        model: detailed.value ? 'E23.2' : steady.value ? 'E23.1' : near ? 'E23' : unified ? 'E22' : 'E21.2',
+        model: hybrid
+          ? 'E24'
+          : detailed.value
+            ? 'E23.2'
+            : steady.value
+              ? 'E23.1'
+              : near
+                ? 'E23'
+                : unified
+                  ? 'E22'
+                  : 'E21.2',
         width: buffer.width,
         height: buffer.height,
         steps: marchCount.value,
+        localSteps: hybrid ? shore.volume.budget.tier.steps : 0,
+        localCover: hybrid ? uniforms.amount.value : 0,
         separateDepth: !!extra,
         pipeline,
         level,
@@ -450,7 +486,12 @@ export function puffPass(uniforms, shore) {
       const status = document.getElementById('cost22');
       const label = uniforms.stormOn.value
         ? 'Dedicated storm'
-        : buffer.width +
+        : (hybrid
+            ? 'Flyby 17 · ' + s.cloudPass.localSteps + ' + Earth · '
+            : request && !supported
+              ? 'E23.2 fallback · '
+              : '') +
+          buffer.width +
           ' × ' +
           buffer.height +
           ' · ' +
@@ -469,6 +510,7 @@ export function puffPass(uniforms, shore) {
         pipeline,
         steady.value,
         detailed.value,
+        hybrid,
         s.plane?.shifts,
         s.plane?.cabin,
         s.surveyStats?.traversal?.engine,
@@ -545,6 +587,9 @@ export function puffPass(uniforms, shore) {
         renderer.setRenderTarget(extra ? extra.begin(buffer.width, buffer.height) : buffer);
         renderer.render(scene, camera);
         extra?.finish(renderer, camera, buffer, prior);
+        uniforms.puffImage.value = hybrid
+          ? bridge.draw(renderer, clipping ? surfaceDepth.value : null, buffer, frames > 0)
+          : buffer.texture;
       } finally {
         renderer.setRenderTarget(target);
       }
@@ -556,7 +601,6 @@ export function puffPass(uniforms, shore) {
         oldLens.value.copy(uniforms.lens.value);
         s.cloudHistory = historyWeight.value;
       }
-      uniforms.puffImage.value = buffer.texture;
       [prior, buffer] = [buffer, prior];
       size.value.set(w, h);
     },
@@ -568,6 +612,7 @@ export function puffPass(uniforms, shore) {
       prior.dispose();
       extra?.dispose();
       columns.dispose();
+      bridge.dispose();
       occlusion.dispose();
       material.dispose();
       quad.geometry.dispose();
@@ -575,6 +620,7 @@ export function puffPass(uniforms, shore) {
     dispose() {
       extra?.dispose();
       columns.dispose();
+      bridge.dispose();
       occlusion.dispose();
       material.dispose();
       quad.geometry.dispose();

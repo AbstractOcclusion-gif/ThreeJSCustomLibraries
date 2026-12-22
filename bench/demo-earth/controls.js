@@ -7,6 +7,7 @@ import {descentPhase} from './weather/profile.js';
 import {
   vistas,
   cloudCrossing,
+  flybyPass,
   cloudRun,
   orbitToBank,
   alongShadows,
@@ -83,10 +84,11 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(),
   );
   let home;
-  function manual() {
+  function manual(keepPass = false) {
     home?.cancel();
     guide.cancel();
     tour.stop();
+    if (keepPass !== true) state.flybyPass = false;
     state.roll = 0;
     transfer = false;
     document.body.classList.remove('guiding');
@@ -272,6 +274,15 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     tour.start((s, t) => cloudCrossing(s, seconds + t), 36 - seconds);
     $('freeze22').checked = seconds > 0;
   }
+  function nativePass(seconds) {
+    $('replay22').click();
+    hold(epoch + (vistas.sunEdge[5] - 9) * HOUR);
+    state.replayOffset = seconds;
+    tour.start((s, t) => flybyPass(s, seconds + t), 36 - seconds);
+    $('freeze22').checked = seconds > 0;
+  }
+  press('native24', () => nativePass(0));
+  press('rim24', () => nativePass(6));
   press('cross23', () => crossing(0));
   press('edge23', () => crossing(5));
   press('core23', () => crossing(18));
@@ -465,7 +476,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
       return;
     }
     if (state.plane) state.plane.drag = true;
-    else manual();
+    else manual(true);
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
   });
@@ -649,7 +660,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
     $('stats').textContent =
-      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E23.2') +
+      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E24') +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =
