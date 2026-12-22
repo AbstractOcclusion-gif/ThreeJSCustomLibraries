@@ -16,8 +16,10 @@ import {
 } from 'three';
 import {createCloudFlight} from '../../../src/weather/three/cloud-flight.js';
 import {updateFlightLight} from '../../demo-flyby/clock.js';
+import {eastAt, northAt} from '../navigation.js';
 import {flybyFrame, localCut} from './flyby-field.js';
 import {convergence} from './near-flight.js';
+import {chartPoint, chartVector} from './formations.js';
 
 // Native Flyby reads hardware perspective depth. Convert the Earth occluder's
 // log radial km on the GPU. A 1 km projection near plane preserves precision
@@ -89,12 +91,16 @@ export function flybyBridge(u, shore, vertexShader) {
     elapsed: uniform(0),
     cut: uniform(-5.41),
     amount: uniform(0.4),
+    chart17: uniform(new Vector2()),
+    chartEast17: uniform(new Vector2()),
+    chartSouth17: uniform(new Vector2()),
   };
   Object.assign(u, common);
   const camera = new PerspectiveCamera(50, 1, 1000, 24000);
   const a = new Vector3(),
     b = new Vector3(),
-    c = new Vector3();
+    c = new Vector3(),
+    moved = new Vector2();
   const volume = {
     fragmentShader: native?.shader,
     maxDistance: shore.volume.maxDistance,
@@ -105,6 +111,9 @@ export function flybyBridge(u, shore, vertexShader) {
     uniforms: {
       ...native?.uniforms,
       ...common,
+      weatherCube: u.weatherCube,
+      formation: u.formation,
+      formationFrame: u.formationFrame,
       flightLight: uniform(new Vector4()),
       dusk: uniform(0),
       flash: uniform(0),
@@ -167,6 +176,11 @@ export function flybyBridge(u, shore, vertexShader) {
       volume.budget.tier.steps = shore.volume.budget.tier.steps;
       const wind = shore.atlas.vector(s.up, 1);
       if (frame.move(s.up, time, wind, s.cloudReplay)) volume.revision++;
+      // variation.js places the distant columns with the same product.
+      a.copy(eastAt(s.up)).multiplyScalar(wind[0]).addScaledVector(northAt(s.up), wind[1]);
+      chartPoint(s.up, common.chart17.value).addScaledVector(chartVector(s.up, a, moved), -time * 0.001);
+      chartVector(s.up, frame.east, common.chartEast17.value);
+      chartVector(s.up, frame.south, common.chartSouth17.value);
       const cover = u.homeCover.value;
       const amount = s.flybyPass
         ? 0.4

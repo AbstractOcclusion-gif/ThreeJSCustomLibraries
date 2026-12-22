@@ -6,6 +6,7 @@ import {extendCell} from '../storm/cloud-shader.js';
 import {bindSurfaceLight} from './surface-light.js';
 import * as T from 'three';
 import {makeJune} from '../weather/june.js';
+import {organise} from '../weather/formations.js';
 import {extendFlight} from '../weather/decks.js';
 import {currentDrift} from '../weather/surface.js';
 import {loadCumulus} from '../../../src/weather/three/cumulus.js';
@@ -100,7 +101,7 @@ export async function makeShore(renderer, budget, signal) {
   // Snapshot Flyby after its own weather and fog hooks, before Earth's
   // coastal extensions. Textures are borrowed and stay owned by shore.
   const flyby = {
-    shader: volume.fragmentShader,
+    shader: organise(volume.fragmentShader),
     uniforms: {...volume.uniforms},
     map: view.sky.cloudUniforms.tCloudWeather,
   };

@@ -8,6 +8,8 @@ import {
   vistas,
   cloudCrossing,
   flybyPass,
+  visitOpening,
+  VISIT,
   cloudRun,
   orbitToBank,
   alongShadows,
@@ -89,6 +91,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     guide.cancel();
     tour.stop();
     if (keepPass !== true) state.flybyPass = false;
+    state.formationCover = null;
     state.roll = 0;
     transfer = false;
     document.body.classList.remove('guiding');
@@ -281,6 +284,24 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     tour.start((s, t) => flybyPass(s, seconds + t), 36 - seconds);
     $('freeze22').checked = seconds > 0;
   }
+  $('formation').onchange = () => state.formations.choose($('formation').value, state.up);
+  function visit(seconds) {
+    $('replay22').click();
+    hold(epoch + (vistas.puffTop[5] - 9) * HOUR);
+    positionView(state, vistas.puffTop);
+    const {formations} = state;
+    formations.choose($('formation').value, state.up);
+    const opening = formations.opening(state.up);
+    const path = visitOpening(opening, formations.wind(opening));
+    state.formationCover = VISIT.cover;
+    state.replayOffset = seconds;
+    tour.start((s, t) => path(s, seconds + t), VISIT.seconds - seconds);
+    $('freeze22').checked = seconds > 0;
+  }
+  press('visit26', () => visit(0));
+  press('above26', () => visit(9));
+  press('inside26', () => visit(34));
+  press('back26', () => visit(58));
   press('native24', () => nativePass(0));
   press('rim24', () => nativePass(6));
   press('cross23', () => crossing(0));
@@ -660,7 +681,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
     $('stats').textContent =
-      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E24') +
+      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E26') +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =

@@ -21,7 +21,7 @@ import './weather/overlay.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E24 could not start. ' + error.message;
+  loading.textContent = 'E26 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -44,6 +44,7 @@ async function start() {
   const aircraft = aircraftView(renderer, signal),
     ui = controls(canvas, state, budget, signal, view.survey, aircraft),
     audio = windAudio(signal);
+  state.formations = view.atlas.formations;
   const flow = instruments(view.atlas, signal);
   const record = recorder(signal);
   const lab = comparison(state, ui, view.terrain, budget, signal);

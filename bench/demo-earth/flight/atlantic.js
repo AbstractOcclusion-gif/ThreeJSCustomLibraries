@@ -1,5 +1,5 @@
 import {MathUtils} from 'three';
-import {RADIUS, direction, eastAt} from '../navigation.js';
+import {RADIUS, direction, eastAt, northAt} from '../navigation.js';
 
 export const vistas = {
   shoreLight: [48.38, -4.59, 14, 26, 131, 10.6],
@@ -128,5 +128,30 @@ export function cloudRun(s) {
       path(s, t);
       if (t >= duration) this.stop();
     },
+  };
+}
+
+// Pick an opening from space, descend into it, turn back and find it again.
+// The clouds move with the wind, so the target moves by the same amount.
+export const VISIT = {seconds: 64, descent: 28, turnFrom: 42, turnTo: 52, from: 60, to: 1.75, speed: 0.16, cover: 0.55};
+export function visitOpening(up, [east, north]) {
+  const speed = Math.hypot(east, north);
+  return (s, seconds) => {
+    s.up.copy(up);
+    s.north.copy(eastAt(up)).multiplyScalar(east).addScaledVector(northAt(up), north);
+    if (speed < 0.01) s.north.copy(northAt(up));
+    s.north.normalize();
+    s.east.crossVectors(s.north, s.up).normalize();
+    const f = MathUtils.smootherstep(seconds, 0, VISIT.descent),
+      turn = MathUtils.smootherstep(seconds, VISIT.turnFrom, VISIT.turnTo);
+    // Out along the wind, then back through the same air.
+    const out = Math.max(0, Math.min(seconds, VISIT.turnFrom) - VISIT.descent),
+      back = Math.max(0, seconds - VISIT.turnTo);
+    s.move(0, (seconds * speed * 0.001 + VISIT.speed * (out - back)) / RADIUS);
+    s.km = VISIT.from * Math.pow(VISIT.to / VISIT.from, f);
+    s.tilt = MathUtils.degToRad(88 * MathUtils.smootherstep(seconds, 0.45 * VISIT.descent, VISIT.descent + 2));
+    s.roll = 0.35 * Math.sin(Math.PI * turn);
+    s.east.applyAxisAngle(s.up, Math.PI * turn);
+    s.north.crossVectors(s.up, s.east).normalize();
   };
 }

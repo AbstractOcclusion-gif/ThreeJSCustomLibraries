@@ -1,5 +1,6 @@
 import {MathUtils, Vector2, Vector3} from 'three';
 import {direction, eastAt, RADIUS} from '../navigation.js';
+import {localFormationGLSL} from './formations.js';
 
 // Measured isosurfaces from Flyby 17 weather-panel.js. The UI module
 // owns this calibration privately and is deliberately left unchanged.
@@ -95,6 +96,7 @@ uniform vec2 eye17,uCloudOffset;
 uniform float cut,amount,elapsed,uCloudBottom,uCloudThickness,uCloudDetail,uCloudMapScale;
 uniform sampler2D tCloudWeather;
 const float span=8960.;
+${localFormationGLSL}
 ${block('vec4 lookup(vec3 p)', 'float dither(')}
 float flyMass(vec3 offset,float altitude,float at){
  vec3 p=vec3(eye17.x+1000.*dot(offset,axis17)-uCloudOffset.x,altitude,eye17.y+1000.*dot(offset,south17)-uCloudOffset.y);

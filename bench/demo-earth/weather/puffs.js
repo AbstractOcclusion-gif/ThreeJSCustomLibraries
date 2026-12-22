@@ -509,6 +509,7 @@ export function puffPass(uniforms, shore) {
       const revision = [
         unified,
         s.cloudReplay,
+        ...(uniforms.formation?.value ?? []),
         pipeline,
         steady.value,
         detailed.value,

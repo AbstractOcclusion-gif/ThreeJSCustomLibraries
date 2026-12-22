@@ -1,4 +1,5 @@
 import {BANK_LAYER, makeBanks} from './banks.js';
+import {FORMATION_LAYER, createFormations, makeFormations} from './formations.js';
 import {DataArrayTexture, RepeatWrapping, LinearFilter, Vector3, Vector4} from 'three';
 import {loadPacked} from '../../demo-flyby/coast.js';
 import coast from '../maps/coast.json' with {type: 'json'};
@@ -72,13 +73,15 @@ export async function makeJune() {
     global.byteLength !== 2 * 86 * 180 * 2
   )
     throw Error('June payload dimensions');
-  const data = new Uint8Array((BANK_LAYER + 1) * SLAB),
+  const data = new Uint8Array((FORMATION_LAYER + 1) * SLAB),
     gulf = new Int16Array(bay),
     ocean = new Int16Array(global);
   data.set(new Uint8Array(raw));
   data.set(makeBanks(N), BANK_LAYER * SLAB);
-  const texture = new DataArrayTexture(data, N, N, BANK_LAYER + 1);
-  // The final two slices are periodic. Measured faces stay inside their edge texel centres.
+  const patterns = makeFormations(N);
+  data.set(patterns, FORMATION_LAYER * SLAB);
+  const texture = new DataArrayTexture(data, N, N, FORMATION_LAYER + 1);
+  // The final three slices are periodic. Measured faces stay inside their edge texel centres.
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.minFilter = texture.magFilter = LinearFilter;
   texture.needsUpdate = true;
@@ -112,6 +115,8 @@ export async function makeJune() {
     ][level];
     return [(read(p, group, ch) - 128) / scale, (read(p, group, ch + 1) - 128) / scale];
   }
+  const formations = createFormations(patterns, N, (up) => vector(up, 1));
+  Object.assign(uniforms, formations.uniforms);
   const atBay = {};
   function update(utc, dt, s, clouds, testing) {
     hour = (((utc % 86400000) + 86400000) % 86400000) / 3600000;
@@ -147,6 +152,7 @@ export async function makeJune() {
   return {
     uniforms,
     atBay,
+    formations,
     update,
     vector,
     pressure: (p) => 900 + read(p, 3, 0) / 1.5,

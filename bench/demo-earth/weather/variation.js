@@ -1,10 +1,12 @@
 import {mosaicGLSL} from './mosaic.js';
+import {formationGLSL} from './formations.js';
 // Both passes use the same planet-fixed coordinates in kilometres. A
 // filtered pair of bank fields varies density and tower height.
 // Shear before rotating so a shift of one tile along either texture axis
 // changes both displacement phases. The shears alone preserve area.
 export const weatherVariation = `
 ${mosaicGLSL}
+${formationGLSL}
 uniform bool grouped;
 uniform float clockSeconds;
 vec2 plane(vec3 n,float pole){
@@ -18,6 +20,7 @@ vec2 windAt(vec3 n,vec2 velocity,float pole){
  return scale*(v.xy-n.xy*(.5*scale*v.z*pole));
 }
 const float cellSpan=19.7;
+const float BANK_MEAN=.5;
 const mat2 cellRotation=mat2(.8,.6,-.6,.8);
 vec4 regionalCells(vec2 p){
  vec4 gust=textureLod(weatherCube,vec3(p/713.,72.),0.)-.5;
@@ -32,6 +35,12 @@ vec4 regionalCells(vec2 p){
  vec2 group=mix(banks.rg,banks.ba,smoothstep(-.18,.18,gust.x-.32*gust.y));
  float mass=dot(group,vec2(.52,.63))+.25*gust.z;
  float crown=dot(group,vec2(.35,.68))+.32*gust.w;
+ if(formation!=vec4(0.)){
+   // Regional banks still vary the amount a little inside the pattern.
+   vec2 form=formationAt(p);
+   mass=mix(BANK_MEAN,mass,.3)+form.x/.93;
+   crown=1.-(form.y-1.)/.87;
+ }
  return vec4(uv,mass,crown);
 }
 float cellCut(float cover,vec4 cells){

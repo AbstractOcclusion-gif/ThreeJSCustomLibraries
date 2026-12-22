@@ -226,7 +226,7 @@ export async function makeView(renderer, shore) {
       u.valleyTime.value = seconds;
       u.homeCover.value = mode > 0
         ? [0, 0.56, 0.26, 0.88, 0.62 + 0.34 * T.MathUtils.smoothstep(seconds, 2, 45)][mode]
-        : -1;
+        : (state.formationCover ?? -1);
       u.cloudAmount.value = clouds && !testing && shore.atlas.atBay.layers.lengthSq() ? 1 : 0;
       u.samples.value = [4, 5, 6, 8, 9, 10, 12][level];
       const {width, height} = renderer.getRenderTarget() ?? renderer.domElement;
