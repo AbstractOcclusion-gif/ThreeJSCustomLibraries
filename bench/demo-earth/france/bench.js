@@ -54,7 +54,8 @@ export function measure(f, state, seconds, trace) {
       mb = (s.bytes - bytes) / 1e6,
       distance = (f.distance - km) / 1000;
     f.result = {
-      version: 21,
+      version: 22,
+      cloudPass: state.cloudPass,
       extendedTerrain: !!f.options.horizon && !f.options.saver,
       outerTiles: s.outer || 0,
       terrainClouds: document.getElementById('depth21').checked,
@@ -63,7 +64,7 @@ export function measure(f, state, seconds, trace) {
       imageryPct: imagery / (10 * elapsed),
       detailPct: detail / (10 * elapsed),
       targetKmh: f.aim * 3.6,
-      release: 'E21.2',
+      release: 'E22',
       elapsed,
       browser: navigator.userAgent,
       engines: [...engines],
@@ -115,5 +116,5 @@ export function measure(f, state, seconds, trace) {
 }
 export function report(f) {
   if (!f?.result) throw Error('Finish a timed flight test first');
-  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E21.2-results.json');
+  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E22-results.json');
 }

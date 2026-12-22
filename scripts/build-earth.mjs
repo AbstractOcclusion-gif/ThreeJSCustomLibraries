@@ -94,6 +94,14 @@ const result = await build({
   ],
 });
 const output = (ext) => result.outputFiles.find((file) => file.path.endsWith(ext)).text;
+// esbuild resolves independent modules concurrently. Canonicalize media
+// order after bundling so a clean recovery reproduces the same HTML bytes.
+const order = [...paths.keys()].sort().map((name) => paths.get(name));
+const stableIndex = new Map(order.map((index, i) => [index, i]));
+const code = output('.js').replace(/__earthMedia\[(\d+)\]/g, (_, key) => {
+  if (!stableIndex.has(+key)) throw Error('Unknown Earth asset ' + key);
+  return '__earthMedia[' + stableIndex.get(+key) + ']';
+});
 const credits =
   [
     'LICENSE',
@@ -140,14 +148,14 @@ const html = read(bench + '/index.html')
       credits +
       '\n*/\n' +
       'const __earthMedia=' +
-      JSON.stringify(assets) +
+      JSON.stringify(order.map((index) => assets[index])) +
       ';\n' +
-      output('.js').replaceAll('</script', '<\\/script') +
+      code.replaceAll('</script', '<\\/script') +
       '</script>',
   );
 if (html.includes('src="./main.js"') || !html.includes('base64,')) throw Error('Offline build failed');
 mkdirSync('dist', {recursive: true});
-writeFileSync(allInOne ? 'dist/Earth-to-Space-E21.2-Flight.html' : 'dist/Earth-to-Space-E21.2.html', html);
+writeFileSync(allInOne ? 'dist/Earth-to-Space-E22-Flight.html' : 'dist/Earth-to-Space-E22.html', html);
 // Optional tablet edition. Pico comes from the recovery archive.
 const valley = {'Lacabarede.earthpack': readSurvey('Lacabarede')};
 writeFileSync('dist/E14-Lacabarede.zip', zipSync(valley, {level: 0, mtime: new Date(2026, 11, 21)}));
@@ -167,8 +175,8 @@ if (process.argv[2] === '--tablet') {
   });
   const tablet = html
     .replace('</body>', () => tags.join('') + '</body>')
-    .replaceAll('E21.2 · FRANCE → CATALONIA', 'E21.2 · ALL REGIONS')
-    .replace('Earth to Space · E21.2</title>', 'Earth to Space · E21.2 Tablet</title>');
-  writeFileSync('dist/Earth-to-Space-E21.2-Tablet.html', tablet);
+    .replaceAll('E22 · FRANCE → CATALONIA', 'E22 · ALL REGIONS')
+    .replace('Earth to Space · E22</title>', 'Earth to Space · E22 Tablet</title>');
+  writeFileSync('dist/Earth-to-Space-E22-Tablet.html', tablet);
   writeFileSync('dist/E14-Regions.zip', zipSync(files, {level: 0, mtime: new Date(2026, 11, 21)}));
 }

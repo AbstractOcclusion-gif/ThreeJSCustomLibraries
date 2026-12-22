@@ -42,8 +42,18 @@ export function alongClouds(s, time) {
   s.roll = 0.12 * Math.sin(f * Math.PI * 2);
 }
 
-// Approach the gap along the morning bearing. The lowest point passes
-// through the same coordinates as the fixed Morning shafts view.
+// Begin above the archived Atlantic bank. Follow the same bearing into
+// its lit edge, then bank over the top. Absolute time makes replay exact.
+export function orbitToBank(s, seconds) {
+  const approach = MathUtils.smoothstep(seconds, 0, 38);
+  const exit = MathUtils.smoothstep(seconds, 43, 60);
+  positionView(s, vistas.morningLight);
+  s.km *= Math.exp(Math.log(670 / s.km) * (1 - approach) + Math.log(3.2) * exit);
+  s.move(0, ((seconds - 38) * 0.26) / RADIUS);
+  s.tilt *= MathUtils.smoothstep(seconds, 9, 39) * (1 - 0.37 * exit);
+  s.roll = 0.29 * Math.sin(Math.PI * exit);
+}
+
 export function alongSun(s, time) {
   const f = MathUtils.clamp(time / DURATION, 0, 1);
   const low = 0.57;

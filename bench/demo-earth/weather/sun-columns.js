@@ -1,3 +1,4 @@
+import {detail22} from './volume.js';
 import {lightBasis, visibilityGLSL} from './transmission.js';
 import {Mesh, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget} from 'three';
 import {RADIUS} from '../navigation.js';
@@ -14,7 +15,7 @@ export function useShafts(enabled, km, cosine, latitudeZ, storm) {
 const fragmentShader = `
 varying vec2 vUv;
 uniform float homeCover;
-uniform highp sampler3D tower;
+uniform highp sampler3D tower,eddy;
 uniform highp sampler2DArray weatherCube;
 uniform vec3 sun,vertical,site;
 uniform vec4 weatherTime,nearCover;
@@ -23,6 +24,7 @@ ${lightBasis}
 ${cubeSampling}
 ${profileGLSL}
 ${weatherVariation}
+${detail22}
 void main(){
  vec3 east,north;vec2 slope;
  lightFrame(east,north,slope);
@@ -34,7 +36,7 @@ void main(){
  float cover=mix(blendCloud(n,speed).x,nearCover.x,1.-smoothstep(18.,52.,length(n-site)*radius));
  if(homeCover>=0.)cover=homeCover;
  gl_FragColor=vec4(1.);
- if(cover<.015)return;
+ if(!unified22&&cover<.015)return;
  vec2 centre=plane(n,pole)-windAt(n,speed,pole)*clockSeconds*.001;
  vec2 shift=windAt(n,slope,pole);
  vec4 path=vec4(0.);
@@ -43,15 +45,28 @@ void main(){
  for(int i=0;i<8;i++){
    float h=1.-(float(i)+.5)/8.;
    float z=mix(lowBand.x,lowBand.y,h);
-   vec4 cell=regionalCells(centre+shift*(z-referenceKm));
+   vec4 cell;
+   if(unified22){
+     vec2 q=p+slope*(z-referenceKm);
+     vec3 axis=normalize(vertical*radius+east*q.x+north*q.y);
+     vec2 localFlow=flow22(axis);
+     cell=field22(axis,localFlow);
+     if(homeCover<0.)cover=mix(blendCloud(axis,localFlow).x,nearCover.x,1.-smoothstep(18.,52.,length(axis-site)*radius));
+   }else cell=regionalCells(centre+shift*(z-referenceKm));
    float level=h*crownScale(cell);
    if(level<1.){
-     float density=textureLod(tower,vec3(cell.xy+.5,level),0.).r-cellCut(cover,cell);
-     opacity+=smoothstep(-.044,.10,density)*(1.-smoothstep(.88,1.,level));
+     if(unified22){
+       vec3 pos=vec3(cell.xy+.5,level);
+       vec4 source=textureLod(tower,pos,0.),detail;
+       opacity+=mass22(pos,level,cellCut(cover,cell),0.,source,detail)*smoothstep(.02,.23,cover);
+     }else{
+       float density=textureLod(tower,vec3(cell.xy+.5,level),0.).r-cellCut(cover,cell);
+       opacity+=smoothstep(-.044,.10,density)*(1.-smoothstep(.88,1.,level));
+     }
    }
    if((i%2)==1)path=vec4(opacity,path.xyz);
  }
- gl_FragColor=mix(vec4(1.),exp(-path*dz*2.7/max(.18,dot(sun,vertical))),smoothstep(.02,.23,cover));
+ gl_FragColor=mix(vec4(1.),exp(-path*dz*2.7/max(.18,dot(sun,vertical))),unified22?1.:smoothstep(.02,.23,cover));
 }`;
 
 export const shaftGLSL = `
@@ -112,6 +127,7 @@ export function sunColumns(uniforms, camera) {
       const size = resolution[level];
       const key = [
         size,
+        uniforms.unified22.value,
         ...uniforms.vertical.value,
         ...uniforms.sun.value.toArray().map((x) => Math.round(x * 1800)),
         uniforms.grouped.value,

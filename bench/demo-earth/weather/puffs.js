@@ -1,3 +1,5 @@
+import {detail22, march22, steps22} from './volume.js';
+import {metadata22, project22, depthHistory} from './depth-history.js';
 import {densityGLSL} from './mass.js';
 import {cellShader, planetaryCell} from '../storm/cloud-shader.js';
 import {sunColumns, shaftGLSL, useShafts, lightSteps} from './sun-columns.js';
@@ -45,6 +47,9 @@ ${weatherGLSL}
 ${profileGLSL}
 ${weatherVariation}
 ${densityGLSL}
+${detail22}
+${metadata22}
+uniform bool useGrid22;
 ${shaftGLSL}
 ${cellShader}
 float hash(vec2 p){
@@ -54,6 +59,9 @@ float hash(vec2 p){
 }
 void main(){
  gl_FragColor=vec4(0.);
+ #ifdef DISTANCE22
+ meta22=vec4(0.);
+ #endif
  vec3 ray=normalize(forward+right*(2.*vUv.x-1.)*lens.x+topDir*(2.*vUv.y-1.)*lens.y);
  float r=radius+heightKm;
  float mu=dot(vertical,ray);
@@ -82,12 +90,21 @@ void main(){
  // At grazing angles a full shell chord is hundreds of km. Reserve the
  // fine samples for the first visible cells and limit their reach in haze.
  float closeRange=1.-smoothstep(6.5,17.,heightKm);
- end=min(min(end,ground),start+mix(230.,26.,closeRange));
+ float reach22=mix(38.,210.,smoothstep(3.,48.,start));
+ float fadeExit22=step(start+reach22,min(end,ground));
+ end=min(min(end,ground),start+(unified22?reach22:mix(230.,26.,closeRange)));
  if(start>=end)return;
  float mid=mix(start,end,mix(.56,.23,closeRange));
  float fade=1.-smoothstep(55.,205.,mid);
  // Fade through the shared orbital columns across the chart change.
  fade*=smoothstep(0.,.004,abs(vertical.z));
+ if(unified22){
+   mid=mix(start,end,.36);
+   float refHeight=min(heightKm,1.7);
+   float delta22=(heightKm-refHeight)*(2.*radius+heightKm+refHeight);
+   float rayKm=b<0.&&b*b>delta22?delta22/(-b+sqrt(b*b-delta22)):mid;
+   fade=1.-smoothstep(44.,200.,rayKm);
+ }
  if(fade<=0.)return;
  vec3 n=normalize(vertical*r+ray*mid);
  vec3 chart=cubeUV(n);
@@ -102,7 +119,7 @@ void main(){
    cover=.76;
  }
  if(!clipWeather&&(homeCover<0.||heightKm>=lowBand.y))gl_FragColor.a=fade;
- if(cover<.015||fade<.001)return;
+ if((!unified22&&cover<.015)||fade<.001)return;
  vec2 offset=windAt(n,speed,pole)*clockSeconds*.001;
  // The storm is already aligned with the local Flyby field.
  bool matchBay=stormOn>.5;
@@ -121,13 +138,16 @@ void main(){
  float spread=mix(.89,.46,smoothstep(.12,.50,abs(mu)));
  // Stable, low-amplitude interleaved noise for clipped flight rays.
  // The motion of the eye and wind already varies the sampled density.
- if(clipWeather)jitter=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+ if(clipWeather||unified22)jitter=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
  if(valleyDepth)spread*=.18;
  float trans=1.,light=0.,depth=0.;
  vec3 tangent=ray-mu*vertical;
  float toward=max(0.,dot(ray,sun));
  float scatter=.86+.25*pow(toward,6.);
  float rim=shaftsOn?.92*pow(toward,18.):0.;
+ if(unified22){
+ ${march22}
+ }else{
  for(int i=0;i<42;i++){
   if(i>=marchCount||trans<.025)break;
   float u=fract(jitter+.75487767*float(i));
@@ -181,7 +201,9 @@ void main(){
   light+=trans*alpha*shade;
   trans*=1.-alpha;
  }
- float opacity=(1.-trans)*smoothstep(.02,.23,cover);
+ }
+ float strength=unified22?1.:smoothstep(.02,.23,cover);
+ float opacity=(1.-trans)*strength;
  if(shaftsOn){
    float limit=min(ground,44.);
    if(trans<.999)limit=mix(limit,depth/(1.-trans),opacity);
@@ -190,14 +212,25 @@ void main(){
  if(valleyDepth){
    float km=depth/max(1.-trans,.00001);
    float a=opacity*fade;
-   vec4 now=vec4(light*smoothstep(.02,.23,cover)*fade,a,sunlight,clipWeather?surfaceCode(ground,heightKm):a*sqrt(km/64.));
+   // At high cruise weatherLight owns the blend with the orbital
+   // column. Foreground weight is zero above the transfer band.
+   if(unified22&&clipWeather){a=opacity;fade=1.;}
+   vec4 now=vec4(light*strength*fade,a,sunlight,clipWeather?surfaceCode(ground,heightKm):a*sqrt(km/64.));
+   #ifdef DISTANCE22
+   meta22.x=encode22(km);
+   #endif
    if(historyWeight>.0&&a>.012){
+     if(unified22){
+       n=normalize(vertical*r+ray*km);
+       speed=flow22(n);
+     }
      vec3 east=normalize(vec3(-n.y,n.x,0.));
      vec3 wind=(speed.x*east+speed.y*cross(n,east))*.001;
      vec3 previousRay=eyeDelta+ray*km-wind*windDelta;
      float z=dot(previousRay,oldForward);
      vec2 uv=.5+.5*vec2(dot(previousRay,oldRight),dot(previousRay,oldTop))/(max(.001,z)*oldLens);
      if(z>0.&&all(greaterThan(uv,vec2(.002)))&&all(lessThan(uv,vec2(.998)))){
+       ${project22}
        vec4 last;
        float accept;
        if(clipWeather){
@@ -212,12 +245,13 @@ void main(){
        }
        now.rgb=mix(now.rgb,last.rgb,accept*historyWeight);
        if(!clipWeather)now.a=now.g*sqrt(km/64.);
+       #endif
      }
    }
    gl_FragColor=now;
    return;
  }
- gl_FragColor=vec4(light*smoothstep(.02,.23,cover),opacity,sunlight,fade);
+ gl_FragColor=vec4(light*strength,opacity,sunlight,fade);
  if(historyWeight>0.)gl_FragColor=mix(gl_FragColor,texture2D(history,vUv),historyWeight);
 }
 `;
@@ -247,6 +281,9 @@ export function puffPass(uniforms, shore) {
   const occlusion = occlusionPass(),
     surfaceDepth = {value: null};
   const clipWeather = (uniforms.clipWeather = {value: false});
+  const unified22 = (uniforms.unified22 = {value: false});
+  const useGrid22 = {value: false};
+  let extra = null;
   const marchCount = {value: 24};
   const material = new ShaderMaterial({
     vertexShader,
@@ -254,6 +291,7 @@ export function puffPass(uniforms, shore) {
     uniforms: {
       ...uniforms,
       surfaceDepth,
+      useGrid22,
       history,
       historyWeight,
       sequence,
@@ -284,6 +322,11 @@ export function puffPass(uniforms, shore) {
   Object.assign(uniforms, {puffSize: size, puffImage: {value: buffer.texture}});
   return {
     draw(renderer, s, w, h, level, world, worldCamera) {
+      const unified = (unified22.value =
+        document.getElementById('cloud22')?.value === 'unified' &&
+        !uniforms.stormOn.value &&
+        !shore.field.cell);
+      s.cloudPass = null;
       clipWeather.value = false;
       size.value.set(0, 0);
       s.cloudHistory = 0;
@@ -298,12 +341,15 @@ export function puffPass(uniforms, shore) {
       ) {
         pose = '';
         viewKey = '';
+        const status = document.getElementById('cost22');
+        const text = s.km > 205 ? 'Orbital weather' : 'Cumulus off';
+        if (status && status.textContent !== text) status.textContent = text;
         return;
       }
       renderCell.value = Boolean(shore.field.cell);
       const beams = document.getElementById('beams').checked;
       const active = useShafts(
-        beams || castShadows.value,
+        beams || castShadows.value || unified,
         s.km,
         s.up.dot(uniforms.sun.value),
         s.up.z,
@@ -311,17 +357,18 @@ export function puffPass(uniforms, shore) {
       );
       shaftsOn.value = active && beams;
       projected.value = active;
+      useGrid22.value = active && unified;
       if (active) {
         airSteps.value = lightSteps[level];
         columns.draw(renderer, level);
         if (projected.value) uniforms.gulf.value = columns.texture;
       }
       const scale = [0.59, 0.62, 0.65, 0.69, 0.74, 0.79, 0.87][level];
-      marchCount.value = [25, 26, 28, 30, 32, 36, 41][level];
+      marchCount.value = unified ? steps22[level] : [25, 26, 28, 30, 32, 36, 41][level];
       buffer.setSize(Math.ceil(w * scale), Math.ceil(h * scale));
       if (
         world &&
-        uniforms.homeCover.value >= 0 &&
+        (uniforms.homeCover.value >= 0 || uniforms.valleyMode?.value > 0) &&
         !uniforms.stormOn.value &&
         !renderCell.value &&
         s.km < 32 &&
@@ -330,16 +377,57 @@ export function puffPass(uniforms, shore) {
         surfaceDepth.value = occlusion.draw(renderer, world, worldCamera, buffer.width, buffer.height);
         clipWeather.value = true;
       }
+      const lab = document.getElementById('depthHistory22');
+      if (lab && lab.disabled === unified) lab.disabled = !unified;
+      const depth = unified && clipWeather.value && lab?.checked;
+      if (!!extra !== !!depth) {
+        extra?.dispose();
+        extra = depth ? depthHistory(material.uniforms, vertexShader) : null;
+        material.defines = depth ? {DISTANCE22: 1} : {};
+        material.needsUpdate = true;
+      }
+      s.cloudPass = {
+        model: unified ? 'E22' : 'E21.2',
+        width: buffer.width,
+        height: buffer.height,
+        steps: marchCount.value,
+        separateDepth: !!depth,
+        level,
+        clock: uniforms.clockSeconds.value,
+      };
+      const status = document.getElementById('cost22');
+      const label = uniforms.stormOn.value
+        ? 'Dedicated storm'
+        : buffer.width + ' × ' + buffer.height + ' · ' + marchCount.value + ' steps max · L' + (level + 1);
+      if (status && status.textContent !== label) status.textContent = label;
       const valley =
         clipWeather.value ||
         (uniforms.homeCover?.value >= 0 && s.km < bands.lowBand[1] && !uniforms.stormOn.value);
+      const revision = [
+        unified,
+        s.cloudReplay,
+        !!depth,
+        s.plane?.shifts,
+        s.plane?.cabin,
+        s.surveyStats?.traversal?.engine,
+      ].join('/');
       const frameKey = valley
-        ? [w, h, level, clipWeather.value, s.homeWeather, uniforms.grouped.value, shaftsOn.value].join('/')
+        ? [
+            revision,
+            w,
+            h,
+            level,
+            clipWeather.value,
+            s.homeWeather,
+            uniforms.grouped.value,
+            shaftsOn.value,
+          ].join('/')
         : '';
       eye.copy(s.up).multiplyScalar(RADIUS + s.km);
       eyeDelta.value.subVectors(eye, previousEye);
       windDelta.value = uniforms.clockSeconds.value - previousDrift;
       const key = [
+        revision,
         w,
         h,
         level,
@@ -384,12 +472,16 @@ export function puffPass(uniforms, shore) {
       if (renderCell.value)
         historyWeight.value = Math.min(historyWeight.value, shore.field.cell.flash > 0.01 ? 0.08 : 0.4);
       // A moving valley camera already supplies subpixel variation. Avoid a new random phase every frame.
-      sequence.value = frames && !valley ? (sequence.value + 1) % 256 : 0;
+      sequence.value = frames && !valley && !unified ? (sequence.value + 1) % 256 : 0;
       history.value = prior.texture;
       const target = renderer.getRenderTarget();
-      renderer.setRenderTarget(buffer);
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(target);
+      try {
+        renderer.setRenderTarget(extra ? extra.begin(buffer.width, buffer.height) : buffer);
+        renderer.render(scene, camera);
+        extra?.finish(renderer, camera, buffer);
+      } finally {
+        renderer.setRenderTarget(target);
+      }
       if (valley) {
         previousEye.copy(eye);
         oldForward.value.copy(uniforms.forward.value);
@@ -408,12 +500,14 @@ export function puffPass(uniforms, shore) {
       frames = 0;
       buffer.dispose();
       prior.dispose();
+      extra?.dispose();
       columns.dispose();
       occlusion.dispose();
       material.dispose();
       quad.geometry.dispose();
     },
     dispose() {
+      extra?.dispose();
       columns.dispose();
       occlusion.dispose();
       material.dispose();

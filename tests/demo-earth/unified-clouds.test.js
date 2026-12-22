@@ -1,0 +1,133 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Scene, Vector2} from 'three';
+import {nav} from '../../bench/demo-earth/navigation.js';
+import {puffPass} from '../../bench/demo-earth/weather/puffs.js';
+import {orbitToBank} from '../../bench/demo-earth/flight/atlantic.js';
+import {steps22} from '../../bench/demo-earth/weather/volume.js';
+import {cloudMeter} from '../../bench/demo-earth/weather/meter.js';
+
+test('Orbit to bank is an absolute-time replay and enters the low shell', () => {
+  const a = nav(),
+    b = nav();
+  orbitToBank(a, 0);
+  assert.ok(a.km > 600);
+  for (let i = 1; i <= 38 * 30; i++) orbitToBank(a, i / 30);
+  orbitToBank(b, 38);
+  assert.deepEqual(a.up, b.up);
+  assert.deepEqual(a.east, b.east);
+  assert.equal(a.km, 2.04);
+  orbitToBank(a, 60);
+  assert.ok(a.km > 6);
+});
+
+function controls(t) {
+  const old = globalThis.document;
+  const nodes = {cloud22: {value: 'unified'}, depth21: {checked: true}, puffs: {checked: true}};
+  globalThis.document = {getElementById: (key) => (nodes[key] ??= {}), addEventListener() {}};
+  t.after(() => {
+    globalThis.document = old;
+  });
+  return nodes;
+}
+
+test('Switch on a frozen ray, reject incompatible frames and release optional MRT', (t) => {
+  const nodes = controls(t);
+  const s = nav();
+  Object.assign(s, {homeWeather: 1, weatherUTC: 0, km: 1.55, plane: {shifts: 0, cabin: false}});
+  const values = {
+    cloudAmount: 1,
+    decks: {x: 1},
+    grouped: true,
+    stormOn: 0,
+    clockSeconds: 15,
+    weatherTime: {w: 1},
+    gulf: {},
+    homeCover: 0.56,
+    vertical: s.up,
+    sun: s.up.clone(),
+    forward: s.north.clone(),
+    right: s.east.clone(),
+    topDir: s.up.clone(),
+    lens: new Vector2(0.8, 0.5),
+  };
+  const u = Object.fromEntries(Object.entries(values).map(([k, value]) => [k, {value}]));
+  const pass = puffPass(u, {field: {region: {}}, volume: {uniforms: {}}});
+  t.after(() => pass.dispose());
+  const world = new Scene();
+  const original = {};
+  let target = original,
+    extra = 0;
+  const renderer = {
+    getClearAlpha: () => 1,
+    getClearColor() {},
+    setClearColor() {},
+    getRenderTarget: () => target,
+    setRenderTarget(o) {
+      target = o;
+    },
+    render(scene) {
+      if (scene === world) return;
+      if (target.textures.length === 2) extra++;
+      if (scene.children[0].material.uniforms.marchCount)
+        assert.equal(scene.children[0].material.uniforms.sequence.value, 0);
+    },
+  };
+  const draw = (level = 0) => {
+    pass.draw(renderer, s, 432, 243, level, world);
+    assert.equal(target, original);
+    assert.equal(u.clockSeconds.value, 15);
+    return s.cloudHistory;
+  };
+  assert.deepEqual([draw(), draw()], [0, 0.5]);
+  assert.deepEqual([s.cloudPass.width, s.cloudPass.height, s.cloudPass.steps], [255, 144, 34]);
+  nodes.cloud22.value = 'legacy';
+  assert.equal(draw(), 0);
+  assert.equal(s.cloudPass.steps, 25);
+  nodes.cloud22.value = 'unified';
+  assert.equal(draw(), 0);
+  assert.equal(draw(), 0.5);
+  s.plane.shifts++;
+  assert.equal(draw(), 0);
+  s.plane.cabin = true;
+  assert.equal(draw(), 0);
+  s.homeWeather = 3;
+  assert.equal(draw(), 0);
+  assert.equal(extra, 0);
+  nodes.depthHistory22.checked = true;
+  assert.deepEqual([draw(), draw()], [0, 0.5]);
+  assert.equal(extra, 2);
+  assert.equal(draw(6), 0);
+  assert.equal(s.cloudPass.steps, steps22.at(-1));
+  assert.equal(extra, 3);
+  nodes.depthHistory22.checked = false;
+  assert.equal(draw(), 0);
+  assert.equal(extra, 3);
+  pass.resetContext();
+  assert.equal(draw(), 0);
+  nodes.puffs.checked = false;
+  draw();
+  assert.equal(s.cloudPass, null);
+  assert.equal(u.puffSize.value.x, 0);
+});
+
+test('Elapsed frame statistics and holds stay distinct without GPU timers', (t) => {
+  const nodes = controls(t),
+    state = {plane: {holds: 5}};
+  const meter = cloudMeter(
+    {getContext: () => ({getExtension: () => null})},
+    state,
+    new AbortController().signal,
+  );
+  nodes.measure22.onclick();
+  for (let i = 1; i <= 1801; i++) {
+    meter.begin();
+    meter.end();
+    if (i === 90) state.plane.holds += 2;
+    meter.tick((i * 1000) / 30, {mode: 'eco'});
+  }
+  assert.ok(Math.abs(state.cloudReport.medianFPS - 30) < 0.001);
+  assert.equal(state.cloudReport.holds, 2);
+  assert.equal(state.cloudReport.stalls, 0);
+  assert.equal(state.cloudReport.gpuMedian, null);
+});

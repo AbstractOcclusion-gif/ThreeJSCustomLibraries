@@ -592,7 +592,9 @@ details {
   background: #17565d;
   color: white;
 }
+#cloud22,
 #homeSky {
+  max-width: 59%;
   font: inherit;
   background: #14303d;
   color: white;

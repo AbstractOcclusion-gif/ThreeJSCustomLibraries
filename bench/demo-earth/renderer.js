@@ -114,6 +114,7 @@ export async function makeView(renderer, shore) {
   const stream = approach(renderer, {...uniforms});
   const puffs = puffPass(uniforms, shore);
   const gusts = flightProbe({...uniforms, tower: shore.volume.uniforms.tower, eddy: shore.volume.uniforms.eddy});
+  let probeKey = '';
   const continent = uniforms.continent;
 
   const {packMap, ...packUniforms} = shore.survey.uniforms;
@@ -181,6 +182,11 @@ export async function makeView(renderer, shore) {
       u.zoneLines.value = +(!testing && !!state.zones);
       u.localCover.value = shore.field.columns;
       u.grouped.value = document.getElementById('banks').checked;
+      if (state.restartClouds) {
+        u.clockSeconds.value = 0;
+        state.restartClouds = false;
+        state.cloudReplay = (state.cloudReplay || 0) + 1;
+      }
       u.clockSeconds.value +=
         dt *
         (document.getElementById('fastWind').checked
@@ -188,6 +194,10 @@ export async function makeView(renderer, shore) {
           : shore.survey.field?.core?.horizon || state.up.dot(valley) > 0.99998
             ? 5
             : 1);
+      if (Number.isFinite(state.testPhase)) {
+        u.clockSeconds.value = state.testPhase;
+        state.testPhase = null;
+      }
       u.stormOn.value = +shore.field.active;
       u.vertical.value = state.up;
       u.heightKm.value = state.km;
@@ -209,9 +219,9 @@ export async function makeView(renderer, shore) {
           ? state.homeWeather || 1
           : 0;
       const seconds = state.homeTime ?? 0;
-      u.valleyMode.value = mode;
+      u.valleyMode.value = Math.abs(mode);
       u.valleyTime.value = seconds;
-      u.homeCover.value = mode
+      u.homeCover.value = mode > 0
         ? [0, 0.56, 0.26, 0.88, 0.62 + 0.34 * T.MathUtils.smoothstep(seconds, 2, 45)][mode]
         : -1;
       u.cloudAmount.value = clouds && !testing && shore.atlas.atBay.layers.lengthSq() ? 1 : 0;
@@ -223,10 +233,18 @@ export async function makeView(renderer, shore) {
           inland.dispose();
           u.coreOn.value = 0;
           u.corePhoto.value = 0;
-        } else inland.update(state, frame, sky, width, height, level, testing, {mode, seconds});
+        } else inland.update(state, frame, sky, width, height, level, testing, {mode: Math.abs(mode), seconds});
         live(state, width, height, grid, dt);
-        puffs.draw(renderer, state, width, height, level, scene, terrain.camera);
+        state.cloudMeter?.begin();
+        try {
+          puffs.draw(renderer, state, width, height, level, scene, terrain.camera);
+        } finally {
+          state.cloudMeter?.end();
+        }
         stats.depthWeather = u.clipWeather.value;
+        const key = [mode, u.unified22.value, u.grouped.value].join('/');
+        if (key !== probeKey) gusts.reset();
+        probeKey = key;
         gusts.draw(renderer, state.plane, mode && u.puffSize.value.x && document.getElementById('gusts').checked);
         if (mode >= 3 && state.km < 1.6)
           stats.rain = mode === 3 ? 0.42 : T.MathUtils.smoothstep(seconds, 10, 38);

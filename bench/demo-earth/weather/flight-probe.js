@@ -1,3 +1,4 @@
+import {detail22} from './volume.js';
 import {
   Mesh,
   OrthographicCamera,
@@ -17,13 +18,15 @@ import {densityGLSL} from './mass.js';
 const fragmentShader = `
 uniform highp sampler3D tower,eddy;
 uniform highp sampler2DArray weatherCube;
-uniform vec4 weatherTime;
+uniform vec4 weatherTime,nearCover;
+uniform vec3 site;
 uniform vec3 centre,tip;
 uniform float homeCover;
 const float radius=${RADIUS}.;
 ${cubeSampling}
 ${profileGLSL}
 ${weatherVariation}
+${detail22}
 ${densityGLSL}
 void main(){
  vec3 p=centre+tip*(floor(gl_FragCoord.x)-1.);
@@ -31,13 +34,19 @@ void main(){
  float pole=n.z<0.?-1.:1.;
  vec3 chart=cubeUV(n);
  vec2 speed=.5*mix(flowAt(chart,weatherTime.x,0.),flowAt(chart,weatherTime.y,0.),weatherTime.z).xy;
- vec4 cells=regionalCells(plane(n,pole)-windAt(n,speed,pole)*clockSeconds*.001);
+ vec4 cells=unified22?field22(n,speed):regionalCells(plane(n,pole)-windAt(n,speed,pole)*clockSeconds*.001);
  float h=(length(p)-radius-lowBand.x)/(lowBand.y-lowBand.x)*crownScale(cells);
  float mass=0.;
  if(h>0.&&h<1.){
    vec3 pos=vec3(cells.xy+.5,h);
    vec4 cell,curl;
-   mass=cloudMass(pos,h,cellCut(homeCover,cells),cell,curl);
+   float cover=homeCover>=0.?homeCover:
+     mix(blendCloud(n,speed).x,nearCover.x,1.-smoothstep(18.,52.,length(n-site)*radius));
+   if(unified22){
+     cell=textureLod(tower,pos,0.);
+     mass=mass22(pos,h,cellCut(cover,cells),0.,cell,curl);
+   }else mass=cloudMass(pos,h,cellCut(cover,cells),cell,curl);
+   mass*=smoothstep(.02,.23,cover);
  }
  gl_FragColor=vec4(mass,0.,0.,1.);
 }`;
@@ -73,6 +82,7 @@ export function flightProbe(uniforms) {
     next = 0;
   }
   return {
+    reset,
     draw(renderer, f, enabled) {
       const km = (f?.sim?.pos.y ?? 0) * 0.001;
       if (!enabled || !f || f.orbit || km < bands.lowBand[0] - 0.01 || km > bands.lowBand[1] + 0.01) {

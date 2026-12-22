@@ -4,7 +4,7 @@ import {excursion} from './flight/regions.js';
 import {vermeille, duration, inspection, border, borderDuration} from './flight/vermeille.js';
 import {stormPanel} from './storm/panel.js';
 import {descentPhase} from './weather/profile.js';
-import {vistas, cloudRun, alongShadows, alongSun, positionView} from './flight/atlantic.js';
+import {vistas, cloudRun, orbitToBank, alongShadows, alongSun, positionView} from './flight/atlantic.js';
 import {cities, nearby} from './terrain/cities.js';
 import {MathUtils} from 'three';
 import {createTouchControls} from '../kit/touch-controls.js';
@@ -257,11 +257,23 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     $('puffs').checked = true;
     tour.start(alongSun);
   });
+  press('orbit22', () => {
+    $('replay22').click();
+    hold(epoch + (vistas.morningLight[5] - 9) * HOUR);
+    tour.start(orbitToBank, 60);
+  });
+  press('replay22', () => {
+    $('freeze22').checked = false;
+    $('fastWind').checked = false;
+    $('banks').checked = true;
+    $('cloudRun').click();
+  });
   press('cloudRun', () => {
     manual();
     show();
     june();
     $('puffs').checked = true;
+    state.restartClouds = true;
     tour.start();
   });
   press('juneDive', () => {
@@ -616,7 +628,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     $('time').textContent = iso.slice(11, 19);
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
-    $('stats').textContent = 'E21.2  /  ' + (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
+    $('stats').textContent = ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E22') + '  /  ' + (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =
       canvas.width +
       ' × ' +

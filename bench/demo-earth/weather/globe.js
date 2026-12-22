@@ -9,6 +9,7 @@ export const cubeWeather =
   `
 ${projectedLight}
 uniform float homeCover;
+uniform bool unified22;
 ${rangeGLSL}
 ${resolveGLSL}
 uniform bool shaftsOn,renderCell;
@@ -89,6 +90,9 @@ vec3 overhead(vec3 color,vec3 origin,vec3 ray){
 
  vec3 source=mix(vec3(.012,.017,.032),vec3(.76,.85,.98),sunlit);
  for(int layer=2;layer>=0;layer--){
+   // When the volume covers this part of the sky it already includes
+   // the low deck. Upper decks remain visible through its gaps.
+   if(layer==0&&unified22&&puffSize.x>0.)continue;
    float h=columnKm[layer];
    float weight=decks[layer]*smoothstep(-1.,1.,h-altitude);
    if(weight<=0.)continue;
@@ -106,14 +110,16 @@ vec3 overhead(vec3 color,vec3 origin,vec3 ray){
 }
 // Composite the closest puff layer after air scattering, on both sides
 // of the horizon. Ground haze must not cut across a foreground tower.
-float nearFraction(){return clipWeather?1.:1.-smoothstep(stormBand.y,iceBand.y,heightKm);}
+float nearFraction(){
+ if(unified22)return 1.-smoothstep(18.,31.,heightKm);
+ return clipWeather?1.:1.-smoothstep(stormBand.y,iceBand.y,heightKm);}
 vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
  if(renderCell){
    vec4 storm=puffAt();
    float f=(1.-smoothstep(142.,205.,heightKm))*(1.-smoothstep(130.,205.,radius*length(vertical-site)));
    return color*(1.-f*storm.a)+f*storm.rgb;
  }
- if(puffSize.x<1.||(!clipWeather&&!shaftsOn && heightKm>=iceBand.y))return color;
+ if(puffSize.x<1.||(!clipWeather&&!shaftsOn && nearFraction()<=0.))return color;
  vec4 p=clipWeather?resolveWeather(puffImage,gl_FragCoord.xy/puffSize,surfaceKm,heightKm):puffAt();
  if(p.g<.001&&!shaftsOn)return color;
  float mu=dot(vertical,sun);
@@ -123,6 +129,11 @@ vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
  vec3 tint=vec3(.009,.014,.025)+sunlit*vec3(.035,.075,.132)+beam*radiance*vec3(1.25,1.34,1.47);
  bool valleyDepth=!clipWeather&&homeCover>=0.&&heightKm<lowBand.y;
  float visible=valleyDepth?inFront(p,surfaceKm):p.a;
+ if(unified22&&clipWeather&&heightKm>columnKm.x){
+   float b=dot(vertical,ray)*(radius+heightKm);
+   float c=(heightKm-columnKm.x)*(2.*radius+heightKm+columnKm.x);
+   if(b<0.&&b*b>c)visible=1.-smoothstep(44.,200.,c/(-b+sqrt(b*b-c)));
+ }
  if(clipWeather){
    tint=cloudAir(tint,ray,surfaceKm,mu);
    tint=mix(tint,vec3(.39,.55,.75)*sunlit,.42*smoothstep(20.,155.,surfaceKm)*smoothstep(4.,15.,heightKm));
@@ -145,7 +156,9 @@ vec3 weatherLight(vec3 result,vec3 direct,vec3 n,vec3 ray,float cosine,float day
   vec3 cn=skyColumn(n,ray,b,min(heightKm,4.6));
   vec2 speed;
   vec3 amounts=forecast(n,ray,b,cubeUV(cn),speed);
-  if(homeCover>=0.)amounts.x=mix(amounts.x,homeCover,1.-smoothstep(.003,.008,length(vertical-n)));
+  if(homeCover>=0.)amounts.x=mix(amounts.x,homeCover,unified22?
+    1.-smoothstep(55.,212.,length(vertical*(radius+heightKm)-cn*radius)):
+    1.-smoothstep(.003,.008,length(vertical-n)));
   float r=length(n-site)*radius;
   float local=localWeight*(1.-smoothstep(19.,50.,r))*(1.-smoothstep(22.,59.,heightKm));
   vec3 projection=smoothstep(vec3(lowBand.x,midBand.x,iceBand.x),vec3(lowBand.y,midBand.y,iceBand.y),vec3(heightKm));
@@ -187,8 +200,24 @@ vec3 weatherLight(vec3 result,vec3 direct,vec3 n,vec3 ray,float cosine,float day
   }
   vec4 cumulus=(renderCell||clipWeather)?vec4(0.):puffAt();
   float puffWeight=clipWeather?1.:(homeCover>=0.&&heightKm<lowBand.y&&puffSize.x>0.)?1.:cumulus.a;
+  if(unified22&&puffSize.x>0.){
+    float rayKm=length(vertical*(radius+heightKm)-lowCentre*(radius+min(heightKm,columnKm.x)));
+    puffWeight=1.-smoothstep(44.,200.,rayKm);
+    if(clipWeather&&(heightKm>18.||puffWeight<1.)){
+      float km=length(vertical*(radius+heightKm)-n*(radius+elevation));
+      cumulus=resolveWeather(puffImage,gl_FragCoord.xy/puffSize,km,heightKm);
+    }
+  }
   vec3 optical=clamp(density*projection*decks*vec3(.965,.56,.20),0.,1.);
   float volumeAlpha=cumulus.g*(1.-nearFraction());
+  if(unified22&&puffSize.x>0.){
+    // Solve back-layer opacity so the front-to-back composite is the
+    // weighted sum of the two representations, even in the overlap.
+    float front=nearFraction()*cumulus.g*puffWeight;
+    float remaining=max(.0001,1.-front);
+    volumeAlpha/=remaining;
+    optical.x/=remaining;
+  }
   optical.x=mix(optical.x,volumeAlpha,puffWeight);
   float opacity=(1.-(1.-optical.x)*(1.-optical.y)*(1.-optical.z))*(1.-.91*inspectSea);
   vec3 lit=toSun(4.6,dot(cn,sun))*pow(max(mu+.035,0.),.57);

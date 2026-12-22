@@ -1,3 +1,4 @@
+import {cloudMeter} from './weather/meter.js';
 import {aircraftView} from './aviation/aircraft.js';
 import {probePose} from './horizon/route.js';
 import {homePose} from './inland/tour.js';
@@ -20,7 +21,7 @@ import './weather/overlay.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E21.2 could not start. ' + error.message;
+  loading.textContent = 'E22 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -46,6 +47,7 @@ async function start() {
   const flow = instruments(view.atlas, signal);
   const record = recorder(signal);
   const lab = comparison(state, ui, view.terrain, budget, signal);
+  const meter = (state.cloudMeter = cloudMeter(renderer, state, signal));
   // Opt-in deterministic poses and same-frame readbacks for offline regression.
   const probe = location.search.includes('survey-test') ? (window.surveyTest = {}) : null;
   let lastLive = 0;
@@ -71,6 +73,7 @@ async function start() {
     () => {
       loading.hidden = false;
       lost = true;
+      meter.reset();
       lastLive = 0;
       for (const page of state.plane?.stream?.pages.values() ?? []) page.release?.();
       // Drop GPU handles while the old renderer still owns their listeners.
@@ -96,6 +99,8 @@ async function start() {
     if (state.plane?.stream && lastLive && !state.hold) dt = (now - lastLive) / 1000;
     lastLive = state.plane?.stream ? now : 0;
     if (probe?.step) dt = probe.step;
+    const frozen = document.getElementById('freeze22').checked && !lab.running;
+    if (frozen) dt = 0;
     if (budget.level !== 0 || budget.mode !== 'auto') {
       overload = 0;
       headroom = 0;
@@ -119,6 +124,11 @@ async function start() {
         state.relocate = true;
       }
     }
+    if (Number.isFinite(probe?.windSeconds)) {
+      state.testPhase = probe.windSeconds;
+      delete probe.windSeconds;
+    }
+    state.cloudPass = null;
     view.survey.update(state, dt);
     view.terrain.sync();
     if (state.evacuate) ui.cancel();
@@ -144,6 +154,7 @@ async function start() {
     });
     aircraft.draw(state, sky, dt);
     state.plane?.monitor?.(now, budget, canvas);
+    meter.tick(now, budget);
     if (probe) {
       probe.flight = state.plane;
       let blank = null;
@@ -177,6 +188,8 @@ async function start() {
           finished: state.plane.arrived,
         },
         cloudHistory: state.cloudHistory,
+        cloudPass: state.cloudPass,
+        cloudReport: state.cloudReport,
         frames: renderer.info.memory.geometries,
         textures: renderer.info.memory.textures,
         programs: renderer.info.programs.length,
@@ -204,8 +217,8 @@ async function start() {
     audio(state.km, motion, stats, state.hold ? null : state.plane?.sim);
     ui.hud(now, basis, count, stats);
     flow(state, basis, now, lab.running);
-    if (!lab.running) budget.sample(stats.local ? view.banks : undefined);
-    if (!lab.running && level === 0 && budget.mode === 'auto' && budget.fps && now >= nextReview) {
+    if (!lab.running && !frozen) budget.sample(stats.local ? view.banks : undefined);
+    if (!lab.running && !frozen && level === 0 && budget.mode === 'auto' && budget.fps && now >= nextReview) {
       nextReview = now + 1200;
       if (budget.fps < 24) overload = Math.min(overload + 1, rescue.length - 1);
       headroom = budget.fps > 29.5 && budget.p90 < 35 ? headroom + 1 : 0;
