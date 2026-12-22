@@ -1,14 +1,4 @@
-import {
-  Color,
-  DataTexture,
-  LinearFilter,
-  MathUtils,
-  Matrix2,
-  RepeatWrapping,
-  Vector2,
-  Vector3,
-  Vector4,
-} from 'three';
+import {Color, DataTexture, LinearFilter, MathUtils, RepeatWrapping, Vector2, Vector3, Vector4} from 'three';
 import {bankShader} from '../../demo-flyby/bank-shader.js';
 import {makeField, SIZE} from '../../demo-flyby/bank-field.js';
 import {BANKS, automatic, tintBanks} from '../../demo-flyby/fog.js';
@@ -49,13 +39,13 @@ const planetBank = [
 
 export const planetFogGLSL = `
 ${planetBank}
-uniform mat2 fogTurn;
-uniform vec2 fogEye,fogHome;
-// Metres in the frame of valleyAir, turned into the frame of the near clouds.
+uniform vec2 fogEye;
+// Eye to surface in km, kept by airPoint. Tiles and home sites number their metres differently.
+vec3 fogRay=vec3(0.);
 vec3 heightFog(vec3 rgb,vec3 p){
  if(fogProfile.x<=0.)return rgb;
  float eye=heightKm*1000.;
- vec2 side=fogTurn*p.xz+fogHome;
+ vec2 side=1000.*vec2(dot(fogRay,fogAxis),dot(fogRay,fogSouth));
  float slope=(p.y-fogProfile.y)/fogProfile.z;
  fogPool=slope<3.?.3*(1.-smoothstep(0.,.6,slope))-.25*smoothstep(.6,1.6,slope):0.;
  return bankColour(rgb,vec3(fogEye.x,eye,fogEye.y),vec3(side.x,p.y-eye,side.y));
@@ -116,8 +106,6 @@ export function createHeightFog(u, frame, ground) {
     fogAxis: {value: frame.east},
     fogSouth: {value: frame.south},
     fogEye: {value: frame.centre},
-    fogTurn: {value: new Matrix2()},
-    fogHome: {value: new Vector2()},
     hazeAmount: {value: 1},
   };
   Object.assign(u, uniforms);
@@ -176,21 +164,6 @@ export function createHeightFog(u, frame, ground) {
       if (!jump) uniforms.fogOffset.value.addScaledVector(moved, p.bankDrift);
       lastWind.copy(frame.wind);
       tintBanks(uniforms, {elevation: sun.y, dusk, day, tint: p.bankAmbientTint, storm, rain, flash: 0});
-      // valleyAir works from the eye in flight, and from the site core at home.
-      const live = u.worldFlight.value,
-        a = live ? u.franceEast.value : u.coreEast.value,
-        b = live ? u.franceSouth.value : u.coreSouth.value;
-      uniforms.fogTurn.value.set(
-        frame.east.dot(a),
-        frame.east.dot(b),
-        frame.south.dot(a),
-        frame.south.dot(b),
-      );
-      if (live) uniforms.fogHome.value.set(0, 0);
-      else
-        uniforms.fogHome.value
-          .set(frame.east.dot(u.coreOrigin.value), frame.south.dot(u.coreOrigin.value))
-          .multiplyScalar(1000);
     },
     dispose() {
       near.dispose();

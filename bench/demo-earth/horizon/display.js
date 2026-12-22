@@ -67,13 +67,19 @@ export function valleyView(scene, core, u) {
     const wires = p.cables.length
       ? new T.LineSegments(
           new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(p.cables.slice(), 3)),
-          new T.LineBasicMaterial({color: 0x444949, transparent: true, opacity: 0.58}),
+          new T.ShaderMaterial({
+            defines: {WIRES: 1, HORIZON: 1},
+            uniforms: {...uniforms, wireOpacity: {value: 0}},
+            vertexShader,
+            fragmentShader,
+            transparent: true,
+            depthWrite: false,
+            toneMapped: false,
+          }),
         )
       : null;
     if (wires) {
-      const pos = wires.geometry.attributes.position;
-      for (let i = 0; i < pos.count; i++)
-        pos.setY(i, pos.getY(i) - (pos.getX(i) ** 2 + pos.getZ(i) ** 2) / 12742000);
+      wires.frustumCulled = false;
       group.add(wires);
       meshes.push(wires);
     }
@@ -172,7 +178,8 @@ export function valleyView(scene, core, u) {
         }
         if (wires) {
           wires.visible = townOn;
-          wires.material.opacity = 0.58 * p.fade * (1 - T.MathUtils.smoothstep(Math.hypot(dx, dz), 600, 1100));
+          wires.material.uniforms.wireOpacity.value =
+            0.58 * p.fade * (1 - T.MathUtils.smoothstep(Math.hypot(dx, dz), 600, 1100));
         }
         const n = [0, 0],
           r = p.trees;

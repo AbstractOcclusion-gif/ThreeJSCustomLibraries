@@ -90,7 +90,7 @@ test('Native pass transports the sun, packs both layers and rejects incompatible
   const draw = (valid) => {
     bridge.prepare(flight, true, localShare[0]);
     bridge.draw(renderer, {}, {width: 136, height: 68, texture: {}}, valid);
-    assert.equal(target.width, 272);
+    assert.equal(target.width, 408);
     assert.equal(target.height, 68);
   };
   draw(false);

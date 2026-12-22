@@ -52,6 +52,9 @@ attribute vec2 form;
 void main(){
  vec3 p=position;
  tile=uv;paint=vec3(.4);slope=vec3(0.,1.,0.);kind=0.;
+ #ifdef WIRES
+ paint=vec3(.29);
+ #endif
  #ifdef LAND
  vec2 grid=p.xz+cell;
  #ifdef HORIZON
@@ -279,7 +282,9 @@ vec3 localColor(){
 }
 `;
 export const fragmentShader =
+  '\n#ifdef WIRES\nuniform float wireOpacity;\n#define WIRE_OPACITY wireOpacity\n#else\n#define WIRE_OPACITY 1.\n#endif\n' +
   fragment +
   gradeShader('localColor()', '')
     .replace('varying vec2 vUv;', '')
-    .replace('vUv-.5', 'gl_FragCoord.xy/viewport-.5');
+    .replace('vUv-.5', 'gl_FragCoord.xy/viewport-.5')
+    .replace('gl_FragColor=vec4(c,1.0);', 'gl_FragColor=vec4(c,WIRE_OPACITY);');

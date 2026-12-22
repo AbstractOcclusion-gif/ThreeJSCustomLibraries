@@ -19,7 +19,10 @@ export function land(res) {
       }
     }
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute('cell', new T.InstancedBufferAttribute(new Float32Array(128), 2).setUsage(T.DynamicDrawUsage));
+  g.setAttribute(
+    'cell',
+    new T.InstancedBufferAttribute(new Float32Array(128), 2).setUsage(T.DynamicDrawUsage),
+  );
   g.setIndex(indices);
   return g;
 }
@@ -36,7 +39,9 @@ export function crowns(values, detail) {
     if (detail) both.set(b, a.length);
     g.setAttribute(key, new T.BufferAttribute(both, 3));
   }
-  const batch = new T.InstancedInterleavedBuffer(new Float32Array(values.length), 6).setUsage(T.DynamicDrawUsage);
+  const batch = new T.InstancedInterleavedBuffer(new Float32Array(values.length), 6).setUsage(
+    T.DynamicDrawUsage,
+  );
   g.setAttribute('tree', new T.InterleavedBufferAttribute(batch, 4, 0));
   g.setAttribute('form', new T.InterleavedBufferAttribute(batch, 2, 4));
   crown.dispose();
@@ -109,8 +114,15 @@ function assemble(scene, core, data, shared, renderer) {
   const trees = [0, 1].map((n) => add(crowns(data.trees, n), 'TREES'));
   const wires = new T.LineSegments(
     new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(data.cables, 3)),
-    new T.LineBasicMaterial({color: 0x363937}),
+    new T.ShaderMaterial({
+      defines: {WIRES: 1},
+      vertexShader,
+      fragmentShader,
+      uniforms: {...u, wireOpacity: {value: 1}},
+      toneMapped: false,
+    }),
   );
+  wires.frustumCulled = false;
   group.add(wires);
   const matrix = new T.Matrix4()
     .makeBasis(core.east, core.up, core.south)
@@ -139,7 +151,10 @@ function assemble(scene, core, data, shared, renderer) {
       }
       const pos = core.point(s.up);
       const near =
-        !testing && s.km < 9 && s.up.dot(core.up) > 0.999999 && Math.max(Math.abs(pos.x), Math.abs(pos.z)) < 3400;
+        !testing &&
+        s.km < 9 &&
+        s.up.dot(core.up) > 0.999999 &&
+        Math.max(Math.abs(pos.x), Math.abs(pos.z)) < 3400;
       group.visible = near && s.km < 1.78;
       shared.coreOn.value = +group.visible;
       if (!near) return;

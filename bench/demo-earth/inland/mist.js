@@ -9,6 +9,7 @@ uniform float valleyMode,valleyTime;
 uniform vec3 franceEast,franceSouth;
 uniform bool worldFlight;
 vec3 airPoint(vec3 p,vec3 rel){
+ fogRay=rel;
  if(!worldFlight)return p;
  // Live mesh coordinates restart at each tile. Use the same tangent frame
  // for the original globe, every imagery level and the near scenery.

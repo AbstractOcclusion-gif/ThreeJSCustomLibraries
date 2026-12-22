@@ -31,7 +31,7 @@ ${layers17}
 vec4 puffAt(){
  if(puffSize.x<1.)return vec4(0.);
  vec2 uv=gl_FragCoord.xy/puffSize;
- if(fly17)return texture2D(puffImage,vec2(uv.x*.5,uv.y));
+ if(fly17)return texture2D(puffImage,vec2(uv.x/3.,uv.y));
  if(nearField||heightKm>=iceBand.y)return texture2D(puffImage,uv);
  vec2 d=(.84*(1.-smoothstep(iceBand.x,iceBand.y,heightKm)))/puffSize;
  return .25*(texture2D(puffImage,uv+d)+texture2D(puffImage,uv-d)
@@ -120,6 +120,16 @@ float nearFraction(){
  if(unified22)return 1.-smoothstep(18.,31.,heightKm);
  return clipWeather?1.:1.-smoothstep(stormBand.y,iceBand.y,heightKm);}
 ${airGLSL}
+float rimKm(){
+ if(!clipWeather||!fly17||puffSize.x<1.)return 1.e5;
+ ivec2 size=textureSize(puffImage,0);
+ size.x/=3;
+ ivec2 at=ivec2(gl_FragCoord.xy/puffSize*vec2(size));
+ float code=1.;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)
+   code=min(code,texelFetch(puffImage,clamp(at+ivec2(x,y),ivec2(0),size-1),0).a);
+ return (exp2(code*11.32)-1.)/10.;
+}
 vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
  if(renderCell){
    vec4 storm=puffAt();

@@ -127,7 +127,11 @@ export async function makeView(renderer, shore) {
   const stream = approach(renderer, {...uniforms});
   const puffs = puffPass(uniforms, shore);
   const {volume: nearClouds, frame: nearFrame, sun: nearSun} = puffs.bridge;
-  const fog = createHeightFog(uniforms, nearFrame, (up) => terrain.ground(up));
+  const fog = createHeightFog(uniforms, nearFrame, (up) => liveGround(up) ?? terrain.ground(up));
+  // Streamed tiles are finer than the globe under them.
+  let tiles = null;
+  const liveGround = (up) =>
+    tiles?.sample((Math.asin(up.z) * 180) / Math.PI, (Math.atan2(up.y, up.x) * 180) / Math.PI)?.h;
   Object.assign(nearClouds.uniforms, fog.uniforms, {fogField: {value: fog.near}});
   const sky = createSkyState(shore.atlas, shore.weather.states, shore.weather);
   const light = {...AIR_TWEAKS};
@@ -289,6 +293,7 @@ export async function makeView(renderer, shore) {
         }
         const {dusk, flightLight} = nearClouds.uniforms;
         sky.dusk = dusk.value;
+        tiles = state.plane?.stream ?? null;
         fog.update(state, dt, {
           weights: sky.weights,
           dusk: dusk.value,

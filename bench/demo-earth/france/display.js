@@ -5,6 +5,25 @@ import {vertexShader, fragmentShader} from '../inland/material.js';
 import {vertex, fragment, depthStart} from './material.js';
 import {xy, id, wrapX, ll, GRID, SIDE, RAD, at} from './grid.js';
 const earth = 1000 * RADIUS;
+// Cells along the side of a drawn tile.
+const cells = (z) => (z >= 14 || z === 10 ? 64 : 32);
+// Height of a tile as it is drawn: straight between its mesh vertices, not the
+// finer relief of its data. An edge that follows the data leaves cracks.
+export function drawnHeight({z, dem}, u, v) {
+  const n = cells(z),
+    step = GRID / n,
+    i = Math.min(n - 1, Math.floor(u * n)),
+    j = Math.min(n - 1, Math.floor(v * n)),
+    x = u * n - i,
+    y = v * n - j;
+  const corner = (a, b) => {
+    const k = (j + b) * step * SIDE + (i + a) * step;
+    return dem.valid[k] ? dem.h[k] : NaN;
+  };
+  // An edge lies on a mesh line. Skip the row beside it, which may have no data.
+  const row = (b) => (x ? corner(0, b) * (1 - x) + corner(1, b) * x : corner(0, b));
+  return y ? row(0) * (1 - y) + row(1) * y : row(0);
+}
 const seatOf = (parent, grand) => (parent?.dem ? 1 : 0) + (grand?.dem ? 2 : 0);
 // Heights of the ground this tile replaces: its open edges rest on them.
 function seat(g, p, fallback, ancestor, grand) {
@@ -14,7 +33,7 @@ function seat(g, p, fallback, ancestor, grand) {
       v = uv.getY(k);
     const globe = fallback(direction(...ll(p.x + u, p.y + v, p.z)));
     const under = (page, n) => {
-      const h = page?.dem ? at(page.dem, ((p.x % n) + u) / n, ((p.y % n) + v) / n) : NaN;
+      const h = page?.dem ? drawnHeight(page, ((p.x % n) + u) / n, ((p.y % n) + v) / n) : NaN;
       return Number.isFinite(h) ? h : globe;
     };
     initialHeight.setXYZ(k, under(ancestor, 4), under(grand, 16), globe);
@@ -23,7 +42,7 @@ function seat(g, p, fallback, ancestor, grand) {
   g.userData.seat = seatOf(ancestor, grand);
 }
 function surface(p, fallback, ancestor) {
-  const n = p.z >= 14 ? 64 : p.z === 10 ? 64 : 32;
+  const n = cells(p.z);
   const g = new T.PlaneGeometry(1, 1, n + 2, n + 2);
   const {position, normal, uv} = g.attributes;
   const metres = new T.BufferAttribute(new Float32Array(position.count), 1);

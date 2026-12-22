@@ -205,6 +205,9 @@ vec3 renderPlanet(vec2 uv) {
     float layer=1.-smoothstep(.02,.4,dot(d,vertical));
     outColor=mix(outColor,valleyAir(outColor,p,span,dot(vertical,sun)),layer*max(franceAir,valleyWeight));
   }
-  return foreground(outColor,d,ground?t1:1.e5);
+  // Below the horizon this sphere only shows before the terrain arrives, or
+  // through a crack in it. A crack belongs to the clouds in front of its rim.
+  float reach=ground?min(t1,rimKm()):1.e5;
+  return foreground(outColor,d,reach);
 }`;
 export const fragmentShader = planet + gradeShader('renderPlanet(vUv)', '');

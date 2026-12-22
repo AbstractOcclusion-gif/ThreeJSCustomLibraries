@@ -37,7 +37,8 @@ void main(){
 // The globe already uses all 16 fragment samplers on some tablets.
 // Pack the two low-resolution layers side by side, preserving both alphas.
 const pack = `
-uniform highp sampler2D localLayer,farLayer;
+uniform highp sampler2D localLayer,farLayer,localHit,farRange;
+uniform float hitKm;
 uniform bool clipWeather;
 uniform vec3 sunScreen,glareTint;
 uniform vec2 lens;
@@ -67,6 +68,10 @@ void main(){
  ivec2 at=ivec2(gl_FragCoord.xy);
  int width=textureSize(farLayer,0).x;
  if(at.x<width)gl_FragColor=texelFetch(farLayer,at,0);
+ else if(at.x>=2*width){
+   ivec2 q=at-ivec2(2*width,0);
+   gl_FragColor=vec4(texelFetch(localHit,q,0).r*hitKm,texelFetch(farRange,q,0).r,0.,1.);
+ }
  else {
    // Suppress isolated bright/dark samples from under-resolved edges.
    // Preserve the original interior light and never mix across a ridge.
@@ -181,6 +186,9 @@ export function flybyBridge(u, shore, vertexShader) {
     const join = material(pack, {
       clipWeather: u.clipWeather,
       localLayer: uniform(null),
+      localHit: uniform(null),
+      farRange: uniform(null),
+      hitKm: uniform(volume.maxDistance / 1000),
       sunScreen: uniform(new Vector3()),
       glareTint: uniform(new Color()),
       lens: u.lens,
@@ -248,7 +256,7 @@ export function flybyBridge(u, shore, vertexShader) {
       camera.matrixWorld.setPosition(frame.centre.x, s.km * 1000, frame.centre.y);
       camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     },
-    draw(renderer, radial, far, valid, s) {
+    draw(renderer, radial, far, valid, s, range) {
       if (!valid) volume.revision++;
       const {stable, local, depth, atlas, convert, join, mesh, scene, screen} = (resources ??=
         allocate(renderer));
@@ -269,9 +277,11 @@ export function flybyBridge(u, shore, vertexShader) {
       viewport.set(w / volume.budget.tier.share, h / volume.budget.tier.share);
       local.draw(stable, camera, depth.texture, look);
       if (local.size.x !== w || local.size.y !== h) throw Error('Flyby and distance buffers disagree');
-      atlas.setSize(w * 2, h);
+      atlas.setSize(w * 3, h);
       join.uniforms.farLayer.value = far.texture;
       join.uniforms.localLayer.value = local.texture;
+      join.uniforms.localHit.value = local.hit;
+      join.uniforms.farRange.value = range;
       const toward = u.sun.value.dot(u.forward.value),
         facing = MathUtils.smoothstep(toward, 0.15, 0.5);
       if (toward > 0)
