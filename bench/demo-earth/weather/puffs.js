@@ -1,7 +1,7 @@
 import {localLimit, localShare, localWeight} from './flyby-field.js';
 import {flybyBridge} from './flyby-bridge.js';
 import {convergence, detailShare, nearShare, nearSteps, coreSettings} from './near-flight.js';
-import {flightTarget, flightHistory, metadata23, reproject23} from './resolve-flight.js';
+import {clearRay23, flightTarget, flightHistory, metadata23, reproject23} from './resolve-flight.js';
 import {detail22, march22, steps22} from './volume.js';
 import {metadata22, project22, depthHistory} from './depth-history.js';
 import {densityGLSL} from './mass.js';
@@ -25,8 +25,9 @@ import {
 import {weatherGLSL} from '../flight/weather-field.js';
 import {RADIUS} from '../navigation.js';
 import {cubeSampling} from './sampling.js';
+import {localSunGLSL} from './formations.js';
 
-// R is integrated radiance, G extinction, B integrated sunlight and A the
+// R is integrated radiance, G extinction, B the sunlit share of the air and A the
 // transition weight. The upper decks remain in the full-size planet pass.
 const fragmentShader = `
 varying vec2 vUv;
@@ -55,6 +56,7 @@ ${detail22}
 ${metadata22}
 ${metadata23}
 uniform bool useGrid22,fly17;
+${localSunGLSL}
 ${shaftGLSL}
 ${cellShader}
 float hash(vec2 p){
@@ -62,6 +64,7 @@ float hash(vec2 p){
  v+=dot(v,v.yzx+33.33);
  return fract((v.x+v.y)*v.z);
 }
+${clearRay23}
 void main(){
  gl_FragColor=vec4(0.);
  #ifdef DISTANCE22
@@ -85,11 +88,18 @@ void main(){
    ground=fly17&&sceneKm<254.9?sceneKm:min(ground,sceneKm);
    gl_FragColor.a=surfaceCode(ground,heightKm);
  }
+ // Air below, beside and between the clouds is lit as well. Integrate it
+ // before the rays that miss the shell return.
+ if(shaftsOn){
+   gl_FragColor.b=integrateSun(ray,ground,fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))+sequence*.618034));
+   clearRay(ray);
+ }
  ${planetaryCell}
  float pole=vertical.z<0.?-1.:1.;
  vec2 caps=stormOn>.5?stormBand:lowBand;
  float base=caps.x,ceiling=caps.y;
  float thickness=ceiling-base;
+ if(formation!=vec4(0.)&&stormOn<.5)ceiling=caps.y=min(caps.y,formationRoof());
  vec2 delta=(heightKm-caps)*(r+radius+caps);
  vec2 roots=sqrt(max(b*b-delta,vec2(0.)));
  if(b*b<delta.y || (heightKm>ceiling&&b>0.))return;
@@ -142,7 +152,7 @@ void main(){
  if(!matchBay)ls=cellRotation*ls;
  else ls=vec2(dot(sun,siteEast),-dot(sun,siteNorth));
  vec3 toLight=vec3(ls/span,solar/thickness);
- float sunlight=0.;
+ float sunlight=gl_FragColor.b;
  float stride=(end-start)/float(marchCount);
  float curve=closeRange*.93;
  bool valleyDepth=clipWeather||(homeCover>=0.&&heightKm<lowBand.y&&!matchBay);
@@ -216,11 +226,6 @@ void main(){
  }
  float strength=unified22?1.:smoothstep(.02,.23,cover);
  float opacity=(1.-trans)*strength;
- if(shaftsOn){
-   float limit=min(ground,44.);
-   if(trans<.999)limit=mix(limit,depth/(1.-trans),opacity);
-   sunlight=integrateSun(ray,limit,jitter)*smoothstep(.02,.23,cover);
- }
  #ifdef NEAR23
  ${reproject23}
  #else
@@ -347,6 +352,7 @@ export function puffPass(uniforms, shore) {
       sequence,
       tower: shore.volume.uniforms.tower,
       eddy: shore.volume.uniforms.eddy,
+      shadeGrid: shore.flyby?.uniforms.shadeGrid ?? {value: null},
       marchCount,
       oldForward,
       oldRight,

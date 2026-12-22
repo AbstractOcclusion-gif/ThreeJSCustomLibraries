@@ -36,6 +36,28 @@ float range23(float km){
 #endif
 `;
 
+// Rays without cloud still carry sunlit air. Reproject them by direction, as
+// for the transparent rays below, unless the march replaces this afterwards.
+export const clearRay23 = `
+void clearRay(vec3 ray){
+ #ifdef NEAR23
+ vec3 before=eyeDelta+ray*30.;
+ float z=dot(before,oldForward);
+ vec2 uv=.5+.5*vec2(dot(before,oldRight),dot(before,oldTop))/(max(.001,z)*oldLens);
+ meta23.x=range23(30.);
+ vec2 travel=(uv-vUv)*vec2(textureSize(history,0));
+ if(historyWeight<=0.||!steady||z<=0.||any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return;
+ #ifdef PACKED23
+ if(max(abs(travel.x),abs(travel.y))>43.)return;
+ meta23.zw=(128.+sign(travel)*min(8.*abs(travel),84.+abs(travel)))/255.;
+ #else
+ meta23.zw=travel;
+ #endif
+ meta23.y=range23(length(before));
+ #endif
+}
+`;
+
 export const reproject23 = `
  float km23=depth/max(1.-trans,.00001);
  float blend23=valleyDepth&&!clipWeather?fade:1.;

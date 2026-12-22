@@ -8,6 +8,32 @@ import {cubeSampling} from './sampling.js';
 import {weatherVariation} from './variation.js';
 import {profileGLSL} from './profile.js';
 
+// The air that makes shafts visible. Kilometres above sea level.
+export const AIR = {reachKm: '9.', scaleKm: '1.15', density: '.085', gain: '8.'};
+
+// Shared by the globe and by both detailed terrain materials.
+export const airGLSL = `
+// What the air along the ray takes from the light behind it.
+float sunAir(vec3 ray,float km){
+ float mu=dot(vertical,ray)/${AIR.scaleKm};
+ float path=abs(mu*km)<.001?km:(1.-exp(-mu*km))/mu;
+ float weight=(1.-smoothstep(16.,27.,heightKm))*smoothstep(.004,.012,abs(vertical.z));
+ return weight*(1.-exp(-${AIR.density}*exp(-heightKm/${AIR.scaleKm})*path));
+}
+// Shafts need both parts: sunlit air glows, mostly towards the sun, and
+// shaded air only dims what is behind it.
+vec3 litAir(vec3 color,vec3 ray,float mu,float air,float open,vec3 beam){
+ air*=smoothstep(.04,.115,mu);
+ const float g=.6;
+ float phase=(1.-g*g)/(12.566*pow(1.+g*g-2.*g*dot(ray,sun),1.5));
+ color*=1.-.8*air*(1.-open);
+ // The mean over the ray flattens the pattern. Restore its contrast, and
+ // let the glow saturate so that it cannot burn out a bright sky.
+ vec3 glow=beam*(${AIR.gain}*phase*air*open*open*open);
+ return color+glow*(1.-.75*smoothstep(.25,1.1,max(color.r,color.g)));
+}
+`;
+
 // An orthographic grid of parallel sun paths. Coordinates are kilometres
 // on the local tangent plane. Pack transmission at four heights into RGBA.
 export const lightSteps = [8, 9, 10, 11, 12, 14, 16];
@@ -86,35 +112,36 @@ ${visibilityGLSL}
 uniform sampler2D sunColumns;
 uniform int airSteps;
 uniform bool shaftsOn;
+// Share of the air along a ray that the sun reaches, weighted by its density.
+// A mean between 0 and 1 filters and reprojects better than radiance does.
+// globe.js applies the amount of air, the phase and the colour.
 float integrateSun(vec3 ray,float limit,float noise){
  vec3 east,north;vec2 slope;
  lightFrame(east,north,slope);
  float mu=dot(ray,vertical);
- float start=heightKm>lowBand.y ? (heightKm-lowBand.y)/max(.0001,-mu):0.;
- if(mu>0.)limit=min(limit,(lowBand.y-heightKm)/mu);
- limit=min(limit,44.);
- if(limit<=start)return 0.;
+ limit=min(limit,${AIR.reachKm});
  vec2 slopeRay=vec2(dot(ray,east),dot(ray,north))-slope*mu;
  vec2 uv0=.5+slope*(referenceKm-heightKm)/sunSpan;
- float stepKm=(limit-start)/float(airSteps);
  float total=0.,openPath=0.;
  for(int i=0;i<16;i++){
    if(i>=airSteps)break;
-   float t=start+(float(i)+.3+.4*noise)*stepKm;
+   // Squared spacing: most samples belong to the air close to the eye.
+   float x=(float(i)+noise)/float(airSteps);
+   float t=limit*x*x;
    float z=max(0.,heightKm+mu*t+(1.-mu*mu)*t*t/(2.*radius));
-   vec2 uv=uv0+slopeRay*(t/sunSpan);
-   vec4 paths=texture2D(sunColumns,uv);
-
-   float lit=transmissionAt(paths,z);
-   float edge=max(abs(uv.x-.5),abs(uv.y-.5));
-   float density=(1.-smoothstep(.38,.5,edge))*exp(-z*.5-t*.052);
-   total+=lit*lit*density;
-   openPath+=density;
+   float weight=x*exp(-z/${AIR.scaleKm}-t*${AIR.density});
+   float lit=1.;
+   if(z<lowBand.y){
+     vec2 uv=uv0+slopeRay*(t/sunSpan);
+     float edge=max(abs(uv.x-.5),abs(uv.y-.5));
+     lit=mix(1.,transmissionAt(texture2D(sunColumns,uv),z),1.-smoothstep(.38,.5,edge));
+   }
+   float near=fly17?(1.-smoothstep(8.4,11.9,t))*${localWeight}:0.;
+   if(near>0.)lit=mix(lit,localSun(ray*t,z),near);
+   total+=lit*weight;
+   openPath+=weight;
  }
- // Clear-air scattering already comes from the planet. Emphasise
- // uninterrupted paths through the cloud shadow, limiting extra haze.
- float transmission=total/max(openPath,.001);
- return (1.-exp(-total*stepKm*.16))*mix(.10,1.,transmission);
+ return total/max(openPath,1.e-6);
 }
 `;
 const resolution = [152, 168, 184, 200, 224, 240, 256];

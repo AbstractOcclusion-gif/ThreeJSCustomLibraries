@@ -64,7 +64,8 @@ test("Formations change the arrangement at nearly the same coverage", () => {
     p = new Vector2();
   const amount = (VISIT.cover - 0.05) * 0.8,
     cut = localCut(amount);
-  const covers = Object.keys(FORMATIONS).map((name) => {
+  // The sea is a deck: it fills its gaps on purpose.
+  const covers = Object.keys(FORMATIONS).filter((name) => name !== 'sea').map((name) => {
     f.choose(name, azores);
     let hit = 0,
       n = 0;

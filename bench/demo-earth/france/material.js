@@ -1,3 +1,5 @@
+import {AIR, airGLSL} from '../weather/sun-columns.js';
+import {localWeight} from '../weather/flyby-field.js';
 import {layers17} from '../weather/flyby-compose.js';
 import {scattering} from '../atmosphere.js';
 import {gradeShader} from '../../../src/camera/grade-shader.js';
@@ -85,6 +87,8 @@ uniform vec4 atlasUV;
   rangeGLSL +
   resolveGLSL +
   layers17 +
+  'uniform bool shaftsOn;' +
+  airGLSL +
   profileGLSL +
   projectedLight +
   `
@@ -137,7 +141,13 @@ ${cellClip}
    }
    rgb=mix(rgb,cloudAir(cloud,dir,d,mu),front*puff.g);
  }
- if(fly17)rgb=compose17(rgb,local17,1.);
+ vec3 shaftBeam=toSun(1.6,mu)*vec3(1.,.9,.74);
+ float air17=shaftsOn?sunAir(dir,min(d,${AIR.reachKm}))*mix(1.,.5,puff.g*front):0.;
+ rgb=litAir(rgb,dir,mu,air17,puff.b,shaftBeam);
+ if(fly17){
+   rgb=compose17(rgb,local17,1.);
+   rgb=litAir(rgb,dir,mu,air17*.3*(1.-local17.a)*${localWeight},puff.b,shaftBeam);
+ }
  }
  if(surveyGrid){
  vec2 edge=min(tile,1.-tile)/max(fwidth(tile),vec2(.000001));

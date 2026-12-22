@@ -33,6 +33,8 @@ void layers17(vec2 uv,float z,out vec4 earth,out vec4 local){
    local+=nearWeight*texelFetch(puffImage,at+ivec2(size.x,0),0);
    total+=weight;
  }
+ // No matching sample on a thin ridge: assume half-lit air, not full shade.
+ earth.b+=.6*max(0.,.015-total);
  earth/=max(.015,total);
  local.a+=max(0.,.015-nearTotal);
  local/=max(.015,nearTotal);

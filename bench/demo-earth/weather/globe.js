@@ -1,3 +1,5 @@
+import {AIR, airGLSL} from './sun-columns.js';
+import {localWeight} from './flyby-field.js';
 import {layers17} from './flyby-compose.js';
 import {rangeGLSL, resolveGLSL} from './range.js';
 import {projectedLight, receiverGLSL} from './transmission.js';
@@ -55,7 +57,7 @@ vec4 cloudDetail(vec3 n,float pole,float lod,vec2 velocity,float cover){
    vec2 subcell=region.xy+.5+.31*(b.gb-.5)+.07*(rims.ra-.5);
    float shoulder=textureLod(localCover,subcell,lod).r-.42;
    float resolve=1.-smoothstep(3.,6.,lod);
-   float height=.62*region.w+.38*region.z+resolve*(.42*rough+.19*(b.b-.5));
+   float height=.62*max(region.w,-1.)+.38*region.z+resolve*(.42*rough+.19*(b.b-.5));
    float bank=bankCover(cover,region,.42+resolve*(2.1*rough+.17*shoulder));
    return vec4(mixNoise,.42+rough*resolve,height,bank);
  }
@@ -116,6 +118,7 @@ vec3 overhead(vec3 color,vec3 origin,vec3 ray){
 float nearFraction(){
  if(unified22)return 1.-smoothstep(18.,31.,heightKm);
  return clipWeather?1.:1.-smoothstep(stormBand.y,iceBand.y,heightKm);}
+${airGLSL}
 vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
  if(renderCell){
    vec4 storm=puffAt();
@@ -144,14 +147,18 @@ vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
    tint=mix(tint,vec3(.39,.55,.75)*sunlit,.42*smoothstep(20.,155.,surfaceKm)*smoothstep(4.,15.,heightKm));
  }
  color=mix(color,tint,nearFraction()*p.g*visible*(1.-.91*inspectSea));
+ float air=0.;
+ vec3 shaftBeam=toSun(1.6,mu)*vec3(1.,.9,.74);
  if(shaftsOn){
-   float facing=max(0.,dot(ray,sun));
-   float weight=smoothstep(.04,.115,mu)*(1.-smoothstep(16.,27.,heightKm))*smoothstep(.004,.012,abs(vertical.z));
-   float air=p.b*weight*(1.-inspectSea)*(valleyDepth?min(1.,surfaceKm/max(1.,cloudKm(p))):1.);
-   vec3 tintSun=toSun(1.6,mu)*vec3(1.,.86,.66);
-   color+=tintSun*air*(.21+1.6*pow(facing,10.));
+   // The far cloud stands somewhere inside this stretch of air.
+   air=sunAir(ray,min(surfaceKm,${AIR.reachKm}))*mix(1.,.5,p.g*visible)*(1.-inspectSea);
+   color=litAir(color,ray,mu,air,p.b,shaftBeam);
  }
- if(fly17)color=compose17(color,nativeLayer,1.-.91*inspectSea);
+ if(fly17){
+   color=compose17(color,nativeLayer,1.-.91*inspectSea);
+   // Keep some of the air between the eye and the near cloud.
+   if(shaftsOn)color=litAir(color,ray,mu,air*.3*(1.-nativeLayer.a)*${localWeight},p.b,shaftBeam);
+ }
  return color;
 }
 ${receiverGLSL}

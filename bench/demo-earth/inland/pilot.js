@@ -2,7 +2,7 @@ import {flightDeck} from '../aviation/pilot.js';
 import {routes} from '../horizon/route.js';
 import {inset} from '../horizon/inset.js';
 import {ORBIT} from '../navigation.js';
-import {here, homePose, valleyLoop, bridgeView, meadow} from './tour.js';
+import {here, homePose, valleyLoop, bridgeView, meadow, seaClimb, SEA, shaftView} from './tour.js';
 const $ = (id) => document.getElementById(id);
 export function pilotHome(s, survey, tour, {aircraft, manual, show, hold, epoch, HOUR, june, currentUTC}) {
   let bookmark = null,
@@ -110,6 +110,37 @@ export function pilotHome(s, survey, tour, {aircraft, manual, show, hold, epoch,
       true,
       (o) => valleyLoop(o, 0),
     );
+  function sea(seconds) {
+    $('homeSky').value = '2';
+    preset();
+    $('formation').value = 'sea';
+    // The clouds do not wait for the terrain that fly() may still load.
+    const clouds = () => {
+      s.formations.choose('sea', s.up);
+      s.formationCover = SEA.cover;
+    };
+    fly(
+      () => {
+        clouds();
+        tour.start((o, t) => seaClimb(o, seconds + t), SEA.seconds - seconds);
+        $('freeze22').checked = seconds > 0;
+      },
+      true,
+      (o) => seaClimb(o, seconds),
+    );
+    clouds();
+  }
+  $('shafts27').onclick = () => {
+    $('homeSky').value = '1';
+    preset();
+    hold(epoch - 3.2 * HOUR);
+    $('beams').checked = true;
+    fly(() => shaftView(s), true, shaftView);
+  };
+  $('sea27').onclick = () => sea(0);
+  $('under27').onclick = () => sea(4);
+  $('over27').onclick = () => sea(32);
+  $('behind27').onclick = () => sea(60);
   $('homeChurch').onclick = () => fly(() => bridgeView(s));
   $('homeMeadow').onclick = () => fly(() => meadow(s), true, meadow);
   $('lookBack').onclick = () => {

@@ -23,7 +23,12 @@ export const FORMATIONS = Object.freeze({
   streets: [1, 0, 0.8, 0],
   open: [0, -1, 0.6, 0],
   closed: [0, 1, 0.3, 0.8],
+  sea: [0, 0.35, 0.5, 3.6],
 });
+
+// A deck fills its gaps with this much of the ranked field. The seams between
+// its cells remain, as the lowest places of the surface.
+const FILL = {sea: 0.46};
 
 export function makeFormations(size, seed = 77) {
   function random() {
@@ -114,6 +119,7 @@ export function makeFormations(size, seed = 77) {
 }
 
 // X raises or lowers the cloud threshold, Y divides the height of the tops.
+// The frame holds the axis, the fill and the highest top as a share of the layer.
 export const formationGLSL = `
 uniform vec4 formation;
 uniform vec4 formationFrame;
@@ -122,7 +128,7 @@ vec2 formationAt(vec2 p){
  p-=vec2(${ANCHOR.join(",")});
  vec2 q=vec2(dot(p,formationFrame.xy),dot(p,vec2(-formationFrame.y,formationFrame.x)))/${FORMATION_SPAN_KM}.;
  vec3 t=textureLod(weatherCube,vec3(q,${FORMATION_LAYER}.),0.).rgb;
- return vec2(${CONTRAST}*dot(t.rg-.5,formation.xy),1.+formation.z*(1.-t.b)+formation.w);
+ return vec2(${CONTRAST}*dot(t.rg-.5,formation.xy)+formationFrame.z,1.+formation.z*(1.-t.b)+formation.w);
 }
 `;
 
@@ -142,6 +148,28 @@ void place17(vec3 p){
  cut17+=600.*smoothstep(.9,1.04,top17*(p.y-uCloudBottom)/uCloudThickness);
 }
 `;
+// Flyby's shadow in the air (throughCloud in demo-flyby/light.js), with the local threshold.
+export const localSunGLSL = `
+uniform highp sampler3D shadeGrid;
+uniform vec4 flightLight;
+uniform vec3 axis17,south17;
+uniform vec2 eye17,uCloudOffset;
+uniform float cut,amount,uCloudBottom,uCloudThickness;
+${localFormationGLSL}
+float localSun(vec3 offset,float km){
+ float y=km*1000.;
+ if(amount<=0.||y>=uCloudBottom+uCloudThickness)return 1.;
+ vec2 xz=eye17-uCloudOffset+1000.*vec2(dot(offset,axis17),dot(offset,south17));
+ // Below the base, follow the sun back up to it.
+ float rise=max(0.,uCloudBottom-y)/max(.08,dot(sun,vertical));
+ xz+=vec2(dot(sun,axis17),dot(sun,south17))*rise;
+ y=max(y,uCloudBottom);
+ place17(vec3(xz.x,y,xz.y));
+ float h=min(1.,top17*(y-uCloudBottom)/uCloudThickness);
+ vec4 rank=textureLod(shadeGrid,vec3(xz/8960.+.5,h),0.);
+ return 1.-.98*smoothstep(-26.,52.,dot(rank.rgb,flightLight.xyz)*${METRES_PER_RANK}.-720.-cut17);
+}
+`;
 // The cached light stores ranks as well, so shading follows the local threshold.
 export function organise(source) {
   const patch = (a, b) => {
@@ -151,6 +179,8 @@ export function organise(source) {
   patch("-720.-cut", "-720.-cut17");
   patch("abs(cut)", "abs(cut17)");
   patch("vec3(p.xz/span+.5,h)", "vec3(p.xz/span+.5,min(1.,h*top17))");
+  // End the ray at the highest top. Thin decks need every sample.
+  patch('uCloudBottom+uCloudThickness-eye.y', 'uCloudBottom+uCloudThickness*formationFrame.w-eye.y');
   // Flattened towers bring the next surface closer than the field says.
   patch("(-raw-51.)*.85", "(-raw-51.)*.85/top17");
   patch("vec4 lookup(vec3 p){", "vec4 lookup(vec3 p){\n place17(p);");
@@ -194,7 +224,7 @@ function fromChart(p, pole) {
 export function createFormations(data, size, wind) {
   const uniforms = {
     formation: { value: new Vector4(...FORMATIONS.scattered) },
-    formationFrame: { value: new Vector4(1, 0, 0, 0) },
+    formationFrame: { value: new Vector4(1, 0, 0, 1) },
   };
   const axis = uniforms.formationFrame.value,
     weights = uniforms.formation.value;
@@ -229,7 +259,7 @@ export function createFormations(data, size, wind) {
       const heading = chartVector(up, v);
       if (heading.lengthSq() < 1e-6) heading.set(1, 0);
       heading.normalize();
-      axis.set(heading.x, heading.y, 0, 0);
+      axis.set(heading.x, heading.y, FILL[next] ?? 0, 1 / (1 + FORMATIONS[next][3]));
       weights.fromArray(FORMATIONS[next]);
       name = next;
     },

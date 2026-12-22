@@ -39,6 +39,30 @@ void main(){
 const pack = `
 uniform highp sampler2D localLayer,farLayer;
 uniform bool clipWeather;
+uniform vec3 sunScreen,glareTint;
+uniform vec2 lens;
+// Flyby gathers these rays in its post pass (sun-ray-shader.js). Earth draws
+// straight to the screen, so gather them here from the two cloud layers.
+float glareRays(vec2 uv,ivec2 size){
+ const int STEPS=16;
+ vec2 stride=(sunScreen.xy-uv)*(.85/float(STEPS));
+ uv+=stride*fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+ float light=0.,weight=1.,total=0.;
+ for(int i=0;i<STEPS;i++){
+   uv+=stride;
+   if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))break;
+   ivec2 tap=min(ivec2(uv*vec2(size)),size-1);
+   vec4 back=texelFetch(farLayer,tap,0);
+   float open=texelFetch(localLayer,tap,0).a*(1.-back.g);
+   // Terrain hides the glare. Its code stays below the horizon limit.
+   if(clipWeather)open*=smoothstep(.62,.7,back.a);
+   vec2 off=(uv-sunScreen.xy)*2.*lens;
+   light+=weight*open*exp(-14.*dot(off,off));
+   total+=weight;
+   weight*=.94;
+ }
+ return light/max(1.,total);
+}
 void main(){
  ivec2 at=ivec2(gl_FragCoord.xy);
  int width=textureSize(farLayer,0).x;
@@ -61,6 +85,7 @@ void main(){
    vec4 filtered=sum/total;
    float edge=smoothstep(.008,.11,abs(centre.a-filtered.a));
    gl_FragColor=mix(centre,filtered,.08+.87*edge);
+   if(sunScreen.z>0.)gl_FragColor.rgb+=glareTint*glareRays((vec2(q)+.5)/vec2(hi+1),hi+1);
  }
 }`;
 const look = {
@@ -70,6 +95,9 @@ const look = {
   insideSunlight: 0.21,
   smoothing: convergence.history,
 };
+const DAY_GLARE = new Color(1, 0.93, 0.8),
+  DUSK_GLARE = new Color(1, 0.66, 0.38),
+  GLARE = 0.4;
 const uniform = (value) => ({value});
 const target = () => new WebGLRenderTarget(1, 1, {depthBuffer: false, type: HalfFloatType});
 
@@ -91,6 +119,7 @@ export function flybyBridge(u, shore, vertexShader) {
     elapsed: uniform(0),
     cut: uniform(-5.41),
     amount: uniform(0.4),
+    flightLight: uniform(new Vector4()),
     chart17: uniform(new Vector2()),
     chartEast17: uniform(new Vector2()),
     chartSouth17: uniform(new Vector2()),
@@ -114,7 +143,6 @@ export function flybyBridge(u, shore, vertexShader) {
       weatherCube: u.weatherCube,
       formation: u.formation,
       formationFrame: u.formationFrame,
-      flightLight: uniform(new Vector4()),
       dusk: uniform(0),
       flash: uniform(0),
       front: uniform(new Vector4()),
@@ -152,6 +180,9 @@ export function flybyBridge(u, shore, vertexShader) {
     const join = material(pack, {
       clipWeather: u.clipWeather,
       localLayer: uniform(null),
+      sunScreen: uniform(new Vector3()),
+      glareTint: uniform(new Color()),
+      lens: u.lens,
       farLayer: uniform(null),
     });
     const mesh = new Mesh(new PlaneGeometry(2, 2), join);
@@ -229,6 +260,18 @@ export function flybyBridge(u, shore, vertexShader) {
       atlas.setSize(w * 2, h);
       join.uniforms.farLayer.value = far.texture;
       join.uniforms.localLayer.value = local.texture;
+      const toward = u.sun.value.dot(u.forward.value),
+        facing = MathUtils.smoothstep(toward, 0.15, 0.5);
+      if (toward > 0)
+        join.uniforms.sunScreen.value.set(
+          0.5 + (0.5 * u.sun.value.dot(u.right.value)) / (toward * u.lens.value.x),
+          0.5 + (0.5 * u.sun.value.dot(u.topDir.value)) / (toward * u.lens.value.y),
+          u.shaftsOn?.value ? facing : 0,
+        );
+      else join.uniforms.sunScreen.value.z = 0;
+      const day = MathUtils.smoothstep(u.sun.value.dot(u.vertical.value), 0, 0.1);
+      join.uniforms.glareTint.value.copy(DAY_GLARE).lerp(DUSK_GLARE, volume.uniforms.dusk.value);
+      join.uniforms.glareTint.value.multiplyScalar(GLARE * day * facing);
       mesh.material = join;
       renderer.setRenderTarget(atlas);
       renderer.render(scene, screen);

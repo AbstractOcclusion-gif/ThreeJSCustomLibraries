@@ -62,3 +62,25 @@ export function bridgeView(s) {
 export function meadow(s) {
   place(s, 424, 21, 0.354, 1.46, 4.71);
 }
+
+// Leave the village under the deck, climb west through it towards Mazamet,
+// then turn and look back over the valley.
+export const SEA = {seconds: 64, cover: 0.62};
+export const seaClimb = makeTrack(
+  [
+    [0, 0.47, 420, 20, 80, 268],
+    [8, 0.5, -180, 0, 84, 268],
+    [24, 1.18, -1500, -40, 82, 266],
+    [34, 1.42, -2350, -90, 80, 262],
+    [42, 1.45, -2950, -190, 79, 250],
+    [52, 1.45, -3300, -500, 79, 160],
+    [58, 1.45, -3150, -720, 80, 92],
+    [64, 1.45, -2700, -760, 80, 86],
+  ],
+  place,
+);
+
+// Under broken cloud, looking towards a low sun.
+export function shaftView(s) {
+  place(s, -300, -60, 0.47, 1.66, 1.27);
+}

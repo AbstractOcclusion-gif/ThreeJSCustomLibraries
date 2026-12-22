@@ -1,3 +1,5 @@
+import {AIR, airGLSL} from '../weather/sun-columns.js';
+import {localWeight} from '../weather/flyby-field.js';
 import {layers17} from '../weather/flyby-compose.js';
 import {districtGLSL} from '../horizon/lights.js';
 import {rangeGLSL, resolveGLSL} from '../weather/range.js';
@@ -132,6 +134,8 @@ ${valleyHaze}
 ${rangeGLSL}
 ${resolveGLSL}
 ${layers17}
+uniform bool shaftsOn;
+${airGLSL}
 ${profileGLSL}
 ${projectedLight}
 float noise2(vec2 a){return fract(sin(dot(a,vec2(41.3,287.3)))*1452.24);}
@@ -255,7 +259,12 @@ vec3 localColor(){
  vec3 clouds=vec3(.012,.017,.024)+daylight*(vec3(.04,.081,.14)+warm*light*1.36);
  float front=clipWeather?1.:valleyMode>0.&&heightKm<lowBand.y?inFront(puff,dist):puff.a;
  if(puff.g*front>.001)rgb=mix(rgb,cloudAir(clouds,relativePosition/dist,dist,dot(vertical,sun)),puff.g*front);
- if(fly17)rgb=compose17(rgb,local17,1.);
+ float air17=shaftsOn?sunAir(relativePosition/dist,min(dist,${AIR.reachKm}))*mix(1.,.5,puff.g*front):0.;
+ rgb=litAir(rgb,relativePosition/dist,dot(vertical,sun),air17,puff.b,warm);
+ if(fly17){
+   rgb=compose17(rgb,local17,1.);
+   rgb=litAir(rgb,relativePosition/dist,dot(vertical,sun),air17*.3*(1.-local17.a)*${localWeight},puff.b,warm);
+ }
  }
  #if defined(HORIZON) && defined(LAND)
  if(surveyGrid){

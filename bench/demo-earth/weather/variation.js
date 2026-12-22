@@ -1,5 +1,6 @@
 import {mosaicGLSL} from './mosaic.js';
 import {formationGLSL} from './formations.js';
+import {localBase, localTop} from './flyby-field.js';
 // Both passes use the same planet-fixed coordinates in kilometres. A
 // filtered pair of bank fields varies density and tower height.
 // Shear before rotating so a shift of one tile along either texture axis
@@ -39,7 +40,9 @@ vec4 regionalCells(vec2 p){
    // Regional banks still vary the amount a little inside the pattern.
    vec2 form=formationAt(p);
    mass=mix(BANK_MEAN,mass,.3)+form.x/.93;
-   crown=1.-(form.y-1.)/.87;
+   // Reach the same altitude as the tops of the local march.
+   float summit=${localBase}+${(localTop - localBase).toFixed(3)}/form.y;
+   crown=1.-((lowBand.y-lowBand.x)/max(.15,summit-lowBand.x)-1.)/.87;
  }
  return vec4(uv,mass,crown);
 }
@@ -49,8 +52,9 @@ float cellCut(float cover,vec4 cells){
  return clamp(base+.31-.93*cells.z,.255,1.05);
 }
 float crownScale(vec4 cells){
- return grouped?1.+.87*(1.-clamp(cells.w,0.,1.)):1.+.42*(.5-cells.w);
+ return grouped?1.+.87*(1.-clamp(cells.w,formation==vec4(0.)?0.:-30.,1.)):1.+.42*(.5-cells.w);
 }
+float formationRoof(){return ${localBase}+${(localTop - localBase).toFixed(3)}*formationFrame.w;}
 float bankCover(float cover,vec4 cells,float grain){
  // Approximate integrated extinction from the same threshold as the march.
  float cut=cellCut(cover,cells);
