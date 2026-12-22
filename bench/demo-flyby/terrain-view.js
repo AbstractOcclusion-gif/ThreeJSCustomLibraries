@@ -50,9 +50,10 @@ vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
  return bankColour(mix(col,mist,haze),cameraPosition,p-cameraPosition);
 }
 `;
-const terrainShader = (networks) => `
+const terrainShader = (networks, colours) => `
 varying vec3 site,slope;
 uniform sampler2D regionPhoto,bayPhoto;
+${colours ? 'uniform bool trueColours;uniform sampler2D harbourPhoto;' : ''}
 ${shelfField}
 ${lighting}
 ${networks?.glsl ?? ''}
@@ -62,6 +63,19 @@ void main(){
  if(site.y<=0. && shoreField(site.xz).x>0.)discard;
  vec2 uv=detailUV(site.xz);
  vec3 color=mix(texture2D(regionPhoto,regionUV(site.xz),-1.42).rgb,texture2D(bayPhoto,uv,-1.47).rgb,detailWeight(uv));
+ ${
+   colours
+     ? `
+ if(trueColours){
+   vec2 harbour=site.xz/1600.+vec2(.5,0.);
+   float reach=max(abs(harbour.x-.5),abs(harbour.y-.5));
+   if(reach<.5){
+     float inset=(1.-smoothstep(.41,.5,reach))*(1.-smoothstep(1200.,2450.,distance(cameraPosition,site)));
+     color=mix(color,texture2D(harbourPhoto,harbour,-.55).rgb,inset);
+   }
+ }`
+     : ''
+ }
  // Remap the aerial haze into warm rock, vine terraces and cooler forest.
  color=max(vec3(.0),(color-vec3(.027,.039,.061))*vec3(1.08,1.1,.98));
  vec3 albedo=color*color;
@@ -102,7 +116,7 @@ function cullSeabed({meshes}) {
   }
 }
 
-export async function makeTerrain(scene, water, fog, networks, landing = false) {
+export async function makeTerrain(scene, water, fog, networks, landing = false, colours) {
   const loader = new T.TextureLoader();
   const [world, region, bay, roofs] = await Promise.all([
     loadCoast(networks?.cuts),
@@ -116,7 +130,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false) 
   // The original rasters, heights and UVs all start in the north.
   region.flipY = bay.flipY = false;
   const surf = await createSurf(water, world.size);
-  const shared = {...fog};
+  const shared = {...fog, ...colours?.uniforms};
   for (const key of [
     'uSkySun',
     'uMoonDir',
@@ -146,13 +160,13 @@ export async function makeTerrain(scene, water, fog, networks, landing = false) 
           terrainMorph: field.morph ?? {value: new T.Vector4(0, 0, 1e6, 2e6)},
         },
         vertexShader,
-        fragmentShader: terrainShader(networks),
+        fragmentShader: terrainShader(networks, colours),
       }),
   });
   // Depth-test land first so inland pixels skip expensive water shading.
   for (const ring of clip.rings) for (const mesh of ring.meshes) mesh.renderOrder = -2;
   const buildings = landing ? createBuildings() : null;
-  const village = createVillage(new Int16Array(roofs), world, shared, lighting, buildings);
+  const village = createVillage(new Int16Array(roofs), world, shared, lighting, buildings, colours);
   const markings = landing ? createMarkings(scene, buildings.pads, shared, lighting) : null;
   const landmarks = createLandmarks(world, shared, lighting, buildings);
   const forest = createForest(world, shared, lighting, water);
@@ -189,6 +203,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false) 
       surf.dispose();
       region.dispose();
       bay.dispose();
+      colours?.dispose();
     },
   };
 }

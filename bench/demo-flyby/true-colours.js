@@ -1,0 +1,189 @@
+import * as T from 'three';
+
+export const STYLE_BYTES = 16;
+
+// A repeating field of eight runs of canal tiles. R is relief and tile-to-tile
+// wear, G is mottled lime plaster. Filtering the two together keeps the fine
+// ridges from shimmering as the camera moves away from a roof.
+function weathering() {
+  const size = 256;
+  const pixels = new Uint8Array(size * size * 2);
+  let seed = 193;
+  const noise = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296 - 0.5;
+  const clay = Array.from({length: 64}, noise);
+  for (let j = 0; j < size; j++) {
+    const v = j / 32;
+    const edge = v % 1;
+    for (let i = 0; i < size; i++) {
+      const u = i / 32;
+      const index = 2 * (j * size + i);
+      const rib = Math.cos(2 * Math.PI * u);
+      const lip = edge < 0.08 ? -73 : edge < 0.13 ? 28 : -10 * edge;
+      const grain = 17 * noise();
+      pixels[index] = T.MathUtils.clamp(
+        159 + 37 * rib + lip + 45 * clay[Math.floor(u) * 8 + Math.floor(v)] + grain,
+        0,
+        255,
+      );
+      const x = (u * Math.PI) / 4,
+        y = (v * Math.PI) / 4;
+      pixels[index + 1] =
+        128 +
+        16 * Math.sin(x + 2 * Math.sin(y)) +
+        15 * Math.cos(3 * y - 2 * x) +
+        9 * Math.sin(7 * x + 5 * y + Math.cos(4 * x)) +
+        7 * Math.cos(17 * x - 4 * y) +
+        46 * noise();
+    }
+  }
+  const map = new T.DataTexture(pixels, size, size, T.RGFormat);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.generateMipmaps = true;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.magFilter = T.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
+export async function loadColours(records, photo) {
+  const [response, harbour] = await Promise.all([fetch(records), new T.TextureLoader().loadAsync(photo)]);
+  if (!response.ok) throw Error('Missing Collioure colours');
+  harbour.flipY = false;
+  const data = new Uint8Array(await response.arrayBuffer());
+  const surface = weathering();
+  const enabled = {value: true};
+  return {
+    data,
+    enabled,
+    uniforms: {trueColours: enabled, wearMap: {value: surface}, harbourPhoto: {value: harbour}},
+    dispose() {
+      surface.dispose();
+      harbour.dispose();
+    },
+  };
+}
+
+// A source index survives both the below-sea-level filter and camera culling.
+// There is still just one draw for all regular houses.
+export function bindStyles(geometry, data, count) {
+  if (data.length !== count * STYLE_BYTES) throw Error('Mismatched Collioure colour records');
+  const indices = new Uint32Array(count);
+  const active = new T.InstancedInterleavedBuffer(new Uint8Array(data.length), STYLE_BYTES).setUsage(
+    T.DynamicDrawUsage,
+  );
+  for (const [k, name] of ['roofPaint', 'wallPaint', 'woodPaint', 'enclosure'].entries()) {
+    geometry.setAttribute(name, new T.InterleavedBufferAttribute(active, 4, k * 4, true));
+  }
+  return {
+    indices,
+    copy(source, dest) {
+      const i = indices[source] * STYLE_BYTES;
+      for (let j = 0; j < STYLE_BYTES; j++) active.array[dest * STYLE_BYTES + j] = data[i + j];
+    },
+    upload(count) {
+      active.clearUpdateRanges();
+      active.addUpdateRange(0, count * STYLE_BYTES);
+      active.needsUpdate = true;
+    },
+  };
+}
+
+export const paintVaryings = `
+varying vec4 coating,joinery,baysAndHeight;
+varying vec2 metric;
+`;
+
+export const paintVertex = `
+ // Coatings enter the lighting model as linear reflectance. The fourth
+ // component is an integer material or architectural finish code.
+ vec4 paint=roof>.5?roofPaint:wallPaint;
+ coating=vec4(paint.rgb*paint.rgb,255.*(roof>.5?roofPaint.w:woodPaint.w));
+ joinery=vec4(woodPaint.rgb*woodPaint.rgb, dot(enclosure,1.-step(vec4(.5),abs(vec4(0.,1.,2.,3.)-k))));
+ float storeys=max(1.,wallPaint.w*255.);
+ float bays=max(1.,floor(2.*span/(2.85+.9*seed)+.35));
+ float depth=mix(shape.y,setback,abs(n.x));
+ float down=shape.w>0.?position.y*length(vec2(depth,shape.w)):local.z;
+ metric=vec2(u,roof>.5?down:-local.y);
+ baysAndHeight=vec4((u/span*.5+.5)*bays,-local.y*storeys/shape.z,shape.z,shape.w);
+`;
+
+export const paintFragment = `
+uniform bool trueColours;
+uniform sampler2D wearMap;
+${paintVaryings}
+float band(float x,float edge,float aa){return 1.-smoothstep(edge-aa,edge+aa,x);}
+void villagePaint(vec2 detail, vec3 facade,out vec3 base,out vec3 glow){
+ float seed=detail.x;
+ float fine=1.-smoothstep(80.,290.,detail.y);
+ glow=vec3(0.);
+ float kind=coating.w;
+ if(facade.z>.5){
+   // Roof grain follows the eave rather than the compass.
+   vec2 weather=texture2D(wearMap,metric/vec2(1.84,2.88)+seed).rg;
+   float micro=texture2D(wearMap,metric*.097+seed).g-.5;
+   base=coating.rgb;
+   if(baysAndHeight.w<.01){
+     // C03 helipads replace the original pitched roof.
+     base=vec3(.135,.151,.16);
+   }
+   if(kind<1.5 && baysAndHeight.w>.01){
+     // The air photo contains light reflected from the sky. Recover clay
+     // chroma before lighting the surface again in the current weather.
+     base*=vec3(.96,.80,.71)*(.29+1.12*weather.r);
+     base*=1.+micro*.93;
+     float ridge=band(baysAndHeight.w-facade.y,.07,.045)*fine;
+     base*=1.+ridge*.32;
+     base*=1.-.24*joinery.w*(1.-smoothstep(.0,1.05,facade.y));
+   }else{
+     float seam=abs(fract(metric.x*(kind>2.5&&kind<3.5?1.7:.35))-.5);
+     base*=1.+micro*.6-.19*fine*band(seam,.026,.022);
+   }
+   base*=mix(.67+.33*smoothstep(0.,.21,facade.y),1.,1.-step(.01,baysAndHeight.w));
+   return;
+ }
+ float floorId=floor(baysAndHeight.y);
+ float bay=floor(baysAndHeight.x);
+ vec2 halfPane=abs(fract(baysAndHeight.xy)-.5);
+ vec2 aa=clamp(fwidth(baysAndHeight.xy)*.54,vec2(.007),vec2(.23));
+ float rand=fract(53.*seed+bay*.713+floorId*.371+bay*floorId*.39);
+ float industrial=step(2.5,kind);
+ float shop=step(1.5,kind)*(1.-industrial)*step(baysAndHeight.z-3.1,metric.y);
+ float width=mix(.161,.316,shop);
+ float height=mix(.248,.34,shop);
+ float patina=texture2D(wearMap,metric*vec2(.19,.235)+seed).g-.5;
+ base=coating.rgb*(1.+patina*.72*fine);
+ // Mineral wash keeps a warm tint in the shade.
+ base+=.14*(base-vec3(dot(base,vec3(.24,.62,.14))));
+ if(kind>.5 && kind<1.5){
+   vec2 p=metric*vec2(1.8,4.);
+   p.x+=.45*floor(p.y);
+   vec2 q=abs(fract(p)-.5);
+   float stone=fract(dot(floor(p),vec2(.719,.347)));
+   base*=1.+fine*(.46*(stone-.5)+.22*smoothstep(.39,.5,max(q.x,q.y)));
+ }
+ float windowY=band(halfPane.y,height,aa.y);
+ float opening=band(halfPane.x,width,aa.x)*windowY;
+ float trim=band(halfPane.x,width+.037,aa.x)*band(halfPane.y,height+.038,aa.y);
+ float opened=step(.16,rand);
+ float shutter=band(halfPane.x,.348,aa.x)*windowY*(1.-shop)*(1.-industrial)*fine;
+ vec3 wood=joinery.rgb*(.82+.14*band(abs(fract(halfPane.x*19.)-.5),.34,.09)*fine);
+ float ledge=band(abs(fract(baysAndHeight.y)-.826),.036,aa.y)*band(halfPane.x,.226,aa.x);
+ base*=1.-.38*ledge*fine;
+ base=mix(base,wood,shutter*opened);
+ base=mix(base,vec3(.93,.85,.68),trim*.94*fine);
+ vec3 glass=vec3(.024,.043,.059)*(.52+rand);
+ float bars=max(band(halfPane.x,.012,aa.x),band(halfPane.y,.011,aa.y));
+ glass+=vec3(.20,.20,.185)*bars*fine;
+ glass*=.65+.35*smoothstep(.22,.42,fract(baysAndHeight.y));
+ vec3 pane=mix(wood,glass,max(opened,shop));
+ float fade=1.-smoothstep(155.,620.,detail.y);
+ base=mix(base,pane,opening*(.32+.68*fade));
+ float sill=band(abs(fract(baysAndHeight.y)-.79),.022,aa.y)*band(halfPane.x,.218,aa.x);
+ base*=1.+.32*sill*fine;
+ // Occlusion from the eaves and nearby buildings increases at street level.
+ float low=smoothstep(.0,baysAndHeight.z,metric.y);
+ base*=mix(.48,1.,smoothstep(.0,.54,metric.y));
+ base*=1.-joinery.w*(.14+.41*low)-.25*smoothstep(baysAndHeight.z-1.25,baysAndHeight.z+.1,metric.y);
+ glow=vec3(2.6,1.22,.39)*opening*step(.52,rand);
+}
+`;

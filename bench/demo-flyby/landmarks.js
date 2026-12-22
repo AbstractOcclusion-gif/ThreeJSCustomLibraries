@@ -89,6 +89,7 @@ export function createLandmarks(world, uniforms, lighting, buildings) {
  varying vec3 site,slope;
  varying vec4 pigment;
  ${lighting}
+ ${uniforms.trueColours ? 'uniform bool trueColours;uniform sampler2D wearMap;' : ''}
  void main(){
   vec3 base=pigment.rgb;
   if(pigment.a>.5){
@@ -104,6 +105,28 @@ export function createLandmarks(world, uniforms, lighting, buildings) {
     float slit=1.-smoothstep(.08,.15,max(grid.x,grid.y*.68));
     base*=1.-slit*(.45+.46*closeUp);
    }
+  }
+  ${
+    uniforms.trueColours
+      ? `
+  if(trueColours && pigment.a>.5){
+   // Weathered harbour stone and alternating brick repairs, kept in the
+   // landmark batch. Limewashed waterfront blocks use paler plaster.
+   vec2 surface=slope.y>.5?site.xz:vec2(dot(site.xz,vec2(slope.z,-slope.x)),site.y);
+   float wear=texture2D(wearMap,surface*.084).g-.5;
+   if(pigment.a>1.5){
+     float course=abs(fract(site.y*.24)-.5);
+     float brick=(1.-smoothstep(.035,.075,course))*(1.-smoothstep(80.,290.,distance(cameraPosition,site)));
+     base*=vec3(.92,.97,1.14)*(1.+wear*1.23);
+     if(slope.y<.5)base*=mix(vec3(1.),vec3(.88,.52,.45),brick);
+     base*=.69+.31*smoothstep(3.,16.,site.y);
+   }else if(slope.y>.5){
+     base*=.48+.85*texture2D(wearMap,surface/vec2(1.84,2.88)).r;
+   }else{
+     base*=vec3(1.31,1.27,1.23)*(1.+wear*.75);
+   }
+  }`
+      : ''
   }
   gl_FragColor=vec4(illuminate(site,slope,base,vec3(0.)),1.);
   #include <tonemapping_fragment>

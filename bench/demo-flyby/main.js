@@ -1,3 +1,4 @@
+import {loadColours} from './true-colours.js';
 import {makeLanding, makeContactShadow} from './landing.js';
 import {createFog} from './fog.js';
 import {place, DURATION} from './fog-route.js';
@@ -71,8 +72,12 @@ async function start() {
   const lifetime = new AbortController(),
     {signal} = lifetime;
   onLeave(() => lifetime.abort());
-  const [aircraft, volume] = await Promise.all([
+  const [aircraft, colours, volume] = await Promise.all([
     loadAircraft(signal, renderer),
+    loadColours(
+      new URL('./assets/colours.bin', import.meta.url),
+      new URL('./assets/harbour.webp', import.meta.url).href,
+    ),
     loadCumulus({fieldUrl: new URL('./assets/ranks.gz', import.meta.url), signal}),
   ]);
   const budget = flightBudget();
@@ -101,7 +106,17 @@ async function start() {
   const wind = view.sky.cloudUniforms.uCloudOffset.value;
   const rays = sunlight(renderer, view, volume);
   const banks = createFog(view, volume, wind, weather);
-  const scenery = await createScenery(scene, view, volume, wind, weather, banks, undefined, true);
+  const scenery = await createScenery(scene, view, volume, wind, weather, banks, undefined, true, colours);
+  function paint(on) {
+    colours.enabled.value = on;
+    $('colourCheck').checked = on;
+    $('before').setAttribute('aria-pressed', String(!on));
+    $('after').setAttribute('aria-pressed', String(on));
+  }
+  $('before').onclick = () => paint(false);
+  $('after').onclick = () => paint(true);
+  $('colourCheck').onchange = () => paint($('colourCheck').checked);
+  paint(true);
   const post = createFlightPost(renderer);
   const fx = bindPostPanel(post);
   const syncWaves = bindWavePanel($('waveControls'), scenery);
@@ -382,13 +397,14 @@ async function start() {
     started = true;
     $('play').classList.toggle('pause', on);
     $('play').textContent = running ? 'Ⅱ Pause' : crash.active ? 'Resume' : 'Fly';
-    if (on && !crash.active && cam === chase && lift >= 0) {
+    if (on && $('comparison').hidden && !crash.active && cam === chase && lift >= 0) {
       orbit = chase.orbit;
       lift = chase.lift;
     }
     volume.resetHistory();
   }
   function teleport(zone) {
+    $('comparison').hidden = true;
     trial = null;
     landing.reset(aircraft.craft?.id ?? 'cessna');
     powerStick.reset();
@@ -562,8 +578,9 @@ async function start() {
       pos.set(pad.x, pad.top + landing.height + (aircraft.vehicle.id === 'drone' ? 3 : 8), pad.z);
       sim.q.setFromAxisAngle(up, code === '01' ? 0.14 : -1.88);
       hoverStart();
-      orbit = 0.7;
-      lift = 0.54;
+      $('comparison').hidden = false;
+      orbit = code === '01' ? 1.19 : 0.7;
+      lift = code === '01' ? 0.46 : 0.54;
       say(pad.site.name + ' · Ease down or tap Land');
     } else {
       power(0);
@@ -695,6 +712,7 @@ async function start() {
     }
     if (e.code === 'KeyC') switchCam();
     if (e.code === 'KeyL') recovery(!recovering);
+    if (e.code === 'KeyB') paint(!colours.enabled.value);
     if (e.code === 'KeyM') $('mapKey').click();
     if (e.code === 'KeyR') teleport('reset');
     if (e.code === 'Escape') {
