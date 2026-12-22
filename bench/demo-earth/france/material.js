@@ -61,17 +61,18 @@ export const vertex =
   shared +
   `
 attribute float metres;
-attribute vec2 initialHeight; // of the parent tile, and of what lies under that
+attribute vec3 initialHeight; // of the parent tile, of its parent and of the globe
 uniform float morph;
 // How far the ground next door has risen to its own heights.
-uniform vec4 joined,parentJoined;
-uniform vec2 parentCorner;
-uniform float parentMorph;
+uniform vec4 joined,parentJoined,grandJoined;
+uniform vec2 parentCorner,grandCorner;
+uniform float parentMorph,grandMorph;
 uniform vec3 tileUp;
 void main(){
  // The parent is itself eased toward the globe at its open edges.
  float parent=parentMorph*inside(parentCorner+uv*.25,parentJoined);
- float under=mix(initialHeight.y,initialHeight.x,parent);
+ float grand=grandMorph*inside(grandCorner+uv*.0625,grandJoined);
+ float under=mix(mix(initialHeight.z,initialHeight.y,grand),initialHeight.x,parent);
  float rise=(under-metres)*(1.-morph*inside(uv,joined));
  world=vec3(position.x,metres+rise,position.z);
  relativePosition=(modelMatrix*vec4(position,1.)).xyz+tileUp*(rise*.001);

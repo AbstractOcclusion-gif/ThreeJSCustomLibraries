@@ -4,6 +4,8 @@ import {BANKS} from '../../demo-flyby/fog.js';
 import {JUNE} from './sky-state.js';
 import {RULES} from './regime.js';
 import {why} from './instruments.js';
+import {EARTH_LOOKS} from '../post.js';
+import {TONE_MAPS} from '../../demo-flyby/looks.js';
 
 const $ = (id) => document.getElementById(id);
 const BANK_FIELDS = Object.keys(BANKS['Valley dawn']);
@@ -12,9 +14,9 @@ const REFRESH_MS = 300;
 const labels = () => Object.fromEntries([...$('homeSky').options].map((o) => [o.text, o.value]));
 
 export function weatherPanel(state, view, signal) {
-  const {sky, fog, light, atlas} = view;
+  const {sky, fog, light, atlas, post, banks} = view;
   const menu = $('homeSky'),
-    pick = {weather: sky.source, bank: 'Valley dawn'},
+    pick = {weather: sky.source, bank: 'Valley dawn', look: 'Original'},
     note = document.createElement('p');
   let gui = null,
     source = null,
@@ -61,6 +63,12 @@ export function weatherPanel(state, view, signal) {
         .onChange(() => mode.setValue('Manual'));
     }
 
+    // Collioure keeps its own copy of the same banks.
+    mist.onChange(() => {
+      banks.mode = fog.tweaks.mode;
+      for (const key of BANK_FIELDS) banks.manual[key] = fog.tweaks[key];
+    });
+
     const air = gui.addFolder('Volumetric light');
     air.add($('beams'), 'checked').name('Light shafts').listen();
     air.add(light, 'density', 0, 0.3, 0.001).name('Air density · 1/km');
@@ -70,6 +78,30 @@ export function weatherPanel(state, view, signal) {
     air.add(light, 'dusk', 0, 30, 0.1).name('Strength · dusk');
     air.add(light, 'anisotropy', 0, 0.9, 0.01).name('Glow around the sun');
     air.add(light, 'shade', 0, 1, 0.01).name('Shadow depth');
+
+    const fx = gui.addFolder('Post effects'),
+      looks = post.settings;
+    fx.add(pick, 'look', Object.keys(EARTH_LOOKS))
+      .name('Look')
+      .onChange((name) => {
+        Object.assign(looks, EARTH_LOOKS[name]);
+        fx.controllers.forEach((c) => c.updateDisplay());
+      });
+    fx.add(post, 'enabled').name('Bloom and rays pass');
+    fx.add(looks, 'toneMap', Object.keys(TONE_MAPS)).name('Tone mapping');
+    for (const [key, name, min, max, step] of [
+      ['exposure', 'Exposure', 0.2, 2.5, 0.01],
+      ['contrast', 'Contrast', 0.5, 1.6, 0.005],
+      ['saturation', 'Saturation', 0, 2, 0.005],
+      ['vignette', 'Vignette', 0, 1, 0.01],
+      ['bloom', 'Bloom', 0, 1.5, 0.01],
+      ['threshold', 'Bloom threshold', 0.15, 2.5, 0.05],
+      ['radius', 'Bloom spread', 0.25, 2, 0.05],
+      ['nightGlow', 'Night lamps', 0, 2, 0.05],
+    ])
+      fx.add(looks, key, min, max, step).name(name);
+    fx.add(looks, 'shafts').name('God rays');
+    fx.add(looks, 'rayGain', 0, 2, 0.05).name('Ray strength');
 
     // Thresholds of the June rules. The whole planet is classified again.
     const rules = gui.addFolder('June rules').close();
@@ -109,6 +141,7 @@ export function weatherPanel(state, view, signal) {
     weather: {source: sky.source, ...sky.tweaks},
     fog: fog.tweaks,
     light,
+    post: post.settings,
     rules: RULES,
   });
   $('weatherLabOpen').onclick = () => {

@@ -42,6 +42,8 @@ vec3 valleyAir(vec3 rgb,vec3 p,float km,float mu){
    depth+=rain*.61*min(14.,km)*layerMean((550.-eye)/460.,(550.-p.y)/460.);
    haze=mix(haze,vec3(.003,.005,.012)+day*vec3(.29,.38,.49),rain*.68);
  }
+ // Under a front the air is as dark as the clouds above it.
+ haze*=mix(1.,.6,skyGloom);
  return heightFog(mix(haze,rgb,exp(-depth)),p);
 }
 // The fog below cloud base cannot obscure a cloud viewed from above.

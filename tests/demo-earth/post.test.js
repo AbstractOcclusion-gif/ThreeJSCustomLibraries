@@ -1,0 +1,40 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Vector3} from 'three';
+import {createEarthPost, EARTH_LOOKS} from '../../bench/demo-earth/post.js';
+import {ORIGINAL, TONE_MAPS} from '../../bench/demo-flyby/looks.js';
+
+test('materials stay neutral under the shared pass and carry the look without it', () => {
+  let bound = null;
+  const drawn = [];
+  const renderer = {
+    toneMappingExposure: 1,
+    getRenderTarget: () => bound,
+    setRenderTarget: (t) => (bound = t),
+  };
+  const u = Object.fromEntries(
+    ['uMode', 'uExposure', 'uContrast', 'uSaturation', 'uVignette'].map((k) => [k, {value: null}]),
+  );
+  u.sun = {value: new Vector3(1, 0, 0)};
+  const pass = {settings: {...ORIGINAL}, draw: (...a) => drawn.push(a)};
+  const post = createEarthPost(renderer, u, pass),
+    state = {up: new Vector3(1, 0, 0), km: 1};
+  assert.equal(post.settings, pass.settings);
+  post.begin(64, 32, true);
+  assert.equal(u.uMode.value, 0);
+  assert.equal(bound.width, 64);
+  post.end({}, state, 0.4);
+  assert.equal(drawn.length, 1);
+  assert.equal(renderer.toneMappingExposure, 1);
+  // Already drawing into the band that joins Collioure, or switched off.
+  post.begin(64, 32, true);
+  post.end({}, state, 0.4);
+  assert.equal(drawn.length, 1);
+  assert.equal(u.uMode.value, TONE_MAPS.ACES);
+  assert.equal(u.uExposure.value, ORIGINAL.exposure);
+  post.dispose();
+});
+test('every look fills every setting', () => {
+  for (const look of Object.values(EARTH_LOOKS))
+    assert.deepEqual(Object.keys(look).sort(), Object.keys(ORIGINAL).sort());
+});

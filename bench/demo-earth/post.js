@@ -1,0 +1,81 @@
+import {DepthTexture, FloatType, HalfFloatType, MathUtils, WebGLRenderTarget} from 'three';
+import {LOOKS, ORIGINAL, TONE_MAPS} from '../demo-flyby/looks.js';
+import {RADIUS} from './navigation.js';
+
+const {smoothstep} = MathUtils;
+// The colours of the planet before it had a post pass, with Flyby's bloom and rays.
+export const EARTH = Object.freeze({
+  ...ORIGINAL,
+  toneMap: 'None',
+  exposure: 1,
+  contrast: 1.03,
+  saturation: 1.055,
+});
+export const EARTH_LOOKS = {...LOOKS, 'Earth E29': EARTH};
+const NEUTRAL = {uMode: 0, uExposure: 1, uContrast: 1, uSaturation: 1, uVignette: 0};
+// Lamps glow at night. From higher up the daylit half of the globe is in view too.
+const LAMPS_KM = [8, 30];
+// Earth's sky already glows around the sun, where Flyby's painted dome does not.
+const RAY_BALANCE = 0.3;
+
+// Flyby 17's post pass over the planet: linear HDR in, bloom, sun rays and grade out.
+// Collioure and the planet share the pass, its settings and its small buffer.
+export function createEarthPost(renderer, u, pass) {
+  const target = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    depthTexture: new DepthTexture(1, 1, FloatType),
+  });
+  const grade = (values) => {
+    for (const key in values) u[key].value = values[key];
+  };
+  return {
+    settings: pass.settings,
+    enabled: true,
+    active: false,
+    // Every material carries the grade, so without the pass it still applies.
+    begin(width, height, allowed) {
+      const look = pass.settings;
+      // The joining band with Collioure draws into its own target and stays direct.
+      this.active = allowed && this.enabled && renderer.getRenderTarget() === null;
+      if (!this.active) {
+        grade({
+          uMode: TONE_MAPS[look.toneMap],
+          uExposure: look.exposure,
+          uContrast: look.contrast,
+          uSaturation: look.saturation,
+          uVignette: look.vignette,
+        });
+        return;
+      }
+      grade(NEUTRAL);
+      target.setSize(width, height);
+      renderer.setRenderTarget(target);
+    },
+    end(camera, state, share) {
+      if (!this.active) return;
+      const mu = state.up.dot(u.sun.value),
+        night = (1 - smoothstep(mu, -0.19, 0.03)) * (1 - smoothstep(state.km, ...LAMPS_KM)),
+        r = RADIUS / (RADIUS + state.km),
+        dip = Math.sqrt(1 - r * r);
+      // Eyes adapt to the dark as they do at Collioure.
+      renderer.toneMappingExposure = 1 + 0.43 * night;
+      pass.draw(
+        {color: target.texture, depth: target.depthTexture},
+        camera,
+        u.sun.value,
+        0,
+        share,
+        RAY_BALANCE * smoothstep(mu + dip, 0, 0.1),
+        night,
+      );
+      renderer.toneMappingExposure = 1;
+    },
+    release() {
+      target.dispose();
+    },
+    dispose() {
+      target.dispose();
+      target.depthTexture.dispose();
+    },
+  };
+}

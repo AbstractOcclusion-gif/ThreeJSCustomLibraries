@@ -12,10 +12,12 @@ function seat(g, p, fallback, ancestor, grand) {
   for (let k = 0; k < uv.count; k++) {
     const u = uv.getX(k),
       v = uv.getY(k);
-    const far = grand?.dem ? at(grand.dem, ((p.x % 16) + u) / 16, ((p.y % 16) + v) / 16) : NaN;
-    const globe = Number.isFinite(far) ? far : fallback(direction(...ll(p.x + u, p.y + v, p.z)));
-    const parent = ancestor?.dem ? at(ancestor.dem, ((p.x % 4) + u) / 4, ((p.y % 4) + v) / 4) : globe;
-    initialHeight.setXY(k, Number.isFinite(parent) ? parent : globe, globe);
+    const globe = fallback(direction(...ll(p.x + u, p.y + v, p.z)));
+    const under = (page, n) => {
+      const h = page?.dem ? at(page.dem, ((p.x % n) + u) / n, ((p.y % n) + v) / n) : NaN;
+      return Number.isFinite(h) ? h : globe;
+    };
+    initialHeight.setXYZ(k, under(ancestor, 4), under(grand, 16), globe);
   }
   initialHeight.needsUpdate = true;
   g.userData.seat = seatOf(ancestor, grand);
@@ -26,7 +28,7 @@ function surface(p, fallback, ancestor) {
   const {position, normal, uv} = g.attributes;
   const metres = new T.BufferAttribute(new Float32Array(position.count), 1);
   g.setAttribute('metres', metres);
-  const initial = new T.BufferAttribute(new Float32Array(2 * position.count), 2);
+  const initial = new T.BufferAttribute(new Float32Array(3 * position.count), 3);
   g.setAttribute('initialHeight', initial);
   const a = p.lat * RAD,
     sa = Math.sin(a),
@@ -106,6 +108,9 @@ function make(p, scene, common, fallback, ancestor) {
     parentJoined: {value: new T.Vector4()},
     parentCorner: {value: new T.Vector2((p.x % 4) / 4, (p.y % 4) / 4)},
     parentMorph: {value: 0},
+    grandJoined: {value: new T.Vector4()},
+    grandCorner: {value: new T.Vector2((p.x % 16) / 16, (p.y % 16) / 16)},
+    grandMorph: {value: 0},
     parentEdges: {value: new T.Vector4()},
     childrenMask: {value: 0},
     grandMask: {value: 0},
@@ -346,10 +351,15 @@ export function liveView(scene, u, renderer, fallback) {
         p.view.uniforms.edges.value.setComponent(i, present ? next.uniforms.fade.value : 0);
         p.view.uniforms.joined.value.setComponent(i, present ? next.uniforms.morph.value : 0);
       });
-      const above = pages.get(id(p.z - 2, p.x >> 2, p.y >> 2))?.view,
-        under = p.view.uniforms;
-      under.parentMorph.value = above?.land ? above.uniforms.morph.value : 0;
-      if (above?.land) under.parentJoined.value.copy(above.uniforms.joined.value);
+      const under = p.view.uniforms;
+      for (const [name, step] of [
+        ['parent', 2],
+        ['grand', 4],
+      ]) {
+        const above = pages.get(id(p.z - step, p.x >> step, p.y >> step))?.view;
+        under[name + 'Morph'].value = above?.land ? above.uniforms.morph.value : 0;
+        if (above?.land) under[name + 'Joined'].value.copy(above.uniforms.joined.value);
+      }
     }
     const cpu = [...pages.values()].reduce(
       (a, p) =>

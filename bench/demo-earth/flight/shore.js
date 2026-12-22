@@ -106,7 +106,8 @@ export async function makeShore(renderer, budget, signal) {
     uniforms: {...volume.uniforms},
     map: view.sky.cloudUniforms.tCloudWeather,
   };
-  banks.path = 'E';
+  // The banks that the rest of the planet uses. The Mist menu still offers the others.
+  banks.path = 'C';
   const readings = bindFog(banks, {
     volume,
     choose(group, pick) {
@@ -253,6 +254,7 @@ export async function makeShore(renderer, budget, signal) {
     draw,
     safeAltitude,
     flyby,
+    post,
     weather,
     volume,
     banks,

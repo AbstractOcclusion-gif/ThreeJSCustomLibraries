@@ -53,6 +53,7 @@ export function createSkyState(atlas, states, localWeather) {
     names: weather.names,
     weights,
     front,
+    dusk: 0,
     rain: 0,
     storm: 0,
     // Local cloud amount from 0 to 1, or null to read the archive everywhere.

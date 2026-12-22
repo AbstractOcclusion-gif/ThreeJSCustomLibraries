@@ -5,6 +5,17 @@ import {prepareCessna} from '../../demo-flyby/cessna.js';
 import {basis} from './leg.js';
 
 const {damp} = T.MathUtils;
+// three.js's own operators, by the names of the looks.
+const TONE = {
+  None: T.NoToneMapping,
+  AgX: T.AgXToneMapping,
+  Neutral: T.NeutralToneMapping,
+  ACES: T.ACESFilmicToneMapping,
+  Reinhard: T.ReinhardToneMapping,
+};
+const DAYLIGHT = new T.Color(0xfff5dd),
+  DUSK = new T.Color(0xffb26b),
+  GLOOM_DIMS = 0.6; // share of the sun a full front takes away
 const cabin = new T.Vector3(0, 0.595, -0.895);
 const jetCabin = new T.Vector3(0, 1.03, -4.25);
 const axes = new T.Euler(0, 0, 0, 'YXZ');
@@ -101,14 +112,17 @@ export function aircraftView(renderer, signal) {
         );
       return requests.get(jet);
     },
-    draw(s, light, dt) {
+    // look: the settings of the post pass, which has already run.
+    draw(s, light, dt, look) {
       const f = s.plane;
       const craft = fleet.get(!!f?.jet);
       if (!craft || !f || f.orbit > 0 || (f.stream && !f.started)) return;
       const sim = f.sim,
         local = f.frame ?? basis;
       const day = T.MathUtils.smoothstep(local.up.dot(light.sun), -0.08, 0.37);
-      const brightness = day * (s.homeWeather >= 3 ? 0.56 : 1);
+      const {front, dusk} = s.sky,
+        brightness = day * (1 - GLOOM_DIMS * Math.min(1, front.x));
+      sun.color.copy(DAYLIGHT).lerp(DUSK, dusk);
       sun.position
         .set(local.east.dot(light.sun), local.up.dot(light.sun), local.south.dot(light.sun))
         .normalize();
@@ -126,7 +140,11 @@ export function aircraftView(renderer, signal) {
       const clear = renderer.autoClear;
       renderer.autoClear = false;
       renderer.clearDepth();
+      renderer.toneMapping = TONE[look.toneMap];
+      renderer.toneMappingExposure = look.exposure;
       renderer.render(scene, camera);
+      renderer.toneMapping = T.NoToneMapping;
+      renderer.toneMappingExposure = 1;
       renderer.autoClear = clear;
     },
   };

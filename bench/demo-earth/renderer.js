@@ -7,6 +7,7 @@ import {reliefTexture} from './terrain/normal.js';
 import {puffPass} from './weather/puffs.js';
 import {createHeightFog} from './weather/height-fog.js';
 import {createSkyState, FRONT} from './weather/sky-state.js';
+import {createEarthPost} from './post.js';
 import {AIR_TWEAKS} from './weather/sun-columns.js';
 import {nearby} from './terrain/cities.js';
 import {terrainView} from './terrain/render.js';
@@ -74,7 +75,7 @@ export async function makeView(renderer, shore) {
     skyRain: 0,
     skyGloom: 0,
     airMedium: new T.Vector4(),
-    airSun: new T.Vector2(),
+    airSun: new T.Vector3(),
     site: REGION_CENTER,
     cityUp: new T.Vector3(),
     cityEast: new T.Vector3(),
@@ -91,11 +92,12 @@ export async function makeView(renderer, shore) {
     siteNorth: northAt(REGION_CENTER),
     optics: transmittance(),
     lens: new T.Vector2(),
+    // Set by post.js.
     uMode: 0,
     uExposure: 1,
-    uContrast: 1.03,
-    uSaturation: 1.055,
-    uVignette: 0.24,
+    uContrast: 1,
+    uSaturation: 1,
+    uVignette: 0,
     ready: new T.Vector4(),
     heightKm: 0,
     cloudAmount: 1,
@@ -129,6 +131,7 @@ export async function makeView(renderer, shore) {
   Object.assign(nearClouds.uniforms, fog.uniforms, {fogField: {value: fog.near}});
   const sky = createSkyState(shore.atlas, shore.weather.states, shore.weather);
   const light = {...AIR_TWEAKS};
+  const post = createEarthPost(renderer, uniforms, shore.post);
   const gusts = flightProbe(
     {...uniforms, tower: shore.volume.uniforms.tower, eddy: shore.volume.uniforms.eddy},
     shore.flyby?.shader,
@@ -167,9 +170,11 @@ export async function makeView(renderer, shore) {
     sky,
     fog,
     light,
+    post,
     resetContext() {
       gusts.dispose();
       puffs.resetContext();
+      post.release();
       terrain.resetContext();
       shore.survey.resetContext();
       material.dispose();
@@ -274,6 +279,8 @@ export async function makeView(renderer, shore) {
           u.corePhoto.value = 0;
         } else inland.update(state, frame, orbit, width, height, level, testing, {mode, seconds});
         live(state, width, height, grid, dt);
+        // Flyby gathers its sun rays in the post pass. The cloud pass only stands in for them.
+        state.postRays = post.enabled && !testing && renderer.getRenderTarget() === null;
         state.cloudMeter?.begin();
         try {
           puffs.draw(renderer, state, width, height, level, scene, terrain.camera);
@@ -281,6 +288,7 @@ export async function makeView(renderer, shore) {
           state.cloudMeter?.end();
         }
         const {dusk, flightLight} = nearClouds.uniforms;
+        sky.dusk = dusk.value;
         fog.update(state, dt, {
           weights: sky.weights,
           dusk: dusk.value,
@@ -290,7 +298,7 @@ export async function makeView(renderer, shore) {
           rain: sky.weights.rainy,
         });
         u.airMedium.value.set(light.density, light.baseKm, light.scaleKm, light.anisotropy);
-        u.airSun.value.set(T.MathUtils.lerp(light.day, light.dusk, dusk.value), light.shade);
+        u.airSun.value.set(T.MathUtils.lerp(light.day, light.dusk, dusk.value), light.shade, dusk.value);
         stats.depthWeather = u.clipWeather.value;
         const key = [mode, u.fly17.value, u.unified22.value, u.grouped.value].join('/');
         if (key !== probeKey) gusts.reset();
@@ -302,7 +310,9 @@ export async function makeView(renderer, shore) {
         );
         if (state.km < 1.6 && (approaching || u.skyRain.value > 0.01))
           stats.rain = approaching ? T.MathUtils.smoothstep(seconds, 10, 38) : u.skyRain.value;
+        post.begin(width, height, !testing);
         renderer.render(scene, terrain.camera);
+        post.end(terrain.camera, state, shore.volume.budget.tier.share);
       }
       return {resident, stats};
     },
@@ -312,6 +322,7 @@ export async function makeView(renderer, shore) {
       gusts.dispose();
       puffs.dispose();
       fog.dispose();
+      post.dispose();
       stream.dispose();
       terrain.dispose();
       for (const key of [...Object.keys(maps), 'optics']) {

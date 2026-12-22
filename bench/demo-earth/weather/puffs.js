@@ -600,7 +600,7 @@ export function puffPass(uniforms, shore) {
         renderer.render(scene, camera);
         extra?.finish(renderer, camera, buffer, prior);
         uniforms.puffImage.value = hybrid
-          ? bridge.draw(renderer, clipping ? surfaceDepth.value : null, buffer, frames > 0)
+          ? bridge.draw(renderer, clipping ? surfaceDepth.value : null, buffer, frames > 0, s)
           : buffer.texture;
       } finally {
         renderer.setRenderTarget(target);

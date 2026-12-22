@@ -17,14 +17,14 @@ export const AIR_TWEAKS = Object.freeze({
   scaleKm: 0.9,
   anisotropy: 0.51,
   day: 4.7, // strength of the sun in the air, by day and at dusk
-  dusk: 9,
+  dusk: 7,
   shade: 0.8, // how much shaded air darkens what is behind it
 });
 
 // Shared by the globe and by both detailed terrain materials.
 export const airGLSL = `
 uniform vec4 airMedium;
-uniform vec2 airSun;
+uniform vec3 airSun; // strength, shade, dusk
 // What the air along the ray takes from the light behind it.
 float sunAir(vec3 ray,float km){
  float end=heightKm+km*dot(vertical,ray);
@@ -40,7 +40,9 @@ vec3 litAir(vec3 color,vec3 ray,float mu,float air,float open,vec3 beam){
  float phase=(1.-g*g)/(12.566*pow(1.+g*g-2.*g*dot(ray,sun),1.5));
  color*=1.-airSun.y*air*(1.-open);
  // One direction of light has one phase, so the lit share is the whole integral.
- return color+beam*(airSun.x*phase*air*open);
+ // Flyby's gold at dusk, the light that its fog banks catch as well.
+ vec3 tint=mix(vec3(1.),vec3(1.,.66,.36),airSun.z);
+ return color+beam*tint*(airSun.x*phase*air*open);
 }
 `;
 

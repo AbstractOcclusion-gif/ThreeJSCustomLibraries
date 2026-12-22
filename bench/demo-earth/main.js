@@ -22,7 +22,7 @@ import './weather/overlay.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E29 could not start. ' + error.message;
+  loading.textContent = 'E30 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -158,7 +158,7 @@ async function start() {
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
     });
-    aircraft.draw(state, sky, dt);
+    aircraft.draw(state, sky, dt, view.post.settings);
     state.plane?.monitor?.(now, budget, canvas);
     meter.tick(now, budget);
     if (probe) {

@@ -248,7 +248,7 @@ export function flybyBridge(u, shore, vertexShader) {
       camera.matrixWorld.setPosition(frame.centre.x, s.km * 1000, frame.centre.y);
       camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     },
-    draw(renderer, radial, far, valid) {
+    draw(renderer, radial, far, valid, s) {
       if (!valid) volume.revision++;
       const {stable, local, depth, atlas, convert, join, mesh, scene, screen} = (resources ??=
         allocate(renderer));
@@ -278,12 +278,12 @@ export function flybyBridge(u, shore, vertexShader) {
         join.uniforms.sunScreen.value.set(
           0.5 + (0.5 * u.sun.value.dot(u.right.value)) / (toward * u.lens.value.x),
           0.5 + (0.5 * u.sun.value.dot(u.topDir.value)) / (toward * u.lens.value.y),
-          u.shaftsOn?.value ? facing : 0,
+          u.shaftsOn?.value && !s?.postRays ? facing : 0,
         );
       else join.uniforms.sunScreen.value.z = 0;
       const day = MathUtils.smoothstep(u.sun.value.dot(u.vertical.value), 0, 0.1);
       join.uniforms.glareTint.value.copy(DAY_GLARE).lerp(DUSK_GLARE, volume.uniforms.dusk.value);
-      join.uniforms.glareTint.value.multiplyScalar(GLARE * day * facing);
+      join.uniforms.glareTint.value.multiplyScalar(s?.postRays ? 0 : GLARE * day * facing);
       mesh.material = join;
       renderer.setRenderTarget(atlas);
       renderer.render(scene, screen);
