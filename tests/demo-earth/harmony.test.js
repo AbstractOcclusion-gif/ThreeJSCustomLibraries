@@ -113,6 +113,24 @@ test('water, clouds and gaps are left out of the average', () => {
   assert.equal(w, 13 / 16);
 });
 
+test('switching off colour matching skips arrivals and solves the current set on return', () => {
+  const h = createHarmony(), pages = new Map(scene);
+  h.tweaks.on = false;
+  h.update(pages, 1);
+  assert.equal(h.counters.solves, 0);
+  h.tweaks.on = true;
+  h.update(pages, 20);
+  assert.equal(h.counters.solves, 1);
+  h.update(pages, 1);
+  assert.equal(h.counters.solves, 1);
+  assert.deepEqual(gains(h,'IGN',scene[1][1]), gains(runDefault(), 'IGN',scene[1][1]));
+  function runDefault() {
+    const other=createHarmony();
+    other.update(pages, 20);
+    return other;
+  }
+});
+
 test('another mosaic at small scale gets its own correction, and children agree with their parent', () => {
   const NEAR = [0.9, 1.3, 1.1],
     pages = new Map(scene),

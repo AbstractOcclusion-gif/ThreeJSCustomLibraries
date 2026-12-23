@@ -16,7 +16,7 @@ export function windAudio(signal) {
   slider(document.querySelector('#wind'), RANGE, level, (v) => (level = v));
   async function sync() {
     try {
-      if (!toggle.checked || document.hidden) return await sound?.context.suspend();
+      if (!toggle.checked || document.hidden || document.body.classList.contains('piloting')) return await sound?.context.suspend();
       if (sound) return await sound.unlock();
       sound = createSound();
       await sound.unlock();

@@ -45,6 +45,7 @@ function atX(x) {
 }
 const wind = new Vector3();
 const angle = new Euler(0, 0, 0, 'YXZ');
+export const stepProp = (f, stick) => f.step(stick);
 export class Leg {
   constructor(full = true) {
     this.sim = new Biplane();
@@ -84,6 +85,37 @@ export class Leg {
     this.course = Math.atan2(320, p.z - atX(p.x + 320).z);
     this.alt = near.alt;
   }
+  get contactEnabled() {
+    return (
+      !!this.contact &&
+      !this.auto &&
+      !this.monitor &&
+      !this.high &&
+      !this.aboveTerrain &&
+      !this.orbit &&
+      !this.orbitTarget
+    );
+  }
+  integrate(dt, stick, floor, step) {
+    // The survey envelope includes obstacles ahead. Use it for broad phase only
+    // in manual flight. Stop on the first physical hit, even on a long frame.
+    const near = this.contactEnabled && this.sim.pos.y <= floor + this.sim.speed * dt + 16;
+    if (near && !this.contact.prepare(this)) {
+      this.block = 'Surface loading · Hold';
+      this.lag = 0;
+      return false;
+    }
+    this.lag += dt;
+    while (this.lag + 1e-8 >= STEP) {
+      step(this, stick);
+      this.lag -= STEP;
+      if (near && this.contact.check(this)) {
+        this.lag = 0;
+        break;
+      }
+    }
+    return true;
+  }
   step(stick) {
     const sim = this.sim,
       p = sim.pos,
@@ -99,7 +131,8 @@ export class Leg {
     const targetBank = this.auto ? clamp(wrap(bearing - forward) * 1.95, -0.62, 0.62) : stick.x * 0.82;
     const target = this.stream ? this.alt : atX(p.x + 90).alt;
     let vert = this.auto ? clamp((target - p.y) * 0.48, -6, 6) : stick.y * 10;
-    if (this.stream) vert = Math.max(vert, clamp((this.floor + 18 - p.y) * 0.45, -10, 7));
+    if (this.stream && !this.contactEnabled)
+      vert = Math.max(vert, clamp((this.floor + 18 - p.y) * 0.45, -10, 7));
     // Match the Flyby lift curve and induced drag, accounting for air density and bank.
     const dynamic = 0.5 * 1.225 * Math.exp(-p.y / 8900) * 17 * sim.speed ** 2;
     const free = this.auto ? 0 : rollInput(stick.x);
@@ -128,7 +161,7 @@ export class Leg {
     this.time += STEP;
   }
   advance(dt, stick, core) {
-    if (this.arrived) return;
+    if (this.arrived || this.contact?.pending) return;
     if (Math.abs(stick.x) + Math.abs(stick.y) > 0.03) this.auto = false;
     this.aim = clamp(this.aim + stick.throttle * dt * 9, 45, 68);
     const sim = this.sim,
@@ -141,13 +174,10 @@ export class Leg {
       return;
     }
     this.block = '';
-    this.lag += Math.min(0.25, dt);
-    while (this.lag + 1e-8 >= STEP) {
-      this.step(stick);
-      this.lag -= STEP;
-    }
     const bottom = Math.max(under, ahead) + 30;
-    if (p.y < bottom) {
+    if (!this.integrate(Math.min(0.25, dt), stick, bottom, stepProp)) return;
+    if (this.contact?.pending) return;
+    if (!this.contactEnabled && p.y < bottom) {
       p.y = bottom;
       sim.vel.y = Math.max(0, sim.vel.y);
       this.block = 'Terrain';

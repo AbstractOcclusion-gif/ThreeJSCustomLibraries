@@ -1,3 +1,6 @@
+import {createHarbourWeather} from '../../demo-flyby/shower-panel.js';
+import {loadColours} from '../../demo-flyby/true-colours.js';
+import {livingFlight} from '../living/flight.js';
 import PageWorker from '../horizon/page.worker.js?worker&inline';
 import DecodeWorker from '../survey/decode.worker.js?worker&inline';
 import {surveys} from '../survey/stream.js';
@@ -118,8 +121,15 @@ export async function makeShore(renderer, budget, signal) {
     post = createFlightPost(renderer);
   const survey = surveys(renderer, DecodeWorker, PageWorker);
   const networks = await collioureNetworks(survey);
+  const foreground = new T.Scene();
+  const shower = createHarbourWeather(foreground, 'bayLightning');
+  shower.attachSky(volume);
+  shower.attachDrops({count:1380,radius:19,height:25});
+  const colours = await loadColours(new URL('../../demo-flyby/assets/colours.bin',import.meta.url),
+    new URL('../../demo-flyby/assets/harbour.webp',import.meta.url).href);
+  colours.architecture = {enabled:true,budget};
   const [scenery] = await Promise.all([
-    createScenery(scene, view, volume, wind, weather, banks, networks),
+    createScenery(scene, view, volume, wind, weather, banks, networks, true, colours),
     view.ready,
   ]);
   networks.shore(scene);
@@ -137,6 +147,8 @@ export async function makeShore(renderer, budget, signal) {
   for (const mesh of [...view.group.children]) {
     if (mesh.material?.uniforms?.uSnow) drops.add(mesh);
   }
+  const living = await livingFlight({renderer,scene,foreground,signal,camera,scenery,shower,colours,
+    budget,volume,rays,air,view,weather,system,survey,shelf:networks.shelf});
   const sync = bindSea(scenery, post);
   const spot = new T.Vector3(),
     aim = new T.Vector3(),
@@ -156,19 +168,26 @@ export async function makeShore(renderer, budget, signal) {
   }
   function draw(s, basis, sky, clouds, dt) {
     const bay = atlas.atBay;
-    const low = clouds && bay.layers.x > 0 && (field.active || bay.local.x > 0.02);
+    const flying = living.active;
+    const low = (!flying||living.transit) && clouds && bay.layers.x > 0 && (field.active || bay.local.x > 0.02);
     surfaceLight(low && $('shadows').checked ? (field.cell?.body ?? 1) : 0);
     if (storm.set(low)) cold = true;
     const [east, north] = bay.wind;
     weather.windHeading = (Math.atan2(-north, east) * 180) / Math.PI;
     drift(bay.current, dt);
-    const position = localPoint(s, camera.position);
+    const position = camera.position;
+    if(!flying){
+    localPoint(s, position);
     localVector(basis.top, camera.up);
     localVector(basis.forward, aim);
     camera.aspect = innerWidth / innerHeight;
     camera.fov = 2 * radToDeg(Math.atan(basis.half));
     camera.near = clamp(position.y * 0.00065, 0.32, 3);
     camera.updateProjectionMatrix();
+    } else {
+      living.advance(dt);
+      camera.getWorldDirection(aim);
+    }
     const size = renderer.domElement.width + 'x' + renderer.domElement.height;
     const jump = cold || previousSize !== size || position.distanceTo(prior) > 240 || forward.dot(aim) < 0.94;
     const age = field.cell?.age;
@@ -181,7 +200,7 @@ export async function makeShore(renderer, budget, signal) {
     }
     forward.copy(aim);
     prior.copy(position);
-    camera.lookAt(aim.add(position));
+    if (!flying) camera.lookAt(aim.add(position));
     camera.updateMatrixWorld();
     const strikes = $('strikes').checked;
     const event = storm.prepare(position, dt, strikes);
@@ -192,10 +211,11 @@ export async function makeShore(renderer, budget, signal) {
     const sun = lighting(system, volume, sky, dt);
     banks.prepare(weather.weightsByName, system.day);
     view.update(dt);
-    const brightness = storm.light(strikes);
+    const brightness = flying ? living.effects(dt) : storm.light(strikes);
     scenery.update(camera, dt, cold);
+    if(flying) shower.impacts(camera.position,system.day.daylight,budget.level);
     // Follow the current displaced ocean, including the horizontal Gerstner shift.
-    if (position.y < 24) {
+    if (!flying && position.y < 24) {
       const floor = scenery.height(position, camera) + CLEARANCE;
       if (position.y < floor) {
         position.y = floor;
@@ -230,7 +250,8 @@ export async function makeShore(renderer, budget, signal) {
       night,
       ['C', 'D', 'E'].includes(banks.active) && $('softEdges').checked,
     );
-    if (event.rain > 0.01) {
+    if(flying) living.overlay(image?.depth);
+    else if (event.rain > 0.01) {
       renderer.autoClear = false;
       renderer.clearDepth();
       renderer.render(drops, camera);
@@ -251,6 +272,7 @@ export async function makeShore(renderer, budget, signal) {
     return readout;
   }
   return {
+    living,
     draw,
     safeAltitude,
     flyby,
@@ -267,6 +289,7 @@ export async function makeShore(renderer, budget, signal) {
       cold = true;
     },
     dispose() {
+      living.dispose();
       survey.dispose();
       banks.dispose();
       scenery.dispose();

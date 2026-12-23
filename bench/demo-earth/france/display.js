@@ -1,3 +1,5 @@
+import {updateWays} from './way-texture.js';
+import {makeFrontages,rainHistory} from './finish.js';
 import * as T from 'three';
 import {direction, eastAt, northAt, RADIUS} from '../navigation.js';
 import {townShape, crowns} from '../inland/display.js';
@@ -5,6 +7,10 @@ import {vertexShader, fragmentShader} from '../inland/material.js';
 import {vertex, fragment, depthStart} from './material.js';
 import {NODES, createHarmony, setOf} from './harmony.js';
 import {xy, id, wrapX, ll, GRID, SIDE, RAD, at} from './grid.js';
+export function settledPhoto({fade,edges,photoSize}) {
+  const {x,y,z,w} = edges.value;
+  return photoSize.value > 0 && fade.value === 1 && x === 1 && y === 1 && z === 1 && w === 1;
+}
 const earth = 1000 * RADIUS;
 // Cells along the side of a drawn tile.
 const cells = (z) => (z >= 14 || z === 10 ? 64 : 32);
@@ -106,6 +112,7 @@ function make(p, scene, common, fallback, ancestor) {
   const uniforms = {
     ...common,
     localEye: {value: new T.Vector3()},
+    localWet: {value:0},
     localSun: {value: new T.Vector3()},
     quality: {value: 1},
     atlasUV: {
@@ -116,6 +123,8 @@ function make(p, scene, common, fallback, ancestor) {
         (ll(p.x, p.y, p.z)[0] - ll(p.x, p.y + 1, p.z)[0]) / 180,
       ),
     },
+    corridors: {value:null},
+    roadUV: {value: new T.Vector4((p.x%4)/4,(p.y%4)/4,0,p.z===16?p.span*4:p.span)},
     ortho: {value: null},
     parentPhoto: {value: null},
     offsetUV: {value: new T.Vector3()},
@@ -146,7 +155,7 @@ function make(p, scene, common, fallback, ancestor) {
       defines: defines || {},
       uniforms,
       vertexShader: defines ? vertexShader : vertex,
-      fragmentShader: defines ? fragmentShader : fragment,
+      fragmentShader: defines ? fragmentShader.replace('float rain=rainAt(air.x);','float rain=rainAt(air.x); c*=1.-.19*localWet;').replace('uniform vec3 localSun,localEye;', 'uniform float localWet; uniform vec3 localSun,localEye;') : fragment,
       side: T.DoubleSide,
       toneMapped: false,
     });
@@ -190,9 +199,11 @@ function make(p, scene, common, fallback, ancestor) {
   p.release = () => {
     group.removeFromParent();
     for (const m of group.children) {
+      if (!m.geometry) continue;
       m.geometry.dispose();
       m.material.dispose();
     }
+    view.ways?.dispose();
     p.texture?.dispose();
     p.texture = null;
     p.view = null;
@@ -224,13 +235,18 @@ export function liveView(scene, u, renderer, fallback) {
     viewport: {value: new T.Vector2()},
     surveyGrid: {value: false},
     time: u.valleyTime,
+    routeTime: {value:0},
+    visibleNetworks: {value:new T.Vector3()},
     weatherMode: u.valleyMode,
   };
-  const harmony = createHarmony();
-  function draw(s, w, h, grid, dt) {
+  const harmony = createHarmony(),frontages=makeFrontages(),rain=rainHistory();
+  function draw(s, w, h, grid, dt,forward,level) {
     u.franceBits.value = u.midBits.value = u.farBits.value = 0;
     const stream = s.plane?.stream;
-    if (!stream) return;
+    rain.step(dt);
+    if(!stream){frontages.reset();return}
+    const shower=(s.sky?.rain||0)*(1-(s.sky?.weights?.snowy||0));
+    let nearest=null,best=Infinity;
     if (s.plane.orbit > 0.1) {
       for (const p of stream.pages.values()) if (p.view) p.view.group.visible = false;
       return;
@@ -265,6 +281,14 @@ export function liveView(scene, u, renderer, fallback) {
       crowns = 0,
       bytes = 0;
     const pages = stream.pages;
+    shared.routeTime.value+=dt;
+    const roads=document.getElementById('showRoads').checked && document.getElementById('routes').checked;
+    const rivers=document.getElementById('showRivers').checked;
+    shared.visibleNetworks.value.set(+roads,+rivers,0);
+    stream.stats.fades = 0;
+    stream.stats.parentSkips = 0;
+    stream.stats.uploadBytes = 0;
+    stream.stats.uploadMs = 0;
     harmony.update(pages, dt);
     for (const p of pages.values()) {
       if (!p.dem && !p.map) continue;
@@ -275,6 +299,7 @@ export function liveView(scene, u, renderer, fallback) {
       group.matrixWorldNeedsUpdate = true;
       group.visible = true;
       m.localEye.value.copy(view.local(delta)).multiplyScalar(-1000);
+      m.localWet.value=rain.sample(p.page,shower,dt);
       m.localSun.value.copy(view.local(u.sun.value));
       m.morph.value = Math.min(1, m.morph.value + dt * 2);
       m.grandMask.value = 0;
@@ -298,10 +323,13 @@ export function liveView(scene, u, renderer, fallback) {
         m.photoSize.value = p.rgb.image.width;
         const a = stream.stats.upload;
         if (a.length === 256) a.shift();
-        a.push(performance.now() - t);
+        stream.stats.uploadBytes = p.rgb.image.width * p.rgb.image.height * 4;
+        stream.stats.uploadMs = performance.now() - t;
+        a.push(stream.stats.uploadMs);
       }
       if (p.texture && p.origins.rgb?.endsWith('EOX')) eox = true;
       if (p.texture) m.fade.value = Math.min(1, m.fade.value + dt * 2.7);
+      if (p.texture && m.fade.value < 1) stream.stats.fades++;
       if (p.map) {
         const shift = p.z - 14;
         group.visible =
@@ -312,6 +340,10 @@ export function liveView(scene, u, renderer, fallback) {
         if (view.town) {
           view.town.visible = on;
           if (on) town += p.map.count;
+          if(on&&group.visible&&p.map.records&&m.localEye.value.y<p.map.ceiling+240){
+            const r=m.localEye.value.lengthSq();
+            if(r<best){best=r;nearest=p}
+          }
         }
         if (view.lamps) view.lamps.visible = on && m.localSun.value.y < 0.08;
         if (view.trees) {
@@ -335,10 +367,20 @@ export function liveView(scene, u, renderer, fallback) {
       }
       bytes += view.bytes + (p.texture ? (p.rgb.image.width ** 2 * 16) / 3 : 0);
     }
+    let wayUpload=false;
+    for(const p of pages.values()){
+      if(p.z!==14 || !p.view?.land)continue;
+      if(updateWays(pages,p,!wayUpload && !upload))wayUpload=true;
+      if(p.view.ways)bytes+=p.view.ways.image.data.byteLength*4/3;
+    }
     // Recompute coverage from drawable cells only. A late image inherits parent colour.
     for (const p of pages.values()) {
       if (!p.view?.land) continue;
       const parent = pages.get(id(p.z - 2, p.x >> 2, p.y >> 2));
+      const source=p.z===16?parent:p.z===14?p:null;
+      const map=source?.view?.ways;
+      p.view.uniforms.corridors.value=map??null;
+      p.view.uniforms.roadUV.value.z=map && (roads||rivers) ? (p.z === 16 ? .25 : 1) : 0;
       const root = p.z > 12 ? pages.get(id(12, p.x >> (p.z - 12), p.y >> (p.z - 12))) : null;
       p.view.group.visible = p.z <= 12 || !!(parent?.view && root?.view);
       if (p.z === 8) {
@@ -389,6 +431,12 @@ export function liveView(scene, u, renderer, fallback) {
         p.view.uniforms.joined.value.setComponent(i, present ? next.uniforms.morph.value : 0);
       });
       const under = p.view.uniforms;
+      if (under.hasParent.value > 0 && p.texture && !p.rgb.partial && settledPhoto(under)) {
+        // The child's weight is exactly one everywhere, even at grazing angles.
+        // Leave height morphs, neighbour joins and the ancestor texture intact.
+        under.hasParent.value = 0;
+        stream.stats.parentSkips++;
+      }
       for (const [name, step] of [
         ['parent', 2],
         ['grand', 4],
@@ -398,13 +446,14 @@ export function liveView(scene, u, renderer, fallback) {
         if (above?.land) under[name + 'Joined'].value.copy(above.uniforms.joined.value);
       }
     }
+    frontages.update(nearest,s,forward,level);
     const cpu = [...pages.values()].reduce(
       (a, p) =>
         a +
         (p.dem ? 5 * SIDE * SIDE : 0) +
         (p.rgb ? p.rgb.image.width ** 2 * 4 : 0) +
-        (p.view?.bytes || 0) +
-        (p.map ? p.map.lights.byteLength + p.map.box.byteLength + p.map.trees.byteLength : 0),
+        (p.view?.bytes || 0) + (p.view?.ways?.image.data.byteLength||0) +
+        (p.map ? (p.map.ways?.byteLength||0) + p.map.lights.byteLength + (p.map.outline?.byteLength||0) + (p.map.lots?.byteLength||0) + (p.map.styles?.byteLength||0) + p.map.box.byteLength + p.map.trees.byteLength : 0),
       0,
     );
     const stats = stream.stats;
@@ -440,5 +489,5 @@ export function liveView(scene, u, renderer, fallback) {
     });
     Object.assign(s.surveyStats, {town, crowns});
   }
-  return {draw, harmony};
+  return {draw, harmony, dispose: frontages.reset};
 }

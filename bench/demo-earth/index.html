@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<link rel="icon" href="data:,"><title>Earth to Space · E37</title>
+<link rel="icon" href="data:,"><title>Earth to Space · E38</title>
 </head><body>
 <header>
   <div class="brand"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="13"/><ellipse cx="21" cy="21" rx="22" ry="6" transform="rotate(-35 21 21)"/><circle cx="33" cy="8" r="2" fill="currentColor"/></svg>
-  <div><b>EARTH TO SPACE</b><small id="stats">E37 &nbsp; / &nbsp; INITIALIZING</small></div></div>
+  <div><b>EARTH TO SPACE</b><small id="stats">E38 &nbsp; / &nbsp; INITIALIZING</small></div></div>
   <div id="flightCompass" aria-label="Aircraft heading and nearest town">
     <div class="rose"><div id="compassTape" aria-hidden="true"></div></div>
     <div class="locality"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="2.8"/></svg><span id="placeName"></span><span id="placeDistance"></span></div>
@@ -19,6 +19,133 @@
     <button id="settings" aria-label="Flight settings" title="Flight settings"><svg viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
   </nav>
 </header>
+<div id="quickHome">
+  <div id="quickFlight" role="group" aria-label="Flight controls">
+    <button data-choose="fleet">Aircraft</button>
+    <button data-choose="landing">Landings</button>
+    <button data-choose="crash">Crashes</button>
+    <button id="capFlight" aria-pressed="true" title="Toggle the 30 FPS cap">30 FPS · On</button>
+  </div>
+</div>
+<dialog id="sorties" aria-labelledby="sortieTitle">
+  <div class="sortieHead"><div><small>COLLIOURE &nbsp; / &nbsp; OFFLINE</small><h2 id="sortieTitle">Aircraft</h2></div><button id="dismissFlight" aria-label="Close">×</button></div>
+  <div id="fleet" aria-label="Choose an aircraft"></div>
+  <p id="sortieHelp"></p>
+  <button id="flyLocal" hidden>Fly here · Landing &amp; crash physics</button>
+  <div id="launches">
+    <button data-mode="fleet" data-start="bay">Fly the bay</button>
+    <button data-mode="fleet" data-start="rain">Cockpit · Rain</button>
+    <button data-mode="landing" data-start="01">Harbour 01 · Rain</button>
+    <button data-mode="landing" data-start="clear">Harbour 01 · Clear</button>
+    <button data-mode="landing" data-start="02">Hillside 02</button>
+    <button data-mode="landing" data-start="03">Ridge 03</button>
+    <button data-mode="landing" data-start="ordinary">Old town roof</button>
+    <button data-mode="landing" data-start="live" id="liveRoof">Nearby IGN roof</button>
+    <button data-mode="landing" data-start="final">Land · Runway 36</button>
+    <button data-mode="landing" data-start="runway">Take off · Runway 36</button>
+    <button data-mode="landing" data-start="wheelTest">Soft touchdown</button>
+    <button data-mode="crash" data-start="wingStrike">Wing strike</button>
+    <button data-mode="crash" data-start="noseDive">Nose dive</button>
+    <button data-mode="crash" data-start="seaLanding">Water impact</button>
+  </div>
+  <p id="liveNote" role="status"></p>
+  <div class="sortieTabs"><button data-choose="fleet">Aircraft</button><button data-choose="landing">Landings</button><button data-choose="crash">Crashes</button></div>
+</dialog>
+<button id="coastStart" disabled>Living Coast ↗</button>
+<button id="harbourStart" disabled>Harbour shower · Rooftop 01</button>
+<section id="living" hidden>
+  <div class="topLine">
+    <button id="leaveBay">← Earth</button>
+    <div><strong id="bayTitle">COLLIOURE</strong><small id="bayInfo"></small></div>
+    <span id="quickBay"></span><button id="bayPause">Pause</button><button id="bayCam">Camera</button>
+    <button id="bayMenu">Hangar</button><span id="bayFull"></span>
+  </div>
+  <div id="coastPanel">
+    <div id="coastShots"></div>
+    <div id="coastMode"><button data-water="0">E35</button><button data-water="1">Water</button><button data-water="2">Seabed</button><button data-water="3">Photo</button></div>
+    <div id="waysRow" hidden><button data-switch="showRoads">Roads</button><button data-switch="showRivers">Rivers</button><button data-switch="showSpans">Bridges</button></div>
+    <div class="sliders"><label>Range<input id="coastRange" type="range" min="48" max="655" value="180"></label>
+    <label id="clarityRow">Clarity<input id="salt" type="range" min="38" max="330" value="155"></label><button id="coastFly">Fly here</button></div>
+    <output id="coastInfo"></output>
+  </div>
+  <div id="weatherTrack">
+    <span id="passStage"></span><input id="passTime" type="range" min="0" max="64" step=".1" value="11" aria-label="Shower time">
+    <output id="passSeconds">11 s</output><span id="passLocal"></span>
+  </div>
+  <div id="bayMap"><canvas width="92" height="92" id="bayRadar"></canvas></div>
+  <div id="bayBottom">
+    <strong id="bayMessage"></strong>
+    <div class="bayRow"><button id="motor" hidden>Stop engine</button><button id="hoverBay">Hover</button>
+    <button id="landAction">Land</button><button id="retryBay">Retry</button></div>
+    <label><span id="powerLabel">Lift</span><input id="bayPower" aria-label="Power" type="range" min="0" max="100" value="50"><output id="bayPercent">50%</output></label>
+  </div>
+  <div id="hangar" hidden>
+    <div class="bayRow"><b>FLIGHT LAB</b><button id="closeBay">Done</button></div>
+    <div class="bayRow"><button id="bayTest">64 s FPS test</button><button id="baySave" hidden>Save results</button></div>
+    <p id="bayResult" hidden></p>
+    <div class="bayRow"><button data-choose="fleet">Aircraft</button><button data-choose="landing">Landings</button><button data-choose="crash">Crashes</button></div>
+    <small>Inspect Collioure</small>
+    <div class="bayRow" id="inspections">
+      <button data-look="facade">Façade</button><button data-look="roofs">Roofs</button>
+      <button data-look="pad">Pad</button><button data-look="bay">Bay</button>
+      <button data-look="back">Back</button><button data-look="watch">Watch</button><button data-look="fly">Fly</button>
+    </div>
+    <div id="comparison">
+      <div class="bayRow"><button id="paint">True Colours</button><button id="trim">C05 · Details</button>
+      <button id="before">W01</button><button id="after">W05</button></div>
+      <label>Harbour weather<input type="checkbox" id="showerCheck" checked></label>
+      <label>Impacts and drips<input type="checkbox" id="contacts" checked></label>
+      <label>Wet surfaces<input type="checkbox" id="wet" checked></label>
+      <label>Moving wind<input type="checkbox" id="livingWind" checked></label>
+      <label>Flight gusts<input type="checkbox" id="flightGust" checked></label>
+      <label>Lightning flashes<input type="checkbox" id="bayLightning" checked></label>
+      <label>Windscreen drops<input type="checkbox" id="bayLens" checked></label>
+    </div>
+    <small>Controls</small>
+    <label>Twin sticks<input type="checkbox" id="twinBay" checked></label>
+    <label>Slow impacts<input type="checkbox" id="slowImpact" checked></label>
+    <label>Volumetric fire<input type="checkbox" id="fireVolume" checked></label>
+    <label>Radar<input type="checkbox" id="showRadar" checked></label>
+    <label>Sound<input type="checkbox" id="baySound"></label>
+    <details id="audioPanel"><summary>Audio mixer</summary><div id="audioLevels"></div><meter id="audioMeter"></meter><span id="audioStatus"></span></details>
+    <details><summary>Aircraft credits</summary><p id="fleetCredit">
+        <a
+          href="https://sketchfab.com/3d-models/f-14-tomcat-top-gun-gear-up-downloadable-9d2d0c87539046aa8c2198fcc47cdcf8"
+          >F-14 Tomcat Top Gun (Gear UP)</a
+        >
+        by dwsd · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Added landing gear and alloy
+        finish. Flight adaptations include scale, orientation, rotor controls, lights and breakaway geometry.
+        <a href="https://sketchfab.com/3d-models/bob-lazar-ufo-75f488cec00e4dc88b7d6bc5867cdaef">Bob Lazar UFO</a> by
+        Batuhan13 and
+        <a href="https://sketchfab.com/3d-models/s9-drone-4b547ed14efd460a8ac2155be7130097">S9 drone</a> by blockv_lb ·
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+        <a href="https://sketchfab.com/3d-models/animated-civilian-helicopter-f25c041a8d004eb092e4aa41d1dc33f4"
+          >Animated civilian Helicopter</a
+        >
+        by assetfactory · Sketchfab Standard. Private test build.
+      </p>
+      <p id="cessnaCredit">
+        <a href="https://sketchfab.com/3d-models/plane-cedc8a07370747f7b0d14400cdf2faf9" target="_blank" rel="noopener"
+          >Plane</a
+        >
+        by osmosikum ·
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Textures
+        compressed to WebP. Scale, materials, pivots, controls, propeller and breakaway sections adapted for Flyby.
+      </p>
+      <p>
+        <a
+          href="https://sketchfab.com/3d-models/stylized-interbellum-rustborn-plane-18148ea4dfec4038bf5c263d996a94c5"
+          target="_blank"
+          rel="noopener"
+          >Stylized Interbellum rustborn plane</a
+        >
+        by Alexander Verbruggen ·
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Materials,
+        orientation and animation adapted for flight.
+      </p></details>
+    <p>Left stick moves or banks. Right stick controls yaw and lift or throttle. Drag the sky to look around. Watch holds the aircraft while weather advances. Fly resumes control.</p>
+  </div>
+</section>
 <button id="launchHome" disabled><small>THORÉ &nbsp; / &nbsp; IGN</small>Fly the Cessna &nbsp; →</button>
 <button id="franceStart">Fly World &nbsp; ↗</button>
 <button id="flyHere" hidden></button>
@@ -26,11 +153,13 @@
 <div id="world20" hidden><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · © OpenMapTiles · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
 <div id="eox19" hidden><a href="https://cloudless.eox.at/" target="_blank" rel="noopener">EOxCloudless</a> by EOX IT Services GmbH<br>Modified Copernicus Sentinel data 2016</div>
 <dialog id="france">
-<header><div><small>E37 &nbsp; / &nbsp; FLIGHT LAB</small><h2>Fly World</h2></div><button id="close18" aria-label="Close">×</button></header>
+<header><div><small>E38 &nbsp; / &nbsp; FLIGHT LAB</small><h2>Fly World</h2></div><button id="close18" aria-label="Close">×</button></header>
 <div id="session18" hidden>
 <div class="commands"><button id="stage18">Chase ↗ Orbit</button><button id="circle18">Circle</button><button id="home18">Return to start</button><button id="engine18">Swap engine</button><button id="goto18">Fly to selection</button><button id="heading18">Set heading</button><button id="retry18">Retry</button><button id="fallback18">High fallback · 6,100 m</button></div>
 <div id="jetCommands" class="commands"><button id="cruise21">Jump to 16 km</button><button id="apply20">Apply speed</button><button id="test20">60 s speed test</button></div><output id="data18"></output>
 </div>
+<div class="flightNote">Move the stick or tap Auto for manual flight. Land gently or crash on contact. Tap Manual to rejoin with terrain assist.</div>
+<div class="commands"><button data-choose="fleet">Aircraft</button><button data-choose="landing">Landings</button><button data-choose="crash">Crashes</button></div>
 <div class="hangar20"><div><small>AIRCRAFT</small><select id="air20" aria-label="Aircraft"><option value="jet">F-14 Tomcat</option><option value="cessna">Cessna</option></select></div>
 <div><small>TARGET SPEED</small><select id="speed20" aria-label="Jet target speed"><option value="360">360 km/h</option><option value="540" selected>540 km/h</option><option value="720">720 km/h</option><option value="900">900 km/h</option><option value="1200">1,200 km/h</option><option value="1800">1,800 km/h</option></select></div>
 <div><small>JET STREAMING</small><select id="adapt20" aria-label="Jet streaming"><option value="auto">Auto detail</option><option value="full">Keep detail</option></select></div></div>
@@ -46,12 +175,13 @@
 <section>
 <small>STREAMING &nbsp; / &nbsp; AUTO</small>
 <p>Online flights request tiles from IGN France, IGN Spain, AWS, EOX and optionally OpenFreeMap. Use Wi-Fi. For play only. Hold the stick sideways to roll. Add up-stick for a barrel roll. Release to level. Auto detail drops fine tiles above 918 km/h.</p>
-<label>World buildings + woods<input id="osm20" type="checkbox" checked></label>
+<label>World roads, buildings &amp; woods<input id="osm20" type="checkbox" checked></label>
 <label>Extended terrain · Wi-Fi<input id="far21" type="checkbox" checked></label>
 <label>Data saver · regional detail<input type="checkbox" id="saver18"></label>
 <label>Remember tiles · 96 MiB / 7 days<input id="store18" type="checkbox" checked></label>
 <label>Cached only · no requests<input id="offline18" type="checkbox"></label>
 <label>Manual departure<input id="manual18" type="checkbox"></label>
+<label>Switch to Collioure practice nearby<input id="shoreTransfer" type="checkbox"></label>
 <button id="go18" class="primary">Fly here · online →</button>
 <button id="beyond18">Beyond Lacabarède · sunset →</button>
 <button id="legacy18">Original Thoré · offline</button>
@@ -64,9 +194,10 @@
 <output id="check18"></output>
 <p>During flight, start a timed test with the current settings. Keep the tab visible. Use Auto quality for the long test.</p>
 <label>Include precise trace in results<input type="checkbox" id="trace18"></label>
+<label>Ground A/B<select id="groundAB"><option value="">Current settings</option><option value="11">A · Match + detail</option><option value="10">B · Match only</option><option value="01">C · Detail only</option><option value="00">D · Neither</option></select></label>
 <div class="commands"><button id="short18">1 minute</button><button id="long18">20 minutes</button><button id="report18">Export results</button></div>
 </details>
-<footer>F-14 by dwsd · CC BY 4.0 · Assisted flight · Hold + or − to adjust speed.<br>Optional world scenery · OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors. Footprints and woodlands are mapped. Heights and trees are reconstructed. Online only.<br>© IGN · BD ORTHO, RGE ALTI, BD TOPO · Licence Ouverte 2.0<br>© <a href="https://www.ign.es/" target="_blank" rel="noopener">PNOA · IGN España</a> · Mapzen terrain · <a href="https://maps.eox.at/" target="_blank" rel="noopener">Sentinel-2 cloudless 2016 by EOX</a> · Modified Copernicus Sentinel data 2016 · <a href="https://cloudless.eox.at/documentation/license" target="_blank" rel="noopener">Terms</a><br>Places · France Découpage administratif + GeoNames · Borders · Natural Earth</footer>
+<footer>F-14 by dwsd · CC BY 4.0 · Auto protects terrain clearance · Hold + or − to adjust speed.<br>Optional world scenery · OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors. Footprints and woodlands are mapped. Heights and trees are reconstructed. Online only.<br>© IGN · BD ORTHO, RGE ALTI, BD TOPO · Licence Ouverte 2.0<br>© <a href="https://www.ign.es/" target="_blank" rel="noopener">PNOA · IGN España</a> · Mapzen terrain · <a href="https://maps.eox.at/" target="_blank" rel="noopener">Sentinel-2 cloudless 2016 by EOX</a> · Modified Copernicus Sentinel data 2016 · <a href="https://cloudless.eox.at/documentation/license" target="_blank" rel="noopener">Terms</a><br>Places · France Découpage administratif + GeoNames · Borders · Natural Earth</footer>
 </dialog>
 <output id="depart" hidden></output>
 <section id="flightDeck">
@@ -137,7 +268,7 @@
   <section id="viewPane" hidden>
     <button id="franceView">Fly World ↗</button><small id="corridorStatus">THORÉ &nbsp; / &nbsp; IGN</small>
     <button id="flyPlane" disabled>Fly from Mazamet →</button>
-    <p>Move the stick to take control. Up climbs. Use + / − for speed. Drag to look around. Tap Rejoin to follow the valley again.</p>
+    <p>Move the stick to take control. Up climbs. Use + / − for speed. Drag to look around. Tap Manual to rejoin the valley route.</p>
     <button id="fullValley">From Home to the Horizon →</button>
     <div class="grid"><button id="boundary">Boundary · 60 s</button><button id="saint" disabled>Saint-Amans reversal</button><button id="arrival" disabled>Mazamet arrival</button><button id="returnValley" disabled>Return home</button></div>
     <div class="grid" id="mount"></div>
@@ -157,7 +288,7 @@
       <label>Flight diagnostics<input type="checkbox" id="homeDebug"></label>
       <p>© IGN · LiDAR HD, BD TOPO &amp; BD ORTHO · Licence Ouverte 2.0. Roof forms and trees reconstructed. Flight simulation only.</p>
     </details>
-    <small>E37 · FRANCE → CATALONIA</small>
+    <small>E38 · FRANCE → CATALONIA</small>
     <div class="grid">
       <button id="borderRun">Spain · 114 s</button><button id="portbou">Portbou</button>
       <button id="creus">Cap de Creus</button><button id="cadaques">Cadaqués</button>
@@ -173,7 +304,7 @@
     <input id="packFile" type="file" multiple hidden>
     <div id="hosted" hidden><div class="grid"><button id="streamPacks">Stream regions</button><button id="clearPacks">Clear cache</button></div></div>
     <label>Ease terrain changes<input type="checkbox" id="morph" checked></label>
-    <label>Regional roads &amp; rail<input type="checkbox" checked id="routes"></label>
+    <label>Mapped roads &amp; rail<input type="checkbox" checked id="routes"></label>
     <label>50 m contours<input type="checkbox" id="contours"></label>
     <details><summary>Survey notes &amp; normals</summary>
       <p>Nine surveys per corridor. Terrain grid 31.25 m, imagery 15.625 m. The low pass ends at Portbou. South of it, climb to 2 km. Tap a destination above to fly there. Add ZIP opens the supplied survey ZIP directly. Leave it zipped. Add packs also accepts the original files. Unload clears the list.</p>
@@ -335,11 +466,11 @@
         <input class="slider" type="range" min="0" max="80" step="2" value="24" id="bloom" /></details>
     <details><summary>Terrain comparison</summary><p>Cube uses our own quadtree. NASA uses 3DTilesRendererJS with the same worker terrain. Grid marks patch edges. Run A/B isolates the planetary engines on the original E02 route to 2 km. It replays the same 300 poses twice, uncapped at a fixed resolution, with warm imagery and a fresh mesh cache. Do not rotate during a run. Repeating reverses the order.</p></details>
     <div class="grid three" id="quality"><button>Eco</button><button class="active">Auto</button><button>Fine</button></div>
-    <label>30 FPS pacing<input type="checkbox" id="pace" checked></label>
+    <label>30 FPS cap<input type="checkbox" id="pace" checked></label>
     <label>Show destination<input type="checkbox" id="pin" checked></label>
     <p id="measure"></p><button id="clean">Hide controls</button>
     <p>Tap the screen to restore controls.</p>
-    <details><summary>Sources · E37</summary><p>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Copernicus WorldDEM-30 · DLR, Airbus, EU and ESA. OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors.</p><p>Modified Copernicus Climate Change Service information (2020) · ERA5 via ARCO · NOAA PSL NCEP/NCAR Reanalysis · HYCOM + NCODA GOFS 3.1. Cloud shapes and local effects are simulated.</p><p>Collioure · IGN BD TOPO, Licence Ouverte 2.0. World samples · OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors (ODbL), Mapzen terrain tiles. Full credits embedded in the HTML.</p><p>Earth by Solar System Scope, CC BY 4.0, resized and merged by Three.js. NASA Blue Marble Next Generation by Reto Stöckli. IGN aerial photography via TerraSketch, Licence Ouverte 2.0. Plane by osmosikum, CC BY 4.0, adapted in Flyby. Wind by SamsterBirdies and waves by ghosttropic, CC0. GEBCO 2026 Grid. NASA-AMMOS 3DTilesRendererJS core, Apache 2.0. Full credits in the HTML source. Simulated weather and approximate astronomy.</p></details>
+    <details><summary>Sources · E38</summary><p>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Copernicus WorldDEM-30 · DLR, Airbus, EU and ESA. OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors.</p><p>Modified Copernicus Climate Change Service information (2020) · ERA5 via ARCO · NOAA PSL NCEP/NCAR Reanalysis · HYCOM + NCODA GOFS 3.1. Cloud shapes and local effects are simulated.</p><p>Collioure · IGN BD TOPO, Licence Ouverte 2.0. World samples · OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors (ODbL), Mapzen terrain tiles. Full credits embedded in the HTML.</p><p>Earth by Solar System Scope, CC BY 4.0, resized and merged by Three.js. NASA Blue Marble Next Generation by Reto Stöckli. IGN aerial photography via TerraSketch, Licence Ouverte 2.0. Plane by osmosikum, CC BY 4.0, adapted in Flyby. Wind by SamsterBirdies and waves by ghosttropic, CC0. GEBCO 2026 Grid. NASA-AMMOS 3DTilesRendererJS core, Apache 2.0. Full credits in the HTML source. Simulated weather and approximate astronomy.</p></details>
   </section>
 </aside>
 <div id="loading">Preparing Earth, ocean and clouds…</div>

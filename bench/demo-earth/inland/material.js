@@ -172,8 +172,8 @@ vec3 localColor(){
  if(shoulder>0.)c=mix(c,texture2D(continent,regionUV).rgb*.92,shoulder);
  n=normalize(mix(vec3(grad.x*landDetail,1.,grad.y*landDetail),slope,shoulder));
  // Roads remain photoreal at distance. Only reinforce verified open road pixels.
- float line=showWays?masks.g*(1.-masks.b)*.26*(1.-shoulder):0.;
- c=mix(c,vec3(.48,.463,.431),line);
+ float line=showWays?masks.g*(1.-masks.b)*mix(.65,.26,smoothstep(.3,1.9,dist))*(1.-shoulder):0.;
+ c=mix(c,vec3(.365,.36,.35)+.12*c,line);
  if(localSun.y>.06){
  // Project the measured canopy and reconstructed eaves towards the current Sun.
  #ifdef HORIZON

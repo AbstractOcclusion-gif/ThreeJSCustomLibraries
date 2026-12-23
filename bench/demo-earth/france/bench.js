@@ -8,6 +8,15 @@ export function measure(f, state, seconds, trace) {
     tiers = {},
     engines = new Set(),
     modes = new Set();
+  const initial = {...state.groundCounters},
+    settings = state.groundRun?.();
+  let peakFades = 0,
+    uploadBytes = 0,
+    uploadMs = 0,
+    peakPages = 0,
+    lastSolve = initial.solves,
+    drawMs = 0;
+  const stalls = [];
   const start = performance.now(),
     duration = seconds * 1000,
     s = f.stream.stats,
@@ -30,6 +39,15 @@ export function measure(f, state, seconds, trace) {
     if (dt <= 0) return;
     previous = now;
     frames.push(dt);
+    peakFades = Math.max(peakFades, s.fades || 0);
+    peakPages = Math.max(peakPages, f.stream.pages?.size || 0);
+    uploadBytes += s.uploadBytes || 0;
+    uploadMs += s.uploadMs || 0;
+    drawMs += s.drawMs || 0;
+    const solves = state.groundCounters?.solves;
+    if (dt > 50 && stalls.length < 200)
+      stalls.push({ms: now - start, dt, solves: solves - lastSolve, upload: s.uploadMs, fades: s.fades});
+    lastSolve = solves;
     count++;
     const a = state.surveyStats,
       tier = canvas.width + '×' + canvas.height + ' / ' + (budget.level + 1);
@@ -54,7 +72,7 @@ export function measure(f, state, seconds, trace) {
       mb = (s.bytes - bytes) / 1e6,
       distance = (f.distance - km) / 1000;
     f.result = {
-      version: 22,
+      version: 35,
       cloudPass: state.cloudPass,
       extendedTerrain: !!f.options.horizon && !f.options.saver,
       outerTiles: s.outer || 0,
@@ -64,7 +82,22 @@ export function measure(f, state, seconds, trace) {
       imageryPct: imagery / (10 * elapsed),
       detailPct: detail / (10 * elapsed),
       targetKmh: f.aim * 3.6,
-      release: 'E37',
+      release: 'E35 Living Flight',
+      ground: {
+        settings,
+        endSettings: state.groundRun?.(),
+        peakFades,
+        peakPages,
+        uploadBytes,
+        uploadMs,
+        meanTerrainCPU: drawMs / frames.length,
+        stalls,
+        gpuMs: null,
+        ...Object.fromEntries(Object.keys(initial).map((k) => [k, state.groundCounters[k] - initial[k]])),
+      },
+      p90: quantile(frames, 0.9),
+      overBudget: frames.filter((x) => x > 1000 / 30).length,
+      over50: frames.filter((x) => x > 50).length,
       elapsed,
       browser: navigator.userAgent,
       engines: [...engines],
@@ -91,6 +124,10 @@ export function measure(f, state, seconds, trace) {
       rebases: f.shifts,
       session: {
         requests: s.requests,
+        retries: s.retries,
+        alternatives: s.alternatives,
+        empty: s.empty,
+        providers: {...s.providers},
         bytes: s.bytes,
         cacheHits: s.hits,
         errors: s.errors,
@@ -106,7 +143,18 @@ export function measure(f, state, seconds, trace) {
         firstPhoto: s.firstPhoto,
         minimumEstimatedMargin: f.minMargin,
         msP50P95P99: Object.fromEntries(
-          ['queue', 'network', 'decode', 'upload', 'total'].map((k) => [k, summary(s[k])]),
+          [
+            'queue',
+            'network',
+            'decode',
+            'bitmap',
+            'readback',
+            'colour',
+            'worker',
+            'overhead',
+            'upload',
+            'total',
+          ].map((k) => [k, s[k]?.length ? summary(s[k]) : null]),
         ),
       },
       path,
@@ -116,5 +164,5 @@ export function measure(f, state, seconds, trace) {
 }
 export function report(f) {
   if (!f?.result) throw Error('Finish a timed flight test first');
-  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E37-results.json');
+  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E38-results.json');
 }

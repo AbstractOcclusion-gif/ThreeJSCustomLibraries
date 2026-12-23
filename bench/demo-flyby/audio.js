@@ -1,3 +1,4 @@
+import {defineImpacts} from './crash/effects.js';
 import {Vector3} from 'three';
 import {createSound, createAmbience} from '../../src/sound/index.js';
 import {createThreeSound} from '../../src/sound/three.js';
@@ -19,14 +20,41 @@ const GAIN_STEP = 0.002;
 const SOUND_SPEED = 343;
 const HIT = new Vector3();
 
-export function makeAudio({camera, prop, sim, air, weather, scenery, view, levels, status}) {
+// Integer partials over one second give seamless loops on the SFX bus.
+// Rotor chop, paired electric motors and a quiet beating saucer tone.
+function defineDrives(sound) {
+  const ctx = sound.context;
+  const loops = {
+    jet: (t) =>
+      0.125 * Math.sin(106 * t) + 0.052 * Math.sin(540 * t) + 0.045 * Math.sin(1081 * t) + 0.11 * (Math.random() - 0.5),
+    helicopter: (t) =>
+      (0.39 + 0.61 * Math.pow(0.5 + 0.5 * Math.cos(17 * t), 6)) *
+      (0.36 * Math.sin(68 * t) + 0.21 * Math.sin(136 * t) + 0.13 * Math.sin(238 * t)),
+    drone: (t) => 0.115 * (Math.sin(194 * t) + Math.sin(201 * t) + 0.4 * Math.sin(395 * t) + 0.32 * Math.sin(608 * t)),
+    ufo: (t) =>
+      0.17 * Math.sin(84 * t) +
+      0.12 * Math.sin(126 * t) +
+      0.08 * Math.sin(129 * t) +
+      0.033 * Math.sin(378 * t + 0.8 * Math.sin(2 * t)),
+  };
+  for (const [id, wave] of Object.entries(loops)) {
+    const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = wave((2 * Math.PI * i) / samples.length);
+    sound.define(id, {bus: 'sfx', buffer});
+  }
+}
+
+export function makeAudio({camera, prop, sim, air, weather, scenery, view, levels, status, soundtrack = true}) {
   let sound, spatial, music, ambience, engine, engineTone, windTone;
   let active = false,
     disposed = false,
     thunderReady = false,
     nextMix = 0,
     nextThunder = 0;
-  let layers = [];
+  let layers = [],
+    drive,
+    driveId;
   const missing = new Set();
   // Let scheduled ramps finish in steady flight. Never leave a muted layer
   // just above zero, even when the last step is smaller than the threshold.
@@ -68,11 +96,13 @@ export function makeAudio({camera, prop, sim, air, weather, scenery, view, level
     layers = loaded.filter((id) => id && id !== 'engine' && id !== 'thunder');
     ambience = createAmbience(sound, {layers: layers.map((id) => ({id, sound: id, gain: 0}))});
     ambience.start();
-    if (!missing.size) status('Minor Ostinato · sboubyfoulaire');
+    if (!missing.size) status(soundtrack ? 'Minor Ostinato · sboubyfoulaire' : 'Flight sounds ready');
   }
   function init() {
     // Give mobile audio a little scheduling headroom under GPU load.
     sound = createSound({context: new AudioContext({latencyHint: 'balanced'})});
+    defineImpacts(sound);
+    defineDrives(sound);
     spatial = createThreeSound(sound, {listener: camera});
     for (const id of ['wind', 'weather', 'ocean']) sound.addBus(id, {parent: 'ambience'});
     for (const [id, gain] of Object.entries(levels)) sound.bus(id).setMix({gain}, 0);
@@ -108,6 +138,7 @@ export function makeAudio({camera, prop, sim, air, weather, scenery, view, level
     try {
       if (!sound) init();
       void sound.unlock().catch(() => unavailable('audio'));
+      if (!soundtrack) return;
       let play;
       if (!music) {
         music = sound.stream(musicUrl, {fadeSeconds: 0.65, loop: true});
@@ -129,27 +160,51 @@ export function makeAudio({camera, prop, sim, air, weather, scenery, view, level
     meter() {
       return active && sound ? sound.bus('master').meter() : 0;
     },
-    frame(nose) {
+    impact(hit, soft) {
+      if (!active || !sound) return;
+      sound.play(hit.wet ? 'splash' : 'metal', {
+        gain: soft ? 0.12 : Math.min(1, 0.35 + hit.closing / 50),
+        maxVoices: 3,
+      });
+    },
+    frame(nose, wrecked = false, vehicle, rotor = 1) {
       if (!active || !ambience) return;
       const now = sound.context.currentTime;
       if (now < nextMix) return;
       nextMix = now + MIX_INTERVAL;
       spatial.update();
       const mix = flightMix(sim, air, weather, scenery.heights, nose, scenery.ground(sim.pos.x, sim.pos.z));
+      const id = wrecked ? null : vehicle;
+      if (driveId !== id) {
+        drive?.stop(0.12);
+        driveId = id;
+        drive = id ? sound.play(id, {loop: true, gain: 0}) : null;
+        delete last.drive;
+      }
+      const rotorChanged = changed('rotor', rotor, 0.002);
+      if (drive && (changed('drive', sim.rpm, 0.002) || rotorChanged)) {
+        drive.setGain((0.31 + 0.43 * sim.rpm) * rotor, 0.14);
+        drive.setPlaybackRate((0.71 + 0.55 * sim.rpm) * (0.3 + 0.7 * rotor), 0.15);
+      }
+      if (vehicle === 'helicopter') {
+        mix.engine *= 0.36 * rotor;
+        mix.rate *= 0.71;
+      }
+      if (wrecked || (vehicle && vehicle !== 'helicopter')) mix.engine = 0;
       if (changed('rate', mix.rate, 0.0005)) engine?.setPlaybackRate(mix.rate, 0.14);
       if (changed('engine', mix.engine)) engine?.setGain(mix.engine, FADE.engine);
       if (changed('engineHz', mix.engineHz, 10)) engineTone.set('cutoffHz', mix.engineHz, 0.22);
       if (changed('windHz', mix.windHz, 25)) windTone.set('cutoffHz', mix.windHz, 0.24);
       for (const id of layers) if (changed(id, mix[id])) ambience.setLevel(id, mix[id], FADE[id]);
     },
-    thunder() {
+    thunder(arrived) {
       if (!active || !thunderReady || sound.context.currentTime < nextThunder) return;
-      const hit = view.getLightningHit(HIT);
+      const hit = arrived ?? view.getLightningHit(HIT);
       const distance = hit ? camera.position.distanceTo(hit) : 1350;
       const now = sound.context.currentTime;
       nextThunder = now + 2.55;
       sound.play('thunder', {
-        when: now + distance / SOUND_SPEED,
+        when: arrived ? now : now + distance / SOUND_SPEED,
         gain: hit ? 0.83 : 0.4,
         pitchCents: 130,
         maxVoices: 2,

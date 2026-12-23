@@ -37,12 +37,15 @@ export function cutGaps(pixels, side) {
   return cut / (side * side);
 }
 
-export async function decodeRaster(t, kind, bytes) {
+export async function decodeRaster(t, kind, bytes, timing = {}) {
+  const start = performance.now();
   const height = kind === 'terrarium';
   let image = await createImageBitmap(new Blob([bytes], {type: height ? 'image/png' : 'image/jpeg'}), {
     colorSpaceConversion: 'none',
   });
-  let keep = false;
+  const decoded = performance.now();
+  timing.bitmap = decoded - start;
+  let keep = false, partial = false;
   try {
     const width = kind === 'rgb' ? (t.z === 12 ? 258 : 514) : 256;
     if (image.width !== width || image.height !== width) throw Error('Raster dimensions');
@@ -50,6 +53,7 @@ export async function decodeRaster(t, kind, bytes) {
     const ctx = new OffscreenCanvas(n, n).getContext('2d');
     ctx.drawImage(image, 0, 0, n, n);
     const pix = ctx.getImageData(0, 0, n, n).data;
+    timing.readback = performance.now() - decoded;
     if (height) return terrain(pix);
     let empty = 0,
       black = 0;
@@ -68,6 +72,7 @@ export async function decodeRaster(t, kind, bytes) {
         gaps = cutGaps(data.data, width);
       if (gaps > (t.z === 16 ? MOSTLY : GAPS)) throw Error('Empty image');
       if (gaps) {
+        partial = true;
         full.putImageData(data, 0, 0);
         image.close();
         image = canvas.transferToImageBitmap();
@@ -76,14 +81,16 @@ export async function decodeRaster(t, kind, bytes) {
     const cells = LOW[t.z];
     let low = null;
     if (cells) {
+      const lowStart = performance.now();
       const side = cells * TAPS,
         small = new OffscreenCanvas(side, side).getContext('2d');
       small.imageSmoothingQuality = 'high';
       small.drawImage(image, 0, 0, side, side);
       low = lowColours(small.getImageData(0, 0, side, side).data, side, cells);
+      timing.colour = performance.now() - lowStart;
     }
     keep = true;
-    return low ? {image, low} : {image};
+    return {image, low, partial};
   } finally {
     if (!keep) image.close();
   }

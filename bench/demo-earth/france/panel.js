@@ -194,10 +194,9 @@ export function france(state, tour, aircraft, manual, show) {
       store: $('store18').checked,
       horizon: $('far21').checked,
       saver: $('saver18').checked,
-      manual: $('manual18').checked,
     };
     const zone = route?.name ? route : null;
-    if (zone) Object.assign(options, zone, {manual: false});
+    if (zone) Object.assign(options, zone);
     else if (route === 'border' || route === 'full')
       Object.assign(options, itinerary(route === 'border' ? 3 : 0));
     else if (route)
@@ -206,8 +205,8 @@ export function france(state, tour, aircraft, manual, show) {
         lon: beyond[0][1],
         heading: 92,
         route: beyond.slice(1),
-        manual: false,
       });
+    options.manual = $('manual18').checked;
     close();
     manual();
     show();
@@ -478,7 +477,9 @@ export function france(state, tour, aircraft, manual, show) {
             (f.circle
               ? 'Circle'
               : !f.auto
-                ? 'Manual'
+                ? f.contactEnabled
+                  ? 'Manual · Contact'
+                  : 'Manual · Assist'
                 : f.destination + (f.remaining ? ' · ' + (f.remaining / 1000).toFixed(1) + ' km' : ''));
       $('flyHeight').textContent = Number.isFinite(f.ground) ? Math.round(f.sim.pos.y - f.ground) : '–';
       $('data18').textContent = [

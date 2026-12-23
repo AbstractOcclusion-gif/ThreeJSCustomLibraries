@@ -2,6 +2,7 @@ import {VectorTile} from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 import {ShapeUtils, Vector2} from 'three';
 import {localLayers} from './openmap.js';
+import {rasterWays} from './ways.js';
 import {at} from './grid.js';
 const inside = (x, y, r) => {
   let hit = false;
@@ -17,11 +18,13 @@ export function features(bytes, t, dem, osm = false) {
   const tile = new VectorTile(new Pbf(new Uint8Array(bytes)));
   const layers = osm ? localLayers(tile.layers) : tile.layers;
   const town = [],
+    records=[], outline=[], styles=[], lots=[],
     trees = [],
     lights = [],
     seen = new Set(),
     box = new Float32Array(32 * 32);
   box.fill(-Infinity);
+  let ceiling=-Infinity;
   let count = 0,
     estimates = 0,
     partial = false;
@@ -35,7 +38,7 @@ export function features(bytes, t, dem, osm = false) {
     const f = buildings.feature(i),
       p = f.properties;
     if (seen.has(p.cleabs) || !p.cleabs) continue;
-    const raw = f.loadGeometry()[0];
+    const rings=f.loadGeometry(), raw = rings[0];
     if (!raw || raw.length < 4 || raw.length > 96) continue;
     const ring = raw.slice(0, -1).map((a) => new Vector2(a.x / f.extent, a.y / f.extent));
     const x = ring.reduce((a, b) => a + b.x, 0) / ring.length,
@@ -48,11 +51,33 @@ export function features(bytes, t, dem, osm = false) {
     if (!known || osm) estimates++;
     const h = known ? p.hauteur : 7,
       roof = base + h;
+    ceiling=Math.max(ceiling,roof);
     const color = osm
       ? [140 + (p.fid % 32), 131 + (p.fid % 24), 123 + (p.fid % 22)]
       : p.usage_1 === 'Industriel'
         ? [145, 151, 154]
         : [149 + (p.fid % 23 || 0), 88, 61];
+    // Retain original wall coordinates separately from the eight-value decorative lot.
+    const start=outline.length;
+    let clipped=false;
+    for(const a of ring){
+      outline.push((a.x-.5)*t.span,(a.y-.5)*t.span);
+      if(a.x<=0||a.x>=1||a.y<=0||a.y>=1)clipped=true;
+    }
+    const holes=rings.slice(1).filter(r=>r.length>=4&&r.length<=96&&inside(r[0].x,r[0].y,raw))
+      .map(r=>r.slice(0,-1).map(a=>new Vector2(a.x/f.extent,a.y/f.extent)));
+    const shape=ring.concat(...holes);
+    records.push([start,outline.length,Number(!known||osm)+2*Number(clipped)+4*Number(rings.length>1),
+      osm?t.key+'/'+p.fid:p.cleabs,p.usage_1]);
+    const edge=ring[1].clone().sub(ring[0]), angle=-Math.atan2(edge.y,edge.x);
+    const c=Math.cos(angle),sn=Math.sin(angle);
+    const dx=ring.map(a=>((a.x-x)*c-(a.y-y)*sn)*t.span);
+    const dz=ring.map(a=>((a.x-x)*sn+(a.y-y)*c)*t.span);
+    lots.push((x-.5)*t.span,roof,(y-.5)*t.span,angle,Math.max(...dx),Math.max(...dz),h,0);
+    const factory=p.usage_1==='Industriel';
+    const wood=Math.abs(Math.trunc(Number(p.fid)||0)%3);
+    const wall=factory?[158,158,147]:[187+wood*5,176-wood*3,154];
+    styles.push(...color,factory?0:1,...wall,Math.max(1,Math.round(h/3)),...[ [35,74,79],[89,60,46],[70,92,84] ][Math.abs(wood)],factory?3:0,0,0,0,0);
     const emit = (a, b, u, v, ink, type) =>
       town.push((a.x - 0.5) * t.span * 32, b * 32, (a.y - 0.5) * t.span * 32, u * 32, v * 32, ...ink, type);
     const ix = ring.map((a) => Math.floor(a.x * 32)),
@@ -63,13 +88,13 @@ export function features(bytes, t, dem, osm = false) {
           Math.max(box[j * 32 + k], roof, Number(p.altitude_maximale_toit) || -Infinity),
         );
     lights.push(x, y);
-    for (const tri of ShapeUtils.triangulateShape(ring, []))
-      for (const j of tri) emit(ring[j], roof, 0, 0, color, 2);
-    for (let j = 0; j < ring.length; j++) {
+    for (const tri of ShapeUtils.triangulateShape(ring, holes))
+      for (const j of tri) emit(shape[j], roof, 0, 0, color, 2);
+    for(const ring of [shape.slice(0,raw.length-1),...holes])for (let j = 0; j < ring.length; j++) {
       const a = ring[j],
         b = ring[(j + 1) % ring.length],
         w = a.distanceTo(b) * t.span;
-      const wall = [187, 176, 154];
+
       for (const [point, u, v] of [
         [a, 0, -6],
         [a, 0, h],
@@ -121,6 +146,8 @@ export function features(bytes, t, dem, osm = false) {
     }
   }
   return {
+    ways:rasterWays(tile.layers,t.span,osm),
+    records,ceiling,outline:new Float32Array(outline),lots:new Float32Array(lots),styles:new Uint8Array(styles),
     town: new Float32Array(town),
     trees: new Float32Array(trees),
     lights: new Float32Array(lights),

@@ -3,6 +3,8 @@ import {features} from './vectors.js';
 import {inherit} from './world.js';
 import {decodeRaster} from './raster.js';
 self.onmessage = async ({data: {ticket, t, kind, bytes, dem}}) => {
+  const timing = {},
+    start = performance.now();
   try {
     let value;
     if (kind === 'inherit') value = inherit(t, dem);
@@ -10,13 +12,14 @@ self.onmessage = async ({data: {ticket, t, kind, bytes, dem}}) => {
       value = heights(bytes);
       if (t.z <= 14 && value.missing) throw Error('Incomplete regional DEM');
     } else if (kind === 'map' || kind === 'osm') value = features(bytes, t, dem, kind === 'osm');
-    else value = await decodeRaster(t, kind, bytes);
+    else value = await decodeRaster(t, kind, bytes, timing);
     const transfers = Object.values(value)
       .filter((a) => ArrayBuffer.isView(a))
       .map((a) => a.buffer);
     if (value.image) transfers.push(value.image);
-    postMessage({ticket, value}, transfers);
+    timing.worker = performance.now() - start;
+    postMessage({ticket, value, timing}, transfers);
   } catch (e) {
-    postMessage({ticket, error: e.message});
+    postMessage({ticket, timing, error: e.message});
   }
 };

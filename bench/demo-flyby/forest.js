@@ -1,3 +1,4 @@
+import {gustGLSL} from './gust.js';
 import {crownCard} from './crown.js';
 import {viewCone} from './visibility.js';
 import * as T from 'three';
@@ -53,6 +54,14 @@ void main(){
  tint=mix(vec3(.018,.049,.021),vec3(.074,.112,.040),fract(seed*11.));
  float phase=seed*6.28;
  vec2 wind=vec2(cos(heading),sin(heading))*sin(clock*1.7+phase)*min(3.,chop)*.16;
+ #ifdef WIND_FRONT
+ vec2 bend=vec2(cos(heading),sin(heading))*windFront(plant.xz)*min(.88,h*.093)*(.75+.25*sin(phase+showerTime*2.7));
+ #ifdef CLOSE
+ wind+=bend;
+ #else
+ wind+=bend*(.5+.5*position.y);
+ #endif
+ #endif
  #ifdef CLOSE
  vec3 local=position*vec3(r,h,r);
  float c=cos(phase),s=sin(phase);
@@ -90,9 +99,9 @@ function batch(template, limit, near, uniforms, lighting) {
   geo.setAttribute('plant', plants);
   const material = new T.ShaderMaterial({
     uniforms,
-    defines: near ? {CLOSE: 1} : {},
+    defines: {...(near ? {CLOSE: 1} : {}), ...(uniforms.shower ? {WIND_FRONT: 1} : {})},
     side: T.DoubleSide,
-    vertexShader: vertex,
+    vertexShader: uniforms.shower ? gustGLSL + vertex : vertex,
     fragmentShader: `
  uniform sampler2D leaves;
  varying vec3 site,tint,leafNormal;

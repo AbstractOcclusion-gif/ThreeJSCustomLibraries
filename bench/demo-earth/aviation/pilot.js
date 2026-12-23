@@ -36,6 +36,7 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
             offset: new Vector3(),
             eye: new Vector3(),
           });
+        if (!restore) f.auto = !$('manual18').checked;
         const pose = () => setView(s, f, 0);
         fly(
           () => {
@@ -162,7 +163,8 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
           ? 'Rejoin'
           : f.auto
             ? 'Auto'
-            : 'Rejoin';
+            : 'Manual';
+      $('flyMode').title = f.auto ? 'Take manual control' : 'Rejoin with terrain assist';
       $('flyMode').classList.toggle('on', f.auto);
       $('viewPlane').textContent = f.cabin ? 'Chase' : f.jet ? 'Nose' : 'Cockpit';
       $('flyHold').textContent = tour.paused ? 'Resume' : 'Pause';
@@ -171,7 +173,10 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
         ? 'Lacabarède  ·  Arrived'
         : f.block === 'Coverage'
           ? 'Survey edge  ·  Rejoin'
-          : f.block || 'Lacabarède   ' + (f.remaining * 0.001).toFixed(1) + ' km';
+          : f.block ||
+            (f.contactEnabled
+              ? 'Manual · Contact'
+              : 'Lacabarède   ' + (f.remaining * 0.001).toFixed(1) + ' km');
       $('flySpeed').textContent = Math.round(sim.speed * 3.6);
       $('flyHeight').textContent = Number.isFinite(h) ? Math.round(sim.pos.y - h) : '–';
       if (f.stream) national.hud(f);

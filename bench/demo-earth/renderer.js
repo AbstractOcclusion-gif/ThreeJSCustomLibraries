@@ -171,7 +171,7 @@ export async function makeView(renderer, shore) {
   quad.renderOrder = 10;
   scene.add(quad);
   const terrain = await terrainView(scene, uniforms, shore.survey);
-  const {draw: live, harmony} = liveView(scene, uniforms, renderer, terrain.ground);
+  const {draw: live, harmony, dispose: disposeLive} = liveView(scene, uniforms, renderer, terrain.ground);
   const inland = inlandView(scene, shore.survey, uniforms, renderer);
   return {
     terrain,
@@ -289,7 +289,7 @@ export async function makeView(renderer, shore) {
           u.coreOn.value = 0;
           u.corePhoto.value = 0;
         } else inland.update(state, frame, orbit, width, height, level, testing, {mode, seconds});
-        live(state, width, height, grid, dt);
+        live(state, width, height, grid, dt,frame.forward,level);
         // Flyby gathers its sun rays in the post pass. The cloud pass only stands in for them.
         state.postRays = post.enabled && !testing && renderer.getRenderTarget() === null;
         state.cloudMeter?.begin();
@@ -331,6 +331,7 @@ export async function makeView(renderer, shore) {
       return {resident, stats};
     },
     dispose() {
+      disposeLive();
       lamps.dispose();
       inland.dispose();
       gusts.dispose();

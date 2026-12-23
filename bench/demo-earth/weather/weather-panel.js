@@ -15,6 +15,15 @@ const labels = () => Object.fromEntries([...$('homeSky').options].map((o) => [o.
 
 export function weatherPanel(state, view, signal) {
   const {sky, fog, sea, harmony, detail, light, atlas, post, banks} = view;
+  const ab = $('groundAB');
+  state.groundRun = () => ({match: {...harmony.tweaks}, detail: {...detail.tweaks}, waves: sea.tweaks.on});
+  state.groundCounters = harmony.counters;
+  ab.onchange = () => {
+    if (!ab.value) return;
+    harmony.tweaks.on = ab.value[0] === '1';
+    detail.tweaks.on = ab.value[1] === '1';
+    gui?.controllersRecursive().forEach(c => c.updateDisplay());
+  };
   const menu = $('homeSky'),
     pick = {weather: sky.source, bank: 'Valley dawn', look: 'Original'},
     note = document.createElement('p');

@@ -71,8 +71,13 @@ vec3 seaSky(vec3 r,float height,float mu){
 }
 // Water over sand keeps the turquoise of the photograph, deep water has its own colour.
 vec3 seaBody(vec3 photo){
- float shallow=smoothstep(.27,.5,photo.g)*smoothstep(-.02,.06,photo.b-photo.r);
- return mix(vec3(.004,.025,.061),photo*photo*vec3(.35,.8,.85),shallow);
+ // An optical shoal hint in already-wet pixels only. Retain regional
+ // colour in the distance without sampling another texture or baking glint.
+ float clear=smoothstep(.025,.16,photo.b-photo.r)*(1.-smoothstep(.59,.83,photo.r));
+ float shoal=clear*smoothstep(.112,.48,photo.g)*smoothstep(.56,1.05,photo.g/max(.08,photo.b));
+ vec3 bottom=mix(vec3(.009,.087,.134),vec3(.037,.30,.245),smoothstep(.21,.56,photo.g));
+ vec3 body=mix(bottom,photo*photo*vec3(.35,.8,.85),.44);
+ return mix(vec3(.004,.025,.061),body,shoal);
 }
 // up: vertical at the point. rel: km from the eye. wind: m/s east and north.
 // body: colour of the water itself. direct is relative to the sun on a level plane.

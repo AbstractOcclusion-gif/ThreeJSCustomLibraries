@@ -26,6 +26,15 @@ export class Stream {
     this.start = now();
     this.stats = {
       requests: 0,
+      bitmap: [],
+      readback: [],
+      colour: [],
+      worker: [],
+      overhead: [],
+      retries: 0,
+      alternatives: 0,
+      empty: 0,
+      providers: {},
       bytes: 0,
       hits: 0,
       cancelled: 0,
@@ -40,9 +49,15 @@ export class Stream {
       peak: 0,
     };
     this.worker = new WorkerIGN();
-    this.worker.onmessage = ({data: {ticket, value, error}}) => {
+    this.worker.onmessage = ({data: {ticket, value, error, timing}}) => {
       const job = this.jobs.get(ticket);
       this.jobs.delete(ticket);
+      if (job && timing) {
+        for (const k of ['bitmap', 'readback', 'colour', 'worker'])
+          if (Number.isFinite(timing[k])) push(this.stats[k], timing[k]);
+        if (Number.isFinite(timing.worker))
+          push(this.stats.overhead, Math.max(0, now() - job.start - timing.worker));
+      }
       if (!job) value?.image?.close();
       else if (error) job.reject(Error(error));
       else job.resolve(value);
@@ -194,6 +209,7 @@ export class Stream {
         ctrl.signal.throwIfAborted();
         stage = 'network';
         s.requests++;
+        if (this.failed.get(key)?.tries) s.retries++;
         const start = now();
         push(s.queue, start - row.since);
         const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(14000)]);
@@ -214,7 +230,7 @@ export class Stream {
       const ticket = ++this.serial,
         start = now();
       value = await new Promise((resolve, reject) => {
-        this.jobs.set(ticket, {resolve, reject});
+        this.jobs.set(ticket, {resolve, reject, start});
         this.worker.postMessage({ticket, t, kind, bytes: entry.bytes, dem}, entry.bytes ? [entry.bytes] : []);
       });
       push(s.decode, now() - start);
@@ -226,6 +242,8 @@ export class Stream {
           this.storageError = true;
         }
       ctrl.signal.throwIfAborted();
+      const provider = (cached ? 'Cache · ' : '') + label[kind];
+      s.providers[provider] = (s.providers[provider] || 0) + 1;
       this.ready.push({
         ...row,
         p,
@@ -242,10 +260,12 @@ export class Stream {
         s.wasted += size;
       } else {
         s.errors++;
+        if (e.message === 'Empty image') s.empty++;
         this.lastError = e.message;
         const old = this.failed.get(key);
         const choice = old?.choice || 0;
         if (choice + 1 < row.kinds.length) {
+          s.alternatives++;
           this.failed.set(key, {choice: choice + 1, tries: 0, at: 0});
           return;
         }

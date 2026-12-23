@@ -44,6 +44,7 @@ export async function makeFlight(renderer, budget, signal) {
   let previous = 0,
     priorAltitude = 0;
   return {
+    living: shore.living,
     terrain: planet.terrain,
     resetContext() {
       target.dispose();
@@ -61,7 +62,7 @@ export async function makeFlight(renderer, budget, signal) {
     post: planet.post,
     clearance: (s) => shore.safeAltitude(s, planet.terrain.clearance(s.up)),
     draw(s, basis, sky, utc, level, clouds, dt, grid, testing) {
-      const mix = testing || s.plane?.stream ? 0 : weight(s);
+      const mix = testing || shore.living.world ? 0 : shore.living.active ? 1 : weight(s);
       shore.atlas.update(utc, dt, s, clouds, testing);
       shore.field.step(
         !testing && clouds && s.storm && !!shore.atlas.atBay.layers.x,

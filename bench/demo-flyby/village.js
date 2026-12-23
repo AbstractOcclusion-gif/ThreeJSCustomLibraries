@@ -1,3 +1,5 @@
+import {createArchitecture} from './architecture.js';
+import {bindStyles, paintVaryings, paintVertex, paintFragment} from './true-colours.js';
 import {viewCone} from './visibility.js';
 import * as T from 'three';
 
@@ -37,7 +39,13 @@ function houseGeometry() {
   return g;
 }
 
-const vertexShader = `
+const vertexShader = (paint) => `
+${
+  paint
+    ? `attribute vec4 roofPaint,wallPaint,woodPaint,enclosure;
+${paintVaryings}`
+    : ''
+}
 attribute float side;
 attribute vec4 lot,shape;
 varying vec3 site,slope,facade;
@@ -57,28 +65,31 @@ void main(){
  site.y-=smoothstep(.72*reach,reach,range)*(shape.z+shape.w+11.);
  float k=mod(side,4.);
  vec2 n=k<.5?vec2(0.,1.):k<1.5?vec2(1.,0.):k<2.5?vec2(0.,-1.):vec2(-1.,0.);
- slope.xz=toWorld*n;slope.y=roof*mix(shape.y,setback,abs(n.x))/shape.w;
+ slope.xz=toWorld*n;slope.y=roof*mix(shape.y,setback,abs(n.x))/max(.001,shape.w);
  float span=abs(n.x)>.5?shape.y:shape.x;
  float u=abs(n.x)>.5?local.z:local.x;
  facade=vec3((u/span*.5+.5)*max(1.,floor(2.*span/(3.2+seed*1.1))),local.y,roof);
  detail=vec2(seed,range);
+ ${paint ? paintVertex : ''}
  gl_Position=projectionMatrix*viewMatrix*vec4(site,1.);
 }`;
 
-function fragmentShader(lighting) {
+function fragmentShader(lighting, paint) {
   return `
 varying vec3 site,slope,facade;
 varying vec2 detail;
 ${lighting}
+${paint ? paintFragment : ''}
 void main(){
  float r=detail.x;
  float closeUp=1.-smoothstep(220.,690.,detail.y);
  vec3 glow=vec3(0.);
  vec3 base;
+ ${paint ? 'if(trueColours) villagePaint(detail,facade,base,glow); else' : ''}
  if(facade.z>.5){
    // Weathered Mediterranean clay with courses, the occasional slate roof and a ridge cap.
    base=mix(vec3(.33,.085,.033),vec3(.69,.296,.14),r);
-   if(r<.084)base=vec3(.21,.185,.165);
+   if(slope.y>100.)base=vec3(.08,.095,.105);else if(r<.084)base=vec3(.21,.185,.165);
    float row=.5+.5*cos(facade.y*28.);
    float flute=.5+.5*cos(84.*facade.x);
    float resolve=1.-smoothstep(.05,.21,fwidth(facade.y));
@@ -109,10 +120,15 @@ void main(){
 }`;
 }
 
-export function createVillage(data, world, shared, lighting) {
+export function createVillage(data, world, shared, lighting, buildings, colours) {
   if (data.length % 8) throw Error('Invalid building records');
   const geometry = houseGeometry();
-  const material = new T.ShaderMaterial({uniforms: shared, vertexShader, fragmentShader: fragmentShader(lighting)});
+  const styles = colours && bindStyles(geometry, colours.data, data.length / 8);
+  const material = new T.ShaderMaterial({
+    uniforms: shared,
+    vertexShader: vertexShader(styles),
+    fragmentShader: fragmentShader(lighting, styles),
+  });
   const mesh = new T.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.renderOrder = -3;
@@ -132,18 +148,28 @@ export function createVillage(data, world, shared, lighting) {
       [x, base + wall, z, data[i + 6] / 10000, data[i + 2] / 20, data[i + 3] / 20, wall, data[i + 5] / 10],
       length,
     );
+    buildings?.record(lots, length);
+    if (styles) styles.indices[length / 8] = i / 8;
     length += 8;
   }
+  const architecture =
+    colours?.architecture &&
+    createArchitecture(lots, length, styles.indices, colours, shared, lighting, buildings?.pads);
+  if (architecture) mesh.add(architecture.group);
   const previous = new T.Vector3(Infinity, 0, 0),
     look = new T.Vector3(),
     forward = new T.Vector3();
   let lastCone;
   return {
     mesh,
+    get drains() {
+      return architecture?.drains;
+    },
     update(camera) {
       const p = camera.position,
         cone = viewCone(camera);
       camera.getWorldDirection(forward);
+      architecture?.update(p, forward, cone);
       if (cone === lastCone && previous.distanceToSquared(p) < 40 * 40 && look.dot(forward) > 0.99) return;
       previous.copy(p);
       look.copy(forward);
@@ -161,6 +187,7 @@ export function createVillage(data, world, shared, lighting) {
         )
           continue;
         for (let j = 0; j < 8; j++) active.array[count * 8 + j] = lots[i + j];
+        styles?.copy(i / 8, count);
         count++;
       }
       mesh.visible = count > 0;
@@ -169,9 +196,11 @@ export function createVillage(data, world, shared, lighting) {
         active.clearUpdateRanges();
         active.addUpdateRange(0, count * 8);
         active.needsUpdate = true;
+        styles?.upload(count);
       }
     },
     dispose() {
+      architecture?.dispose();
       geometry.dispose();
       material.dispose();
     },

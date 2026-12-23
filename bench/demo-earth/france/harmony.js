@@ -55,7 +55,16 @@ export function lowColours(pixels, side, cells) {
   return out;
 }
 
-const key = (x, y) => x + '/' + y;
+// Each map has one zoom. Wrapped columns are always in [0, 65535].
+const key = (x, y) => y * 65536 + x;
+const sumRecord = () => ({ref:[0,0,0],own:[0,0,0],weight:0});
+function accumulate(s,w,low,k,sum,count){
+  s.weight+=w;
+  for(let c=0;c<3;c++){
+    s.ref[c]+=w*low[k+c];
+    s.own[c]+=(w*sum[c])/count;
+  }
+}
 export function createHarmony() {
   const tweaks = {...HARMONY_TWEAKS},
     fields = new Map(); // set → {mean, nodes: Map(node → {aim, gain})}
@@ -95,7 +104,7 @@ export function createHarmony() {
         const low = reference.get(key(x >> 6, y >> 6)),
           k = 4 * ((y & 63) * 64 + (x & 63));
         if (!low || low[k + 3] < ENOUGH) continue;
-        const near = [];
+        accumulate(all, 1, low, k, sum, count);
         for (let b = Math.ceil((y + 0.5 - REACH) / CELLS_PER_NODE); b * CELLS_PER_NODE < y + 0.5 + REACH; b++)
           for (
             let a = Math.ceil((x + 0.5 - REACH) / CELLS_PER_NODE);
@@ -106,16 +115,10 @@ export function createHarmony() {
               (1 - Math.abs(a * CELLS_PER_NODE - x - 0.5) / REACH) *
               (1 - Math.abs(b * CELLS_PER_NODE - y - 0.5) / REACH);
             const at = key(wrapX(14, a), b);
-            near.push([w, sums.get(at) ?? sums.set(at, {ref: [0, 0, 0], own: [0, 0, 0], weight: 0}).get(at)]);
+            let bucket = sums.get(at);
+            if (!bucket) sums.set(at, bucket = sumRecord());
+            accumulate(bucket, w, low, k, sum, count);
           }
-        near.push([1, all]);
-        for (const [w, s] of near) {
-          s.weight += w;
-          for (let c = 0; c < 3; c++) {
-            s.ref[c] += w * low[k + c];
-            s.own[c] += (w * sum[c]) / count;
-          }
-        }
       }
       // Without a reference keep what is known: a gap in the network is not a change of colour.
       if (!all.weight) continue;
@@ -138,29 +141,26 @@ export function createHarmony() {
     settled = false;
   }
 
-  function gainAt(field, x, y, c) {
-    const a = Math.floor(x),
-      b = Math.floor(y),
-      u = x - a,
-      v = y - b;
-    const node = (i, j) => field.nodes.get(key(wrapX(14, a + i), b + j))?.gain[c] ?? field.mean[c];
-    let g = node(0, 0) * (1 - u) * (1 - v);
-    if (u) g += node(1, 0) * u * (1 - v);
-    if (v) g += node(0, 1) * (1 - u) * v;
-    if (u && v) g += node(1, 1) * u * v;
-    return g;
-  }
+  const counters = {solves:0, writes:0, solveMs:0, skipped:0};
+  const get = (field,x,y) => field.nodes.get(key(wrapX(14,x),y))?.gain ?? field.mean;
   return {
-    tweaks,
+    tweaks, counters,
     get revision() {
       return revision;
     },
     update(pages, dt) {
+      if(!tweaks.on || tweaks.strength===0) {
+        counters.skipped++;
+        return;
+      }
       let next = '';
       for (const p of pages.values()) if (p.rgb?.low) next += p.page + providerOf(p) + ' ';
       if (next !== signature) {
         signature = next;
+        const start = performance.now();
         solve(pages);
+        counters.solves++;
+        counters.solveMs+=performance.now()-start;
       }
       if (settled) return;
       settled = true;
@@ -177,6 +177,7 @@ export function createHarmony() {
     // Gains for a photograph of one set over the ground of tile p, row by row from the
     // north-west. They multiply a colour before it is squared, hence the root.
     write(out, name, p) {
+      counters.writes++;
       const field = fields.get(name),
         active = tweaks.on && field?.mean;
       const scale = 2 ** (14 - p.z);
@@ -185,8 +186,18 @@ export function createHarmony() {
           const x = (p.x + i / (NODES - 1)) * scale,
             y = (p.y + j / (NODES - 1)) * scale,
             to = out[j * NODES + i];
-          for (let c = 0; c < 3; c++)
-            to.setComponent(c, active ? Math.sqrt(gainAt(field, x, y, c)) ** tweaks.strength : 1);
+          if(!active){to.set(1,1,1);continue}
+          // Fetch each node once for all channels, including at the date line.
+          const a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b;
+          const nw=get(field,a,b),ne=u&&get(field,a+1,b),
+            sw=v&&get(field,a,b+1),se=u&&v&&get(field,a+1,b+1);
+          for(let c=0;c<3;c++){
+            let g=nw[c]*(1-u)*(1-v);
+            if(u)g+=ne[c]*u*(1-v);
+            if(v)g+=sw[c]*(1-u)*v;
+            if(u&&v)g+=se[c]*u*v;
+            to.setComponent(c, Math.sqrt(g)**tweaks.strength);
+          }
         }
     },
   };

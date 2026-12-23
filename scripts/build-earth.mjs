@@ -4,6 +4,7 @@ import {build} from 'esbuild';
 import {zipSync} from 'three/addons/libs/fflate.module.js';
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {dirname, resolve, extname} from 'node:path';
+const privateFlight = process.argv.includes('--living');
 const bench = 'bench/demo-earth';
 const read = (p) => readFileSync(p, 'utf8');
 const mime = {
@@ -11,6 +12,8 @@ const mime = {
   '.jpg': 'image/jpeg',
   '.png': 'image/png',
   '.glb': 'model/gltf-binary',
+  '.mp3': 'audio/mpeg',
+  '.svg':'image/svg+xml',
   '.ogg': 'audio/ogg',
   '.earthpack': 'application/octet-stream',
   '.bin': 'application/octet-stream',
@@ -83,8 +86,17 @@ const result = await build({
             ),
           };
         });
-        b.onLoad({filter: /demo-(earth|flyby)\/.*\.js$/}, (args) => ({
-          contents: read(args.path).replace(
+        if (privateFlight) b.onLoad({filter: /demo-flyby\/fleet\.js$/}, args=>({
+          contents: read(args.path).replace(/['"](\/flyby\/[^'"]+\.glb)['"]/g, (_, name) => {
+            const file = resolve('private-assets' + name);
+            // The W05 jet and E35 Tomcat can be byte-identical. Keep a custom
+            // replacement independent, otherwise share one embedded payload.
+            const jet = resolve(bench, 'aviation/tomcat.glb');
+            return asset(name.startsWith('/flyby/f-14_') && readFileSync(file).equals(readFileSync(jet)) ? jet : file);
+          })
+        }));
+        b.onLoad({filter: /prefabs\.js$|puff-config\.js$|demo-(earth|flyby)\/.*\.js$/}, (args) => ({
+          contents: read(args.path).replace(/new URL\('\.\/assets\/audio\/minor-ostinato\.mp3', import.meta.url\).href/g, 'null').replace(
             /new URL\(\s*['"]([^'"]+)['"],\s*import.meta.url\s*,?\s*\)/g,
             (_, name) => 'new URL(' + asset(resolve(dirname(args.path), name)) + ')',
           ),
@@ -106,6 +118,7 @@ const credits =
   [
     'LICENSE',
     bench + '/horizon/vendor/LICENSE.txt',
+    'node_modules/cannon-es/LICENSE',
     'node_modules/three/LICENSE','node_modules/@mapbox/vector-tile/LICENSE.txt','node_modules/@mapbox/point-geometry/LICENSE','node_modules/pbf/LICENSE',
     bench + '/vendor/nasa/README.md',
     bench + '/vendor/nasa/LICENSE',
@@ -145,7 +158,7 @@ const html = read(bench + '/index.html')
     '<script type="module" src="./main.js"></script>',
     () =>
       '<script type="module">\n/*\n' +
-      credits +
+      credits.replaceAll('*/', '* /') +
       '\n*/\n' +
       'const __earthMedia=' +
       JSON.stringify(order.map((index) => assets[index])) +
@@ -155,7 +168,7 @@ const html = read(bench + '/index.html')
   );
 if (html.includes('src="./main.js"') || !html.includes('base64,')) throw Error('Offline build failed');
 mkdirSync('dist', {recursive: true});
-writeFileSync(allInOne ? 'dist/Earth-to-Space-E37-Flight.html' : 'dist/Earth-to-Space-E37.html', html);
+writeFileSync(privateFlight ? 'dist/Earth-E38-Unified-Flight.html' : allInOne ? 'dist/Earth-to-Space-E38-Flight.html' : 'dist/Earth-to-Space-E38.html', html);
 // Optional tablet edition. Pico comes from the recovery archive.
 const valley = {'Lacabarede.earthpack': readSurvey('Lacabarede')};
 writeFileSync('dist/E14-Lacabarede.zip', zipSync(valley, {level: 0, mtime: new Date(2026, 11, 21)}));
@@ -175,8 +188,8 @@ if (process.argv[2] === '--tablet') {
   });
   const tablet = html
     .replace('</body>', () => tags.join('') + '</body>')
-    .replaceAll('E37 · FRANCE → CATALONIA', 'E37 · ALL REGIONS')
-    .replace('Earth to Space · E37</title>', 'Earth to Space · E37 Tablet</title>');
-  writeFileSync('dist/Earth-to-Space-E37-Tablet.html', tablet);
+    .replaceAll('E38 · FRANCE → CATALONIA', 'E38 · ALL REGIONS')
+    .replace('Earth to Space · E38</title>', 'Earth to Space · E38 Tablet</title>');
+  writeFileSync('dist/Earth-to-Space-E38-Tablet.html', tablet);
   writeFileSync('dist/E14-Regions.zip', zipSync(files, {level: 0, mtime: new Date(2026, 11, 21)}));
 }

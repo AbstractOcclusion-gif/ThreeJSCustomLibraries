@@ -1,0 +1,117 @@
+#harbourStart { position:fixed; z-index:5; left:var(--pad); top:124px; padding:0 16px; height:44px;
+ font-weight:650; color:#102333; background:#ffcf8d; border-radius:24px; box-shadow:0 3px 14px #0005 }
+:is(.preparing,.testing,.clean,.piloting) #harbourStart,body:has(#panel:not([hidden])) #harbourStart,
+body.piloting > :not(canvas,#living,.touch-controls,#loading,#sorties),.piloting .touch-buttons { display:none!important }
+body.piloting .touch-controls {display:block!important;z-index:7}
+body.piloting .touch-controls[hidden]{display:none!important}
+.piloting .rightPower .touch-stick{left:auto;right:max(20px,env(safe-area-inset-right))}
+#living{position:fixed;z-index:8;inset:0;pointer-events:none; font-size:13px;
+ --glass:rgba(5,22,34,.88);--mint:#9aefde;--gold:#ffce8b}
+#living :is(button,input,details,label),#hangar,#weatherTrack{pointer-events:auto}
+#living :is(.topLine,#weatherTrack,#bayBottom,#bayMap,#hangar) {position:absolute;background:var(--glass);
+ border:1px solid #c5eeff38; border-radius:17px;box-shadow:0 4px 20px #0003}
+#living .topLine, #weatherTrack,#living .bayRow {display:flex;align-items:center;gap:6px}
+#living .topLine {top:12px;left:12px;right:12px;padding:6px}
+#living .topLine>div{flex:1;padding:0 6px}
+#living small{font-size:11px;display:block;color:var(--mint);letter-spacing:.07em;margin:4px 0}
+#living .bayRow{flex-wrap:wrap}
+#living button,#full {min-width:44px;min-height:44px;justify-content:center}
+#living button{font:600 13px system-ui;border-radius:12px;background:#d3efff10;color:white;padding:0 13px;border:1px solid #d3efff33}
+#living :is(button:hover,button[aria-pressed=true],button.on){color:var(--mint);border-color:#9aefde88;background:#234943}
+#living :is(#landAction,#bayMenu,#closeBay){background:var(--gold);color:#13202c}
+#weatherTrack{top:78px;left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 24px));padding:5px 13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#passStage,#bayMessage{color:var(--gold)}
+#living input[type=range]{margin:0 6px;min-width:54px;width:100%;height:34px;flex:1;accent-color:var(--mint)}
+#living output{color:var(--mint);min-width:34px}
+#living #bayMap{top:84px;left:15px;overflow:hidden;border-radius:50%}
+#bayRadar{position:static;width:92px;height:92px;display:block}
+#bayBottom{bottom:15px;left:50%;transform:translateX(-50%);text-align:center;padding:8px 12px 4px;width:min(410px,calc(100vw - 325px))}
+#bayMessage{display:block;min-height:20px}
+#bayBottom .bayRow{justify-content:center}
+#living label{justify-content:space-between;gap:8px;min-height:36px}
+#living #hangar{top:77px;right:12px;width:min(382px,calc(100vw - 24px));max-height:calc(100dvh - 90px);overflow:auto;touch-action:pan-y;padding:14px;background:#091d2bf7;overscroll-behavior:contain}
+#hangar .bayRow:first-child{justify-content:space-between}
+#living #hangar small{margin:15px 0 7px;text-transform:uppercase;letter-spacing:.16em}
+#living #comparison{margin-top:12px}
+#hangar input[type=checkbox]{width:21px;height:21px;accent-color:var(--mint)}
+#hangar a{color:var(--mint)}
+#hangar summary{padding:10px 0;cursor:pointer}
+#hangar p{color:#c3d6e0;line-height:1.55}
+body.piloting #full:not([hidden]) {display:flex;align-items:center}
+@media(max-width:820px){#living #bayMap{top:135px}#living button{padding:0 9px}}
+@media(max-width:690px){
+ #living .topLine{flex-wrap:wrap;justify-content:center;gap:4px}
+ #living .topLine>div{order:5;flex:0 0 100%;text-align:center}
+ #living #bayInfo{display:inline;margin-left:9px}
+ #weatherTrack{top:104px;font-size:11px;flex-wrap:wrap;justify-content:center}
+ #passLocal{display:none}
+ #living #bayMap{top:156px} #bayRadar{width:64px;height:64px}
+ #bayBottom{bottom:151px;width:min(380px,96vw)}
+ #living #hangar{top:102px;max-height:calc(100dvh - 114px)}
+ #living button{font-size:12px;padding:0 7px}
+}
+@media(max-height:500px){#living #bayMap{display:none}#bayBottom{bottom:5px;width:330px}#living .touch-stick{width:100px;height:100px}}
+body:not(.flying) #lab {top:181px}
+body:not(.flying) #harbourStart {top:125px}
+body.flying #harbourStart {top:125px;left:auto;right:var(--pad)}
+@media(max-height:550px){
+ body:not(.flying) #lab{top:62px;left:auto;right:var(--pad)}
+ body:not(.flying) #harbourStart{top:100px}
+}
+/* One control strip across the globe, assisted tours and hands-on practice. */
+#quickHome{position:fixed;top:74px;right:var(--pad);z-index:6}
+#quickFlight,.sortieHead,.sortieTabs{display:flex;align-items:center;gap:4px}
+#quickFlight{background:#071929ed;border:1px solid #c7eee934;padding:3px;border-radius:16px;box-shadow:0 3px 14px #0004}
+#quickFlight button,#sorties button{border:1px solid transparent;min-height:44px;background:transparent;font:600 13px system-ui;color:#eafaff;border-radius:12px;padding:0 10px}
+#quickFlight button:hover,#sorties button:hover{border-color:#85e6d6}
+#quickFlight #capFlight{color:#d2dbe5;background:#ffffff0b}
+#quickFlight #capFlight[aria-pressed=true],#sorties [aria-pressed=true]{background:#9eead8;color:#082230}
+#quickFlight [data-choose=crash]{color:#ffbe97}
+#quickFlight [data-choose=fleet]{color:#ffcf8d}
+:is(.preparing,.testing,.clean) #quickHome,body:has(#panel:not([hidden])) #quickHome{display:none!important}
+body.piloting > #sorties[open]{display:block!important}
+#sorties{padding:19px;width:min(510px,96vw);max-height:94dvh;overflow:auto;touch-action:pan-y;
+ color:white;background:linear-gradient(145deg,#102d3f,#061421);border:1px solid #a7e7eb55;border-radius:22px;box-shadow:0 18px 65px #0008}
+#sorties::backdrop{background:#020a1485}
+.sortieHead,.sortieTabs{justify-content:space-between}
+#sorties small{font-size:11px;letter-spacing:.14em;color:#9eead8}
+#sorties h2{margin:2px 0 0;font-size:23px}
+#sorties #dismissFlight{font-size:24px;width:44px;background:#ffffff12}
+#sorties p,.flightNote{font-size:13px;line-height:1.55;color:#cddde9}
+#sorties #liveNote{color:#ffd39e}
+#sorties p:empty{display:none}
+#sorties #fleet,#sorties #launches{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+#sorties #fleet button{flex:1 1 auto;white-space:nowrap;padding:0 9px;border-color:#accdd341}
+#sorties #launches button{flex:1 1 43%;background:#204355;min-height:50px}
+#sorties #launches button:first-child{background:#ffd096;color:#102536}
+.sortieTabs{margin-top:17px;border-top:1px solid #ffffff20;padding-top:12px}
+.sortieTabs button{flex:1}
+body.piloting #quickFlight{border:0;box-shadow:none;background:none;padding:0}
+body.piloting #quickFlight button{font-size:12px;padding:0 7px}
+@media(max-width:940px){
+ #living .topLine{flex-wrap:wrap;justify-content:center;gap:4px}
+ #living .topLine>div{order:5;flex:0 0 100%;text-align:center}
+ #living #bayInfo{display:inline;margin-left:9px}
+ #weatherTrack{top:102px}
+ #living #hangar{top:103px;max-height:calc(100dvh - 116px)}
+ #living #bayMap{top:148px}
+}
+@media(max-width:710px){
+ #quickFlight button{padding:0 6px;font-size:12px}
+ #living #quickBay{order:6;flex:0 0 100%}
+ #quickBay #quickFlight{justify-content:center}
+ #weatherTrack{top:150px}
+ #living #bayMap{top:203px}
+ #living #hangar{top:148px;max-height:calc(100dvh - 160px)}
+}
+@media(max-width:480px){
+ #quickHome{top:124px;left:var(--pad);right:auto}
+ body:not(.flying) #harbourStart{top:73px;right:var(--pad);left:auto;font-size:11px;padding:0 10px}
+ body.flying #harbourStart{display:none}
+ #living .topLine button{padding:0 6px}
+}
+@media(max-height:550px) and (min-width:550px){
+ body:not(.flying) #lab{top:117px;right:var(--pad)}
+ #quickHome{top:60px}
+}
+#sorties #flyLocal{background:#a1e6d9;color:#112630;width:100%;margin-top:5px}

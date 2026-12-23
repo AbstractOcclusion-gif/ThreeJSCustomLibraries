@@ -5,6 +5,7 @@ const {clamp, damp, smoothstep} = MathUtils;
 const attitude = new Euler(0, 0, 0, 'YXZ');
 export const limits = {
   min: 90,
+  approach: 75, // manual final, below the 88 m/s landing gear limit
   max: 500,
   initial: 150,
   ceiling: 18000,
@@ -24,7 +25,11 @@ export function stepJet(f, stick) {
   const boost = Math.max(smoothstep(f.aim, 235, 425), smoothstep(error, 6, 40));
   sim.burn = damp(sim.burn, boost, 4.2, STEP);
   const acceleration = clamp(error * 1.35, -limits.brake, limits.acceleration * (0.56 + 0.44 * sim.burn));
-  sim.speed = clamp(sim.speed + acceleration * STEP, limits.min, limits.max);
+  sim.speed = clamp(
+    sim.speed + acceleration * STEP,
+    f.contactEnabled ? limits.approach : limits.min,
+    limits.max,
+  );
   sim.rpm = damp(
     sim.rpm,
     clamp(0.24 + (0.54 * sim.speed) / limits.max + (0.4 * acceleration) / limits.acceleration, 0.15, 1),
@@ -32,7 +37,7 @@ export function stepJet(f, stick) {
     STEP,
   );
   const pitchRate = f.auto ? clamp(0.65 * (f.alt - sim.pos.y), -65, 90) : stick.y * sim.speed * 0.66;
-  const protect = clamp((f.floor + 35 - sim.pos.y) * 1.25, -sim.speed, 90);
+  const protect = f.contactEnabled ? -sim.speed : clamp((f.floor + 35 - sim.pos.y) * 1.25, -sim.speed, 90);
   const horizontal = jetAttitude(f, stick, bankLimit, pitchRate, protect);
   sim.vel.set(
     horizontal * Math.sin(f.heading),

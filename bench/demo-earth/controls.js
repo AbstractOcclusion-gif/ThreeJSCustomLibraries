@@ -1,3 +1,4 @@
+import {bindFullscreen} from '../demo-flyby/fullscreen.js';
 import {pilotHome} from './inland/pilot.js';
 import {here} from './inland/tour.js';
 import {travelPanel} from './france/travel.js';
@@ -86,9 +87,12 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     document.body.classList.add('clean');
   });
   if (!document.fullscreenEnabled) $('full').hidden = true;
-  press('full', () =>
-    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(),
-  );
+  const glyph = $('full').querySelector('path'), expand = glyph.getAttribute('d');
+  bindFullscreen($('full'), () => {
+    glyph.setAttribute('d', document.fullscreenElement ? 'M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6' : expand);
+    window.dispatchEvent(new Event('resize'));
+  },
+    message => { $('full').title = message; }, signal);
   let home;
   function manual(keepPass = false) {
     home?.cancel();
@@ -686,7 +690,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
     $('stats').textContent =
-      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E37') +
+      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E38') +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =
@@ -738,6 +742,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     $('orbit').textContent = guide.active === -1 ? (guide.paused ? 'Resume' : 'Pause') : 'Orbit';
   }
   return {
+    touch,
     update,
     hud,
     cancel() {

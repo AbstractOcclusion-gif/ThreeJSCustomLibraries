@@ -63,7 +63,9 @@ export class Biplane {
     this.aileron = damp(this.aileron, input.roll, 12, dt);
     this.rudder = damp(this.rudder, input.yaw, 8, dt);
     this.rpm = damp(this.rpm, input.power, 2.4, dt);
-    const thrust = (POWER * this.rpm * Math.exp(-Math.max(0, this.pos.y - 1460) / 14000)) / Math.hypot(speed, 34);
+    const thrust =
+      ((input.jet ? POWER * 3.4 : POWER) * this.rpm * Math.exp(-Math.max(0, this.pos.y - 1460) / 14000)) /
+      Math.hypot(speed, 34);
     const liftCoefficient = M.lerp(CL0 + SLOPE * clamp(alpha, -0.31, 0.284), 0.67 * Math.sin(2 * alpha), separated);
     const cl = liftCoefficient * (1 - 0.65 * Math.sin(beta) ** 2);
     const cd =
@@ -110,7 +112,9 @@ export class Biplane {
     const angle = omega.length() * dt;
     if (angle > 1e-10) {
       const scale = (Math.sin(angle / 2) * dt) / angle;
-      this.q.multiply(this.stepQ.set(omega.x * scale, omega.y * scale, omega.z * scale, Math.cos(angle / 2))).normalize();
+      this.q
+        .multiply(this.stepQ.set(omega.x * scale, omega.y * scale, omega.z * scale, Math.cos(angle / 2)))
+        .normalize();
     }
   }
 }

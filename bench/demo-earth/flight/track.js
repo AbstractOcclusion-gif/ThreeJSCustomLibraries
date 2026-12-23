@@ -25,6 +25,9 @@ export function zone(s) {
   );
 }
 export function weight(s) {
+  // A Journey must draw its own pages, including directly over the bay.
+  // Local practice explicitly selects the shore pass in the bridge.
+  if (s.plane?.stream) return 0;
   return zone(s) * (1 - MathUtils.smoothstep(s.km, BASE, TOP));
 }
 export function atSite(s, x, z, km, tilt, heading) {

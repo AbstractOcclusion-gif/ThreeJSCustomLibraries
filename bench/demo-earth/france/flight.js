@@ -1,8 +1,7 @@
 import {Vector3, Euler, Quaternion} from 'three';
-import {STEP} from '../../demo-flyby/physics.mjs';
 import {overlayKey} from './overlays.js';
 import {stepJet, limits} from '../aviation/jet.js';
-import {Leg} from '../aviation/leg.js';
+import {Leg, stepProp} from '../aviation/leg.js';
 import {direction, eastAt, northAt} from '../navigation.js';
 import {frame} from '../inland/field.js';
 import {RAD, xy, GRID, SIDE, id, clamp} from './grid.js';
@@ -223,6 +222,7 @@ export class Journey extends Leg {
     return true;
   }
   advance(dt, stick) {
+    if (this.contact?.pending) return;
     const s = this.stream,
       p = this.sim.pos;
     if (this.orbitTarget || this.orbit > 0) {
@@ -244,7 +244,11 @@ export class Journey extends Leg {
       this.circle = false;
     }
     this.aim = this.jet
-      ? clamp(this.aim + stick.throttle * dt * limits.throttle, limits.min, limits.max)
+      ? clamp(
+          this.aim + stick.throttle * dt * limits.throttle,
+          this.contactEnabled ? limits.approach : limits.min,
+          limits.max,
+        )
       : clamp(this.aim + stick.throttle * dt * 9, 45, 68);
     if (
       !this.high &&
@@ -260,18 +264,17 @@ export class Journey extends Leg {
       this.lag = 0;
       return;
     }
-    if (this.time === 0) p.y = Math.max(p.y, this.alt);
-    this.lag += dt;
+    if (this.time === 0 && !this.contactEnabled) p.y = Math.max(p.y, this.alt);
     const x = p.x,
       z = p.z;
-    while (this.lag + 1e-8 >= STEP) {
-      if (this.jet) stepJet(this, stick);
-      else this.step(stick);
-      this.lag -= STEP;
+    if (!this.integrate(dt, stick, this.floor, this.jet ? stepJet : stepProp)) {
+      this.holds += dt;
+      return;
     }
     this.distance += Math.hypot(p.x - x, p.z - z);
     this.locate();
-    if (p.y < this.floor) {
+    if (this.contact?.pending) return;
+    if (!this.contactEnabled && p.y < this.floor) {
       this.forced++;
       this.block = 'Terrain assist';
       p.y = this.floor;

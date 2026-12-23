@@ -1,3 +1,4 @@
+import {corridorGLSL} from '../networks/surface.js';
 import {seaGLSL} from '../weather/sea.js';
 import {detailGLSL} from './detail.js';
 import {NODES} from './harmony.js';
@@ -124,6 +125,7 @@ uniform float heightKm,cloudAmount,fade,hasParent,photoSize,parentSize,baseHeigh
 // West, east, north, south: how far the photograph next door has faded in.
 uniform vec4 edges,parentEdges;
 uniform sampler2D weather;
+uniform float localWet;
 uniform vec3 sun,vertical,localSun,offsetUV;
 uniform vec2 puffSize,viewport;
 ${cellUniforms}
@@ -166,6 +168,8 @@ ${surveyGLSL('continent')}
 ${regionalGLSL}
 ${seaGLSL}
 ${detailGLSL}
+${corridorGLSL}
+uniform vec4 roadUV;
 uniform vec2 seaWind;
 uniform float photoMetres;
 float chartOcean(vec2 uv){return 1.-smoothstep(.18,.75,texture2D(weather,uv).g);}
@@ -217,7 +221,7 @@ ${cellClip}
    photo=all;
  }
  vec3 raw=c;
- if(photo>0.){
+ if(photo>0.&&detailStrength>0.){
    // The photograph against a blurred copy of itself, as in InvestorsJourney: what stands out
    // is a road, a track or a roof, and the detail leaves it alone.
    vec3 blurred=photoSize>0.?textureLod(ortho,insetUV(tile,photoSize),3.5).rgb*tone
@@ -226,6 +230,12 @@ ${cellClip}
    c=groundDetail(c,relativePosition,photoMetres,1.-standsOut,n);
  }
  c=clamp((c-vec3(.053,.065,.09))*1.19+vec3(.029,.039,.017),.037,.98);
+ if(roadUV.z>0. && d<4. && world.y>0.1){
+   vec2 routeUV=roadUV.z==1.?tile:roadUV.xy+tile*roadUV.z;
+   vec2 local=routeUV*roadUV.w;
+   float pixel=groundFootprint(local);
+   c=sqrt(max(vec3(0.),paintWays(c*c,local,routeUV,pixel,1.-smoothstep(1.7,4.,d))));
+ }
  float shade=1.;
  if(projected&&castShadows&&cloudAmount>0.){
  float weight;
@@ -234,7 +244,7 @@ ${cellClip}
  }
  vec3 air=airPoint(world,relativePosition);
  float cosine=max(0.,dot(localSun,n));
- vec3 rgb=valleySurface(c,mu,cosine,shade,rainAt(air.x));
+ vec3 rgb=valleySurface(c*(1.-.19*localWet),mu,cosine,shade,rainAt(air.x));
  vec3 dir=relativePosition/max(.0001,d);
  float ocean=0.;
  vec3 chart=vec3(0.);
