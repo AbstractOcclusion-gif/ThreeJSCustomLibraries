@@ -17,6 +17,10 @@ const $ = (id) => document.getElementById(id);
 const places = [
   ...crossing,
   [42.55, 3.045, 'Argelès-sur-Mer · shore'],
+  [48.622, -4.578, 'Brittany · Plouguerneau'],
+  [41.557, 9.333, 'Corsica · Palombaggia'],
+  [4.175, 73.509, 'Maldives · Malé'],
+  [-16.49, -151.754, 'Bora Bora · lagoon'],
   [45.885, 6.158, 'Lac d’Annecy · lake'],
   [43.4888, 2.76306, 'Saint-Pons · Jaur'],
   ...explorers,
@@ -514,6 +518,9 @@ export function france(state, tour, aircraft, manual, show) {
           (p?.origins.rgb || '—') +
           ' · BD TOPO ' +
           (s.point(f.lat, f.lon, 15)[0]?.origins.map || '—'),
+        m.shelves ? 'Coast · ' + m.shelves + ' tiles · ' +
+          (m.shelfSamples ? m.shelfSamples + ' colour samples' : 'elevation only') +
+          ($('worldBed').checked ? ' · seabed view' : '') : '',
         $('measure').textContent,
         s.pending.size +
           ' pending · ' +

@@ -1,4 +1,4 @@
-import {bankDistance} from './banks.js';
+import {updateShelf} from '../coast/tile.js';
 import {updateWays} from './way-texture.js';
 import {makeFrontages,rainHistory} from './finish.js';
 import * as T from 'three';
@@ -65,8 +65,7 @@ function surface(p, fallback, ancestor) {
     scale = p.span / GRID;
   const shore=new T.BufferAttribute(new Float32Array(position.count),1);
   g.setAttribute('shoreMetres',shore);
-  const coast=p.z>=14 && p.dem.min<=0.05 && p.dem.max>0.05 ?
-    bankDistance(Uint8Array.from(h,v=>v<=.05),SIDE,scale,valid):null;
+  g.setAttribute('bedDrop',new T.BufferAttribute(new Float32Array(position.count),1));
   const dl = (2 * Math.PI) / 2 ** p.z;
   for (let j = -1; j <= n + 1; j++) {
     const v = Math.max(0, Math.min(1, j / n)),
@@ -82,7 +81,7 @@ function surface(p, fallback, ancestor) {
         a = iy * SIDE + ix;
       const edge = i < 0 || j < 0 || i > n || j > n;
       const height = valid[a] ? h[a] : fallback(direction(lat, p.lon + ((u - 0.5) * dl) / RAD));
-      shore.setX(k,coast&&valid[a]?coast[a]:height<=.05?512:-512);
+      shore.setX(k,height<=0?512:-512);
       const r = earth + height - (edge ? (p.z <= 12 ? 1300 : p.z === 14 ? 110 : 48) : 0);
       const theta = (u - 0.5) * dl,
         b = c * Math.cos(theta);
@@ -129,6 +128,9 @@ function make(p, scene, common, fallback, ancestor) {
         (ll(p.x, p.y, p.z)[0] - ll(p.x, p.y + 1, p.z)[0]) / 180,
       ),
     },
+    shoalMap: {value:null},
+    mappedOcean: {value:false},
+    shelfTile: {value:new T.Vector2(1/p.span,0)},
     corridors: {value:null},
     roadUV: {value: new T.Vector4((p.x%4)/4,(p.y%4)/4,0,p.z===16?p.span*4:p.span)},
     ortho: {value: null},
@@ -210,6 +212,7 @@ function make(p, scene, common, fallback, ancestor) {
       m.material.dispose();
     }
     view.ways?.dispose();
+    uniforms.shoalMap.value?.dispose();
     p.texture?.dispose();
     p.texture = null;
     p.view = null;
@@ -242,6 +245,8 @@ export function liveView(scene, u, renderer, fallback) {
     surveyGrid: {value: false},
     time: u.valleyTime,
     routeTime: {value:0},
+    waterClarity: {value:1.55},
+    showBed: {value:false},
     visibleNetworks: {value:new T.Vector3()},
     weatherMode: u.valleyMode,
   };
@@ -288,6 +293,9 @@ export function liveView(scene, u, renderer, fallback) {
       bytes = 0;
     const pages = stream.pages;
     shared.routeTime.value+=dt;
+    shared.waterClarity.value=Number(document.getElementById('worldClarity').value)/100;
+    shared.showBed.value=document.getElementById('worldBed').checked && u.seaLook.value.w>.5;
+    let activeShelves=0,supported=0;
     const roads=document.getElementById('showRoads').checked && document.getElementById('routes').checked;
     const rivers=document.getElementById('showRivers').checked;
     shared.visibleNetworks.value.set(+roads,+rivers,0);
@@ -332,6 +340,15 @@ export function liveView(scene, u, renderer, fallback) {
         stream.stats.uploadBytes = p.rgb.image.width * p.rgb.image.height * 4;
         stream.stats.uploadMs = performance.now() - t;
         a.push(stream.stats.uploadMs);
+      }
+      if (view.land && p.shelf) {
+        if(updateShelf(p,dt,!upload,renderer,stream.stats))upload=true;
+        m.mappedOcean.value=!!p.ocean;
+        if(view.shelf){
+          activeShelves++;
+          supported+=view.shelf.supported;
+          bytes+=view.shelf.data.byteLength;
+        }
       }
       if (p.texture && p.origins.rgb?.endsWith('EOX')) eox = true;
       if (p.texture) m.fade.value = Math.min(1, m.fade.value + dt * 2.7);
@@ -457,6 +474,9 @@ export function liveView(scene, u, renderer, fallback) {
       (a, p) =>
         a +
         (p.dem ? 5 * SIDE * SIDE : 0) +
+        (p.ocean?.byteLength||0)+(p.shoreMask?.byteLength||0)+(p.dem?.soundings?.byteLength||0)+
+        (p.rgb?.shelfPixels?.byteLength||0)+
+        (p.shelf ? p.shelf.data.byteLength+p.shelf.distance.byteLength : 0) +
         (p.rgb ? p.rgb.image.width ** 2 * 4 : 0) +
         (p.view?.bytes || 0) + (p.view?.ways?.image.data.byteLength||0) +
         (p.map ? (p.map.ways?.byteLength||0) + p.map.lights.byteLength + (p.map.outline?.byteLength||0) + (p.map.lots?.byteLength||0) + (p.map.styles?.byteLength||0) + p.map.box.byteLength + p.map.trees.byteLength : 0),
@@ -465,6 +485,8 @@ export function liveView(scene, u, renderer, fallback) {
     const stats = stream.stats;
     const sample = stream.sample(s.plane.lat, s.plane.lon);
     const center = sample?.p;
+    stats.shelves=activeShelves;
+    stats.shelfSamples=supported;
     stats.outer = outer;
     stats.eox = eox;
     stats.osm = osm;
@@ -484,8 +506,16 @@ export function liveView(scene, u, renderer, fallback) {
     if (stats.rendered) stats.firstVisible ??= time - stream.start;
     if (stats.rendered && center.z === 16) stats.firstFine ??= time - stream.start;
 
-    stats.cpu = cpu;
-    stats.peakCPU = Math.max(cpu, stats.peakCPU || 0);
+    // A cached result can also be the active result. Only charge it once.
+    let retained=0;
+    if(stream.shelves?.cache.size){
+      const live=new Set();
+      for(const row of pages.values())if(row.shelf)live.add(row.shelf);
+      for(const entry of stream.shelves.cache.values())
+        if(!live.has(entry))retained+=entry.data.byteLength+entry.distance.byteLength;
+    }
+    stats.cpu = cpu+retained;
+    stats.peakCPU = Math.max(stats.cpu, stats.peakCPU || 0);
     Object.assign(stats, {
       town,
       crowns,

@@ -91,6 +91,7 @@ vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
   float day=smoothstep(-.13,.14,mu);
   float cosine=clamp(dot(n,-ray),0.,1.);
   regions(albedo,ocean,uv,distanceKm);
+  float shoreMetres=512.,shoreWeight=0.;
   // North-first TerraSketch photographs. Ignore the synthetic ocean apron.
   if(ready.z>0. && dot(n,site)>.99998){
     vec2 p=vec2(dot(n-site,siteEast)*6387900.,-dot(n-site,siteNorth)*6364200.);
@@ -101,6 +102,8 @@ vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
     float bias=-.55+2.6*smoothstep(4200.,11800.,edge)+1.25*smoothstep(22.,120.,distanceKm);
     vec4 coast=mix(texture2D(regionPhoto,regionUV(p),bias),texture2D(bayPhoto,bay,-.65),detailWeight(bay)*ready.w);
     float shore=(255.*coast.a-32.)/.75;
+    shoreMetres=shore;
+    shoreWeight=fade;
     float water=smoothstep(-4.,5.,shore);
     vec3 sea=mix(vec3(.085,.42,.51),vec3(.11,.251,.48),smoothstep(0.,260.,shore));
     vec3 photo=mix(coast.rgb*.87,sea,water);
@@ -120,6 +123,8 @@ vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
     if(w>0.){
       vec4 c=packColour(q,footprint);
       float wet=smoothstep(28.,36.,c.a*255.);
+      shoreMetres=mix(shoreMetres,(c.a*255.-32.)/.75,w);
+      shoreWeight=max(shoreWeight,w);
       vec3 sea=mix(vec3(.085,.42,.51),vec3(.11,.251,.48),smoothstep(32.,227.,c.a*255.));
       albedo=mix(albedo,mix(.92*c.rgb,sea,wet),w);
       ocean=mix(ocean,wet,w);
@@ -135,6 +140,17 @@ vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
         }
       }
     }
+  }
+  // Legacy TerraSketch packs carry signed shore distance in their alpha.
+  // Keep the same metre-scale run-up in both terrain engines at low level.
+  vec3 swash=vec3(0.);
+  if(seaLook.w>.5 && shoreWeight>0. && distanceKm<1.4 && abs(shoreMetres)<13.){
+    vec3 rel=ray*distanceKm;
+    vec2 p=fogEye+1000.*vec2(dot(rel,fogAxis),dot(rel,fogSouth));
+    swash=bankWash(p,shoreMetres,routeTime,4.6,max(.07,distanceKm*1.4));
+    swash*=shoreWeight*(1.-smoothstep(.45,1.4,distanceKm));
+    albedo*=1.-.21*swash.z*(1.-ocean);
+    ocean=max(ocean,swash.x);
   }
   // Reduce the daylight haze baked into the globe and leave the
   // near photographs untouched. Violet-blue scatter is integrated later.
@@ -169,6 +185,9 @@ vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
     // From space the sea keeps the blue of the map. Below, clear deep water, and the map near coasts.
     vec3 body=mix(seaBody(albedo),base,smoothstep(12.,60.,heightKm));
     Sea sea=seaSurface(n,ray,ray*distanceKm,gale,body,mu);
+    float foam=clamp(swash.y*seaLook.z,0.,.85);
+    sea.rest=mix(sea.rest,vec3(.21,.26,.29)*day,foam);
+    sea.direct=mix(sea.direct,vec3(.64,.74,.77)*max(mu,0.),foam);
     diffuse=mix(diffuse,sea.rest,ocean);
     direct=mix(direct,sea.direct*1.85*beam,ocean);
   }

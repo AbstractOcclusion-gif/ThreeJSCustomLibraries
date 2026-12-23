@@ -104,7 +104,7 @@ export function url(t, kind) {
     );
   return source(t, kind);
 }
-// Terrarium encodes bathymetry too. This flight surface stops at sea level.
+// Keep Terrarium bathymetry separate from the flight surface at sea level.
 // Sample pixel centres on the same vertex grid used by the existing guard.
 export function terrain(pixels) {
   if (pixels.length !== 256 * 256 * 4) throw Error('Terrain dimensions');
@@ -113,15 +113,24 @@ export function terrain(pixels) {
     if (!pixels[i + 3]) throw Error('Missing elevation');
     const v = pixels[i] * 256 + pixels[i + 1] + pixels[i + 2] / 256 - 32768;
     if (v < -12000 || v > 9000) throw Error('Terrain range');
-    return Math.max(0, v);
+    return v;
   };
-  return field((x, y) => {
+  const soundings = new Float32Array(SIDE * SIDE);
+  const dem = field((x, y) => {
     const i = clamp(x * 2 - 1, 0, 255),
       j = clamp(y * 2 - 1, 0, 255);
     const a = clamp(x * 2, 0, 255),
       b = clamp(y * 2, 0, 255);
-    return (read(i, j) + read(a, j) + read(i, b) + read(a, b)) / 4;
+    const nw = read(i, j),
+      ne = read(a, j),
+      sw = read(i, b),
+      se = read(a, b);
+    const surface = (Math.max(0, nw) + Math.max(0, ne) + Math.max(0, sw) + Math.max(0, se)) / 4;
+    if (!surface) soundings[y * SIDE + x] = -(nw + ne + sw + se) / 4;
+    return surface;
   });
+  if (soundings.some((d) => d > 0)) dem.soundings = soundings;
+  return dem;
 }
 function field(sample) {
   const h = new Float32Array(SIDE * SIDE);
@@ -138,5 +147,8 @@ function field(sample) {
   return {h, valid: new Uint8Array(h.length).fill(1), min, max, missing: 0};
 }
 export function inherit(t, dem) {
-  return field((x, y) => at(dem, ((t.x % 4) + x / GRID) / 4, ((t.y % 4) + y / GRID) / 4));
+  const child = (data) => field((x, y) => at(data, ((t.x % 4) + x / GRID) / 4, ((t.y % 4) + y / GRID) / 4));
+  const result = child(dem);
+  if (dem.soundings && result.min <= 0) result.soundings = child({valid: dem.valid, h: dem.soundings}).h;
+  return result;
 }

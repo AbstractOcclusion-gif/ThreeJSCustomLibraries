@@ -125,6 +125,9 @@ Sea seaSurface(vec3 up,vec3 ray,vec3 rel,vec2 wind,vec3 body,float mu){
  }
  slope*=deviation;
  vec3 n=normalize(up-slope.x*fogAxis-slope.y*fogSouth);
+ #ifdef LIVE_SHELF
+ body=shelfBody(body,ray,up,n,rel,footprint);
+ #endif
  vec3 v=-ray;
  float nv=max(.02,dot(n,v));
  // Bruneton: the mean Fresnel term of a rough sea.

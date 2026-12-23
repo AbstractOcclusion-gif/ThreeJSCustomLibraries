@@ -1,21 +1,11 @@
 import {DataTexture, LinearFilter, LinearMipmapLinearFilter} from 'three';
 import {BAY, SOUTH} from '../../demo-flyby/coast.js';
 import {BANK_GLSL} from '../../../src/water/ocean/bank.js';
-import {JERLOV} from '../../../src/water/jerlov.js';
+import {shelfGLSL} from './optics.js';
+import {shelfDepth} from './shelf.js';
 
 const side = 1024;
-const field = `
-uniform sampler2D shoalMap;
-uniform float waterView,waterClarity;
-vec3 bedColour(vec2 p,vec4 m,float grain){
- float sand=smoothstep(.23,.71,m.g+.35*(m.b-.5)+.11*(grain-.5));
- vec3 base=mix(vec3(.091,.084,.063),vec3(.63,.48,.29),sand);
- float grass=(1.-smoothstep(.24,.53,m.g))*(1.-smoothstep(.42,.64,grain));
- base=mix(base,vec3(.034,.083,.05),grass*.76);
- float relief=clamp(.49+.85*m.b+.27*(grain-.5),.4,1.25);
- return base*relief;
-}`;
-const extinction = JERLOV['Open ocean II'].extinction;
+const field = shelfGLSL + 'uniform float waterView;\n';
 const transmission = `
   // Approximate a refracted bottom sample in the existing water pass.
   // Never transmit a dry texel across a quay. Restore deep water at grazing angles.
@@ -23,14 +13,12 @@ const transmission = `
   float inset=detailWeight(bedUV);
   if(waterView>.5 && inset>0. && range<2500. && bed.x<288.){
     vec4 m=textureLod(shoalMap,bedUV,0.);
-    float depth=max(.12,m.r*42.+vWorld.y);
+    float depth=max(.12,m.r*shelfLimit+vWorld.y);
     vec3 through=refract(-V,n,.7519);
     vec2 bottom=vWorld.xz+through.xz*depth/max(.56,-through.y);
     vec4 q=textureLod(shoalMap,detailUV(bottom),0.);
     if(q.r>.001)m=q;
-    depth=max(.12,m.r*42.+vWorld.y);
-    float path=depth*(1.06+1./max(.56,-through.y))/waterClarity;
-    vec3 trans=exp(-vec3(${extinction.join(',')})*path);
+    depth=max(.12,m.r*shelfLimit+vWorld.y);
     float fineBed=1.-smoothstep(1.,5.,footprint);
     float grain=.5;
     if(fineBed>.01 && depth<19.){
@@ -40,8 +28,7 @@ const transmission = `
     vec3 floorLight=bedColour(bottom,m,grain)*(.21+.74*daylight);
     float focus=1.-smoothstep(.012,.145,abs(a.x*.5+b.y+c.x*.75));
     floorLight*=1.+.25*daylight*focus*fineBed*exp(-depth*.2);
-    vec3 volume=mix(vec3(.008,.066,.136),vec3(.009,.17,.164),exp(-depth*.096));
-    vec3 below=mix(volume*(.32+.74*daylight),floorLight,trans);
+    vec3 below=shelfLight(floorLight,depth,-through.y);
     vec3 shallow=mix(below,reflected*skylight,fresnel);
     float blend=inset*(1.-smoothstep(950.,2500.,range))*(1.-smoothstep(17.,34.,depth));
     col=mix(col,shallow,blend*(1.-.86*breakingSea));
@@ -58,13 +45,10 @@ export function carveShelf(base, bytes) {
     const u = (x / BAY + 0.5) * side - 0.5,
       v = ((z - SOUTH) / BAY + 0.5) * side - 0.5;
     if (u < 0 || v < 0 || u >= side - 1 || v >= side - 1) return y;
+    const depth = shelfDepth(bytes, side, u, v);
+    if (!depth) return y;
     const i = Math.floor(u),
-      j = Math.floor(v),
-      k = 4 * (i + j * side),
-      step = side * 4;
-    if (!bytes[k] || !bytes[k + 4] || !bytes[k + step] || !bytes[k + step + 4]) return y;
-    const row = (a) => bytes[a] + (u - i) * (bytes[a + 4] - bytes[a]);
-    const depth = ((row(k) * (1 - v + j) + row(k + step) * (v - j)) * 42) / 255;
+      j = Math.floor(v);
     const edge = Math.min(u, v, side - 1 - u, side - 1 - v);
     return y + (-depth - y) * Math.min(1, edge / 62, (-y - 0.4) / 1.6);
   };
@@ -100,9 +84,7 @@ export function attachShelf(scene, data, bankTime) {
             float pixel=max(.07,distance(cameraPosition,site)*.0014);
             vec3 wash=bankWash(site.xz,edge.x,routeTime,4.6,pixel);
             float beach=(1.-smoothstep(.52,1.65,site.y))*(1.-smoothstep(1.2,4.,pixel));
-            albedo*=1.-beach*wash.z*.37;
-            albedo=mix(albedo,albedo*vec3(.57,.84,.92)+vec3(.021,.055,.061),wash.x*beach);
-            albedo=mix(albedo,vec3(.75,.82,.78),wash.y*beach);
+            albedo=washSand(albedo,wash,beach);
           }
         }
         ` + sand,

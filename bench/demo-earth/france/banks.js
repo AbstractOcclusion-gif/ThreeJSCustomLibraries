@@ -29,6 +29,13 @@ export function bankDistance(wet, n, step, valid) {
 // Even-odd fill preserves islands. Keep the work bounded even for damaged
 // input and skip a feature completely if its contour is incomplete.
 export function waterPolygons(layer, n, step) {
+  const wet = polygonMask(layer, n, false);
+  return wet ? bankDistance(wet, n, step) : null;
+}
+export function oceanMask(layer, n) {
+  return polygonMask(layer, n, true);
+}
+function polygonMask(layer, n, sea) {
   if (!layer) return null;
   const wet = new Uint8Array(n * n);
   let budget = n * 5 + 120000,
@@ -39,7 +46,7 @@ export function waterPolygons(layer, n, step) {
     if (
       feature.type !== 3 ||
       !feature.extent ||
-      p.class === 'ocean' ||
+      (p.class === 'ocean') !== sea ||
       p.class === 'swimming_pool' ||
       p.intermittent === 1 ||
       /mer|océan|piscine|estran/i.test(p.nature || '') ||
@@ -73,5 +80,5 @@ export function waterPolygons(layer, n, step) {
       }
     });
   }
-  return filled ? bankDistance(wet, n, step) : null;
+  return filled && (!sea || (budget >= 0 && layer.length <= 1024)) ? wet : null;
 }

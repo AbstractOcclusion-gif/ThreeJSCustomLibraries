@@ -1,3 +1,4 @@
+import {Shelves} from '../coast/stream.js';
 import {horizonDemand} from './horizon.js';
 import WorkerIGN from './ign.worker.js?worker&inline';
 import {demand, id, xy, at} from './grid.js';
@@ -18,6 +19,7 @@ export class Stream {
   constructor(opts) {
     this.opts = opts;
     this.pages = new Map();
+    this.shelves = new Shelves();
     this.pending = new Map();
     this.failed = new Map();
     this.jobs = new Map();
@@ -30,6 +32,10 @@ export class Stream {
       readback: [],
       colour: [],
       worker: [],
+      shelf: [],
+      shelfRead: [],
+      shelfHits: 0,
+      shelfErrors: 0,
       overhead: [],
       retries: 0,
       alternatives: 0,
@@ -53,7 +59,7 @@ export class Stream {
       const job = this.jobs.get(ticket);
       this.jobs.delete(ticket);
       if (job && timing) {
-        for (const k of ['bitmap', 'readback', 'colour', 'worker'])
+        for (const k of ['bitmap', 'readback', 'colour', 'worker', 'shelf', 'shelfRead'])
           if (Number.isFinite(timing[k])) push(this.stats[k], timing[k]);
         if (Number.isFinite(timing.worker))
           push(this.stats.overhead, Math.max(0, now() - job.start - timing.worker));
@@ -231,7 +237,11 @@ export class Stream {
         start = now();
       value = await new Promise((resolve, reject) => {
         this.jobs.set(ticket, {resolve, reject, start});
-        this.worker.postMessage({ticket, t, kind, bytes: entry.bytes, dem}, entry.bytes ? [entry.bytes] : []);
+        const coast = k === 'rgb' && t.z >= 14 && (!p.dem || p.dem.min <= 0);
+        this.worker.postMessage(
+          {ticket, t, kind, bytes: entry.bytes, dem, coast},
+          entry.bytes ? [entry.bytes] : [],
+        );
       });
       push(s.decode, now() - start);
       ctrl.signal.throwIfAborted();
@@ -285,13 +295,15 @@ export class Stream {
   }
   commit() {
     const job = this.ready.shift();
-    if (!job) return;
+    if (!job) return this.shelves.run(this);
     const {key, k, p, value, origin, since, size} = job;
     if (this.pages.get(p.page) === p) {
+      if (k === 'rgb' && p.dem?.min > 0) value.shelfPixels = null;
       p[k] = value;
       p.origins[k] = origin;
       (p.retrieved ??= {})[k] = job.stamp;
       p.since = since;
+      this.shelves.changed(this.pages, p, k);
       const s = this.stats;
       push(s.total, now() - since);
       this.latency = quantile(s.total, 0.95);
@@ -327,5 +339,6 @@ export class Stream {
       p.rgb?.image.close();
     }
     this.pages.clear();
+    this.shelves.clear();
   }
 }

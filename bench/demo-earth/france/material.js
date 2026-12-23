@@ -1,3 +1,4 @@
+import {liveShelfGLSL} from '../coast/optics.js';
 import {corridorGLSL} from '../networks/surface.js';
 import {seaGLSL} from '../weather/sea.js';
 import {detailGLSL} from './detail.js';
@@ -65,7 +66,9 @@ varying vec2 tile;
 export const vertex =
   shared +
   `
-attribute float metres,shoreMetres;
+attribute float metres,shoreMetres,bedDrop;
+uniform bool showBed;
+uniform vec2 shelfTile;
 attribute vec3 initialHeight; // of the parent tile, of its parent and of the globe
 uniform float morph;
 // How far the ground next door has risen to its own heights.
@@ -91,6 +94,7 @@ void main(){
  float grand=grandMorph*inside(grandCorner+uv*.0625,grandJoined);
  float under=mix(mix(initialHeight.z,initialHeight.y,grand),initialHeight.x,parent);
  float rise=(under-metres)*(1.-morph*inside(uv,joined));
+ if(showBed)rise-=bedDrop*shelfTile.y*morph*inside(uv,joined);
  world=vec3(position.x,metres+rise,position.z);
  relativePosition=(modelMatrix*vec4(position,1.)).xyz+tileUp*(rise*.001);
  norm=normal;
@@ -168,13 +172,16 @@ uniform sampler2D continent,pyr;
 uniform vec4 ready;
 ${surveyGLSL('continent')}
 ${regionalGLSL}
-${seaGLSL}
 ${detailGLSL}
 #define STREAMED_MARKINGS
 ${corridorGLSL}
+#define LIVE_SHELF
+${liveShelfGLSL}
+${seaGLSL}
 uniform vec4 roadUV;
 uniform vec2 seaWind;
 uniform float photoMetres;
+uniform bool mappedOcean;
 float chartOcean(vec2 uv){return 1.-smoothstep(.18,.75,texture2D(weather,uv).g);}
 // Certain only where the coarse map shows no land for tens of kilometres around.
 float offshore(vec2 uv){
@@ -263,31 +270,40 @@ ${cellClip}
    float blue=smoothstep(.05,.17,(raw.b-raw.r)/max(.06,raw.b))*(1.-smoothstep(.5,.72,dot(raw,vec3(.3,.5,.2))));
    float wet=level*max(blue,ocean>.93?smoothstep(.93,1.,offshore(globeUV)):0.);
    wet=mix(ocean,wet,photo);
-   // Cut a visual shelf below the still water surface. The DEM remains
-   // authoritative for the aircraft and all parent/child land joins.
-   float resolved=1.-smoothstep(.65,2.4,d);
-   float shore=resolved*(1.-smoothstep(44.,84.,abs(bankMetres)));
+   float resolved=1.-smoothstep(.95,2.5,d);
+   if(mappedOcean && shelfTile.y>0.)wet=mix(wet,smoothstep(-.4,.4,bankMetres)*level,shelfTile.y*resolved);
+   float shore=resolved*(1.-smoothstep(165.,278.,abs(bankMetres)));
    vec3 wash=vec3(0.);
-   if(shore>.001&&world.y<2.){
-     wash=bankWash(world.xz,bankMetres,routeTime,3.8,max(.08,d*1.7));
-     float beach=shore*(1.-smoothstep(.28,1.9,world.y))*smoothstep(.95,.997,n.y);
+   if(showBed && shelfTile.y>0. && world.y<0. && bankMetres>0.){
+     vec4 m=textureLod(shoalMap,bedUV(tile),0.);
+     vec2 p=shorePoint(relativePosition);
+     vec3 mineral=bedColour(p,m,shelfGrain(p,max(.07,d*1.4)));
+     float lines=abs(fract(world.y/5.+.5)-.5);
+     float contour=(1.-smoothstep(.0,.034+fwidth(world.y)*.15,lines))*(1.-smoothstep(.75,2.4,d));
+     vec3 ink=mix(mineral,vec3(.021,.068,.107),smoothstep(0.,38.,-world.y)*.77);
+     rgb=ink*(1.-.36*contour);
+     wet=0.;
+   }else if(shore>.001&&world.y<2.){
+     vec2 p=shorePoint(relativePosition);
+     float pixel=max(.07,d*1.4);
      float mapped=max(blue,smoothstep(.22,.85,ocean));
-     wet=max(wet,beach*wash.x*mapped);
-     rgb*=1.-beach*wash.z*.24*mapped;
+     float beach=shore*(1.-smoothstep(.52,1.65,world.y))*smoothstep(.89,.99,n.y);
+     if(bankMetres>0. && world.y<=.05)
+       wet=max(wet,shore*shelfTile.y*mapped);
+     if(abs(bankMetres)<13. && !showBed && shelfTile.y>0.){
+       wash=bankWash(p,bankMetres,routeTime,4.6,pixel);
+       if(bankMetres<=0.){
+         float edge=shelfTile.y;
+         wash.y=clamp(wash.y*seaLook.z,0.,1.);
+         rgb=washSand(rgb,wash,beach*edge*smoothstep(-.1,.24,mu));
+       }
+     }
    }
    if(wet>.004){
      vec3 up=normalize(vertical*(radius+heightKm)+relativePosition);
      vec3 body=seaBody(mix(chart,raw,photo));
-     if(shore>.001){
-       float visibility=clamp((raw.g-raw.r)*2.6+raw.g*.6,.0,1.);
-       float depth=max(.12,bankMetres*.19*(1.3-.76*visibility));
-       float gravel=bankNoise(world.xz*.37);
-       vec3 bed=mix(vec3(.085,.12,.08),vec3(.54,.42,.25),.36+.56*gravel);
-       vec3 trans=exp(-vec3(.91,.34,.29)*depth/max(.41,-dot(dir,up)));
-       body=mix(body,mix(body,bed*vec3(.64,.94,.87),trans),shore);
-     }
      Sea sea=seaSurface(up,dir,relativePosition,seaWind,body,mu);
-     float froth=clamp(wash.y*shore*seaLook.z,0.,.85);
+     float froth=clamp(wash.y*shore*shelfTile.y*seaLook.z,0.,.85);
      sea.rest=mix(sea.rest,vec3(.21,.26,.29)*smoothstep(-.08,.32,mu),froth);
      sea.direct=mix(sea.direct,vec3(.64,.74,.77)*max(mu,0.),froth);
      rgb=mix(rgb,sea.rest+sea.direct*1.85*shade*toSun(0.,mu),wet);

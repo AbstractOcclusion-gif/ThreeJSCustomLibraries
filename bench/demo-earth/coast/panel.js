@@ -65,9 +65,12 @@ export function coastPanel({shelf, control, ground, refresh, fly, signal}) {
     $('coastShots').append(b);
   }
   for (const b of $('coastMode').children) b.onclick = () => mode(+b.dataset.water);
-  $('salt').oninput = () => {
-    shelf.clarity.value = +$('salt').value / 100;
-  };
+  for (const id of ['salt', 'worldClarity']) {
+    $(id).oninput = () => {
+      $('salt').value = $('worldClarity').value = $(id).value;
+      shelf.clarity.value = +$(id).value / 100;
+    };
+  }
   for (const b of $('waysRow').children) {
     const option = $(b.dataset.switch);
     const sync = () => b.setAttribute('aria-pressed', String(option.checked));

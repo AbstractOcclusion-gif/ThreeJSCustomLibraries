@@ -82,7 +82,7 @@ export function measure(f, state, seconds, trace) {
       imageryPct: imagery / (10 * elapsed),
       detailPct: detail / (10 * elapsed),
       targetKmh: f.aim * 3.6,
-      release: 'E35 Living Flight',
+      release: 'E40 World Shores',
       ground: {
         settings,
         endSettings: state.groundRun?.(),
@@ -134,6 +134,12 @@ export function measure(f, state, seconds, trace) {
         cancelled: s.cancelled,
         peakBytesPerSec: s.peak,
         waste: s.wasted,
+        coast: {
+          tiles: s.shelves,
+          colourSamples: s.shelfSamples,
+          cacheHits: s.shelfHits,
+          errors: s.shelfErrors,
+        },
         peakGPU: s.peakGPU,
         peakCPU: s.peakCPU,
         interruptions: f.interruptions || 0,
@@ -151,6 +157,8 @@ export function measure(f, state, seconds, trace) {
             'readback',
             'colour',
             'worker',
+            'shelf',
+            'shelfRead',
             'overhead',
             'upload',
             'total',
@@ -164,5 +172,5 @@ export function measure(f, state, seconds, trace) {
 }
 export function report(f) {
   if (!f?.result) throw Error('Finish a timed flight test first');
-  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E39-results.json');
+  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E40-results.json');
 }

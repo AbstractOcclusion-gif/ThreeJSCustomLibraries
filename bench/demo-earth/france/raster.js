@@ -1,3 +1,4 @@
+import {SIDE} from './grid.js';
 import {coverage, terrain} from './world.js';
 import {LOW, lowColours} from './harmony.js';
 
@@ -37,7 +38,7 @@ export function cutGaps(pixels, side) {
   return cut / (side * side);
 }
 
-export async function decodeRaster(t, kind, bytes, timing = {}) {
+export async function decodeRaster(t, kind, bytes, timing = {}, coast = false) {
   const start = performance.now();
   const height = kind === 'terrarium';
   let image = await createImageBitmap(new Blob([bytes], {type: height ? 'image/png' : 'image/jpeg'}), {
@@ -45,7 +46,8 @@ export async function decodeRaster(t, kind, bytes, timing = {}) {
   });
   const decoded = performance.now();
   timing.bitmap = decoded - start;
-  let keep = false, partial = false;
+  let keep = false,
+    partial = false;
   try {
     const width = kind === 'rgb' ? (t.z === 12 ? 258 : 514) : 256;
     if (image.width !== width || image.height !== width) throw Error('Raster dimensions');
@@ -89,9 +91,31 @@ export async function decodeRaster(t, kind, bytes, timing = {}) {
       low = lowColours(small.getImageData(0, 0, side, side).data, side, cells);
       timing.colour = performance.now() - lowStart;
     }
+    let shelfPixels = null;
+    if (coast && t.z >= 14) {
+      const t0 = performance.now();
+      try {
+        shelfPixels = readShelf(image);
+      } catch {
+        /* use elevation only */
+      }
+      timing.shelfRead = performance.now() - t0;
+    }
     keep = true;
-    return {image, low, partial};
+    return {image, low, partial, shelfPixels};
   } finally {
     if (!keep) image.close();
   }
+}
+
+// Downsample during decode before the renderer uploads the bitmap. Never
+// clone a GPU-backed bitmap from the flight scene for a new neighbour.
+function readShelf(image) {
+  const ctx = new OffscreenCanvas(SIDE, SIDE).getContext('2d', {willReadFrequently: true});
+  ctx.imageSmoothingQuality = 'high';
+  const pad = image.width === 514 ? 1 : 0;
+  const size = image.width - 2 * pad;
+  const half = size / (2 * (SIDE - 1));
+  ctx.drawImage(image, pad - half, pad - half, size + 2 * half, size + 2 * half, 0, 0, SIDE, SIDE);
+  return ctx.getImageData(0, 0, SIDE, SIDE).data;
 }

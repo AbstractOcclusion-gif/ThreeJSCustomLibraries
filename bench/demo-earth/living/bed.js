@@ -1,5 +1,6 @@
+import {shelfDepth} from '../coast/shelf.js';
+import {GRID, SIDE, RAD} from '../france/grid.js';
 import {waySize} from '../france/ways.js';
-import {RAD} from '../france/grid.js';
 import {PAGE} from '../horizon/format.js';
 // Ground is the visible surface. Only the bed used by the collision patch
 // is lowered. A lake or the Thoré can be hundreds of metres above sea level.
@@ -25,7 +26,22 @@ export function channelDepth(stream, core, basis, x, z) {
 export function bedAt(ground, stream, core, basis) {
   return (x, z) => {
     const h = ground(x, z);
-    if (h <= 0) return Math.min(h, -2);
+    if (h <= 0) {
+      if (stream) {
+        const n = basis.normal(x, z);
+        const lat = Math.asin(n.z) / RAD,
+          lon = Math.atan2(n.y, n.x) / RAD;
+        for (const zoom of [16, 14]) {
+          const [p, u, v] = stream.point(lat, lon, zoom);
+          if (!p?.view?.group.visible) continue;
+          if (p.ocean && !p.ocean[Math.round(v * GRID) * SIDE + Math.round(u * GRID)]) return 0;
+          if (!p.shelf) continue;
+          const depth = shelfDepth(p.shelf.data, SIDE, u * GRID, v * GRID);
+          if (depth > 0) return -depth;
+        }
+      }
+      return Math.min(h, -2);
+    }
     return h - channelDepth(stream, core, basis, x, z);
   };
 }
