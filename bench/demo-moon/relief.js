@@ -1,0 +1,301 @@
+import {DATA_LEVEL, keyOf, locate} from './tiles.js';
+import {N, SHADE, SLOPE_MIPS} from './relief-math.js';
+import {DataArrayTexture, IntType, RedIntegerFormat} from 'three';
+
+export const LAYERS = 150; // tiles kept on the GPU
+const JOBS = 3, // tiles being prepared at once
+  READY = 6, // prepared tiles that may wait for the GPU
+  FADE_MS = 420,
+  SUN_DRIFT = 0.02, // radians the sun may turn before shadows are traced again
+  W = N + 1;
+export const TILE_BYTES = W * W * 2 + SHADE * SHADE + W * W * 4 * 1.33;
+
+// Decoded relief on the GPU: three texture arrays that share layer numbers (height, slope, horizon towards the sun).
+export function createRelief(renderer, pack, makeWorker) {
+  const gl = renderer.getContext(),
+    worker = makeWorker(),
+    waiting = new Map(),
+    resident = new Map(),
+    pending = new Map(),
+    parsed = new Set(),
+    grouped = new Map(),
+    ready = [];
+  const textures = {heights: new DataArrayTexture(), slopeMap: new DataArrayTexture(), horizonMap: new DataArrayTexture()};
+  textures.heights.format = RedIntegerFormat;
+  textures.heights.type = IntType;
+  const stats = {decoded: 0, uploads: 0, evicted: 0, queue: 0, decodeMs: 0, lights: 0};
+  let free = [],
+    frame = 0,
+    serial = 0,
+    working = 0,
+    sun = null,
+    sunStamp = 0,
+    disposed = false;
+
+  function ask(job, data, transfer = []) {
+    return new Promise((done, fail) => {
+      waiting.set(++serial, {done, fail});
+      worker.postMessage({id: serial, job, ...data}, transfer);
+    });
+  }
+  worker.onmessage = ({data}) => {
+    const job = waiting.get(data.id);
+    if (!job) return; // the sun direction needs no answer
+    const {done, fail} = job;
+    waiting.delete(data.id);
+    if (data.error) fail(Error(data.error));
+    else done(data.result);
+  };
+  worker.onerror = (e) => {
+    for (const {fail} of waiting.values()) fail(Error('Relief decoder: ' + e.message));
+    waiting.clear();
+  };
+
+  function allocate() {
+    free = Array.from({length: LAYERS}, (_, i) => LAYERS - 1 - i);
+    const anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
+    const make = (texture, levels, format, width, filter) => {
+      const id = gl.createTexture();
+      renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, id);
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, format, width, width, LAYERS);
+      const set = (name, value) => gl.texParameteri(gl.TEXTURE_2D_ARRAY, name, value);
+      set(gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      set(gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      set(gl.TEXTURE_MAG_FILTER, filter);
+      set(gl.TEXTURE_MIN_FILTER, levels > 1 ? gl.LINEAR_MIPMAP_LINEAR : filter);
+      if (levels > 1 && anisotropy) set(anisotropy.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+      // three.js binds this handle as it is: the version stays 0, so it never uploads over it.
+      Object.assign(renderer.properties.get(texture), {__webglTexture: id, __webglInit: true});
+      return id;
+    };
+    textures.heights.gpu = make(textures.heights, 1, gl.R16I, W, gl.NEAREST);
+    textures.slopeMap.gpu = make(textures.slopeMap, SLOPE_MIPS, gl.RG16F, W, gl.LINEAR);
+    textures.horizonMap.gpu = make(textures.horizonMap, 1, gl.R8, SHADE, gl.LINEAR);
+  }
+  function put(texture, level, layer, width, format, type, data) {
+    renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, texture.gpu);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, layer, width, width, 1, format, type, data);
+  }
+  const putLight = (layer, light) => put(textures.horizonMap, 0, layer, SHADE, gl.RED, gl.UNSIGNED_BYTE, light);
+  function upload(entry) {
+    const {layer, data} = entry;
+    put(textures.heights, 0, layer, W, gl.RED_INTEGER, gl.SHORT, data.heights);
+    data.mips.forEach((m, i) => put(textures.slopeMap, i, layer, W >> i, gl.RG, gl.FLOAT, m));
+    putLight(layer, data.light);
+    stats.uploads++;
+  }
+  // Oldest tile not used by the current picture. Whole faces stay for good.
+  function room() {
+    if (free.length) return free.pop();
+    let oldest = null;
+    for (const entry of resident.values()) if (entry.at[1] > 0 && entry.used < frame - 1 && (!oldest || entry.used < oldest.used)) oldest = entry;
+    if (!oldest) return -1;
+    resident.delete(oldest.key);
+    stats.evicted++;
+    return oldest.layer;
+  }
+  // Everything a tile is predicted from has to be decoded first.
+  async function prepare(f, z, x, y) {
+    if (z === 0) return;
+    const group = keyOf(f, z - 1, x >> 1, y >> 1);
+    if (parsed.has(group)) return;
+    if (!grouped.has(group))
+      grouped.set(
+        group,
+        (async () => {
+          await prepare(f, z - 1, x >> 1, y >> 1);
+          const bytes = await pack.read(pack.directory.groups[group]);
+          const {missing} = await ask('group', {f, z: z - 1, x: x >> 1, y: y >> 1, bytes}, [bytes.buffer]);
+          if (missing) forget(missing);
+          else parsed.add(group);
+        })().finally(() => grouped.delete(group)),
+      );
+    await grouped.get(group);
+  }
+  function forget(key) {
+    const [f, z, x, y] = key.split('_').map(Number);
+    if (z) parsed.delete(keyOf(f, z - 1, x >> 1, y >> 1));
+  }
+  async function fetchTile(at) {
+    const key = keyOf(...at),
+      start = performance.now();
+    working++;
+    try {
+      // The worker may have dropped a tile between two steps. Decode it again.
+      for (let tries = 0; tries < 4; tries++) {
+        await prepare(...at);
+        const data = await ask('tile', {at, stamp: sunStamp});
+        if (!data.missing) {
+          // Still pending until it reaches the GPU, so it is not asked for twice.
+          ready.push({key, at, data, used: frame, stamp: data.stamp});
+          stats.decoded++;
+          stats.decodeMs += performance.now() - start;
+          return;
+        }
+        forget(data.missing);
+      }
+      throw Error('Relief tile ' + key + ' cannot be decoded');
+    } catch (error) {
+      pending.delete(key);
+      throw error;
+    } finally {
+      working--;
+    }
+  }
+  const failed = (error) => {
+    if (!disposed) console.error(error);
+  };
+  async function relight(entry) {
+    entry.relighting = true;
+    try {
+      const result = await ask('light', {at: entry.at, stamp: sunStamp});
+      // Not decoded any more: leave the tile dark-correct by decoding its group again.
+      if (result.missing) {
+        forget(result.missing);
+        await prepare(...entry.at);
+      } else if (resident.get(entry.key) === entry) {
+        putLight(entry.layer, result.light);
+        entry.stamp = result.stamp;
+        stats.lights++;
+      }
+    } finally {
+      entry.relighting = false;
+    }
+  }
+  function find(f, z, x, y) {
+    for (; z >= 0; z--, x >>= 1, y >>= 1) {
+      const entry = resident.get(keyOf(f, z, x, y));
+      if (entry) return entry;
+    }
+    return null;
+  }
+  return {
+    textures,
+    stats,
+    get resident() {
+      return resident.size;
+    },
+    async start() {
+      allocate();
+      await Promise.all(
+        pack.directory.roots.map(async (range, f) => {
+          const bytes = await pack.read(range);
+          await ask('root', {f, bytes}, [bytes.buffer]);
+        }),
+      );
+      await Promise.all(pack.directory.roots.map((_, f) => fetchTile([f, 0, 0, 0])));
+      while (ready.length) this.settle(0);
+    },
+    // At most one new tile reaches the GPU per frame.
+    settle(now) {
+      if (!ready.length) return false;
+      // Coarse tiles first: they stand in for everything below them.
+      ready.sort((a, b) => b.at[1] - a.at[1]);
+      const entry = ready.pop();
+      pending.delete(entry.key);
+      if (resident.has(entry.key)) return false;
+      const layer = room();
+      if (layer < 0) return false;
+      entry.layer = layer;
+      entry.birth = now;
+      upload(entry);
+      entry.heights = entry.data.heights;
+      entry.data = null;
+      resident.set(entry.key, entry);
+      return true;
+    },
+    setSun(direction) {
+      if (sun && sun.angleTo(direction) < SUN_DRIFT) return;
+      sun = direction.clone();
+      sunStamp++;
+      worker.postMessage({id: 0, job: 'sun', sun: {x: sun.x, y: sun.y, z: sun.z}});
+    },
+    // For every drawn tile: the data it shows and the data of the tile it eases into.
+    assign(drawn, now, out) {
+      frame++;
+      const wanted = new Map();
+      const want = (f, z, x, y, distance) => {
+        for (; z > 0; z--, x >>= 1, y >>= 1) {
+          const key = keyOf(f, z, x, y),
+            entry = resident.get(key);
+          if (entry) entry.used = frame;
+          else if (!pending.has(key) && !(wanted.get(key)?.distance <= distance)) wanted.set(key, {at: [f, z, x, y], distance});
+        }
+      };
+      drawn.forEach((t, i) => {
+        const deep = Math.max(0, t.z - DATA_LEVEL),
+          z = t.z - deep,
+          x = t.x >> deep,
+          y = t.y >> deep;
+        want(t.f, z, x, y, t.distance - t.reach);
+        const own = find(t.f, z, x, y),
+          up = Math.max(0, z - 1);
+        const parent = deep || !z ? own : find(t.f, up, x >> 1, y >> 1);
+        own.used = parent.used = frame;
+        const place = (entry) => {
+          const s = 2 ** (entry.at[1] - t.z);
+          return [entry.layer, t.x * s - entry.at[2], t.y * s - entry.at[3], s];
+        };
+        const fade = own === parent ? 1 : Math.min(1, (now - own.birth) / FADE_MS);
+        out(t, i, place(own), place(parent), fade, own);
+      });
+      const queue = [...wanted.values()].sort((a, b) => a.at[1] - b.at[1] || a.distance - b.distance);
+      stats.queue = queue.length + pending.size;
+      // Never prepare a tile that has no layer to go to: the picture then keeps its coarser parent.
+      let spare = free.length - pending.size;
+      for (const entry of resident.values()) if (entry.at[1] > 0 && entry.used < frame - 1) spare++;
+      if (spare <= 0 && !pending.size) stats.queue = 0;
+      for (const {at} of queue) {
+        if (working >= JOBS || ready.length >= READY || spare-- <= 0) break;
+        pending.set(keyOf(...at), true);
+        fetchTile(at).catch(failed);
+      }
+      // Shadows follow the sun once nothing is missing from the picture.
+      if (!stats.queue) {
+        let busy = 0;
+        for (const entry of resident.values()) if (entry.relighting) busy++;
+        for (const entry of resident.values()) {
+          if (busy >= JOBS) break;
+          if (entry.stamp !== sunStamp && !entry.relighting && entry.used >= frame - 1) {
+            busy++;
+            relight(entry).catch(failed);
+          }
+        }
+      }
+    },
+    // Height in km above the mean sphere, from the finest tile on hand: the same samples as the mesh.
+    ground(up) {
+      const [f, u, v] = locate(up),
+        n = 2 ** DATA_LEVEL,
+        clamp = (t) => Math.min(n - 1, Math.max(0, Math.floor(((t + 1) / 2) * n)));
+      const entry = find(f, DATA_LEVEL, clamp(u), clamp(v)),
+        [, z, x, y] = entry.at;
+      const a = Math.min(N - 1e-6, Math.max(0, (((u + 1) / 2) * 2 ** z - x) * N)),
+        b = Math.min(N - 1e-6, Math.max(0, (((v + 1) / 2) * 2 ** z - y) * N)),
+        i = Math.floor(a),
+        j = Math.floor(b),
+        s = a - i,
+        t = b - j,
+        h = entry.heights,
+        at = j * W + i;
+      return ((h[at] * (1 - s) + h[at + 1] * s) * (1 - t) + (h[at + W] * (1 - s) + h[at + W + 1] * s) * t) / 2000;
+    },
+    // After a lost context every layer has to be decoded again. Whole faces come back first.
+    async reset() {
+      resident.clear();
+      ready.length = 0;
+      pending.clear();
+      allocate();
+      await Promise.all(pack.directory.roots.map((_, f) => fetchTile([f, 0, 0, 0])));
+      while (ready.length) this.settle(0);
+    },
+    dispose() {
+      disposed = true;
+      worker.terminate();
+      for (const t of Object.values(textures)) gl.deleteTexture(t.gpu);
+    },
+  };
+}
