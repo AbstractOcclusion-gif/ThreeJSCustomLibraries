@@ -36,7 +36,7 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
  road+=vec3(.32,.31,.27)*stripe*(1.-smoothstep(.25,1.3,footprint));
  #ifdef STREAMED_MARKINGS
  if(mask.g>.99){
-   float dash=smoothstep(.49,.71,mask.a)*smoothstep(.51,.81,mask.b);
+   float dash=smoothstep(.49,.71,mask.a)*smoothstep(.51,.81,mask.b*2.-1.);
    road+=vec3(.23,.215,.17)*dash*(1.-smoothstep(.6,2.7,footprint));
  }
  #endif
@@ -45,6 +45,19 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
  road+=vec3(.039,.032,.018)*smoothstep(-.52,.42,edge.x);
  road+=.017*(1.-smoothstep(.15,.55,abs(edge.x+1.24)))*(1.-smoothstep(.6,2.,footprint));
  vec3 verge=mix(base,vec3(.16,.131,.094)*(.9+.2*grain),.42*shoulder);
+ #ifdef STREAMED_MARKINGS
+ // Track and path shoulders use the same distance field as asphalt.
+ // Blue belongs to the flow vector wherever the water layer reaches.
+ if(mask.g>.99 && mask.b<.49){
+   float trail=1.-smoothstep(.25,.49,mask.b);
+   float twin=smoothstep(.03,.20,mask.b);
+   vec3 dust=mix(vec3(.29,.215,.125),vec3(.245,.20,.153),twin);
+   float rut=1.-smoothstep(.12,.45+aa,abs(edge.x+.92));
+   dust*=.91+.19*grain+.22*twin*rut;
+   road=mix(road,dust*(1.-.33*wetness),trail);
+   verge=mix(verge,base,trail*.65);
+ }
+ #endif
  vec3 result=mix(verge,road,asphalt*.92);
  if(river>.001){
    vec2 signal=mask.ba*2.-1.;

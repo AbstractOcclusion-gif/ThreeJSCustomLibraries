@@ -88,7 +88,15 @@ export function france(state, tour, aircraft, manual, show) {
     text = $('note18'),
     status = $('signal18');
   pick(places);
+  if (aircraft.helicopter) {
+    $('air20').add(new Option('Helicopter', 'helicopter'));
+    $('travelHelicopter').hidden = false;
+  }
+  const fixedWingHelp = $('flightNote').textContent;
   $('air20').onchange = () => {
+    $('flightNote').textContent = $('air20').value === 'helicopter'
+      ? 'Helicopter · Push the stick to fly, left or right to turn. Hold + to climb or − to descend. Release in Manual to hover. Tap Manual to resume Auto.'
+      : fixedWingHelp;
     $('speed20').disabled = $('adapt20').disabled = $('air20').value !== 'jet';
   };
   const jetSpeed = () => Number($('speed20').value) / 3.6;
@@ -195,6 +203,7 @@ export function france(state, tour, aircraft, manual, show) {
     const options = {
       ...position(),
       jet: $('air20').value === 'jet',
+      helicopter: $('air20').value === 'helicopter',
       jetSpeed: jetSpeed(),
       adapt: adaptive(),
       overlays: $('osm20').checked,
@@ -224,13 +233,13 @@ export function france(state, tour, aircraft, manual, show) {
       ? 'To ' + zone.name + '…'
       : options.jet
         ? 'Preparing F-14…'
-        : 'Preparing Cessna…';
+        : options.helicopter ? 'Preparing helicopter…' : 'Preparing Cessna…';
     let stream, f;
     try {
-      await aircraft.load(options.jet);
+      if (!options.helicopter) await aircraft.load(options.jet);
       if (ticket !== generation) return;
       stream = new Stream(options);
-      f = new Journey(options, stream);
+      f = new Journey(options, stream, options.helicopter ? aircraft.helicopter : null);
     } catch (error) {
       stream?.dispose();
       if (ticket === generation) {
@@ -484,7 +493,9 @@ export function france(state, tour, aircraft, manual, show) {
           : (f.block === 'Loading terrain' && s.lastError ? 'Hold · tap status' : f.block) ||
             (f.circle
               ? 'Circle'
-              : !f.auto
+              : !f.auto && f.hover
+                ? 'Helicopter · ± lift'
+                : !f.auto
                 ? f.contactEnabled
                   ? 'Manual · Contact'
                   : 'Manual · Assist'
@@ -496,7 +507,7 @@ export function france(state, tour, aircraft, manual, show) {
             Math.round(f.sim.speed * 3.6) +
             ' km/h · ' +
             (s.regional ? 'Regional' : f.options.adapt ? 'Auto detail' : 'Keep detail')
-          : 'Cessna',
+          : f.hover ? 'Helicopter' : 'Cessna',
         state.surveyStats.traversal.engine +
           ' · ' +
           phase +

@@ -21,6 +21,7 @@ import {pilot} from './pilot.js';
 import './hud.css';
 const $ = (id) => document.getElementById(id);
 const names = {cessna: 'Cessna', jet: 'F-14', helicopter: 'Helicopter', drone: 'S9 drone', ufo: 'UFO'};
+const worldCraft = (f) => (f.helicopter ? 'helicopter' : f.jet ? 'jet' : 'cessna');
 const vertical = (id) => ['helicopter', 'drone', 'ufo'].includes(id);
 export async function livingFlight({
   renderer,
@@ -66,7 +67,7 @@ export async function livingFlight({
     if (f.contact?.pending) {
       incident = f.contact.pending;
       f.contact.pending = null;
-      enter(null, 'world', f.jet ? 'jet' : 'cessna');
+      enter(null, 'world', worldCraft(f));
       recover(f);
       return;
     }
@@ -199,7 +200,7 @@ export async function livingFlight({
   $('baySave').onclick = () =>
     download(
       new Blob([JSON.stringify(result, null, 2)], {type: 'application/json'}),
-      'E42.1-flight-timing.json',
+      'E42.2-flight-timing.json',
     );
   function sample(now) {
     if (!record) return;
@@ -310,7 +311,8 @@ export async function livingFlight({
     if (key === 'world') {
       sim.pos.copy(incident.body.pos);
       copy(sim, incident.body, new T.Quaternion());
-      input.power.value = 0;
+      if (lift()) flight.alignHover();
+      input.power.value = lift() ? 50 : 0;
       $('baySound').checked = $('sound').checked;
       crash.check(landing, incident.hit);
     }
@@ -355,14 +357,15 @@ export async function livingFlight({
     $('liveNote').textContent = '';
     if (incoming) {
       crossing = incoming;
-      launch('transit', incoming.jet ? 'jet' : 'cessna');
+      launch('transit', worldCraft(incoming));
       takeControl(sim, incoming);
-      control.cockpit = incoming.cabin && !incoming.jet;
+      if (lift()) flight.alignHover();
+      control.cockpit = incoming.cabin && !incoming.jet && !lift();
       control.orbit = -incoming.look;
       control.lift = control.cockpit
         ? 0
         : (incoming.jet ? 0.191 : 0.255) - (incoming.climb || 0) - incoming.lift;
-      input.power.value = Math.round(100 * incoming.sim.rpm);
+      input.power.value = lift() ? 50 : Math.round(100 * incoming.sim.rpm);
       $('baySound').checked = $('sound').checked;
       audio.sync();
     } else if (launch(key, craft) === false) {
@@ -467,7 +470,7 @@ export async function livingFlight({
     vertical,
     signal,
     input,
-    current: () => (active ? id : host.plane ? (host.plane.jet ? 'jet' : 'cessna') : null),
+    current: () => (active ? id : host.plane ? worldCraft(host.plane) : null),
     mapped: () => !!host.plane?.stream,
     nearby: () => !!host.plane && !host.plane.orbit,
     start: (key, craft) => (active ? launch(key, craft) : enter(null, key, craft)),
@@ -644,6 +647,7 @@ export async function livingFlight({
     return flash;
   }
   return {
+    helicopter: aircraft.helicopter,
     advance,
     effects,
     leave,

@@ -1,6 +1,7 @@
 import {Vector3, Euler, Quaternion} from 'three';
 import {overlayKey} from './overlays.js';
 import {stepJet, limits} from '../aviation/jet.js';
+import {startHover, stepHover} from '../aviation/hover.js';
 import {Leg, stepProp} from '../aviation/leg.js';
 import {direction, eastAt, northAt} from '../navigation.js';
 import {frame} from '../inland/field.js';
@@ -87,7 +88,7 @@ export function envelope(stream, lat, lon, radius) {
   return known ? Math.max(Math.ceil(best) + 96, roof + 42) : Infinity;
 }
 export class Journey extends Leg {
-  constructor(options, stream) {
+  constructor(options, stream, helicopter) {
     super();
     this.stream = stream;
     this.options = options;
@@ -117,6 +118,7 @@ export class Journey extends Leg {
     this.sim.q.setFromEuler(new Euler(this.pitch, -this.heading, 0, 'YXZ'));
     this.sim.rpm = 0.28;
     this.sim.elevator = 0.145;
+    if (helicopter && !this.jet) startHover(this, helicopter);
     this.block = 'Loading terrain';
     this.time = 0;
     this.minMargin = Infinity;
@@ -139,6 +141,7 @@ export class Journey extends Leg {
     q.premultiply(turn);
     v.applyQuaternion(turn);
     this.heading += delta;
+    this.hover?.align(this.sim);
     p.x = p.z = 0;
     this.frame = next;
     this.shifts++;
@@ -239,17 +242,19 @@ export class Journey extends Leg {
       this.holds += dt;
       return;
     }
-    if (Math.abs(stick.x) + Math.abs(stick.y) > 0.03) {
+    if (Math.abs(stick.x) + Math.abs(stick.y) > 0.03 || (this.hover && stick.throttle)) {
       this.auto = false;
       this.circle = false;
     }
-    this.aim = this.jet
-      ? clamp(
-          this.aim + stick.throttle * dt * limits.throttle,
-          this.contactEnabled ? limits.approach : limits.min,
-          limits.max,
-        )
-      : clamp(this.aim + stick.throttle * dt * 9, 45, 68);
+    if (!this.hover) {
+      this.aim = this.jet
+        ? clamp(
+            this.aim + stick.throttle * dt * limits.throttle,
+            this.contactEnabled ? limits.approach : limits.min,
+            limits.max,
+          )
+        : clamp(this.aim + stick.throttle * dt * 9, 45, 68);
+    }
     if (
       !this.high &&
       !this.aboveTerrain &&
@@ -267,7 +272,7 @@ export class Journey extends Leg {
     if (this.time === 0 && !this.contactEnabled) p.y = Math.max(p.y, this.alt);
     const x = p.x,
       z = p.z;
-    if (!this.integrate(dt, stick, this.floor, this.jet ? stepJet : stepProp)) {
+    if (!this.integrate(dt, stick, this.floor, this.hover ? stepHover : this.jet ? stepJet : stepProp)) {
       this.holds += dt;
       return;
     }

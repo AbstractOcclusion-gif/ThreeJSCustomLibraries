@@ -57,6 +57,7 @@ export function resumeJourney(f, sim, basis) {
   f.bank = -attitude.z;
   f.path = Math.atan2(f.sim.vel.y, Math.hypot(f.sim.vel.x, f.sim.vel.z));
   f.lag = 0;
+  f.hover?.align(f.sim);
   f.nextScan = 0;
   f.stream?.update(f);
 }

@@ -60,8 +60,8 @@ function row(properties) {
     },
   };
 }
-test('World lines are clipped, tunnels, decks, paths and non-ground IGN features do not paint', () => {
-  for (const p of [{class: 'path'}, {class: 'motorway', brunnel: 'bridge'}, {class: 'trunk', brunnel: 'tunnel'}])
+test('World lines are clipped, tunnels, decks, indoor and non-ground IGN features do not paint', () => {
+  for (const p of [{class: 'path', indoor: 1}, {class: 'motorway', brunnel: 'bridge'}, {class: 'trunk', brunnel: 'tunnel'}])
     assert.equal(rasterWays({transportation: row(p)}, 1800, true), null);
   for (const flag of ['-1', '1'])
     assert.equal(rasterWays({troncon_de_route: row({position_par_rapport_au_sol: flag})}, 900), null);
@@ -89,4 +89,23 @@ test('Fine roads share their parent atlas, update on arrival and release on evic
   pages.clear();
   updateWays(pages, parent, false);
   assert.ok(disposed && !parent.view.ways);
+});
+
+test('TerraSketch path and track classes survive half-texel offsets in both sources', () => {
+  for (const osm of [true, false]) {
+    const n = osm ? 512 : 256;
+    for (const [nature, kind, blue] of [['Sentier', 'path', 0], ['Chemin', 'track', 52],
+      ['Route empierrée', 'track', 52], ['Piste cyclable', 'cycleway', 0]]) {
+      const field = osm ? 'transportation' : 'troncon_de_route';
+      const properties = osm ? {class: kind} : {nature};
+      const data = rasterWays({[field]: row(properties)}, n * 3.5, osm);
+      for (const y of [n / 4 - 1, n / 4]) {
+        const k = 4 * (y * n + n / 2);
+        assert.ok(data[k] < 170);
+        assert.deepEqual([...data.slice(k + 1, k + 4)], [255, blue, 128]);
+      }
+    }
+  }
+  assert.equal(rasterWays({troncon_de_route: row({nature: 'Chemin', fictif: true})}, 900), null);
+  assert.equal(rasterWays({transportation: row({class: 'rail', surface: 'unpaved'})}, 1800, true), null);
 });

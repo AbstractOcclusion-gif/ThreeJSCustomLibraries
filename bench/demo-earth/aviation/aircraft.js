@@ -23,7 +23,8 @@ const axes = new T.Euler(0, 0, 0, 'YXZ');
 export function setView(s, f, dt) {
   const sim = f.sim,
     local = f.frame ?? basis;
-  const climb = Math.atan2(sim.vel.y, Math.hypot(sim.vel.x, sim.vel.z));
+  // Vertical lift in a hover must not swing the chase camera overhead.
+  const climb = f.hover ? 0 : Math.atan2(sim.vel.y, Math.hypot(sim.vel.x, sim.vel.z));
   f.climb = damp(f.climb || 0, climb, 3, dt);
   const bearing = f.heading + f.look;
   const tilt = (f.cabin ? f.pitch - (f.jet ? 0.075 : 0.125) : f.climb - (f.jet ? 0.247 : 0.174)) + f.lift;
@@ -37,7 +38,7 @@ export function setView(s, f, dt) {
     const arm = distance * Math.cos(elevation);
     offset.set(-Math.sin(bearing) * arm, distance * Math.sin(elevation), Math.cos(bearing) * arm);
   } else {
-    const trail = Math.max(21, (17 * innerHeight) / innerWidth);
+    const trail = Math.max(f.hover ? 26 : 21, (17 * innerHeight) / innerWidth);
     offset.set(
       -Math.sin(bearing) * trail,
       trail * ((innerHeight < 480 ? 0.216 : 0.255) - f.climb - f.lift),
@@ -62,7 +63,7 @@ export function setView(s, f, dt) {
   f.rotation.setFromEuler(axes.set(tilt, -bearing, -bank));
   f.fov = f.cabin ? 76 : 52;
 }
-export function aircraftView(renderer, signal) {
+export function aircraftView(renderer, signal, helicopter) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(52, 1, 0.04, 100);
   const sky = new T.HemisphereLight(0xfffaff, 0x939578),
@@ -102,6 +103,7 @@ export function aircraftView(renderer, signal) {
     if (signal.aborted) release();
   }
   return {
+    helicopter,
     load(jet = false) {
       if (!requests.has(jet))
         requests.set(
@@ -116,7 +118,7 @@ export function aircraftView(renderer, signal) {
     // look: the settings of the post pass, which has already run.
     draw(s, light, dt, look) {
       const f = s.plane;
-      const craft = fleet.get(!!f?.jet);
+      const craft = f?.helicopter ?? fleet.get(!!f?.jet);
       if (!craft || !f || f.orbit > 0 || (f.stream && !f.started)) return;
       const sim = f.sim,
         local = f.frame ?? basis;
@@ -129,7 +131,7 @@ export function aircraftView(renderer, signal) {
         .normalize();
       sun.intensity = 2.3 * brightness;
       sky.intensity = 0.27 + 1.5 * brightness;
-      craft.model.quaternion.copy(sim.q);
+      if (!f.hover) craft.model.quaternion.copy(sim.q);
       for (const entry of fleet.values()) entry.model.visible = entry === craft && !(f.jet && f.cabin);
       if (craft.glass) craft.glass.opacity = f.cabin ? 0.08 : 0.55;
       craft.update(s.hold ? 0 : dt, sim, day);
@@ -143,7 +145,24 @@ export function aircraftView(renderer, signal) {
       renderer.clearDepth();
       renderer.toneMapping = TONE[look.toneMap];
       renderer.toneMappingExposure = look.exposure;
-      renderer.render(scene, camera);
+      // Borrow the already loaded Flyby model for this pass only. Restore
+      // its parent and local transform before contact or a bay transfer.
+      const model = f.hover && !f.cabin ? craft.model : null;
+      const owner = model?.parent, visible = model?.visible;
+      if (model) {
+        scene.add(model);
+        model.visible = true;
+        model.quaternion.copy(sim.q);
+      }
+      try {
+        renderer.render(scene, camera);
+      } finally {
+        if (model) {
+          owner.add(model);
+          model.visible = visible;
+          model.quaternion.identity();
+        }
+      }
       renderer.toneMapping = T.NoToneMapping;
       renderer.toneMappingExposure = 1;
       renderer.autoClear = clear;

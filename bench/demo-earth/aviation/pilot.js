@@ -166,7 +166,7 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
             : 'Manual';
       $('flyMode').title = f.auto ? 'Take manual control' : 'Rejoin with terrain assist';
       $('flyMode').classList.toggle('on', f.auto);
-      $('viewPlane').textContent = f.cabin ? 'Chase' : f.jet ? 'Nose' : 'Cockpit';
+      $('viewPlane').textContent = f.cabin ? 'Chase' : f.jet || f.hover ? 'Nose' : 'Cockpit';
       $('flyHold').textContent = tour.paused ? 'Resume' : 'Pause';
       $('flyHold').hidden = f.arrived;
       $('flightLabel').textContent = f.arrived

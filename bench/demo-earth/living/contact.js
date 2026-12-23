@@ -100,7 +100,7 @@ export function worldContact(field, towns) {
         anchor = page;
         visible = rows;
         site = patch(s, core, page, rows);
-        const probes = f.jet ? profileFor({id: 'jet'}).probes : undefined;
+        const probes = f.helicopter ? profileFor(f.helicopter).probes : f.jet ? profileFor({id: 'jet'}).probes : undefined;
         detect = makeDetector(site, null, probes);
       }
       if (s)
@@ -132,12 +132,13 @@ export function recover(f) {
   s.pos.y = Math.max(s.pos.y + 180, (f.floor ?? 0) + 60);
   s.speed = f.aim;
   s.vel.set(Math.sin(f.heading) * s.speed, 0, -Math.cos(f.heading) * s.speed);
-  f.pitch = f.jet ? 0.02 : 0.045;
+  f.pitch = f.helicopter ? 0 : f.jet ? 0.02 : 0.045;
   s.q.setFromEuler(new Euler(f.pitch, -f.heading, 0, 'YXZ'));
   s.rate.setScalar(0);
   s.aileron = s.rudder = 0;
   s.elevator = 0.145;
   f.path = f.climb = f.bank = f.lag = f.nextScan = 0;
   f.block = '';
+  f.hover?.reset(s);
   f.air.clear();
 }

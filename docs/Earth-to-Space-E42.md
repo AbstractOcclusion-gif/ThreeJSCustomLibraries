@@ -35,3 +35,15 @@ The map textures now borrow four texels on each side, including diagonal neighbo
 The atlas grows from 512 to 520 pixels per side, about 3.15% additional atlas storage. It still shares one upload slot with the other terrain work. No extra render pass is needed. The regional fallback uses one additional sampler. Contact reads skip the padding.
 
 Checks include the real Annecy departure and a 27-edge data comparison using IGN around Annecy and Lacabarède and OpenFreeMap around London, Zürich and Sydney. The comparison checks the eight-texel overlap in all four channels. It does not measure rendered frame time. Run `node --test tests/demo-earth/joins.test.js` for repeatable mixed-provider, date-line, eviction, corner, request count and water contact checks.
+
+## E42.2 · Valley Flight
+
+In the private build use **Aircraft → Helicopter → Fly World · Helicopter**, or the aircraft selector in Fly World. Choose **Lacabarède**, 270°, 160 m and **Fly here**. The Original Thoré button starts the historical Cessna tour. Open the E42 pack for cached departures and disable Data saver to see close map detail.
+
+- Auto follows the route at a nominal 30 m/s. Moving the stick or holding a lift button takes manual control. Push forward or pull back to travel, steer left or right to turn, and hold + or − for lift. Release to hover. The last 24 m of a low-speed vertical approach ease the descent for tablet users. Contact still tests skids, slope, rotor clearance, buildings and water. Tap Manual to rejoin Auto.
+- The helicopter borrows the loaded Flyby model and controller, keeps the normal Journey flight, contact and camera path and carries its orientation across terrain rebases. The forward view hides the model. There is no separate streaming renderer.
+- Music · Minor Ostinato uses the Flyby recording from sboubyfoulaire. The private HTML includes it once. Music is opt-in, independent of engine sounds, and shares its playhead and gain across the world and practice screens. The public standalone build omits the track and private aircraft.
+- Roads includes footpaths, tracks and minor roads from available IGN and OpenFreeMap layers. Following TerraSketch's road mask classes, the streamed material separates earth and gravel from pavement. This is a visual footprint with a narrow-line visibility adjustment. It leaves DEM and collision unchanged. Ground-level coverage excludes mapped bridges and tunnels. Dense tiles draw streets before paths and reserve river work within the existing budget.
+- In the seven cached Thoré vector tiles the road distance mask below zero grew from 7,657 to 15,280 samples with unchanged water distance bytes. This counts painted texels including width changes, not road length. All 27 E42.1 border checks still matched. Missing vectors, canopy and level of detail limit visibility.
+
+Run `node --test tests/demo-earth/{coast,world-contact,joins}.test.js` in Bash. Recheck touch control, music, cockpit changes and recovery in the browser. Confirm performance on the physical tablet.

@@ -10,7 +10,7 @@ import {id, xy, tile, SIDE} from '../../bench/demo-earth/france/grid.js';
 
 const idle = {x: 0, y: 0, throttle: 0};
 const dive = {...idle, y: -1};
-function mapped(jet, h, lat = 42.546, lon = 3.022) {
+function mapped(jet, h, lat = 42.546, lon = 3.022, helicopter) {
   const pages = new Map();
   const stream = {
     pages,
@@ -35,7 +35,7 @@ function mapped(jet, h, lat = 42.546, lon = 3.022) {
   };
   const [a, b] = xy(lat, lon, 12).map(Math.floor);
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) page(12, a + i, b + j, h);
-  const f = new Journey({lat, lon, heading: 0, agl: 185, manual: true, jet}, stream);
+  const f = new Journey({lat, lon, heading: 0, agl: 185, manual: true, jet}, stream, helicopter);
   f.contact = worldContact(
     () => null,
     () => true,
@@ -170,4 +170,45 @@ test('Takeoff leaves the local contact frame at the aircraft position, heading a
   assert.ok(f.frame.normal(f.sim.pos.x, f.sim.pos.z).distanceTo(after) < 1e-8);
   assert.ok(Math.abs(f.heading) < 1e-6);
   assert.equal(f.sim.speed, body.speed);
+});
+
+const helicopter = {id: 'helicopter', turn: .89, speed: 57, climb: 14, response: 1.55, bank: .48, drift: .21};
+function valley() {
+  return mapped(false, 310, 43.4696, 2.58165, helicopter).f;
+}
+test('World helicopter holds station, takes lift input, turns, flies and resumes Auto across a rebase', () => {
+  const f = valley();
+  const run = (frames, input) => {
+    for (let i = 0; i < frames; i++) f.advance(1 / 30, {...idle, ...input});
+  };
+  run(30);
+  assert.equal(f.sim.speed, 0);
+  f.rejoin();
+  run(15, {throttle: 1});
+  assert.equal(f.auto, false);
+  assert.ok(f.sim.vel.y > 2);
+  run(50, {x: 1});
+  assert.ok(f.heading > 1.4 && f.bank > .4);
+  run(150, {y: 1});
+  assert.ok(f.sim.pos.x > 200);
+  run(180);
+  assert.ok(f.sim.speed < .01);
+  f.rejoin();
+  run(2100);
+  assert.ok(f.shifts && f.sim.vel.x > 28 && f.distance > 2100);
+  assert.ok(!f.contact.pending && !f.block);
+});
+
+test('World skids can land gently with the tablet descent button, then recover to a hover', () => {
+  const f = valley();
+  for (let i = 0; i < 600 && !f.contact.pending; i++) f.advance(1 / 30, {...idle, throttle: -1});
+  const {hit, site, body} = f.contact.pending;
+  assert.equal(hit.key, 'gear');
+  const landing = makeLanding(body, site);
+  landing.reset('helicopter');
+  assert.ok(landing.accept(hit));
+  f.contact.pending = null;
+  recover(f);
+  f.advance(.05, idle);
+  assert.ok(f.sim.speed < .01 && f.sim.pos.y > 460);
 });

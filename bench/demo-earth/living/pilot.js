@@ -157,6 +157,7 @@ export function pilot(sim, air, scenery, aircraft, crash) {
     landing,
     rotor,
     parked,
+    alignHover: () => hover.align(sim),
     reset,
     hover() {
       if (landing.assist) landing.command();

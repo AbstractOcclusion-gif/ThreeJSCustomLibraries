@@ -18,6 +18,9 @@ export function choices({names, available, vertical, current, mapped, nearby, st
   let selected, mode;
   function paint() {
     const hover = vertical(selected);
+    $('chooseWorld').hidden = mode !== 'fleet' || document.body.classList.contains('piloting') ||
+      !Array.from($('air20').options).some(o => o.value === selected);
+    $('chooseWorld').textContent = 'Fly World · ' + names[selected];
     $('flyLocal').hidden = !nearby();
     $('sortieTitle').textContent = titles[mode];
     $('liveNote').textContent = '';
@@ -38,7 +41,9 @@ export function choices({names, available, vertical, current, mapped, nearby, st
     }
     $('sortieHelp').textContent =
       mode === 'fleet'
-        ? 'Select an aircraft, then fly over the bay. Use Landings or Crashes to practise a specific approach.'
+        ? $('chooseWorld').hidden
+          ? 'Fly over Collioure or choose Landings or Crashes to practise a specific approach.'
+          : 'Choose Fly World for a mapped departure or fly over Collioure for local practice.'
         : mode === 'crash'
           ? 'Start seconds before impact. Steer to recover, or watch the wreck settle and tap Retry.'
           : hover
@@ -73,6 +78,12 @@ export function choices({names, available, vertical, current, mapped, nearby, st
     b.onclick = () => {
       if (start(b.dataset.start, selected) !== false) box.close();
     };
+  $('chooseWorld').onclick = () => {
+    $('air20').value = selected;
+    $('air20').dispatchEvent(new Event('change'));
+    box.close();
+    $('franceStart').click();
+  };
   $('flyLocal').onclick = () => {
     if (start('here', selected) !== false) box.close();
   };

@@ -79,12 +79,12 @@ export function measure(f, state, seconds, trace) {
       extendedTerrain: !!f.options.horizon && !f.options.saver,
       outerTiles: s.outer || 0,
       terrainClouds: document.getElementById('depth21').checked,
-      aircraft: f.jet ? 'F-14' : 'Cessna',
+      aircraft: f.hover ? 'Helicopter' : f.jet ? 'F-14' : 'Cessna',
       meanKmh: (distance * 3600) / elapsed,
       imageryPct: imagery / (10 * elapsed),
       detailPct: detail / (10 * elapsed),
       targetKmh: f.aim * 3.6,
-      release: 'E42.1 Inland Waters',
+      release: 'E42.2 Valley Flight',
       ground: {
         settings,
         endSettings: state.groundRun?.(),
@@ -175,5 +175,5 @@ export function measure(f, state, seconds, trace) {
 }
 export function report(f) {
   if (!f?.result) throw Error('Finish a timed flight test first');
-  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E42.1-results.json');
+  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E42.2-results.json');
 }

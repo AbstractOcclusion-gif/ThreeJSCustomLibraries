@@ -114,4 +114,4 @@ body.piloting #quickFlight button{font-size:12px;padding:0 7px}
  body:not(.flying) #lab{top:117px;right:var(--pad)}
  #quickHome{top:60px}
 }
-#sorties #flyLocal{background:#a1e6d9;color:#112630;width:100%;margin-top:5px}
+#sorties #chooseWorld,#sorties #flyLocal{background:#a1e6d9;color:#112630;width:100%;margin-top:5px}

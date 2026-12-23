@@ -16,18 +16,32 @@ const widths = {
   minor: 5,
   residential: 5,
   service: 3.6,
-  track: 3,
+  road: 4,
+  pedestrian: 3,
   unclassified: 4,
   living_street: 4,
 };
 const schematic = (p) => /^(true|oui|1)$/i.test(p.fictif);
-function width(p, osm, river) {
+// TerraSketch separates paved roads, vehicle tracks and foot traffic.
+// Keep those classes in B outside water, sharing the existing atlas.
+const FOOT = 1, TRACK = 2;
+function trailType(p, osm) {
+  if (osm) {
+    if (p.class === 'track' || p.subclass === 'track') return TRACK;
+    if (p.surface === 'unpaved' && Object.hasOwn(widths, p.class)) return TRACK;
+    return /^(path|footway|bridleway|cycleway|steps)$/.test(p.class) ? FOOT : 0;
+  }
+  if (/^(Chemin|Route empierrée)$/i.test(p.nature)) return TRACK;
+  return /^(Sentier|Piste cyclable|Escalier)$/i.test(p.nature) ? FOOT : 0;
+}
+function width(p, osm, river, trail) {
   if (osm) {
     if (p.brunnel || Number(p.layer) || p.tunnel || p.bridge || p.indoor) return 0;
     if (river) {
       const w = {river: 13, canal: 9, stream: 3.5}[p.class];
       return w && !Number(p.intermittent) ? clamp(Number(p.width) || w, 2, 36) : 0;
     }
+    if (trail) return clamp(Number(p.width) || (trail === TRACK ? 3.5 : 2), 1, 6);
     const w = widths[String(p.class).replace(/_link$/, '')];
     return w ? clamp(Number(p.width) || w, 2.4, 16) : 0;
   }
@@ -37,7 +51,8 @@ function width(p, osm, river) {
     if (!/^(Ecoulement naturel|Canal|Retenue)$/i.test(p.nature) || p.persistance !== 'Permanent') return 0;
     return /15 et 50/.test(p.classe_de_largeur) ? 19 : /5 et 15/.test(p.classe_de_largeur) ? 8 : 4.5;
   }
-  if (/bac|escalier|sentier|chemin|piste cyclable|ferrée|maritime/i.test(p.nature)) return 0;
+  if (/bac|ferrée|maritime/i.test(p.nature)) return 0;
+  if (trail) return clamp(Number(p.largeur_de_chaussee) || (trail === TRACK ? 3.5 : 2), 1, 6);
   return clamp(Number(p.largeur_de_chaussee) || (Number(p.importance) <= 3 ? 7 : 4), 3, 14);
 }
 export function rasterWays(layers, span, osm = false) {
@@ -52,7 +67,7 @@ export function rasterWays(layers, span, osm = false) {
     budget = 400000,
     segments = 0,
     painted = false;
-  function segment(a, b, scale, half, channel, run, hint) {
+  function segment(a, b, scale, half, channel, run, hint, trail) {
     const x0 = a.x * scale,
       y0 = a.y * scale,
       dx = (b.x - a.x) * scale,
@@ -89,18 +104,22 @@ export function rasterWays(layers, span, osm = false) {
           const k = 4 * (j * n + i),
             value = clamp(Math.round(17 * (d + 10)), 0, 255);
           if (hint && (!flowing[k / 4] || d >= 0)) continue;
-          if (value >= data[k + channel]) continue;
+          if (value >= data[k + channel] || (trail && data[k] < 170 && data[k + 2] >= 128)) continue;
           if (hint) {
             hints ??= new Uint8Array(n * n);
             if (hints[k / 4] >= 170 - value) continue;
             hints[k / 4] = 170 - value;
           } else data[k + channel] = value;
           painted = true;
-          if (!channel && half >= 3.1 && d < 0) {
+          if (!channel) {
+            data[k + 2] = trail === FOOT ? 0 : trail === TRACK ? 52 : 128;
+            data[k + 3] = 128;
+          }
+          if (!channel && !trail && half >= 3.1 && d < 0) {
             // Reserve BA on the road interior for centre dashes. A water
             // channel drawn later owns the phase at any crossing.
             const along = run + t * len * step;
-            data[k + 2] = Math.round(255 * clamp(1 - (d + half) / (step * 0.84), 0, 1));
+            data[k + 2] = 128 + Math.round(127 * clamp(1 - (d + half) / (step * 0.84), 0, 1));
             data[k + 3] = Math.round(127 + 126 * Math.cos((along * Math.PI) / 6));
           }
           if (channel) {
@@ -125,19 +144,31 @@ export function rasterWays(layers, span, osm = false) {
     }
     if (!layer) continue;
     const limit = waterReserve ? (channel ? 1800 : 4200) : 6000;
-    for (let i = 0; i < Math.min(4096, layer.length) && budget > 0 && segments < limit; i++) {
-      const f = layer.feature(i),
+    // A dense network of paths must not displace principal streets or rivers.
+    const trails = [];
+    const count = Math.min(4096, layer.length);
+    for (let i = 0; i < count + trails.length && budget > 0 && segments < limit; i++) {
+      const f = i < count ? layer.feature(i) : trails[i - count],
         p = f.properties;
       if (f.type !== 2 || !(f.extent > 0)) continue;
       const hint = channel && !osm && schematic(p);
       if (hint && !flowing) continue;
-      const w = width(p, osm, channel);
+      const trail = channel ? 0 : trailType(p, osm);
+      if (trail && i < count) {
+        trails.push(f);
+        continue;
+      }
+      const w = width(p, osm, channel, trail);
       if (!w) continue;
+      // Preserve coverage between texel centres on the 3–5 m streamed grid.
+      // This is paint only. Elevation and collision stay on the original DEM.
+      const minimum = trail === TRACK ? 1.34 : trail === FOOT ? 1.1 : 1.2;
+      const stroke = channel ? w : Math.max(w, Math.min(5, step * minimum));
       for (const path of f.loadGeometry()) {
         if (channel && p.sens_de_l_ecoulement === 'Sens inverse') path.reverse();
         let run = 0;
         for (let j = 1; j < path.length && budget > 0 && segments++ < limit; j++)
-          run += segment(path[j - 1], path[j], n / f.extent, w / 2, channel, run, hint);
+          run += segment(path[j - 1], path[j], n / f.extent, stroke / 2, channel, run, hint, trail);
       }
     }
   }

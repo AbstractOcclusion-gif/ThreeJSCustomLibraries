@@ -105,8 +105,10 @@ export function travelPanel(canvas, state, show, go) {
   };
   function refresh() {
     $('travelJet').classList.toggle('active', aircraft.value === 'jet');
-    $('travelCessna').classList.toggle('active', aircraft.value !== 'jet');
+    $('travelHelicopter').classList.toggle('active', aircraft.value === 'helicopter');
+    $('travelCessna').classList.toggle('active', aircraft.value === 'cessna');
   }
+  $('travelHelicopter').onclick = () => choose('helicopter');
   $('travelJet').onclick = () => choose('jet');
   $('travelCessna').onclick = () => choose('cessna');
   refresh();

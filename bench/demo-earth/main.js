@@ -13,6 +13,7 @@ import {nav, cameraFrame} from './navigation.js';
 import {makeFlight} from './flight/bridge.js';
 import {controls} from './controls.js';
 import {recorder} from './flight/recorder.js';
+import {flightMusic} from './music.js';
 import {windAudio} from './audio.js';
 import {comparison} from './terrain/comparison.js';
 import './style.css';
@@ -24,7 +25,7 @@ import './weather/overlay.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E42.1 could not start. ' + error.message;
+  loading.textContent = 'E42.2 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -44,9 +45,10 @@ async function start() {
   const state = nav(),
     budget = flightBudget(),
     view = await makeFlight(renderer, budget, signal);
-  const aircraft = aircraftView(renderer, signal),
+  const aircraft = aircraftView(renderer, signal, view.living.helicopter),
     ui = controls(canvas, state, budget, signal, view.survey, aircraft),
     audio = windAudio(signal);
+  flightMusic(signal);
   view.living.bind(ui,state);
   const bay=nav();
   atSite(bay,208,811,.03,1.35,0);

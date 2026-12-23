@@ -96,7 +96,10 @@ const result = await build({
           })
         }));
         b.onLoad({filter: /prefabs\.js$|puff-config\.js$|demo-(earth|flyby)\/.*\.js$/}, (args) => ({
-          contents: read(args.path).replace(/new URL\('\.\/assets\/audio\/minor-ostinato\.mp3', import.meta.url\).href/g, 'null').replace(
+          contents: read(args.path).replace(
+            /new URL\('[^']*assets\/audio\/minor-ostinato\.mp3', import.meta.url\).href/g,
+            (url) => privateFlight ? url : 'null',
+          ).replace(
             /new URL\(\s*['"]([^'"]+)['"],\s*import.meta.url\s*,?\s*\)/g,
             (_, name) => 'new URL(' + asset(resolve(dirname(args.path), name)) + ')',
           ),
@@ -124,6 +127,7 @@ const credits =
     bench + '/vendor/nasa/LICENSE',
     bench + '/maps/CREDITS.md',
     'bench/demo-flyby/assets/COLLIOURE.md',
+    ...(privateFlight ? ['bench/demo-flyby/assets/audio/README.md'] : []),
   ]
     .map(read)
     .join('\n') +
@@ -168,7 +172,7 @@ const html = read(bench + '/index.html')
   );
 if (html.includes('src="./main.js"') || !html.includes('base64,')) throw Error('Offline build failed');
 mkdirSync('dist', {recursive: true});
-writeFileSync(privateFlight ? 'dist/Earth-E42.1-Shared-Edges.html' : allInOne ? 'dist/Earth-to-Space-E42.1-Flight.html' : 'dist/Earth-to-Space-E42.1.html', html);
+writeFileSync(privateFlight ? 'dist/Earth-E42.2-Valley-Flight.html' : allInOne ? 'dist/Earth-to-Space-E42.2-Flight.html' : 'dist/Earth-to-Space-E42.2.html', html);
 // Optional tablet edition. Pico comes from the recovery archive.
 const valley = {'Lacabarede.earthpack': readSurvey('Lacabarede')};
 writeFileSync('dist/E14-Lacabarede.zip', zipSync(valley, {level: 0, mtime: new Date(2026, 11, 21)}));
@@ -188,8 +192,8 @@ if (process.argv[2] === '--tablet') {
   });
   const tablet = html
     .replace('</body>', () => tags.join('') + '</body>')
-    .replaceAll('E42.1 · FRANCE → CATALONIA', 'E42.1 · ALL REGIONS')
-    .replace('Earth to Space · E42.1</title>', 'Earth to Space · E42.1 Tablet</title>');
-  writeFileSync('dist/Earth-to-Space-E42.1-Tablet.html', tablet);
+    .replaceAll('E42.2 · FRANCE → CATALONIA', 'E42.2 · ALL REGIONS')
+    .replace('Earth to Space · E42.2</title>', 'Earth to Space · E42.2 Tablet</title>');
+  writeFileSync('dist/Earth-to-Space-E42.2-Tablet.html', tablet);
   writeFileSync('dist/E14-Regions.zip', zipSync(files, {level: 0, mtime: new Date(2026, 11, 21)}));
 }
