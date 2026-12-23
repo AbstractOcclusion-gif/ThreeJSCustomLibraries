@@ -1,3 +1,4 @@
+import {showerSurface} from './shower-shader.js';
 import {limitBreakers} from './waterline.js';
 import {bankShader} from './bank-shader.js';
 import {shelfGLSL} from './surf.js';
@@ -13,7 +14,7 @@ import {skyFromWeather} from '../../src/water/sky-binding.js';
 
 // Keep kit displacement and replace its close-range shading with four bands of
 // band-limited slope data. The broad bands stay legible from above cloud base.
-const surface = `
+const surface = (local) => `
   // Apply the signed mask after horizontal displacement as well. Coarse
   // triangles can span a spit even when all three vertices lie offshore.
   vec4 bed=shoreField(vWorld.xz);
@@ -71,6 +72,13 @@ const surface = `
   float height=mix(.42,.24,breakingSea)*vWorld.y+min(1.,sea)*(c.b*.7+d.b*.65+b.b);
   vec3 blue=mix(vec3(.004,.064,.125),vec3(.011,.026,.067),dusk);
   vec3 body=blue+vec3(.008,.094,.084)*smoothstep(-.8,1.5,height);
+  ${
+    local
+      ? `float shade=showerShade(vWorld.xz);
+  daylight*=1.-.94*shade;
+  skylight*=1.-.55*shade;`
+      : ''
+  }
   vec3 col=mix(body*(.32+.15*openSky+.65*daylight),reflected*skylight,fresnel);
   // Backlit crests and blue-black troughs under heavy sky.
   float flank=clamp(.46+dot(n.xz,vec2(-.73,.69))*.85+.07*vWorld.y,.0,1.);
@@ -138,6 +146,7 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
     breakingSea: {value: 0},
     seaLight: {value: light.texture},
     flightLight: volume.uniforms.flightLight,
+    ...(volume.uniforms.shower ? {shower: volume.uniforms.shower} : {}),
     dusk,
     amount,
     flightWind: {value: wind},
@@ -170,13 +179,14 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
  uniform vec4 flightTiles;
  uniform bool breakTiling;
  uniform float breakingSea;
+ ${volume.uniforms.shower ? showerSurface : ''}
  ${bankShader}
  ${shelfGLSL}
  ${APERIODIC_GLSL}
  vec4 tile(vec2 q,ivec2 cell,vec2 dx,vec2 dy){
   return textureGrad(waves,oceanAperiodicSampleUv(q,cell),dx,dy)-.5;
  }`,
-    ) + surface;
+    ) + surface(volume.uniforms.shower);
   const terrain = await makeTerrain(scene, material.uniforms, fog.uniforms, networks, landing, colours);
   sea.setEnvironment(view.environment);
   scene.add(sea.mesh);

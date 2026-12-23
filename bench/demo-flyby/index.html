@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Living Architecture C05</title>
+    <title>Flyby 17 · Living Weather W01</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -161,6 +161,9 @@
           ><button data-w="rainy">Rain</button><button data-w="stormy">Storm</button
           ><button data-w="snowy">Snow</button>
         </div>
+        <button id="showerStart">Harbour shower · Rooftop 01</button>
+        <label>Living Weather · W01<input type="checkbox" id="showerCheck" /></label>
+        <p>A moving shower crosses the harbour every 64 seconds. Open the map to track it.</p>
         <label>Lightning flashes<input type="checkbox" id="strikes" checked /></label>
         <p>Presets restore automatic cover and seas. Storm can produce lightning flashes.</p>
       </div>
@@ -227,7 +230,8 @@
           ><button id="roofThird">Rooftop 03</button><button id="stripStart">Runway 36</button>
         </div>
         <p id="practiceHint">
-          Rooftop 01 · Tap Façade or Roofs for a paused close-up. Compare Before and After, then tap Fly to resume.
+          Rooftop 01 · Watch the shower arrive. Pause and drag the weather slider to compare the same view. Façade and
+          Roofs give you a closer look.
         </p>
         <label>Two joysticks<input type="checkbox" id="twin" checked /></label>
         <p id="stickGuide"></p>
@@ -303,7 +307,7 @@
         by the
         <a href="https://collioure.fr/wp-content/uploads/2025/04/Nuancier_menuiseries_RAL.pdf"
           >Collioure heritage palette</a
-        >. Press B to compare.
+        >. Press B to toggle the harbour shower.
       </p>
       <p id="fleetCredit">
         <a
@@ -341,9 +345,13 @@
         orientation and animation adapted for flight.
       </p>
     </section>
-    <div class="hud" id="comparison" role="group" aria-label="Living Architecture" hidden>
-      <button id="before" aria-pressed="false">Before <small>C04</small></button>
-      <button id="after" aria-pressed="true">After <small>C05</small></button>
+    <div class="hud" id="comparison" role="group" aria-label="Living Weather" hidden>
+      <button id="before" aria-pressed="false">Before <small>C05</small></button>
+      <button id="after" aria-pressed="true">After <small>W01</small></button>
+      <div id="passPanel">
+        <div><strong id="passStage">Approaching</strong><span id="passLocal"></span></div>
+        <input aria-label="Shower time in seconds" id="passTime" type="range" min="0" step="0.1" />
+      </div>
       <button id="facadeView" aria-pressed="false" title="Pause for a close-up of the harbour façade">Façade</button>
       <button id="roofsView" aria-pressed="false" title="Pause beside the tiled rooftops">Roofs</button>
     </div>

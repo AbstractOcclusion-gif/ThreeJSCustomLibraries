@@ -1,0 +1,110 @@
+// Shared ground footprint. Zero strength restores the underlying weather preset.
+export const showerSurface = /* glsl */ `
+uniform vec4 shower;
+float showerShade(vec2 site){
+ vec2 p=(site-shower.xy)*shower.z;
+ return shower.w*(1.-smoothstep(.15,2.25,dot(p,p)));
+}
+`;
+
+// Intersect one slanted column, clipping the visible chord to the ground/scene and
+// cloud base. Sample the existing curl atlas along the fall lines. No second march.
+const curtain = /* glsl */ `
+uniform vec4 shower;
+uniform float showerTime;
+vec4 rainLayer(vec3 eyePos,vec3 direction,float visible,float daylight,out float rainDepth){
+ rainDepth=visible;
+ vec4 emptyLayer=vec4(0.,0.,0.,1.);
+ if(shower.w<=0.)return emptyLayer;
+ vec2 slant=vec2(.17,.075);
+ vec2 p=eyePos.xz-shower.xy+eyePos.y*slant;
+ vec2 v=direction.xz+direction.y*slant;
+ float a=max(dot(v,v),.000001);
+ float closest=-dot(p,v)/a;
+ vec2 radial=p+v*closest;
+ float r=1./shower.z;
+ float chord=r*r-dot(radial,radial);
+ if(chord<=0.)return emptyLayer;
+ float halfSpan=sqrt(chord/a);
+ float invY=1./(abs(direction.y)<.00001?.00001:direction.y);
+ float floorT=(-25.-eyePos.y)*invY;
+ float capT=(700.-eyePos.y)*invY;
+ float entry=max(max(0.,closest-halfSpan),min(floorT,capT));
+ float exitT=min(min(visible,closest+halfSpan),max(floorT,capT));
+ if(exitT<=entry)return emptyLayer;
+ float mid=.5*(entry+exitT);
+ rainDepth=mid;
+ vec2 q=p+mid*v;
+ // Bands advect inside the rain shaft, with lighter, finer streaks at its edges.
+ float height=clamp((eyePos.y+direction.y*mid)/700.,0.,1.);
+ vec3 uv=vec3(q/720.,showerTime*.019+height*.22);
+ vec3 bands=textureLod(eddy,uv,0.).xyz;
+ float wisps=textureLod(eddy,uv*vec3(3.2,3.2,.35)+.035*bands,0.).w;
+ float edge=1.-smoothstep(.08,1.,dot(q,q)*shower.z*shower.z);
+ float density=clamp(.19+bands.x*.87+wisps*.52,.36,1.56);
+ // Allow the shelf to show through the longest chords. At a distance the
+ // lower shaft picks up softer skylight from the air over the harbour.
+ float distant=smoothstep(250.,1350.,mid);
+ float opticalDepth=(exitT-entry)*.0034*edge*density*shower.w;
+ float transmittance=exp(-opticalDepth/(1.+(.16+.48*distant)*opticalDepth));
+ vec3 daylightTint=mix(vec3(.162,.24,.335),vec3(.065,.098,.155),height);
+ daylightTint+=distant*vec3(.052,.031,.018);
+ vec3 rainColour=mix(vec3(.016,.029,.065),daylightTint,daylight)*(.77+.31*bands.y+.15*wisps);
+ return vec4(rainColour*(1.-transmittance),transmittance);
+}
+`;
+
+export function attachShower(volume, cell) {
+  const time = {value: 0};
+  Object.assign(volume.uniforms, {shower: {value: cell}, showerTime: time});
+  function patch(key, code) {
+    if (!volume.fragmentShader.includes(key)) throw Error('Missing Flyby shower hook ' + key);
+    volume.fragmentShader = volume.fragmentShader.replace(key, code);
+  }
+  // The dawn mist compositor orders its layers above and below the horizon.
+  // Add the local shower once, after both layers, so a shaft crossing the horizon
+  // is never cut in half. Reuse its depth-clipped ray and reprojection hit.
+  patch('void drawHigh(){', curtain + '\nvoid drawHigh(){');
+  patch('void main(){', 'void drawAtmosphere(){');
+  volume.fragmentShader += `
+  void main(){
+    drawAtmosphere();
+    if(shower.w<=0.)return;
+    float rainDepth;
+    vec4 rain=rainLayer(cameraWorld[3].xyz,lowDir,lowLimit,flightLight.w,rainDepth);
+    float above=smoothstep(520.,700.,cameraWorld[3].y);
+    float weight=(1.-rain.a)*mix(1.,gl_FragColor.a,above);
+    hit.r=mix(hit.r,rainDepth/range,weight);
+    vec3 sheet=rain.rgb;
+    gl_FragColor.rgb=mix(sheet+rain.a*gl_FragColor.rgb,gl_FragColor.rgb+gl_FragColor.a*sheet,above);
+    gl_FragColor.a*=rain.a;
+  }`;
+  // Bias both the distance used to skip empty cells and the warped sample. Only
+  // shorten steps in the shelf. Keep the original iteration cap and cache.
+  patch(
+    'if(amount<=0. || end<=t || uCloudDensity<=0.)',
+    'if(end<=t || ((amount<=0. || uCloudDensity<=0.) && shower.w<=0.))',
+  );
+  patch(
+    'raw=d;',
+    `raw=d;
+    float shelf=-1000.;
+    if(shower.w>0.){
+      vec2 local=(p.xz+uCloudOffset-shower.xy)*shower.z;
+      shelf=320.*shower.w-198.-133.*dot(local,local)-abs(p.y-815.)*.36+(c.r-.5)*140.;
+      d=raw=max(d,shelf);
+    }`,
+  );
+  patch(
+    'float mass=smoothstep',
+    `d=max(d,shelf+noise*freq);
+    float mass=smoothstep`,
+  );
+  patch(
+    'lit+=mix(shade,mist,aerial)*weight;',
+    `
+    shade*=mix(vec3(1.),vec3(.19,.245,.345),smoothstep(-65.,39.,shelf));
+    lit+=mix(shade,mist,aerial)*weight;`,
+  );
+  return time;
+}

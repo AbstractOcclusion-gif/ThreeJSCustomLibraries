@@ -1331,3 +1331,65 @@ body.inspecting
   :is(.touch-controls, #leftHint, #power, #instruments, #warning, #landAction, #hover, #attitude, footer > div) {
   display: none;
 }
+#comparison {
+  flex-wrap: wrap;
+  width: 230px;
+}
+#comparison :is(#before, #after) {
+  flex: 1;
+  justify-content: center;
+  padding: 0 6px;
+}
+#passPanel {
+  width: 100%;
+  padding: 5px 8px 0;
+  font-size: 11px;
+}
+#passPanel div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#passStage {
+  color: #90f0dc;
+}
+#passLocal {
+  color: #d5e8f4;
+}
+#passTime {
+  appearance: none;
+  width: 100%;
+  margin: 0;
+  display: block;
+  height: 32px;
+  background: linear-gradient(to right, #6694b8 0% 21%, #4fd9da 35%, #ffd383 50%, #4fd9da 65%, #6694b8 79%) center /
+    100% 5px no-repeat;
+  accent-color: white;
+  touch-action: none;
+}
+#passTime::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  background: white;
+  border: 2px solid #264a61;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #071e32a6;
+}
+#comparison :is(#facadeView, #roofsView) {
+  min-width: 112px;
+  justify-content: center;
+}
+#comparison #roofsView {
+  left: 116px;
+}
+@media (max-height: 510px) {
+  #comparison :is(#facadeView, #roofsView) {
+    display: none;
+  }
+}
+@media (max-width: 530px) and (orientation: portrait) {
+  body:has(#comparison:not([hidden])) :is(#warning, #msg) {
+    top: calc(var(--gap) + 230px);
+  }
+}

@@ -105,7 +105,24 @@ export function createMarkings(scene, pads, uniforms, lighting) {
     }`
         : ''
     }
-    gl_FragColor=vec4(illuminate(site,vec3(0.,1.,0.),paint,paint*.036),1.);
+    vec3 colour=illuminate(site,vec3(0.,1.,0.),paint,paint*.036);
+    ${
+      uniforms.shower && uniforms.trueColours && d < 100
+        ? `
+    // A grazing reflection on wet paint. Use the existing wear map to break
+    // up the sheen across helipad panels without another reflection pass.
+    vec2 delta=(site.xz-shower.xy)*shower.z;
+    float rain=shower.w*(1.-smoothstep(.05,1.,dot(delta,delta)));
+    if(rain>.001){
+      float wet=rain*smoothstep(.22,.74,texture2D(wearMap,uv0*3.).g);
+      float graze=1.-abs(normalize(cameraPosition-site).y);
+      float reflectance=graze*graze*graze;
+      vec3 reflection=mix(vec3(.014,.028,.05),vec3(.17,.26,.38),flightLight.w);
+      colour=mix(colour,colour*.82+reflection*(.12+.6*reflectance),wet);
+    }`
+        : ''
+    }
+    gl_FragColor=vec4(colour,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }`,
