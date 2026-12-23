@@ -45,8 +45,9 @@ export async function collioureNetworks(survey) {
   ].map(([key, primary]) => {
     const alias = document.getElementById(key);
     const change = () => {
+      // Notify the coast buttons as well as the other checkboxes.
       primary.checked = alias.checked;
-      apply();
+      primary.dispatchEvent(new Event('change'));
     };
     alias.addEventListener('change', change);
     return {primary, alias, change};

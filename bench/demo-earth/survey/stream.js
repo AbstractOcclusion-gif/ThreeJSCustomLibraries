@@ -330,7 +330,7 @@ export function surveys(renderer, DecodeWorker, PageWorker) {
       +$('relief').checked,
       +$('reconstruct').checked,
       +$('contours').checked,
-      +(active?.field.m.overlay === 'transport-1' && $('routes').checked),
+      +(active?.field.m.overlay === 'transport-1' && $('showRoads').checked),
     );
     // On unload the identical resident parent DEM supplies a controlled climb.
     permission = active?.field.local ? 1 : Math.max(0, permission - dt / 5);

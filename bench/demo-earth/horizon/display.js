@@ -124,8 +124,8 @@ export function valleyView(scene, core, u) {
       shared.viewport.value.set(width, height);
       shared.weatherMode.value = weather.mode;
       shared.time.value = weather.seconds;
-      shared.showWays.value = enabled('routes') && enabled('showRoads');
-      shared.useWater.value = enabled('homeWater') && enabled('showRivers');
+      shared.showWays.value = enabled('showRoads');
+      shared.useWater.value = enabled('showRivers');
       shared.surveyGrid.value = document.getElementById('gridToggle').classList.contains('active');
       const low = level <= 1,
         treesOn = enabled('homeTrees'),

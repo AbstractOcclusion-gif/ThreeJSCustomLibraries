@@ -319,7 +319,7 @@ export function liveView(scene, u, renderer, fallback) {
     shared.waterClarity.value=Number(document.getElementById('worldClarity').value)/100;
     shared.showBed.value=document.getElementById('worldBed').checked && u.seaLook.value.w>.5;
     let activeShelves=0,supported=0;
-    const roads=document.getElementById('showRoads').checked && document.getElementById('routes').checked;
+    const roads=document.getElementById('showRoads').checked;
     const rivers=document.getElementById('showRivers').checked;
     shared.visibleNetworks.value.set(+roads,+rivers,0);
     stream.stats.fades = 0;

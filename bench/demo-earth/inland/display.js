@@ -179,8 +179,8 @@ function assemble(scene, core, data, shared, renderer) {
       u.viewport.value.set(width, height);
       u.weatherMode.value = weather.mode;
       u.time.value = weather.seconds;
-      u.useWater.value = attr('homeWater') && attr('showRivers');
-      u.showWays.value = attr('routes') && attr('showRoads');
+      u.useWater.value = attr('showRivers');
+      u.showWays.value = attr('showRoads');
       houses.visible = attr('homeTown') && s.km < 3.6;
       wires.visible = houses.visible && s.km < 1.6;
       const low = level <= 1;
