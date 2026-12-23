@@ -7,9 +7,11 @@ import {PerspectiveCamera, Vector3} from 'three';
 import {cube} from '../../bench/demo-earth/terrain/projection.js';
 import {direction, latLon, litFraction, MOON, moonSky, PLACES, sunHeight, whenSunAt} from '../../bench/demo-moon/body.js';
 import {createFlight, LOWEST} from '../../bench/demo-moon/flight.js';
+import {createFades} from '../../bench/demo-moon/fades.js';
+import {around, createJoin} from '../../bench/demo-moon/joins.js';
 import {relative} from '../../bench/demo-moon/reflectance.js';
 import {BORDER, decodeGroup, N, SIZE, slopes} from '../../bench/demo-moon/relief-math.js';
-import {AXES, CELLS, LAST_LEVEL, locate, MAX_DRAWN, MORPH, selector} from '../../bench/demo-moon/tiles.js';
+import {AXES, CELLS, keyOf, LAST_LEVEL, locate, MAX_DRAWN, MORPH, onFace, selector} from '../../bench/demo-moon/tiles.js';
 
 const PACK = 'bench/demo-moon/maps/moon.moonpack';
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what ?? ''} ${a} is not within ${by} of ${b}`);
@@ -84,6 +86,8 @@ test('a finer tile has fully taken the shape of a coarser neighbour where they m
     edge = new Vector3(),
     p = new Vector3();
   let checked = 0;
+  // 450 is less than any quality step of the tablet asks for.
+  for (const pixels of [858, 450])
   for (const km of [3000, 200, 12, 0.6, 0.02])
     for (const [lat, lon] of [[7.6, -20], [44, 45], [-88, 10], [-35, 135.2]]) {
       const up = direction(lat, lon),
@@ -91,7 +95,7 @@ test('a finer tile has fully taken the shape of a coarser neighbour where they m
       camera.up.set(0.3, 0.5, 0.81);
       camera.lookAt(up.clone().negate());
       camera.updateMatrixWorld();
-      const drawn = select(camera, eye, 858),
+      const drawn = select(camera, eye, pixels),
         byKey = new Map(drawn.map((t) => [t.key, t]));
       for (const t of drawn)
         for (const [du, dv] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -208,6 +212,73 @@ test('neighbouring tiles agree along their edges, across cube faces and at both 
   for (const s of [1, -1]) probe(new Vector3(1e-7, 1e-7, s).normalize(), new Vector3(-1e-7, -1e-7, s).normalize());
   const rms = Math.sqrt(gaps.reduce((a, g) => a + g * g, 0) / gaps.length);
   assert.ok(rms < 25, `edges differ by ${rms.toFixed(1)} m`);
+});
+
+test('tiles have the same height and slope along every shared edge, also between files and cube faces', {skip: !pack}, () => {
+  const join = createJoin((key) => tile(...key.split('_').map(Number)));
+  const at = (t, i, j) => t[(j + BORDER) * SIZE + i + BORDER];
+  // Neighbours from separate files at three levels, then two pairs across cube faces.
+  for (const [a, b] of [[[0, 2, 1, 1], [0, 2, 2, 1]], [[0, 4, 7, 8], [0, 4, 8, 8]], [[0, 5, 15, 17], [0, 5, 16, 17]]]) {
+    const p = join.tile(...a), q = join.tile(...b), s = slopes(p, ...a.slice(1), MOON.radius), r = slopes(q, ...b.slice(1), MOON.radius);
+    let raw = 0;
+    for (let j = 0; j <= N; j++) {
+      for (const k of [-1, 0, 1]) assert.equal(at(p, N + k, j), at(q, k, j), `${a} and ${b}, sample ${j}`);
+      raw = Math.max(raw, Math.abs(at(tile(...a), N, j) - at(tile(...b), 0, j)));
+    }
+    assert.ok(raw > 4, 'these files already agreed, so the test proves nothing');
+    s.forEach((mip, m) => {
+      const w = (N + 1) >> m;
+      for (let j = 0; j < w; j++) for (const c of [0, 1]) near(mip[2 * (j * w + w - 1) + c], r[m][2 * j * w + c], 1e-5, `slope copy ${m}`);
+    });
+  }
+  for (const [f, z, x, y] of [[0, 3, 7, 3], [4, 3, 2, 7], [5, 3, 0, 0]]) {
+    const own = join.tile(f, z, x, y), n = 2 ** z, uv = [0, 0], p = new Vector3();
+    let seen = 0;
+    for (const other of around(f, z, x, y).filter((o) => o[0] !== f)) {
+      const theirs = join.tile(...other);
+      for (let k = 0; k <= N; k++)
+        for (const [i, j] of [[0, k], [N, k], [k, 0], [k, N]]) {
+          cube(p, f, (2 * (x + i / N)) / n - 1, (2 * (y + j / N)) / n - 1);
+          if (!onFace(other[0], p, uv)) continue;
+          const a = (((uv[0] + 1) / 2) * n - other[2]) * N, b = (((uv[1] + 1) / 2) * n - other[3]) * N, inside = (t) => t > -1e-6 && t < N + 1e-6;
+          if (!inside(a) || !inside(b)) continue;
+          assert.equal(at(own, i, j), at(theirs, Math.round(a), Math.round(b)), `face ${f} to ${other}`);
+          seen++;
+        }
+    }
+    assert.ok(seen > N, 'no shared edge found');
+  }
+});
+
+test('neighbours show the same mix of data along their edge while finer data arrives in any order', () => {
+  const fades = createFades(), have = new Set(), wanted = [];
+  for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) wanted.push([0, 5, 12 + x, 12 + y]);
+  const all = new Map();
+  for (const [f, z, x, y] of wanted) for (let d = 0; d < z; d++) all.set(keyOf(f, z - d, x >> d, y >> d), true);
+  const order = [...all.keys()].sort((a, b) => ((a.length * 31 + a.charCodeAt(4) * 17 + a.charCodeAt(a.length - 1) * 7) % 13) - ((b.length * 31 + b.charCodeAt(4) * 17 + b.charCodeAt(b.length - 1) * 7) % 13));
+  // The level shown at a point, as a number: 3.4 is level 3 with 0.4 of level 4.
+  const shown = ([f, z, x, y], px, py) => {
+    const {z: level, shares} = fades.level([f, z, x, y]), s = 2 ** (level - z), n = 2 ** (z - level);
+    if (!shares) return 0;
+    const a = px * s - Math.floor(x / n), b = py * s - Math.floor(y / n), w = shares.map((c) => c.share);
+    return level - 1 + (w[0] * (1 - a) + w[1] * a) * (1 - b) + (w[2] * (1 - a) + w[3] * a) * b;
+  };
+  let partial = 0;
+  for (let step = 0; step < 400; step++) {
+    if (step % 3 === 0 && order.length) have.add(order.shift());
+    fades.update(wanted, step * 60, (key) => have.has(key));
+    for (const [f, z, x, y] of wanted)
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        if (x + dx > 19 || y + dy > 19) continue;
+        for (const t of [0, 0.3, 1]) {
+          const px = x + (dx || t), py = y + (dy || t), a = shown([f, z, x, y], px, py);
+          near(a, shown([f, z, x + dx, y + dy], px, py), 1e-9, `step ${step}`);
+          if (a % 1) partial++;
+        }
+      }
+  }
+  assert.ok(partial > 100, 'nothing ever faded');
+  for (const at of wanted) near(shown(at, at[2] + 0.5, at[3] + 0.5), 5, 1e-9);
 });
 
 test('the page never holds more than its budget of tiles', () => {

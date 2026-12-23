@@ -9,8 +9,8 @@ const SKIRT = 0.012; // depth of the hidden border as a share of the tile's widt
 export const ALBEDO_FACE = 2048,
   TINT_FACE = 256; // pixels across a cube face of the colour maps
 export const TRIANGLES = CELLS * CELLS * 2 + CELLS * 8;
-// Per tile: centre from the camera and face; flat centre and half width; both data windows; fade, ease distance, column, row; level.
-const PER_TILE = {place: 4, flatCentre: 4, own: 4, parentData: 4, timing: 4, levels: 2};
+// Per tile: centre from the camera and face; flat centre and half width; both data windows; does its data ease, ease distance, column, row; level; share of the own data at the corners.
+const PER_TILE = {shares: 4, place: 4, flatCentre: 4, own: 4, parentData: 4, timing: 4, levels: 2};
 
 function gridGeometry() {
   const geometry = new InstancedBufferGeometry(),
@@ -49,7 +49,7 @@ precision highp isampler2DArray;
 uniform isampler2DArray heights;
 uniform vec3 axisU[6],axisV[6];
 uniform float groundLevel;
-in vec4 place,flatCentre,own,parentData,timing;
+in vec4 place,flatCentre,own,parentData,timing,shares;
 in vec2 levels;
 out vec3 ground,normalUp;
 out vec2 tileUV;
@@ -81,7 +81,9 @@ void main(){
   grid-=mod(grid,2.)*ease;
   ON_SPHERE(grid)
   tileUV=grid/${CELLS}.;
-  blend=min(timing.x,1.-ease);
+  vec2 within=own.yz+tileUV*own.w;
+  blend=mix(mix(shares.x,shares.y,within.x),mix(shares.z,shares.w,within.x),within.y);
+  if(timing.x>.5)blend=min(blend,1.-ease);
   float h=heightAt(own,tileUV);
   if(blend<1.&&own!=parentData)h=mix(heightAt(parentData,tileUV),h,blend);
   normalUp=up0+rise;
@@ -132,6 +134,7 @@ vec3 groundAt(sampler2D map,vec2 at,vec2 dx,vec2 dy,float repeats){
 vec2 slopeAt(vec3 at){return texture(slopeMap,vec3((at.xy*${N}.+.5)/${N + 1}.,at.z)).rg;}
 float horizonAt(vec3 at){return texture(horizonMap,vec3((at.xy*${SHADE - 1}.+.5)/${SHADE}.,at.z)).r;}
 // Streaks that run outwards from the craft: noise over the angle and the distance, moving along the distance.
+const float FACE_EDGE=.0002; // of half a face: 350 m
 const float SHADE_LEFT=.12; // light left in the shadow of the craft or the whale
 float streaks(vec2 p,float r,float ways,float speed,uint seed){
   float a=(atan(p.y,p.x)*.15915494+.5)*ways,t=r*.11-dustTime*speed+4096.;
@@ -158,18 +161,21 @@ void main(){
   float far=length(ground);
   vec3 view=-ground/far;
   float grain=1.;
+  // Invented detail cannot continue onto the next face of the cube. It fades out towards that edge.
+  vec2 onFace=abs((tile.xy+tileUV)*exp2(1.-tile.z)-1.);
+  float inner=smoothstep(0.,FACE_EDGE,1.-max(onFace.x,onFace.y));
   if(inventedOn){
     float pixelKm=max(length(dFdx(ground)),length(dFdy(ground)));
     mat2 metric=mat2(dot(stepU,along),dot(stepU,across),dot(stepV,along),dot(stepV,across))*${MOON.radius};
-    slope+=inventedSlope(tile.xyz,tileUV,tile.w,metric,pixelKm);
+    slope+=inner*inventedSlope(tile.xyz,tileUV,tile.w,metric,pixelKm);
     // Lunar soil from the library's gravel and rock: 3 and 13 m of fine soil, 26 and 212 m of rubble that comes in patches.
     if(pixelKm<.03){
       vec2 dx=dFdx(tileUV),dy=dFdy(tileUV);
       vec3 wide=groundAt(rubbleMap,tileUV,dx,dy,14.),stones=groundAt(rubbleMap,tileUV.yx,dx.yx,dy.yx,17.);
       vec3 soil=groundAt(soilMap,tileUV,dx,dy,18.),fine=groundAt(soilMap,tileUV.yx,dx.yx,dy.yx,20.);
       float patches=smoothstep(.9,1.25,wide.z);
-      slope+=wide.xy*.12+stones.yx*mix(.08,.45,patches)+soil.xy*.28+fine.yx*.4;
-      grain=sqrt(wide.z*mix(1.,stones.z,mix(.35,1.,patches))*soil.z*fine.z);
+      slope+=inner*(wide.xy*.12+stones.yx*mix(.08,.45,patches)+soil.xy*.28+fine.yx*.4);
+      grain=mix(1.,sqrt(wide.z*mix(1.,stones.z,mix(.35,1.,patches))*soil.z*fine.z),inner);
     }
   }
   vec3 n=normalize(up-along*slope.x-across*slope.y);
@@ -282,15 +288,17 @@ export function createSurface(relief, colours, lights) {
   return {
     mesh,
     uniforms,
-    update(drawn, eye, now) {
-      relief.assign(drawn, now, (t, i, own, parent, fade, entry) => {
+    // fades: of a second view, see relief.assign.
+    update(drawn, eye, now, fades) {
+      relief.assign(drawn, now, (t, i, own, parent, shares, eases, entry) => {
         put('place', i, t.centre.x - eye.x, t.centre.y - eye.y, t.centre.z - eye.z, t.f);
         put('flatCentre', i, t.flat.x, t.flat.y, t.flat.z, t.half);
         put('own', i, ...own);
         put('parentData', i, ...parent);
-        put('timing', i, fade, Math.min(t.ease, 1e9), t.x, t.y);
+        put('timing', i, +eases, Math.min(t.ease, 1e9), t.x, t.y);
         put('levels', i, t.z, entry.at[1]);
-      });
+        put('shares', i, ...(shares ? shares.map((c) => c.share) : [1, 1, 1, 1]));
+      }, fades);
     },
     show(drawn, wanted = () => true) {
       let count = 0;

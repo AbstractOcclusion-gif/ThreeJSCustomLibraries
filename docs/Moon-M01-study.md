@@ -61,6 +61,13 @@ The relief is unchanged. All of this comes from existing tools:
 - **Shadows:** filled with far more light than the Moon has, so that they can be read. `Light in shadows` changes it.
 - **Earth and Sun:** true directions, 2.6 times true size as stand-ins. The switch in Options brings back the true size.
 
+## Tile borders
+
+- Neighbours come from separate lossy files. Their shared edge differed by about 7 m on average and 69 m at worst. `joins.js` now blends both files over a margin of three samples, so both sides compute the same height and slope. The files are unchanged.
+- While finer data arrives, `fades.js` gives its share to tile corners, which neighbours have in common.
+- `LEAST_SPLIT` in `tiles.js` is the lowest mesh detail at which neighbours still fit.
+- Invented detail fades out over 350 m at the edges of the six cube faces, where its pattern cannot continue.
+
 ## Rejected
 
 - **Lossless relief:** over 90 MB at this resolution. AVIF differences between levels are about five times smaller.

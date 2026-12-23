@@ -8,7 +8,9 @@ export const CELLS = 24, // grid squares across one drawn tile
   SAMPLES = 256, // relief samples across a tile
   SAMPLE_PX = 1.25, // a tile splits when its samples grow past this on screen
   MAX_DRAWN = 640,
-  MORPH = [0.86, 0.94]; // share of the split distance over which a tile eases into its parent
+  MORPH = [0.93, 0.99], // share of the split distance over which a tile eases into its parent
+  // Split distance in tile widths. Any less, and a tile already eases where it meets finer ones: the mesh would crack.
+  LEAST_SPLIT = Math.SQRT2 / (2 * MORPH[0] - 1);
 
 export const AXES = Array.from({length: FACE_COUNT}, (_, f) => {
   const o = cube(new Vector3(), f, 0, 0);
@@ -48,7 +50,8 @@ export function selector() {
     if (camera) frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const horizon = Math.sqrt(Math.max(0, eye.lengthSq() - floor * floor)) + roof;
     // Kilometres per kilometre of tile width: closer than this times its width, a tile splits.
-    const split = (pixels * detail) / (SAMPLES * SAMPLE_PX);
+    const wish = (pixels * detail) / (SAMPLES * SAMPLE_PX),
+      split = camera ? Math.max(LEAST_SPLIT, wish) : wish;
     function visit(tile) {
       ball.center.copy(tile.centre).sub(eye);
       ball.radius = tile.reach + MOON.highest;
@@ -70,13 +73,21 @@ export function selector() {
   return {select, faces};
 }
 
+// Coordinates of a direction on the plane of a face, beyond -1 to 1 outside it. False if it points away from the face.
+export function onFace(f, {x, y, z}, out) {
+  const d = f < 2 ? x : f < 4 ? y : z;
+  if (f & 1 ? d >= 0 : d <= 0) return false;
+  out[0] = f < 2 ? y / d : f < 4 || f === 5 ? -x / d : x / d;
+  out[1] = f < 4 ? (f & 1 ? -z : z) / d : y / d;
+  return true;
+}
 // Face and face coordinates (-1 to 1) of a direction.
 export function locate(n) {
-  const {x, y, z} = n,
-    ax = Math.abs(x),
-    ay = Math.abs(y),
-    az = Math.abs(z);
-  if (ax >= ay && ax >= az) return x > 0 ? [0, y / x, z / x] : [1, y / x, -z / x];
-  if (ay >= az) return y > 0 ? [2, -x / y, z / y] : [3, -x / y, -z / y];
-  return z > 0 ? [4, x / z, y / z] : [5, -x / z, y / z];
+  const ax = Math.abs(n.x),
+    ay = Math.abs(n.y),
+    az = Math.abs(n.z),
+    f = ax >= ay && ax >= az ? (n.x > 0 ? 0 : 1) : ay >= az ? (n.y > 0 ? 2 : 3) : n.z > 0 ? 4 : 5,
+    uv = [0, 0];
+  onFace(f, n, uv);
+  return [f, ...uv];
 }

@@ -76,19 +76,33 @@ export function slopes(tile, z, x, y, radius) {
       out[q + 1] = ((tile[at + SIZE] - tile[at - SIZE]) * unit - s * along) / across;
     }
   }
+  // Smaller copies run from edge to edge, and an edge averages only along itself: neighbours then agree there too.
   const mips = [out];
-  for (let m = 1, from = W; m < SLOPE_MIPS; m++) {
-    const w = from >> 1,
-      a = mips[m - 1],
-      b = new Float32Array(w * w * 2);
+  for (let m = 1; m < SLOPE_MIPS; m++) {
+    const w = W >> m,
+      spans = Array.from({length: w}, (_, i) => {
+        const c = (i * N) / (w - 1),
+          r = Math.min(2 ** (m - 1), c, N - c),
+          first = Math.round(c - r);
+        return {first, count: Math.round(c + r) - first + 1};
+      });
+    const rows = new Float32Array(w * W * 2),
+      small = new Float32Array(w * w * 2);
+    for (let j = 0; j < W; j++)
+      for (let i = 0; i < w; i++)
+        for (let c = 0; c < 2; c++) {
+          let sum = 0;
+          for (let k = 0; k < spans[i].count; k++) sum += out[2 * (j * W + spans[i].first + k) + c];
+          rows[2 * (j * w + i) + c] = sum / spans[i].count;
+        }
     for (let j = 0; j < w; j++)
       for (let i = 0; i < w; i++)
         for (let c = 0; c < 2; c++) {
-          const p = 2 * (2 * j * from + 2 * i) + c;
-          b[2 * (j * w + i) + c] = (a[p] + a[p + 2] + a[p + 2 * from] + a[p + 2 * from + 2]) / 4;
+          let sum = 0;
+          for (let k = 0; k < spans[j].count; k++) sum += rows[2 * ((spans[j].first + k) * w + i) + c];
+          small[2 * (j * w + i) + c] = sum / spans[j].count;
         }
-    mips.push(b);
-    from = w;
+    mips.push(small);
   }
   return mips;
 }

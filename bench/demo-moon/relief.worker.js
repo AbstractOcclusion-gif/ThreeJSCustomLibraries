@@ -1,10 +1,12 @@
 import {cube} from '../demo-earth/terrain/projection.js';
 import {MOON} from './body.js';
 import {BORDER, N, SIZE, decodeGroup, horizon, slopes, trim} from './relief-math.js';
+import {createJoin} from './joins.js';
 import {keyOf, locate} from './tiles.js';
 
-const KEPT = 260; // decoded tiles held for predictions and for shadows cast from outside a tile
-const tiles = new Map();
+const KEPT = 340; // decoded tiles held for predictions and for shadows cast from outside a tile
+const tiles = new Map(),
+  join = createJoin((key) => tiles.get(key));
 let sun = {x: 1, y: 0, z: 0};
 let pen;
 
@@ -55,6 +57,7 @@ function groundAt(level) {
         lx = i;
         ly = j;
       }
+      if (join.nearEdge((s - i) * N, (t - j) * N)) return join.height(q, f, want, i, j) / 2000;
       const a = (s - i) * N + BORDER,
         b = (t - j) * N + BORDER,
         ia = Math.floor(a),
@@ -68,7 +71,8 @@ function groundAt(level) {
   };
 }
 const shade = (tile, [f, z, x, y]) => horizon(groundAt(z), tile, f, z, x, y, sun, MOON.radius, cube, MOON.highest);
-function finish(tile, at, stamp) {
+function finish(at, stamp) {
+  const tile = join.tile(...at);
   const mips = slopes(tile, at[1], at[2], at[3], MOON.radius),
     heights = trim(tile),
     light = shade(tile, at);
@@ -88,14 +92,14 @@ const jobs = {
     decodeGroup(parent, await greys(bytes), 4, z + 1).forEach((tile, k) => keep(keyOf(f, z + 1, 2 * x + (k & 1), 2 * y + (k >> 1)), tile));
   },
   tile({at, stamp}) {
-    const tile = tiles.get(keyOf(...at));
-    if (!tile) return {missing: keyOf(...at)};
-    keep(keyOf(...at), tile);
-    return finish(tile, at, stamp);
+    const missing = join.missing(...at);
+    if (missing) return {missing};
+    keep(keyOf(...at), tiles.get(keyOf(...at)));
+    return finish(at, stamp);
   },
   light({at, stamp}) {
-    const tile = tiles.get(keyOf(...at));
-    return tile ? {light: shade(tile, at), stamp} : {missing: keyOf(...at)};
+    const missing = join.missing(...at);
+    return missing ? {missing} : {light: shade(join.tile(...at), at), stamp};
   },
   sun(value) {
     sun = value.sun;

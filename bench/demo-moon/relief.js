@@ -1,3 +1,5 @@
+import {createFades} from './fades.js';
+import {around} from './joins.js';
 import {DATA_LEVEL, keyOf, locate} from './tiles.js';
 import {HORIZON, N, SHADE, SLOPE_MIPS} from './relief-math.js';
 import {DataArrayTexture, IntType, RedIntegerFormat} from 'three';
@@ -5,7 +7,6 @@ import {DataArrayTexture, IntType, RedIntegerFormat} from 'three';
 export const LAYERS = 150; // tiles kept on the GPU
 const JOBS = 3, // tiles being prepared at once
   READY = 6, // prepared tiles that may wait for the GPU
-  FADE_MS = 420,
   SUN_DRIFT = 0.02, // radians the sun may turn before shadows are traced again
   W = N + 1;
 export const TILE_BYTES = W * W * 2 + SHADE * SHADE + W * W * 4 * 1.33;
@@ -19,6 +20,7 @@ export function createRelief(renderer, pack, makeWorker) {
     pending = new Map(),
     parsed = new Set(),
     grouped = new Map(),
+    fades = createFades(),
     ready = [];
   const textures = {heights: new DataArrayTexture(), slopeMap: new DataArrayTexture(), horizonMap: new DataArrayTexture()};
   textures.heights.format = RedIntegerFormat;
@@ -126,7 +128,8 @@ export function createRelief(renderer, pack, makeWorker) {
     try {
       // The worker may have dropped a tile between two steps. Decode it again.
       for (let tries = 0; tries < 4; tries++) {
-        await prepare(...at);
+        // Its neighbours as well: they share its edges.
+        await Promise.all(around(...at).map((next) => prepare(...next)));
         const data = await ask('tile', {at, stamp: sunStamp});
         if (!data.missing) {
           // Still pending until it reaches the GPU, so it is not asked for twice.
@@ -155,7 +158,7 @@ export function createRelief(renderer, pack, makeWorker) {
       // Not decoded any more: leave the tile dark-correct by decoding its group again.
       if (result.missing) {
         forget(result.missing);
-        await prepare(...entry.at);
+        await Promise.all(around(...entry.at).map((next) => prepare(...next)));
       } else if (resident.get(entry.key) === entry) {
         putLight(entry.layer, result.light);
         entry.light = result.light;
@@ -201,7 +204,6 @@ export function createRelief(renderer, pack, makeWorker) {
       const layer = room();
       if (layer < 0) return false;
       entry.layer = layer;
-      entry.birth = now;
       upload(entry);
       entry.heights = entry.data.heights;
       entry.light = entry.data.light;
@@ -215,8 +217,9 @@ export function createRelief(renderer, pack, makeWorker) {
       sunStamp++;
       worker.postMessage({id: 0, job: 'sun', sun: {x: sun.x, y: sun.y, z: sun.z}});
     },
-    // For every drawn tile: the data it shows and the data of the tile it eases into.
-    assign(drawn, now, out) {
+    // For every drawn tile: the data it shows, the coarser data it comes from, and the share of the first at the corners.
+    // Another view of the ground, such as the reflections, brings its own fades.
+    assign(drawn, now, out, shown = fades) {
       frame++;
       const wanted = new Map();
       const want = (f, z, x, y, distance) => {
@@ -227,22 +230,25 @@ export function createRelief(renderer, pack, makeWorker) {
           else if (!pending.has(key) && !(wanted.get(key)?.distance <= distance)) wanted.set(key, {at: [f, z, x, y], distance});
         }
       };
+      const addresses = drawn.map((t) => {
+        const deep = Math.max(0, t.z - DATA_LEVEL);
+        return [t.f, t.z - deep, t.x >> deep, t.y >> deep];
+      });
+      shown.update(addresses, now, (key) => resident.has(key));
       drawn.forEach((t, i) => {
-        const deep = Math.max(0, t.z - DATA_LEVEL),
-          z = t.z - deep,
-          x = t.x >> deep,
-          y = t.y >> deep;
+        const [, z, x, y] = addresses[i];
         want(t.f, z, x, y, t.distance - t.reach);
-        const own = find(t.f, z, x, y),
-          up = Math.max(0, z - 1);
-        const parent = deep || !z ? own : find(t.f, up, x >> 1, y >> 1);
+        const {z: level, shares} = shown.level(addresses[i]),
+          up = Math.max(0, level - 1),
+          parent = find(t.f, up, x >> (z - up), y >> (z - up)),
+          own = find(t.f, level, x >> (z - level), y >> (z - level));
         own.used = parent.used = frame;
         const place = (entry) => {
           const s = 2 ** (entry.at[1] - t.z);
           return [entry.layer, t.x * s - entry.at[2], t.y * s - entry.at[3], s];
         };
-        const fade = own === parent ? 1 : Math.min(1, (now - own.birth) / FADE_MS);
-        out(t, i, place(own), place(parent), fade, own);
+        // While the mesh eases into the tile above, so does its data.
+        out(t, i, place(own), place(parent), shares, level === t.z, own);
       });
       const queue = [...wanted.values()].sort((a, b) => a.at[1] - b.at[1] || a.distance - b.distance);
       stats.queue = queue.length + pending.size;

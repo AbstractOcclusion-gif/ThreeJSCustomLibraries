@@ -7,6 +7,7 @@ import {LOOKS} from '../demo-flyby/looks.js';
 import {MOON, moonSky} from './body.js';
 import {LAMPS} from './craft-light.js';
 import {createRelief, LAYERS, TILE_BYTES} from './relief.js';
+import {createFades} from './fades.js';
 import {createSky} from './sky.js';
 import {createUfo} from './ufo.js';
 import {ALBEDO_FACE, createSurface, TINT_FACE, TRIANGLES} from './surface.js';
@@ -71,7 +72,8 @@ export async function createView(renderer, pack, makeWorker, ms) {
     probe = createReflectionProbe({renderer, scene, position: new Vector3(), resolution: PROBE.resolution, near: PROBE.near, far: PROBE.far}),
     probed = new Vector3(),
     stand = new Vector3(),
-    probedSun = new Vector3();
+    probedSun = new Vector3(),
+    probeFades = createFades();
   let stale = true,
     wait = 0;
   scene.add(surface.mesh, backdrop.mesh);
@@ -107,7 +109,7 @@ export async function createView(renderer, pack, makeWorker, ms) {
     probedSun.copy(sky.sun);
     const level = (surface.uniforms.groundLevel.value = stand.length() - MOON.radius - height),
       around = tiles.select(null, stand, PROBE.resolution / 2, 1, level);
-    surface.update(around, stand, performance.now());
+    surface.update(around, stand, performance.now(), probeFades);
     surface.show(around);
     ufo.mark(surface.uniforms, stand);
     backdrop.set(sky, e, PROBE.sunless, SOFTBOX, stand);
