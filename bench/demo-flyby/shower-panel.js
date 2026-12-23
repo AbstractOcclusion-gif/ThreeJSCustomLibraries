@@ -1,3 +1,5 @@
+import {Vector4} from 'three';
+import {harbourLightning} from './harbour-lightning.js';
 import {track, createShower} from './shower.js';
 import {sites} from './buildings.js';
 import {attachShower} from './shower-shader.js';
@@ -5,7 +7,13 @@ import {createPrecipitation} from '../../src/weather/three/precipitation.js';
 
 const $ = (id) => document.getElementById(id);
 export function createHarbourWeather(foreground) {
-  const field = createShower(sites.find((s) => s.code === '01'));
+  const anchor = sites.find((s) => s.code === '01');
+  const field = createShower(anchor);
+  const strike = {value: new Vector4(0, 0, 0, 0)};
+  const effects = {value: new Vector4()};
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let enhanced = true,
+    bolts;
   const local = {rain: 0, gust: 0, shade: 0};
   let precipitation;
   const slider = $('passTime');
@@ -15,19 +23,21 @@ export function createHarbourWeather(foreground) {
     dirty = true,
     clock,
     invalidate;
-  function show(on) {
+  function show(on, full = true) {
+    enhanced = full;
+    bolts?.reset();
     enabled = on;
     dirty = true;
     $('showerCheck').checked = on;
-    $('before').setAttribute('aria-pressed', String(!on));
-    $('after').setAttribute('aria-pressed', String(on));
+    $('before').setAttribute('aria-pressed', String(on && !enhanced));
+    $('after').setAttribute('aria-pressed', String(on && enhanced));
     field.advance(0, on);
     invalidate();
   }
   function bind(reset) {
     invalidate = reset;
     $('showerCheck').onchange = () => show($('showerCheck').checked);
-    $('before').onclick = () => show(false);
+    $('before').onclick = () => show(true, false);
     $('after').onclick = () => show(true);
     slider.onpointerdown = (e) => {
       sliding = true;
@@ -41,23 +51,26 @@ export function createHarbourWeather(foreground) {
         };
     slider.oninput = () => {
       field.place(+slider.value);
-      show(true);
+      show(true, enhanced);
     };
   }
   function refresh() {
     if (!sliding) slider.value = field.time;
     const pass = field.time - track.duration / 2;
-    const stage = !enabled
-      ? 'C05 · Base sky'
-      : local.rain > 0.7
-        ? 'Downpour'
-        : local.rain > 0.01
-          ? 'Shower'
-          : local.gust > 1
-            ? 'Gust front'
-            : pass < 0
-              ? 'Approaching'
-              : 'Clearing';
+    const stage =
+      strike.value.w > 0.08
+        ? 'Lightning'
+        : !enabled
+          ? 'C05 · Base sky'
+          : local.rain > 0.7
+            ? 'Downpour'
+            : local.rain > 0.01
+              ? 'Shower'
+              : local.gust > 1
+                ? 'Gust front'
+                : pass < 0
+                  ? 'Approaching'
+                  : 'Clearing';
     $('passStage').textContent = stage;
     $('passLocal').textContent = Math.round(local.rain * 100) + '% rain · ' + Math.round(local.wind) + ' m/s';
   }
@@ -65,7 +78,21 @@ export function createHarbourWeather(foreground) {
     bind,
     field,
     local,
+    connect(scene, scenery) {
+      bolts = harbourLightning(scene, anchor, scenery, strike);
+    },
+    lightning(dt, camera, audio) {
+      bolts.update(
+        field.time,
+        enabled && enhanced && $('strikes').checked && !reduced.matches && !sliding,
+        dt,
+        camera,
+        audio,
+      );
+      return strike.value.w;
+    },
     attachSky(volume) {
+      Object.assign(volume.uniforms, {stormHit: strike, stormFX: effects});
       clock = attachShower(volume, field.cell);
     },
     attachDrops(drops) {
@@ -78,10 +105,12 @@ export function createHarbourWeather(foreground) {
       precipitation.update(dt, local, day, position);
     },
     dispose() {
+      bolts.dispose();
       precipitation.dispose();
     },
     toggle() {
-      show(!enabled);
+      if ($('comparison').hidden) show(!enabled);
+      else show(true, !enhanced);
     },
     start() {
       field.place(track.start);
@@ -94,6 +123,7 @@ export function createHarbourWeather(foreground) {
       field.advance(sliding ? 0 : dt, enabled);
       clock.value = field.time;
       field.sample(p, local);
+      effects.value.set(enabled && enhanced ? 1 : 0, 0, 0, 0);
       // Never write the local sample into the preset. The base weather adapter
       // remembers wet air for 90 s, even after pausing or switching to Before.
       local.showerRain = local.rain * (1 - weather.snow);

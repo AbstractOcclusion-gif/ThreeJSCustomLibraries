@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Living Weather W01</title>
+    <title>Flyby 17 · Living Weather W05</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -162,8 +162,11 @@
           ><button data-w="snowy">Snow</button>
         </div>
         <button id="showerStart">Harbour shower · Rooftop 01</button>
-        <label>Living Weather · W01<input type="checkbox" id="showerCheck" /></label>
-        <p>A moving shower crosses the harbour every 64 seconds. Open the map to track it.</p>
+        <label>Harbour weather · W05<input type="checkbox" id="showerCheck" /></label>
+        <p>
+          A moving shower crosses the harbour every 64 seconds. Pause and tap the slider centre to inspect the
+          lightning. Open the map to track the shower.
+        </p>
         <label>Lightning flashes<input type="checkbox" id="strikes" checked /></label>
         <p>Presets restore automatic cover and seas. Storm can produce lightning flashes.</p>
       </div>
@@ -307,7 +310,7 @@
         by the
         <a href="https://collioure.fr/wp-content/uploads/2025/04/Nuancier_menuiseries_RAL.pdf"
           >Collioure heritage palette</a
-        >. Press B to toggle the harbour shower.
+        >. Press B on the rooftop to compare W01 and W05.
       </p>
       <p id="fleetCredit">
         <a
@@ -346,8 +349,8 @@
       </p>
     </section>
     <div class="hud" id="comparison" role="group" aria-label="Living Weather" hidden>
-      <button id="before" aria-pressed="false">Before <small>C05</small></button>
-      <button id="after" aria-pressed="true">After <small>W01</small></button>
+      <button id="before" aria-pressed="false">Before <small>W01</small></button>
+      <button id="after" aria-pressed="true">After <small>W05</small></button>
       <div id="passPanel">
         <div><strong id="passStage">Approaching</strong><span id="passLocal"></span></div>
         <input aria-label="Shower time in seconds" id="passTime" type="range" min="0" step="0.1" />
