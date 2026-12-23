@@ -33,10 +33,10 @@ Known places: Apollo 11, 12, 14, 15 and 17 are within 90 m of their published he
 | Item | Target | State |
 |---|---|---|
 | Frame, 30 FPS | 33 ms | **Untested.** Only a software renderer here. Use Options → Speed test. |
-| Triangles | 500,000 | Confirmed from orbit: 444,000 at most (1040 × 650). At UFO height 390,000 over Mare Serenitatis, not measured again in mountains. |
+| Triangles | 500,000 | Confirmed from orbit: 444,000 at most (1040 × 650). At UFO height 451,000 at most in the views checked (Tycho, Taurus-Littrow, Mare Serenitatis). |
 | Tile textures | 96 MB | Confirmed: 79 MB for 150 tiles. Colour adds about 34 MB. |
 | Uploads | 1 tile per frame | Confirmed |
-| Standalone file | 40 MB | Confirmed: 31.8 MB |
+| Standalone file | 40 MB | Confirmed: 33.8 MB |
 
 ## Reuse
 
@@ -48,7 +48,18 @@ Known places: Apollo 11, 12, 14, 15 and 17 are within 90 m of their published he
 | `sky.js` | `skyAt` as is. `body.js` adds the IAU lunar orientation. |
 | `demo-flyby/performance.js`, `kit/touch-controls.js` | As is |
 | `survey/*` | Not used: Earth pack format |
-| `craters.js`, `footsteps.js`, `cascades.js`, `post.js` | Not used yet. They belong to landing and walking. |
+| `craters.js`, `footsteps.js`, `cascades.js` | Not used yet. They belong to landing and walking. |
+
+## Light and surface
+
+The relief is unchanged. All of this comes from existing tools:
+
+- **Post effects:** the frame is drawn in linear HDR and goes through Flyby's `post.js` (bloom, sun rays, film curve). `Options → Look` lists its looks, plus one for the Moon.
+- **Ground:** `gravelly_sand` and `rocky_terrain_02` from `assets/terrain`, repeated at 3, 13, 26 and 212 m. Invented detail: `Real data only` removes it. Each repeat fades out before it shows as a pattern.
+- **Reflections:** `reflection-probe.js` takes the real ground and sky around the UFO, at most once a second. The soft light in that picture is invented, because a black sky leaves metal black.
+- **Lamps:** a beam and two headlights in the library's light rig. The ground shader, the hull, the whale and the lit dust (`volumetric.js`) read the same rig. The lit dust is left out on the lowest quality steps.
+- **Shadows:** filled with far more light than the Moon has, so that they can be read. `Light in shadows` changes it.
+- **Earth and Sun:** true directions, 2.6 times true size as stand-ins. The switch in Options brings back the true size.
 
 ## Rejected
 

@@ -20,7 +20,7 @@ function fail(error) {
   console.error(error);
 }
 async function start() {
-  const renderer = new WebGLRenderer({antialias: true, stencil: false, powerPreference: 'high-performance'});
+  const renderer = new WebGLRenderer({antialias: false, stencil: false, powerPreference: 'high-performance'});
   renderer.debug.onShaderError = (gl, p, v, f) => {
     fail(Error([gl.getProgramInfoLog(p), gl.getShaderInfoLog(v), gl.getShaderInfoLog(f)].join('\n')));
   };
@@ -140,7 +140,7 @@ async function start() {
         ufo.enter(stop);
       }
     }
-    const stats = view.draw(flight, now, dt);
+    const stats = view.draw(flight, now, dt, budget.tier.share);
     if (test.active) test.record(stats);
     if (now - read > READOUT_MS) {
       read = now;

@@ -9,6 +9,7 @@ const R = MOON.radius * 1000,
   UNITS = 0.01 * SCALE, // the model is in centimetres
   NEAR = 420, // m: how close the UFO has to be for the whale to matter
   TOUCH = 60,
+  SKIN = 0.46,
   SHADOW_SPREAD = 1.14; // closes the gaps between the balls that stand in for its shadow
 // Which part carries each bone of the model. Its fins hang from the chest and follow it.
 const BONES = {joint1: 'head', joint2: 'chest', joint6: 'chest', joint7: 'chest', joint9: 'chest', joint10: 'chest', joint8: 'waist', joint3: 'tail', joint14: 'stem', joint4: 'fluke', joint5: 'fluke'};
@@ -33,7 +34,12 @@ export async function createWhale(scene, relief, dust) {
   });
   const links = [];
   model.traverse((node) => {
-    if (node.isMesh) node.frustumCulled = false;
+    if (node.isMesh) {
+      node.frustumCulled = false;
+      node.castShadow = node.receiveShadow = true;
+      // Dried out, not wet.
+      Object.assign(node.material, {metalness: 0, roughness: SKIN});
+    }
     if (!node.isBone) return;
     const part = BONES[node.name.split('_')[0]];
     if (!part) return;

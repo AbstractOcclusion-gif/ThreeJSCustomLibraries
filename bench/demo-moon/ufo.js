@@ -1,34 +1,25 @@
-import {
-  BackSide, Color, DirectionalLight, Group, HemisphereLight, LatheGeometry, MathUtils, Matrix4, Mesh, MeshStandardMaterial,
-  PerspectiveCamera, PointLight, Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3,
-} from 'three';
+import {MathUtils, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {createEnvironment} from '../../src/core/environment.js';
-import {createReflectionProbe} from '../../src/lighting/reflection-probe.js';
 import {nav} from '../demo-earth/navigation.js';
 import {makeHoverPilot, prepareVehicle, sources} from '../demo-flyby/fleet.js';
 import {MOON} from './body.js';
+import {createCraftLight} from './craft-light.js';
 import {createLunarDust} from './dust.js';
 import {HIGHEST} from './flight.js';
+import {finishHull, standInHull} from './hull.js';
 import {createWhale} from './whale.js';
 
+const TRIM_GLOW = 3.2;
 const {clamp, damp, smoothstep} = MathUtils;
 const R = MOON.radius * 1000; // metres
 const GAP = 1.88, // the craft's centre above the ground when it rests, as in Flyby's landing.js
   DISC = 5.7; // its radius, m
 // The craft goes faster the higher it is, from a careful hover to crossing the Moon in a minute.
-const PACE = {least: 26, perMetre: 3.6, cruise: 185, cruiseHeight: 250, climbFrom: 30, climbShare: 0.5, climbLeast: 4.4, careful: 40};
+const PACE = {least: 48, perMetre: 9, cruise: 480, cruiseHeight: 250, climbFrom: 30, climbShare: 0.5, climbLeast: 4.4, careful: 40};
 const FOLLOW = [200, 1200]; // m: below the first the craft follows the ground, above the second it keeps its altitude
 const CHASE = {distance: 21, near: 13, far: 120, pitch: 0.24, least: -0.05, most: 1.35, aim: 0.13, recentre: 1.1, follow: 5, clear: 1.4};
 const ARRIVAL = {height: 60, gain: 0.03}; // m: where the craft comes to a stop on its own after boarding
 
-// A plain saucer of the same size, shown when the private model is not on hand.
-function standIn() {
-  const scene = new Group();
-  const outline = [[0, -0.2], [0.34, -0.2], [0.42, -0.16], [0.95, -0.115], [1, -0.088], [0.97, -0.062], [0.5, 0.045], [0.36, 0.1], [0.31, 0.19], [0.2, 0.245], [0, 0.26]];
-  scene.add(new Mesh(new LatheGeometry(outline.map(([x, y]) => new Vector2(x, y)), 64), new MeshStandardMaterial({color: 0xcfd3d6})));
-  return {scene};
-}
 async function loadCraft() {
   if (sources.ufo)
     try {
@@ -39,48 +30,20 @@ async function loadCraft() {
     } catch (error) {
       console.warn('UFO model: ' + error.message);
     }
-  return {craft: prepareVehicle('ufo', standIn()), original: false};
+  return {craft: prepareVehicle('ufo', standInHull()), original: false};
 }
-// What the hull mirrors: black sky, sunlit ground below.
-function mirror(renderer, model) {
-  const scene = new Scene(),
-    shell = new Mesh(
-      new SphereGeometry(8, 24, 16),
-      new ShaderMaterial({
-        side: BackSide,
-        vertexShader: 'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader:
-          'varying vec3 v;void main(){float y=normalize(v).y;float ground=smoothstep(.02,-.03,y);gl_FragColor=vec4(vec3(.46,.44,.41)*ground*(1.-.45*smoothstep(-.5,-1.,y))+vec3(.012)*(1.-ground),1.);}',
-      }),
-    );
-  scene.add(shell);
-  const probe = createReflectionProbe({renderer, scene, position: new Vector3(), resolution: 64}),
-    texture = probe.capture(),
-    metals = [];
-  model.traverse((m) => {
-    if (!m.isMesh || !m.material.isMeshStandardMaterial) return;
-    Object.assign(m.material, {envMap: texture, metalness: 0.6, roughness: 0.3, needsUpdate: true});
-    metals.push(m.material);
-  });
-  shell.geometry.dispose();
-  shell.material.dispose();
-  return {metals, dispose: () => probe.dispose()};
-}
-
-export async function createUfo(renderer, flight, relief) {
+export async function createUfo(renderer, flight, relief, rig) {
   const {craft, original} = await loadCraft();
   // The craft's own space: metres, y up, -z ahead at heading 0, its centre at the origin.
   const scene = new Scene(),
     camera = new PerspectiveCamera(),
-    sunLight = new DirectionalLight(0xfffaf0, 3),
-    bounce = new HemisphereLight(0x000000, 0xb5aea2, 1),
-    environment = createEnvironment(),
-    dust = await createLunarDust(scene, environment);
-  const glow = new PointLight(0x35c8ff, 60, 34);
-  glow.position.y = -2.2;
-  scene.add(craft.model, sunLight, sunLight.target, bounce, glow);
+    light = createCraftLight(renderer, scene, rig),
+    dust = await createLunarDust(scene, light.environment);
+  finishHull(craft.model);
+  // The lamps outshine sunlit ground, so the post pass gives them their glow.
+  craft.model.traverse((m) => m.userData.trim && m.material.color.multiplyScalar(TRIM_GLOW));
+  scene.add(craft.model);
   const whale = await createWhale(scene, relief, dust);
-  const hull = mirror(renderer, craft.model);
   const base = nav(), // carried along without turning: the pilot holds the heading
     pilot = makeHoverPilot(),
     still = {vel: new Vector3(), mean: new Vector3()},
@@ -222,7 +185,8 @@ export async function createUfo(renderer, flight, relief) {
         return;
       }
       u.craft.value.copy(base.up).multiplyScalar(MOON.radius + base.km).sub(eye);
-      u.craftGlow.value = 0.5 + 0.5 * sim.rpm;
+      // From Moon axes to the craft's, where its lamps are.
+      u.craftFrame.value.setFromMatrix4(frame.makeBasis(base.east, base.up, back.copy(base.north).negate())).transpose();
       u.dustPower.value = dust.power;
       u.dustTime.value = dust.time;
       u.blobsOn.value = +whale.near;
@@ -232,15 +196,16 @@ export async function createUfo(renderer, flight, relief) {
           u.blobs.value[i].set(offsetKm.x, offsetKm.y, offsetKm.z, radius);
         });
     },
-    // Drawn over the finished ground with its own depth: nothing on the Moon stands between craft and camera.
-    draw(level, aspect, frameView) {
-      const shine = lit * level;
-      sunLight.position.copy(localSun).multiplyScalar(50);
-      sunLight.intensity = 4.6 * shine;
-      bounce.intensity = 0.9 * shine + 0.03;
-      environment.sun.direction.copy(localSun);
-      environment.light.copy(DUST_LIGHT).multiplyScalar(0.02 + shine);
-      for (const m of hull.metals) m.envMapIntensity = 0.06 + 1.15 * shine;
+    // Where the probe of the surroundings stands, and when it has gone too far to be trusted.
+    position: (out) => out.copy(base.up).multiplyScalar(MOON.radius + base.km),
+    surround(texture) {
+      light.surround(texture, frame.makeBasis(base.east, base.up, back.copy(base.north).negate()));
+    },
+    // level: exposure of the ground, so that both are lit by one sun.
+    light(level) {
+      light.update({direction: localSun, lit, level, floor: lastGround - base.km * 1000, height, dust: dust.power, thrust: sim.rpm, attitude: sim.q});
+    },
+    draw(aspect, frameView) {
       camera.fov = (Math.atan(frameView.half) * 360) / Math.PI;
       camera.aspect = aspect;
       camera.near = 1;
@@ -251,14 +216,14 @@ export async function createUfo(renderer, flight, relief) {
       camera.up.copy(frameView.top).transformDirection(frame);
       camera.lookAt(back.copy(frameView.forward).transformDirection(frame).add(offset));
       camera.updateProjectionMatrix();
-      renderer.autoClear = false;
-      renderer.clearDepth();
+      camera.updateMatrixWorld();
+      light.shadow(camera);
       renderer.render(scene, camera);
-      renderer.autoClear = true;
     },
+    addAir: (picture) => light.addAir(camera, dust.group, picture),
     dispose() {
       dust.dispose();
-      hull.dispose();
+      light.dispose();
       craft.model.traverse((m) => {
         m.geometry?.dispose();
         m.material?.dispose();
@@ -266,4 +231,3 @@ export async function createUfo(renderer, flight, relief) {
     },
   };
 }
-const DUST_LIGHT = new Color(0.94, 0.9, 0.84);

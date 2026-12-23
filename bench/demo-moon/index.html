@@ -28,10 +28,13 @@
   </div>
   <label>Morning light when I arrive<input id="arrive" type="checkbox" checked></label>
   <label class="wide">Exposure<input id="exposure" type="range" min="0.3" max="3" step="0.05" value="1"></label>
+  <label class="wide">Light in shadows<input id="shadowLight" type="range" min="0" max="3" step="0.05" value="1"></label>
 </aside>
 <aside id="options" hidden>
   <label>Real data only<input id="realOnly" type="checkbox"></label>
-  <p>Relief and colour are measured, down to about 500 m. The small craters closer than that are invented. This switch removes them.</p>
+  <p>Relief and colour are measured, down to about 500 m. The small craters, soil and stones closer than that are invented. This switch removes them.</p>
+  <label>Look<select id="look"></select></label>
+  <label>Big Earth and Sun, stand-ins<input id="bigSky" type="checkbox" checked></label>
   <label>Surface model<select id="model"></select></label>
   <label>Mountain shadows<input id="shadows" type="checkbox" checked></label>
   <label>Colour map<input id="colour" type="checkbox" checked></label>
@@ -42,7 +45,7 @@
   <p id="result" hidden></p>
   <p>Whale: <a href="https://sketchfab.com/3d-models/killer-whale-63b680d7e58f463a9868ed7bf163094a" target="_blank" rel="noopener">Killer Whale</a> by Abner Wu · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Ragdoll added.</p>
   <p id="ufoCredit" hidden>UFO: <a href="https://sketchfab.com/3d-models/bob-lazar-ufo-75f488cec00e4dc88b7d6bc5867cdaef" target="_blank" rel="noopener">Bob Lazar UFO</a> by Batuhan13 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Finish and running lights adapted.</p>
-  <p class="credits">Relief: NASA/GSFC/Arizona State University, LROC WAC GLD100, tiles by Jaanga. Colour: NASA/GSFC/Arizona State University. Earth: NASA.</p>
+  <p class="credits">Relief: NASA/GSFC/Arizona State University, LROC WAC GLD100, tiles by Jaanga. Colour: NASA/GSFC/Arizona State University. Earth: NASA. Ground detail: <a href="https://polyhaven.com/a/gravelly_sand" target="_blank" rel="noopener">Gravelly Sand</a> and <a href="https://polyhaven.com/a/rocky_terrain_02" target="_blank" rel="noopener">Rocky Terrain 02</a>, Poly Haven, CC0.</p>
 </aside>
 <footer><div><strong id="where"></strong><small id="coords"></small></div><div class="height"><span id="height"></span><small id="mode">above ground</small></div></footer>
 <div id="loading"><b>MOON</b><span id="progress">Reading relief…</span></div>

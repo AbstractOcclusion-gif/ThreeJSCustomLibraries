@@ -29,6 +29,8 @@ cover = np.asarray(Image.open(clouds).convert('RGB').resize((EARTH_WIDTH, EARTH_
 picture = io.BytesIO()
 Image.fromarray((day * (1 - cover * CLOUD_WHITE) + 255 * cover * CLOUD_WHITE).astype(np.uint8)).save(picture, 'WEBP', quality=84, method=6)
 directory['earth'] = add(picture.getvalue())
+for name in ['soil', 'rubble']:
+    directory[name] = add(read(name + '.avif'))
 groups = {}
 for f in range(6):
     groups.update(np.load(f'{folder}/face{f}.npz'))

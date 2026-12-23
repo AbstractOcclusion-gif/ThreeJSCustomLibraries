@@ -33,6 +33,7 @@ export async function createLunarDust(scene, environment) {
     power = 0,
     time = 0;
   return {
+    group,
     get power() {
       return power;
     },

@@ -37,7 +37,7 @@ const start = 8 + pack.readUInt32LE(4),
   directory = JSON.parse(pack.subarray(8, start));
 // Every piece gets its own tag, so the page only decodes what the view needs.
 const tag = (name, bytes) => `<script type="application/octet-stream" data-moon="${name}">${bytes.toString('base64')}</script>`;
-const ranges = [...directory.roots, ...directory.albedo, ...directory.tint, directory.earth, ...Object.values(directory.groups)];
+const ranges = [...directory.roots, ...directory.albedo, ...directory.tint, directory.earth, directory.soil, directory.rubble, ...Object.values(directory.groups)];
 const data = tag('head', pack.subarray(0, start)) + ranges.map(([at, size]) => tag(at, pack.subarray(start + at, start + at + size))).join('');
 const credits = ['LICENSE', 'node_modules/three/LICENSE', bench + '/maps/CREDITS.md'].map(read).join('\n').replaceAll('*/', '* /');
 const html = read(bench + '/index.html')

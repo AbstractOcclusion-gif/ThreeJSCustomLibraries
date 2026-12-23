@@ -1,4 +1,4 @@
-import {BufferAttribute, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, LessDepth, Mesh, ShaderMaterial, Vector3, Vector4} from 'three';
+import {BufferAttribute, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, LessDepth, Matrix3, Mesh, ShaderMaterial, Vector3, Vector4} from 'three';
 import {AXES, CELLS, DATA_LEVEL, MAX_DRAWN, MORPH} from './tiles.js';
 import {HORIZON, N, SHADE} from './relief-math.js';
 import {MOON} from './body.js';
@@ -93,18 +93,21 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(ground,1.);
 }`;
 
-const fragmentShader = `
+const fragmentShader = (lampsGLSL) => `
 precision highp sampler2DArray;
 precision highp samplerCube;
 uniform sampler2DArray slopeMap,horizonMap;
 uniform samplerCube albedoMap,tintMap;
+uniform sampler2D soilMap,rubbleMap;
 uniform vec3 axisU[6],axisV[6],sun,earth;
-uniform float exposure,earthLight,sunWidth,contrast;
+uniform float exposure,earthLight,sunWidth;
 uniform int model;
 uniform vec3 craft;
 uniform vec4 blobs[8];
 uniform float blobsOn;
-uniform float craftSize,craftGlow,dustPower,dustTime;
+uniform mat3 craftFrame;
+uniform float shadowLight;
+uniform float craftSize,dustPower,dustTime;
 uniform bool colourOn,shadowsOn,inventedOn,levelsOn;
 in vec3 ground,normalUp;
 in vec2 tileUV;
@@ -113,11 +116,23 @@ in float blend;
 flat in vec4 tile;
 flat in float dataLevel;
 out vec4 paint;
+${lampsGLSL}
 ${reflectanceGLSL}
 ${cratersGLSL}
+// One repeat of a ground texture is a whole share of a cube face, so it meets itself at every tile, whatever the level.
+// Returns the slope along both axes and the brightness against the average.
+vec3 groundAt(sampler2D map,vec2 at,vec2 dx,vec2 dy,float repeats){
+  float n=exp2(repeats-tile.z);
+  // Gone before its repeats show as a pattern.
+  float seen=1.-smoothstep(.015,.09,n*max(length(dx),length(dy)));
+  if(seen<=0.)return vec3(0.,0.,1.);
+  vec3 t=textureGrad(map,at*n,dx*n,dy*n).rgb;
+  return mix(vec3(0.,0.,1.),vec3(1.-2.*t.x,2.*t.y-1.,2.*t.z),seen);
+}
 vec2 slopeAt(vec3 at){return texture(slopeMap,vec3((at.xy*${N}.+.5)/${N + 1}.,at.z)).rg;}
 float horizonAt(vec3 at){return texture(horizonMap,vec3((at.xy*${SHADE - 1}.+.5)/${SHADE}.,at.z)).r;}
 // Streaks that run outwards from the craft: noise over the angle and the distance, moving along the distance.
+const float SHADE_LEFT=.12; // light left in the shadow of the craft or the whale
 float streaks(vec2 p,float r,float ways,float speed,uint seed){
   float a=(atan(p.y,p.x)*.15915494+.5)*ways,t=r*.11-dustTime*speed+4096.;
   float i=floor(a),j=floor(t);
@@ -142,10 +157,20 @@ void main(){
   }
   float far=length(ground);
   vec3 view=-ground/far;
+  float grain=1.;
   if(inventedOn){
     float pixelKm=max(length(dFdx(ground)),length(dFdy(ground)));
     mat2 metric=mat2(dot(stepU,along),dot(stepU,across),dot(stepV,along),dot(stepV,across))*${MOON.radius};
     slope+=inventedSlope(tile.xyz,tileUV,tile.w,metric,pixelKm);
+    // Lunar soil from the library's gravel and rock: 3 and 13 m of fine soil, 26 and 212 m of rubble that comes in patches.
+    if(pixelKm<.03){
+      vec2 dx=dFdx(tileUV),dy=dFdy(tileUV);
+      vec3 wide=groundAt(rubbleMap,tileUV,dx,dy,14.),stones=groundAt(rubbleMap,tileUV.yx,dx.yx,dy.yx,17.);
+      vec3 soil=groundAt(soilMap,tileUV,dx,dy,18.),fine=groundAt(soilMap,tileUV.yx,dx.yx,dy.yx,20.);
+      float patches=smoothstep(.9,1.25,wide.z);
+      slope+=wide.xy*.12+stones.yx*mix(.08,.45,patches)+soil.xy*.28+fine.yx*.4;
+      grain=sqrt(wide.z*mix(1.,stones.z,mix(.35,1.,patches))*soil.z*fine.z);
+    }
   }
   vec3 n=normalize(up-along*slope.x-across*slope.y);
   float height=asin(clamp(dot(up,sun),-1.,1.));
@@ -159,11 +184,13 @@ void main(){
   // Chosen by hand: across the join of two cube faces the automatic level jumps and draws a hairline.
   float level=.5*log2(max(1e-12,length(dFdx(up))*length(dFdy(up))))+log2(${ALBEDO_FACE / 2}.);
   float stored=textureLod(albedoMap,up,level).r;
-  vec3 albedo=colourOn?stored*stored*.36*textureLod(tintMap,up,level-${Math.log2(ALBEDO_FACE / TINT_FACE)}.).rgb*2.:vec3(.12);
+  vec3 albedo=clamp(grain,.55,1.6)*(colourOn?stored*stored*.36*textureLod(tintMap,up,level-${Math.log2(ALBEDO_FACE / TINT_FACE)}.).rgb*2.:vec3(.12));
   float seen=max(dot(n,view),.02);
   float lit=reflectance(model,light,seen,phase);
   // No air. Shadows only receive light from nearby sunlit ground, and Earth's glow on the near side.
-  float bounce=.004*smoothstep(-.05,.3,sin(height));
+  // Brightened, so that they can be read. It comes from the slopes that face the sun, which keeps the relief visible.
+  vec3 facing=normalize(up*.8-(sun-up*dot(sun,up)));
+  float bounce=shadowLight*max(.15,smoothstep(-.1,.12,sin(height)))*(.45+.55*max(0.,dot(n,facing)));
   float glow=earthLight*max(0.,dot(n,earth));
   vec3 colour=albedo*(lit+bounce+glow*vec3(.8,.92,1.15))*exposure;
   if(blobsOn>0.&&length(blobs[3].xyz-ground)<.09){
@@ -174,11 +201,13 @@ void main(){
       float t=dot(c,sun),soft=.05+abs(t)*sunWidth;
       if(t>0.)open=min(open,smoothstep(blobs[i].w-soft,blobs[i].w+soft,length(c-sun*t)));
     }
-    colour*=mix(.03,1.,open);
+    colour*=mix(SHADE_LEFT,1.,open);
   }
   if(craftSize>0.){
     // Everything here in metres.
     vec3 toCraft=(craft-ground)*1000.;
+    // The craft's lamps are set for the picture, not for the sun's exposure.
+    vec3 lamps=lightLocal(craftFrame*n,craftFrame*-toCraft,.15)*.3183;
     float size=craftSize*1000.,high=dot(toCraft,up);
     vec2 p=-vec2(dot(toCraft,along),dot(toCraft,across));
     float r=length(p);
@@ -187,37 +216,41 @@ void main(){
       float ray=high/max(dot(sun,up),.01);
       float miss=length(toCraft-sun*ray),soft=.12+ray*sunWidth;
       float open=mix(1.,smoothstep(size-soft,size+soft,miss),step(0.,ray));
-      colour*=mix(.03,1.,open);
-      vec3 glow=vec3(.1,.75,1.)*craftGlow*.3*exp(-r*r/(size*size*1.7))/(1.+high*high*.02);
-      colour+=albedo*glow*exposure*3.;
+      colour*=mix(SHADE_LEFT,1.,open);
       if(dustPower>0.){
         float sheet=.62*streaks(p,r,72.,2.3,71u)+.38*streaks(p,r,190.,3.4,72u);
         float reach=16.+58.*dustPower;
-        float veil=dustPower*smoothstep(1.,size*.95,r)*exp(-r/reach)*smoothstep(.22,.8,sheet)*1.7;
+        float veil=dustPower*smoothstep(1.,size*.95,r)*exp(-r/reach)*smoothstep(220.,140.,r)*smoothstep(.22,.8,sheet)*2.1;
         // The sheet hides the ground under it. It is lit like level ground, and the craft shades it.
-        vec3 cloud=albedo*1.45*(reflectance(model,max(0.,dot(up,sun))*step(.001,light),max(dot(up,view),.25),phase)+bounce+glow)*mix(.22,1.,open)*exposure;
+        vec3 cloud=albedo*1.45*(reflectance(model,max(0.,dot(up,sun))*step(.001,light),max(dot(up,view),.25),phase)+bounce)*mix(.22,1.,open)*exposure+albedo*1.45*lamps;
         colour=mix(colour,cloud,min(.93,veil));
+        lamps*=1.-min(.93,veil);
       }
     }
+    colour+=albedo*lamps;
   }
-  // High-contrast lunar look: no air ever lifts the dark parts.
-  colour=pow(1.-exp(-colour),vec3(contrast));
   if(levelsOn){
     vec2 border=min(tileUV,1.-tileUV)/max(fwidth(tileUV),vec2(1e-6));
     float line=1.-smoothstep(.3,1.4,min(border.x,border.y));
     vec3 code=.5+.5*cos(6.2832*(dataLevel/${DATA_LEVEL + 1}.+vec3(0.,.33,.67)));
     colour=mix(colour*mix(vec3(1.),code,.45),code,line*.8);
   }
-  paint=vec4(pow(colour,vec3(1./2.2)),1.);
+  paint=vec4(colour,1.);
 }`;
 
-export function createSurface(relief, colours) {
+// lights: {glsl, uniforms} of the light rig that holds the craft's lamps, in the craft's axes and metres.
+export function createSurface(relief, colours, lights) {
   const uniforms = {
+    ...lights.uniforms,
+    craftFrame: {value: new Matrix3()},
+    shadowLight: {value: 0},
     heights: {value: relief.textures.heights},
     slopeMap: {value: relief.textures.slopeMap},
     horizonMap: {value: relief.textures.horizonMap},
     albedoMap: {value: colours.albedo},
     tintMap: {value: colours.tint},
+    soilMap: {value: colours.soil},
+    rubbleMap: {value: colours.rubble},
     axisU: {value: AXES.map((a) => a.u)},
     axisV: {value: AXES.map((a) => a.v)},
     sun: {value: new Vector3(1, 0, 0)},
@@ -225,7 +258,6 @@ export function createSurface(relief, colours) {
     exposure: {value: 1},
     earthLight: {value: 0},
     sunWidth: {value: 0.0047},
-    contrast: {value: 1.45},
     model: {value: 0},
     colourOn: {value: true},
     shadowsOn: {value: true},
@@ -236,12 +268,11 @@ export function createSurface(relief, colours) {
     craftSize: {value: 0},
     blobs: {value: Array.from({length: 8}, () => new Vector4())},
     blobsOn: {value: 0},
-    craftGlow: {value: 0},
     dustPower: {value: 0},
     dustTime: {value: 0},
   };
   const geometry = gridGeometry(),
-    material = new ShaderMaterial({uniforms, vertexShader, fragmentShader, glslVersion: GLSL3, depthFunc: LessDepth}),
+    material = new ShaderMaterial({uniforms, vertexShader, fragmentShader: fragmentShader(lights.glsl), glslVersion: GLSL3, depthFunc: LessDepth}),
     mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   const a = Object.fromEntries(Object.keys(PER_TILE).map((k) => [k, geometry.attributes[k]]));

@@ -44,7 +44,8 @@ export function selector() {
   // level: ground height below the camera, km. Distances are taken to a sphere at that height, here and in the shader.
   function select(camera, eye, pixels, detail = 1, level = 0) {
     drawn.length = 0;
-    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // No camera: every direction, for the reflection probe.
+    if (camera) frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const horizon = Math.sqrt(Math.max(0, eye.lengthSq() - floor * floor)) + roof;
     // Kilometres per kilometre of tile width: closer than this times its width, a tile splits.
     const split = (pixels * detail) / (SAMPLES * SAMPLE_PX);
@@ -52,7 +53,7 @@ export function selector() {
       ball.center.copy(tile.centre).sub(eye);
       ball.radius = tile.reach + MOON.highest;
       const distance = ball.center.length();
-      if (distance - ball.radius > horizon || !frustum.intersectsSphere(ball)) return;
+      if (distance - ball.radius > horizon || (camera && !frustum.intersectsSphere(ball))) return;
       const near = surface.copy(tile.centre).multiplyScalar(1 + level / MOON.radius).distanceTo(eye) - tile.reach * (1 + level / MOON.radius);
       if (tile.z < LAST_LEVEL && near < split * width(tile.z)) return kidsOf(tile).forEach(visit);
       if (drawn.length < MAX_DRAWN) {
