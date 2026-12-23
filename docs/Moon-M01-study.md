@@ -33,7 +33,7 @@ Known places: Apollo 11, 12, 14, 15 and 17 are within 90 m of their published he
 | Item | Target | State |
 |---|---|---|
 | Frame, 30 FPS | 33 ms | **Untested.** Only a software renderer here. Use Options → Speed test. |
-| Triangles | 500,000 | Confirmed in the listed places: 444,000 at most (1040 × 650) |
+| Triangles | 500,000 | Confirmed from orbit: 444,000 at most (1040 × 650). At UFO height 390,000 over Mare Serenitatis, not measured again in mountains. |
 | Tile textures | 96 MB | Confirmed: 79 MB for 150 tiles. Colour adds about 34 MB. |
 | Uploads | 1 tile per frame | Confirmed |
 | Standalone file | 40 MB | Confirmed: 31.8 MB |
@@ -56,9 +56,16 @@ Known places: Apollo 11, 12, 14, 15 and 17 are within 90 m of their published he
 - **Horizon in 8 directions:** 512 KB per tile. The direction of the sun alone needs 65 KB.
 - **8K colour beyond 50° of latitude:** it contains sunlight. Replaced by its local average, so colour is soft near the poles.
 
+## UFO, dust and whale
+
+- **UFO:** Flyby's hover pilot and vehicle on a Moon-sized sphere. Faster with height, follows the ground when low, lands. `node scripts/build-moon.mjs` embeds `private-assets/flyby/bob_lazar_ufo.glb` when it is there, and uses a plain saucer of the same size otherwise.
+- **Dust:** starts below 48 m. A thin radial sheet in the ground shader, plus clots from `src/particles` that follow arcs at 1.62 m/s². No drag, no billowing.
+- **Whale:** six cannon-es bodies on cone joints, 1.8 times true size. It falls 36 m when the UFO comes near its spot in Mare Serenitatis. The downwash and the hull move it.
+- Below 300 m the ground is drawn in two depth ranges, split at 2 km. Mesh levels go to 10, distances are taken from the local ground height.
+
 ## Not done
 
-Height below 474 m, landing, walking, boulders, full Hapke reference, comparison with reference photographs, Earth's light casting shadows. NASA's servers were not reachable: the lunar files come from a public copy, see `bench/demo-moon/maps/CREDITS.md`.
+Height below 474 m, walking, boulders, full Hapke reference, comparison with reference photographs, Earth's light casting shadows. NASA's servers were not reachable: the lunar files come from a public copy, see `bench/demo-moon/maps/CREDITS.md`.
 
 ## Towards Space Earth
 

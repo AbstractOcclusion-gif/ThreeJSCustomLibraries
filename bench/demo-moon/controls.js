@@ -1,4 +1,5 @@
 import {createTouchControls} from '../kit/touch-controls.js';
+import {WHALE_PLACE} from './whale-place.js';
 import {PLACES, latLon, whenSunAt, sunHeight} from './body.js';
 import {MODELS} from './reflectance.js';
 
@@ -9,7 +10,8 @@ const DAY = 86400000,
   NEAR = 0.16; // radians: how close a named place has to be to show its name
 const KEYS = {KeyW: [0, 1, 0], ArrowUp: [0, 1, 0], KeyS: [0, -1, 0], ArrowDown: [0, -1, 0], KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0], KeyD: [1, 0, 0], ArrowRight: [1, 0, 0], KeyE: [0, 0, 1], KeyQ: [0, 0, -1]};
 
-export function createControls(canvas, flight, view, budget, signal, start) {
+// craft: the UFO, or null before its first flight. travel(place): how a chosen place is reached.
+export function createControls(canvas, flight, view, budget, signal, start, {craft, travel, toggle}) {
   const on = (target, name, f) => target.addEventListener(name, f, {signal, passive: false});
   const keys = new Set(),
     pointers = new Map(),
@@ -34,7 +36,7 @@ export function createControls(canvas, flight, view, budget, signal, start) {
     }
   }
   for (const button of document.querySelectorAll('[data-panel]')) on(button, 'click', () => show(button.dataset.panel));
-  for (const place of PLACES) {
+  for (const place of [...PLACES, WHALE_PLACE]) {
     const button = document.createElement('button'),
       note = document.createElement('small');
     note.textContent = place.note;
@@ -43,7 +45,7 @@ export function createControls(canvas, flight, view, budget, signal, start) {
       show();
       if (place.date) setDate(place.date);
       else if ($('arrive').checked) setDate(whenSunAt(place.up, MORNING, true, clock.ms));
-      flight.travel(place);
+      travel(place);
     });
     $('placeList').append(button);
   }
@@ -66,6 +68,11 @@ export function createControls(canvas, flight, view, budget, signal, start) {
   bind('cap', (v) => budget.limit(v));
   on($('full'), 'click', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()));
 
+  const flying = () => craft()?.active;
+  on($('ufo'), 'click', () => {
+    show();
+    toggle();
+  });
   on(canvas, 'pointerdown', (e) => {
     show();
     flight.stop();
@@ -83,12 +90,17 @@ export function createControls(canvas, flight, view, budget, signal, start) {
         y0 = old.clientY - other.clientY,
         x1 = e.clientX - other.clientX,
         y1 = e.clientY - other.clientY;
-      flight.zoom(Math.log(Math.max(20, Math.hypot(x0, y0)) / Math.max(20, Math.hypot(x1, y1))) * 1.5);
+      const change = Math.log(Math.max(20, Math.hypot(x0, y0)) / Math.max(20, Math.hypot(x1, y1))) * 1.5;
+      if (flying()) craft().zoom(change);
+      else {
+        flight.zoom(change);
       const twist = Math.atan2(y1, x1) - Math.atan2(y0, x0);
       flight.turn(Math.atan2(Math.sin(twist), Math.cos(twist)));
+      }
     } else if (pointers.size === 1) {
       // As over Earth: straight down, a finger drags the ground. Tilted, it looks around.
-      if (flight.tilt < 0.02 && !(e.buttons & 2)) flight.drag(dx / innerHeight, dy / innerHeight, half);
+      if (flying()) craft().look(dx * LOOK, dy * LOOK);
+      else if (flight.tilt < 0.02 && !(e.buttons & 2)) flight.drag(dx / innerHeight, dy / innerHeight, half);
       else flight.look(dx * LOOK, dy * LOOK);
     }
     pointers.set(e.pointerId, e);
@@ -98,7 +110,9 @@ export function createControls(canvas, flight, view, budget, signal, start) {
   on(canvas, 'wheel', (e) => {
     e.preventDefault();
     flight.stop();
-    flight.zoom(Math.max(-0.5, Math.min(0.5, e.deltaY * 0.0016)));
+    const change = Math.max(-0.5, Math.min(0.5, e.deltaY * 0.0016));
+    if (flying()) craft().zoom(change);
+    else flight.zoom(change);
   });
   const press = (code) => {
     if (!KEYS[code]) return;
@@ -112,6 +126,7 @@ export function createControls(canvas, flight, view, budget, signal, start) {
     pointers.clear();
   });
   const tilt = () => {
+    if (flying()) return;
     flight.stop();
     flight.tilt = flight.tilt < 0.02 ? 1.15 : 0;
   };
@@ -129,14 +144,15 @@ export function createControls(canvas, flight, view, budget, signal, start) {
     const [lat, lon] = latLon(flight.up);
     let best = null,
       gap = NEAR;
-    for (const p of PLACES.slice(1)) {
+    for (const p of [...PLACES.slice(1), WHALE_PLACE]) {
       const d = p.up.angleTo(flight.up);
       if (d < gap) [best, gap] = [p, d];
     }
     $('where').textContent = flight.clearance > 3000 ? 'The Moon' : (best?.name ?? (Math.abs(lon) > 90 ? 'Far side' : 'Near side'));
     $('coords').textContent =
       `${Math.abs(lat).toFixed(2)}° ${lat < 0 ? 'S' : 'N'}  ${Math.abs(lon).toFixed(2)}° ${lon < 0 ? 'W' : 'E'}  ·  sun ${sunHeight(clock.ms, flight.up).toFixed(0)}°`;
-    const h = flight.clearance;
+    const h = flying() ? craft().height / 1000 : flight.clearance;
+    $('mode').textContent = !flying() ? 'above ground' : craft().landed ? 'landed' : Math.round(craft().speed * 3.6).toLocaleString('en') + ' km/h';
     $('height').textContent = h < 1 ? Math.round(h * 1000) + ' m' : (h < 100 ? h.toFixed(1) : Math.round(h).toLocaleString('en')) + ' km';
   }
   setDate(start);
@@ -144,6 +160,11 @@ export function createControls(canvas, flight, view, budget, signal, start) {
     input,
     setDate,
     label,
+    // The craft holds its own tilt, so that button leaves the screen.
+    flew(on) {
+      $('ufo').setAttribute('aria-pressed', on);
+      if (touch.active) touch.show('tilt', !on);
+    },
     lens: (value) => (half = value),
     read() {
       input.x = input.y = input.lift = 0;

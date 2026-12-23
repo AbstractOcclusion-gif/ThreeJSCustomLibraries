@@ -11,6 +11,7 @@ import makeWorker from './relief.worker.js?worker&inline';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
+const LEAVE = {km: 0.5, tilt: 1.15};
 const READOUT_MS = 250,
   START = Date.UTC(2020, 5, 28, 8, 16);
 function fail(error) {
@@ -31,9 +32,56 @@ async function start() {
     {signal} = life,
     budget = flightBudget(),
     view = await createView(renderer, pack, () => new makeWorker(), START);
+  let ufo = null,
+    stop, // height at which the UFO levels out, when a place asks for one
+    boarding = false; // on the way to the spot where the UFO waits
   const flight = createFlight(view.relief.ground),
-    controls = createControls(canvas, flight, view, budget, signal, START),
+    controls = createControls(canvas, flight, view, budget, signal, START, {craft: () => ufo, travel, toggle}),
     test = createSpeedTest(flight, view);
+  async function summon() {
+    if (ufo) return;
+    ufo = await view.ufo(flight);
+    $('ufoCredit').hidden = !ufo.original;
+  }
+  async function board() {
+    const target = flight.ahead();
+    boarding = true;
+    stop = undefined;
+    await summon();
+    if (boarding) flight.travel(target);
+  }
+  function toggle() {
+    if (!boarding && !ufo?.active) {
+      controls.flew(true);
+      return board().catch(fail);
+    }
+    controls.flew((boarding = false));
+    flight.stop();
+    if (!ufo?.active) return;
+    ufo.leave();
+    flight.clearance = Math.max(LEAVE.km, flight.clearance);
+    flight.tilt = Math.min(LEAVE.tilt, flight.tilt);
+    flight.settle();
+  }
+  // With the UFO out, a chosen place is reached near the ground, in front of its view.
+  function travel(place) {
+    if (place.whale) return meetWhale(place).catch(fail);
+    const flying = boarding || ufo?.active;
+    stop = undefined;
+    if (ufo?.active) ufo.leave();
+    boarding = !!flying;
+    flight.travel(flying ? flight.ahead(place) : place);
+  }
+  // The whale is only met from the UFO.
+  async function meetWhale(place) {
+    ufo?.leave();
+    boarding = true;
+    controls.flew(true);
+    stop = place.stop;
+    await summon();
+    ufo.whale.again();
+    if (boarding) flight.travel(place);
+  }
   flight.put(PLACES[0]);
   let resized = true,
     lost = false,
@@ -54,6 +102,7 @@ async function start() {
   $('test').addEventListener(
     'click',
     () => {
+      if (boarding || ufo?.active) toggle();
       $('options').hidden = true;
       test.start((r) => {
         $('options').hidden = false;
@@ -67,7 +116,7 @@ async function start() {
   );
   canvas.addEventListener('pointerdown', () => test.stop(), {signal});
   // Fixed poses for automated pictures and tests.
-  const probe = location.search.includes('moon-test') ? (window.moonTest = {flight, view, controls, renderer, PLACES, sunAt: whenSunAt, hold: false}) : null;
+  const probe = location.search.includes('moon-test') ? (window.moonTest = {flight, view, controls, toggle, craft: () => ufo, renderer, PLACES, sunAt: whenSunAt, hold: false}) : null;
   function resize() {
     const shape = innerWidth / innerHeight,
       pixels = Math.min(innerWidth * innerHeight * devicePixelRatio ** 2, probe?.pixels ?? budget.tier.pixels);
@@ -82,7 +131,15 @@ async function start() {
       resize();
     }
     if (test.active) test.step(dt, now);
-    else flight.advance(dt, controls.read());
+    else if (ufo?.active) ufo.advance(dt, controls.read(), view.sky.sun);
+    else {
+      flight.advance(dt, controls.read());
+      // A touch may have ended the trip on the way down: board wherever that is.
+      if (boarding && ufo && !flight.travelling) {
+        boarding = false;
+        ufo.enter(stop);
+      }
+    }
     const stats = view.draw(flight, now, dt);
     if (test.active) test.record(stats);
     if (now - read > READOUT_MS) {

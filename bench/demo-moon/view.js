@@ -3,14 +3,17 @@ import {cameraFrame} from '../demo-earth/navigation.js';
 import {MOON, moonSky} from './body.js';
 import {createRelief, LAYERS, TILE_BYTES} from './relief.js';
 import {createSky} from './sky.js';
+import {createUfo} from './ufo.js';
 import {ALBEDO_FACE, createSurface, TINT_FACE, TRIANGLES} from './surface.js';
 import {selector} from './tiles.js';
 import {relative} from './reflectance.js';
 
 const CUBE_BYTES = 6 * 1.33 * (ALBEDO_FACE ** 2 + 4 * TINT_FACE ** 2);
+// Close to the ground one depth buffer cannot hold both the soil and the horizon: far tiles are drawn first, on their own.
+const SPLIT = {below: 0.3, at: 2};
 export const GPU_MB = (LAYERS * TILE_BYTES + CUBE_BYTES) / 2 ** 20;
 // The camera adapts to the light like an eye, but not fully: a full Moon still looks brighter than a crescent.
-const EYE = {target: 0.64, albedo: 0.12, adapt: 0.72, least: 0.16, seconds: 0.7};
+const EYE = {target: 0.64, albedo: 0.12, adapt: 0.72, least: 0.16, seconds: 0.7, reference: 7};
 
 async function bitmap(bytes, type) {
   return createImageBitmap(new Blob([bytes], {type}), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'});
@@ -42,6 +45,7 @@ export async function createView(renderer, pack, makeWorker, ms) {
     options = {exposure: 1, autoExposure: true, earthshine: 1, detail: 1};
   scene.add(surface.mesh, backdrop.mesh);
   let exposure = null,
+    ufo = null,
     drawn = [];
   function meter(state, forward, dt) {
     const height = state.up.dot(sky.sun),
@@ -54,8 +58,17 @@ export async function createView(renderer, pack, makeWorker, ms) {
     exposure = exposure === null ? wanted : exposure + (wanted - exposure) * Math.min(1, dt / EYE.seconds);
     return (options.autoExposure ? exposure : EYE.target / EYE.albedo) * options.exposure;
   }
+  const depthRange = (near, far) => {
+    camera.near = near;
+    camera.far = far;
+    camera.updateProjectionMatrix();
+  };
   return {
     options,
+    // Loaded on first use.
+    async ufo(flight) {
+      return (ufo ??= await createUfo(renderer, flight, relief));
+    },
     uniforms: surface.uniforms,
     relief,
     get sky() {
@@ -73,13 +86,14 @@ export async function createView(renderer, pack, makeWorker, ms) {
       eye.copy(state.up).multiplyScalar(MOON.radius + state.km);
       camera.fov = (Math.atan(frame.half) * 360) / Math.PI;
       camera.aspect = aspect;
-      camera.near = Math.max(0.02, state.clearance * 0.18);
-      camera.far = Math.sqrt(Math.max(0, eye.lengthSq() - (MOON.radius + MOON.lowest) ** 2)) + 320;
+      const near = Math.max(0.0004, state.clearance * 0.18),
+        far = Math.sqrt(Math.max(0, eye.lengthSq() - (MOON.radius + MOON.lowest) ** 2)) + 320;
       camera.up.copy(frame.top);
       camera.lookAt(frame.forward);
-      camera.updateProjectionMatrix();
+      depthRange(near, far);
       camera.updateMatrixWorld();
-      drawn = tiles.select(camera, eye, height / (2 * frame.half), options.detail);
+      const level = (surface.uniforms.groundLevel.value = state.km - state.clearance);
+      drawn = tiles.select(camera, eye, height / (2 * frame.half), options.detail, level);
       surface.update(drawn, eye, now);
       const e = meter(state, frame.forward, dt);
       surface.uniforms.sun.value.copy(sky.sun);
@@ -88,13 +102,28 @@ export async function createView(renderer, pack, makeWorker, ms) {
       // Real earthshine is about 1/10,000 of sunlight. It is brightened here so that the night side can be read.
       surface.uniforms.earthLight.value = 0.009 * options.earthshine * ((1 - sky.sun.dot(sky.earth)) / 2);
       backdrop.set(frame, aspect, sky, e);
+      ufo?.mark(surface.uniforms, eye);
+      const isFar = (t) => t.apart > SPLIT.at,
+        split = state.clearance < SPLIT.below && drawn.some(isFar);
+      if (split) {
+        surface.show(drawn, isFar);
+        depthRange(SPLIT.at * 0.9, far);
+        renderer.render(scene, camera);
+        renderer.autoClear = backdrop.mesh.visible = false;
+        renderer.clearDepth();
+        depthRange(near, far);
+        surface.show(drawn, (t) => !isFar(t));
+      } else surface.show(drawn);
       renderer.render(scene, camera);
+      renderer.autoClear = backdrop.mesh.visible = true;
+      if (ufo?.active) ufo.draw(Math.min(1.25, e / EYE.reference), aspect, frame);
       return {tiles: drawn.length, triangles: drawn.length * TRIANGLES, resident: relief.resident, queue: relief.stats.queue};
     },
     levels: () => drawn.map((t) => t.z),
     dispose() {
       surface.dispose();
       backdrop.dispose();
+      ufo?.dispose();
       relief.dispose();
       for (const t of [albedo, tint, earthMap]) t.dispose();
     },

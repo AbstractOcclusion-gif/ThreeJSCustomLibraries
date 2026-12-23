@@ -1,8 +1,10 @@
 // One offline HTML file of bench/demo-moon: code, styles and the baked Moon.
 import {build} from 'esbuild';
-import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
-import {resolve} from 'node:path';
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {dirname, resolve} from 'node:path';
 const bench = 'bench/demo-moon';
+const UFO = 'private-assets/flyby/bob_lazar_ufo.glb';
+const embed = (path, type) => `data:${type};base64,${readFileSync(path).toString('base64')}`;
 const read = (p) => readFileSync(p, 'utf8');
 const bundle = (options) => build({format: 'esm', target: 'es2022', bundle: true, minify: true, write: false, ...options});
 const result = await bundle({
@@ -12,6 +14,12 @@ const result = await bundle({
     {
       name: 'inline-worker',
       setup(b) {
+        // Shared images are embedded. The UFO is private: it travels only in a file built where it is on hand.
+        b.onLoad({filter: /demo-flyby\/fleet\.js$|src\/particles\/puff-config\.js$|demo-moon\/whale\.js$/}, (args) => ({
+          contents: read(args.path)
+            .replace("'/flyby/bob_lazar_ufo.glb'", () => JSON.stringify(existsSync(UFO) ? embed(UFO, 'model/gltf-binary') : null))
+            .replace(/new URL\('([^']+)', import\.meta\.url\)(?:\.href)?/g, (_, name) => JSON.stringify(embed(resolve(dirname(args.path), name), name.endsWith('.glb') ? 'model/gltf-binary' : 'image/svg+xml'))),
+        }));
         b.onResolve({filter: /relief\.worker\.js\?worker&inline$/}, (args) => ({path: resolve(args.resolveDir, args.path.split('?')[0]), namespace: 'worker'}));
         b.onLoad({filter: /.*/, namespace: 'worker'}, async (args) => ({
           contents:
@@ -38,4 +46,4 @@ const html = read(bench + '/index.html')
 if (html.includes('src="./main.js"')) throw Error('Offline build failed');
 mkdirSync('dist', {recursive: true});
 writeFileSync('dist/Moon-M01.html', html);
-console.log('dist/Moon-M01.html', (html.length / 1e6).toFixed(1), 'MB');
+console.log('dist/Moon-M01.html', (html.length / 1e6).toFixed(1), 'MB', existsSync(UFO) ? 'with the UFO model' : 'with a stand-in UFO');

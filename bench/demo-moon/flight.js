@@ -8,6 +8,7 @@ export const LOWEST = 0.3,
 const CRUISE = 0.85, // ground speed: this share of the height above ground per second
   CLIMB = 0.9,
   LIFT = 5; // how fast rising ground pushes the camera up, per second
+const AHEAD = {km: 0.12, tilt: 1.44, most: 0.5};
 const TRIP = {base: 2.6, far: 3.4, arch: 0.8, level: 0.85};
 
 // Earth's pole-safe navigation, with heights measured from the ground below and trips between places.
@@ -58,8 +59,22 @@ export function createFlight(ground) {
   }
   // A getter on the state itself: Object.assign would copy its first value.
   Object.defineProperty(state, 'travelling', {get: () => !!trip});
+  // The ground ahead in the middle of the picture, as a place to come down to.
+  function ahead(from, km, tilt) {
+    const view = nav();
+    view.up.copy(from.up);
+    view.north.copy(from.north);
+    view.east.copy(from.east);
+    view.move(0, Math.min(AHEAD.most, (Math.tan(Math.min(tilt, AHEAD.tilt)) * km) / MOON.radius));
+    return {up: view.up, km: AHEAD.km, tilt: AHEAD.tilt, heading: Math.atan2(view.north.dot(eastAt(view.up)), view.north.dot(northAt(view.up)))};
+  }
   return Object.assign(state, {
     put,
+    ahead(place) {
+      if (!place) return ahead(state, state.clearance, state.tilt);
+      const north = northAt(place.up).multiplyScalar(Math.cos(place.heading)).addScaledVector(eastAt(place.up), Math.sin(place.heading));
+      return ahead({up: place.up, north, east: new Vector3().crossVectors(north, place.up)}, place.km, place.tilt);
+    },
     settle,
     turn,
     stop() {

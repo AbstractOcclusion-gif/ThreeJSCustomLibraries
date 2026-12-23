@@ -6,6 +6,7 @@
 <header>
   <div class="brand"><b>MOON</b><small id="stats">Loading</small></div>
   <nav>
+    <button id="ufo" aria-pressed="false">UFO</button>
     <button data-panel="places">Places</button>
     <button data-panel="light">Light</button>
     <button data-panel="options">Options</button>
@@ -39,9 +40,11 @@
   <label>30 FPS cap<input id="cap" type="checkbox" checked></label>
   <button id="test">Speed test · 40 s</button>
   <p id="result" hidden></p>
+  <p>Whale: <a href="https://sketchfab.com/3d-models/killer-whale-63b680d7e58f463a9868ed7bf163094a" target="_blank" rel="noopener">Killer Whale</a> by Abner Wu · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Ragdoll added.</p>
+  <p id="ufoCredit" hidden>UFO: <a href="https://sketchfab.com/3d-models/bob-lazar-ufo-75f488cec00e4dc88b7d6bc5867cdaef" target="_blank" rel="noopener">Bob Lazar UFO</a> by Batuhan13 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Finish and running lights adapted.</p>
   <p class="credits">Relief: NASA/GSFC/Arizona State University, LROC WAC GLD100, tiles by Jaanga. Colour: NASA/GSFC/Arizona State University. Earth: NASA.</p>
 </aside>
-<footer><div><strong id="where"></strong><small id="coords"></small></div><div class="height"><span id="height"></span><small>above ground</small></div></footer>
+<footer><div><strong id="where"></strong><small id="coords"></small></div><div class="height"><span id="height"></span><small id="mode">above ground</small></div></footer>
 <div id="loading"><b>MOON</b><span id="progress">Reading relief…</span></div>
 <script type="module" src="./main.js"></script>
 </body></html>

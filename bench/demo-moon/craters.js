@@ -1,11 +1,14 @@
 // INVENTED detail, below the resolution of the real relief and as shading only: it never changes a height.
 // Craters stay inside one square of a fixed grid on the cube faces, so they cannot swim or depend on the tile level.
 const FIRST = 11, // grid of 2^11 squares per face: craters up to 1.3 km, under three samples of the real data
-  LAST = 18,
+  LAST = 22, // squares of 1.6 m, for a craft close to the ground
+  DOUBLE = 16, // up to here two shifted grids overlap, beyond one is enough
   FILL = 0.36, // largest radius as a share of a square
   REACH = 1.36, // a rim fades out at this many radii. FILL times REACH must stay under half a square
   HILLS = 5, // octaves of gentle ground between the craters
-  HILL_SLOPE = 0.075;
+  GRAIN = 19, // and from here again, as the rough skin of the regolith
+  HILL_SLOPE = 0.075,
+  GRAIN_SLOPE = 0.034;
 export const INVENTED_BELOW_KM = (2 * 1737.4 * 2 * FILL) / 2 ** FIRST;
 export const cratersGLSL = `
 vec4 hash4(uvec3 p){
@@ -31,8 +34,8 @@ vec2 inventedSlope(vec3 tile,vec2 at,float face,mat2 metric,float pixelKm){
     float seen=smoothstep(3.,14.,km/pixelKm);
     if(seen<=0.)break;
     vec2 whole=tile.xy*count;
-    if(k<${FIRST + HILLS})slope+=hillSlope(whole,at*count,uint(900+k*8+int(face)))*${HILL_SLOPE}*seen;
-    for(int pass=0;pass<2;pass++){
+    if(k<${FIRST + HILLS}||k>=${GRAIN})slope+=hillSlope(whole,at*count,uint(900+k*8+int(face)))*(k<${GRAIN}?${HILL_SLOPE}:${GRAIN_SLOPE})*seen;
+    for(int pass=0;pass<(k<${DOUBLE}?2:1);pass++){
       vec2 q=at*count+float(pass)*.5;
       vec2 cell=floor(q);
       vec4 r=hash4(uvec3(uvec2(whole+cell),uint(k*16+int(face)*2+pass)));

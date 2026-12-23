@@ -133,6 +133,9 @@ aside label.wide {
   justify-content: stretch;
   gap: 6px;
 }
+aside a {
+  color: #e9cf9d;
+}
 input[type='range'] {
   width: 100%;
   accent-color: #e9cf9d;

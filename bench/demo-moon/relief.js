@@ -1,5 +1,5 @@
 import {DATA_LEVEL, keyOf, locate} from './tiles.js';
-import {N, SHADE, SLOPE_MIPS} from './relief-math.js';
+import {HORIZON, N, SHADE, SLOPE_MIPS} from './relief-math.js';
 import {DataArrayTexture, IntType, RedIntegerFormat} from 'three';
 
 export const LAYERS = 150; // tiles kept on the GPU
@@ -158,6 +158,7 @@ export function createRelief(renderer, pack, makeWorker) {
         await prepare(...entry.at);
       } else if (resident.get(entry.key) === entry) {
         putLight(entry.layer, result.light);
+        entry.light = result.light;
         entry.stamp = result.stamp;
         stats.lights++;
       }
@@ -203,6 +204,7 @@ export function createRelief(renderer, pack, makeWorker) {
       entry.birth = now;
       upload(entry);
       entry.heights = entry.data.heights;
+      entry.light = entry.data.light;
       entry.data = null;
       resident.set(entry.key, entry);
       return true;
@@ -282,6 +284,24 @@ export function createRelief(renderer, pack, makeWorker) {
         h = entry.heights,
         at = j * W + i;
       return ((h[at] * (1 - s) + h[at + 1] * s) * (1 - t) + (h[at + W] * (1 - s) + h[at + W + 1] * s) * t) / 2000;
+    },
+    // Is the finest relief of a place on hand?
+    finest(up) {
+      const [f, u, v] = locate(up),
+        n = 2 ** DATA_LEVEL,
+        cell = (t) => Math.min(n - 1, Math.max(0, Math.floor(((t + 1) / 2) * n)));
+      return find(f, DATA_LEVEL, cell(u), cell(v)).at[1] === DATA_LEVEL;
+    },
+    // How much of the sun a place sees, 0 to 1, from the shadow map the ground is drawn with.
+    sunlit(up, height) {
+      const [f, u, v] = locate(up),
+        n = 2 ** DATA_LEVEL,
+        cell = (t) => Math.min(n - 1, Math.max(0, Math.floor(((t + 1) / 2) * n)));
+      const entry = find(f, DATA_LEVEL, cell(u), cell(v)),
+        [, z, x, y] = entry.at,
+        at = (t, c) => Math.round(Math.min(1, Math.max(0, ((t + 1) / 2) * 2 ** z - c)) * (SHADE - 1));
+      const skyline = (entry.light[at(v, y) * SHADE + at(u, x)] / 255) * (HORIZON.high - HORIZON.low) + HORIZON.low;
+      return Math.min(1, Math.max(0, (Math.asin(height) - skyline) / 0.0094 + 0.5));
     },
     // After a lost context every layer has to be decoded again. Whole faces come back first.
     async reset() {

@@ -4,11 +4,11 @@ import {MOON} from './body.js';
 
 export const CELLS = 24, // grid squares across one drawn tile
   DATA_LEVEL = 5, // finest level with real relief
-  LAST_LEVEL = 8, // beyond DATA_LEVEL the mesh refines inside the same data
+  LAST_LEVEL = 10, // beyond DATA_LEVEL the mesh refines inside the same data
   SAMPLES = 256, // relief samples across a tile
   SAMPLE_PX = 1.25, // a tile splits when its samples grow past this on screen
   MAX_DRAWN = 640,
-  MORPH = [0.85, 0.94]; // share of the split distance over which a tile eases into its parent
+  MORPH = [0.86, 0.94]; // share of the split distance over which a tile eases into its parent
 
 export const AXES = Array.from({length: FACE_COUNT}, (_, f) => {
   const o = cube(new Vector3(), f, 0, 0);
@@ -37,10 +37,12 @@ export function selector() {
     frustum = new Frustum(),
     matrix = new Matrix4(),
     ball = new Sphere(),
+    surface = new Vector3(),
     drawn = [];
   const floor = MOON.radius + MOON.lowest,
     roof = Math.sqrt((MOON.radius + MOON.highest) ** 2 - floor ** 2);
-  function select(camera, eye, pixels, detail = 1) {
+  // level: ground height below the camera, km. Distances are taken to a sphere at that height, here and in the shader.
+  function select(camera, eye, pixels, detail = 1, level = 0) {
     drawn.length = 0;
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const horizon = Math.sqrt(Math.max(0, eye.lengthSq() - floor * floor)) + roof;
@@ -51,7 +53,8 @@ export function selector() {
       ball.radius = tile.reach + MOON.highest;
       const distance = ball.center.length();
       if (distance - ball.radius > horizon || !frustum.intersectsSphere(ball)) return;
-      if (tile.z < LAST_LEVEL && distance - ball.radius < split * width(tile.z)) return kidsOf(tile).forEach(visit);
+      const near = surface.copy(tile.centre).multiplyScalar(1 + level / MOON.radius).distanceTo(eye) - tile.reach * (1 + level / MOON.radius);
+      if (tile.z < LAST_LEVEL && near < split * width(tile.z)) return kidsOf(tile).forEach(visit);
       if (drawn.length < MAX_DRAWN) {
         tile.distance = distance;
         tile.ease = tile.z ? split * width(tile.z - 1) : Infinity;
@@ -60,6 +63,7 @@ export function selector() {
     }
     faces.forEach(visit);
     // Near tiles first: the depth test then settles far ridges in favour of the nearer one.
+    for (const t of drawn) t.apart = Math.max(0, t.centre.angleTo(eye) * floor - t.reach);
     return drawn.sort((a, b) => a.distance - a.reach - (b.distance - b.reach));
   }
   return {select, faces};

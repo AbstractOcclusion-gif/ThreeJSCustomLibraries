@@ -84,7 +84,7 @@ test('a finer tile has fully taken the shape of a coarser neighbour where they m
     edge = new Vector3(),
     p = new Vector3();
   let checked = 0;
-  for (const km of [3000, 200, 12, 0.6])
+  for (const km of [3000, 200, 12, 0.6, 0.02])
     for (const [lat, lon] of [[7.6, -20], [44, 45], [-88, 10], [-35, 135.2]]) {
       const up = direction(lat, lon),
         eye = up.clone().multiplyScalar(MOON.radius + km);
@@ -223,4 +223,38 @@ test('invented craters fit inside their grid square, so no rim is cut off', () =
   assert.ok(value('FILL') * value('REACH') < 0.5);
   // And they are smaller than three samples of the real relief.
   assert.ok((2 * MOON.radius * 2 * value('FILL')) / 2 ** value('FIRST') < 3 * 0.474);
+});
+
+test('the whale drops slowly, settles limp on a slope, holds together and slides from the downwash', async () => {
+  const {createWhaleBody, SCALE} = await import('../../bench/demo-moon/whale-body.js');
+  const height = (x, z) => 0.12 * x - 0.05 * z;
+  let impacts = 0;
+  const whale = createWhaleBody(height, () => impacts++);
+  whale.drop();
+  const run = (seconds, craft) => {
+    for (let i = 0; i < seconds * 30; i++) whale.update(1 / 30, craft);
+  };
+  run(3);
+  // Half of g t² at a sixth of Earth's gravity.
+  near(36 - whale.parts.waist.position.y, 0.5 * 1.62 * 9, 1.2);
+  run(30);
+  assert.ok(impacts > 3);
+  assert.ok(whale.parts.waist.quaternion.vmult({x: 0, y: 1, z: 0}).y < 0.3, 'it lies on its side, not as if it swam');
+  const names = Object.keys(whale.parts);
+  for (const name of names) {
+    const {position: p, velocity: v} = whale.parts[name];
+    assert.ok([p.x, p.y, p.z].every(Number.isFinite), name);
+    const above = p.y - height(p.x, p.z);
+    assert.ok(above > 0 && above < 2.4 * SCALE, `${name} rests ${above.toFixed(2)} m above the ground`);
+    assert.ok(v.length() < 0.4, `${name} still moves at ${v.length().toFixed(2)} m/s`);
+  }
+  for (let i = 1; i < names.length; i++) {
+    const apart = whale.parts[names[i]].position.distanceTo(whale.parts[names[i - 1]].position),
+      rest = whale.rest[names[i]].distanceTo(whale.rest[names[i - 1]]);
+    assert.ok(Math.abs(apart - rest) < 0.5 * SCALE, `${names[i]} came loose: ${apart.toFixed(2)} m, not ${rest.toFixed(2)}`);
+  }
+  const from = whale.parts.waist.position.clone();
+  run(5, {position: {x: from.x - 5, y: from.y + 9, z: from.z}, velocity: {x: 0, y: 0, z: 0}, power: 0.8});
+  const slid = whale.parts.waist.position.x - from.x;
+  assert.ok(slid > 1, `slid only ${slid.toFixed(2)} m`);
 });
