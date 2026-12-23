@@ -46,12 +46,18 @@ export function selector() {
     drawn = [];
   const floor = MOON.radius + MOON.lowest,
     roof = Math.sqrt((MOON.radius + MOON.highest) ** 2 - floor ** 2);
+  function tileAt(f, z, x, y) {
+    let t = faces[f];
+    for (let bit = z - 1; bit >= 0; bit--) t = kidsOf(t)[((x >> bit) & 1) + 2 * ((y >> bit) & 1)];
+    return t;
+  }
+  const horizonAt = (eye) => Math.sqrt(Math.max(0, eye.lengthSq() - floor * floor)) + roof;
   // level: ground height below the camera, km. Distances are taken to a sphere at that height, here and in the shader.
   function select(camera, eye, pixels, detail = 1, level = 0) {
     drawn.length = 0;
     // No camera: every direction, for the reflection probe.
     if (camera) frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const horizon = Math.sqrt(Math.max(0, eye.lengthSq() - floor * floor)) + roof;
+    const horizon = horizonAt(eye);
     // Kilometres per kilometre of tile width: closer than this times its width, a tile splits.
     const wish = (pixels * detail) / (SAMPLES * SAMPLE_PX),
       split = camera ? Math.max(LEAST_SPLIT, wish) : wish;
@@ -73,7 +79,7 @@ export function selector() {
     for (const t of drawn) t.apart = Math.max(0, t.centre.angleTo(eye) * floor - t.reach);
     return drawn.sort((a, b) => a.distance - a.reach - (b.distance - b.reach));
   }
-  return {select, faces};
+  return {select, faces, tileAt, horizonAt};
 }
 
 // Coordinates of a direction on the plane of a face, beyond -1 to 1 outside it. False if it points away from the face.

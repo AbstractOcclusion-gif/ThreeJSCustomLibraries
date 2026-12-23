@@ -130,6 +130,7 @@ async function start() {
       level = budget.level;
       resize();
     }
+    view.relief.advance(now);
     if (test.active) test.step(dt, now);
     else if (ufo?.active) ufo.advance(dt, controls.read(), view.sky.sun);
     else {

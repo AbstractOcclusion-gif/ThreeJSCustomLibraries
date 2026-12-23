@@ -1,3 +1,4 @@
+import {contactKm} from './contact.js';
 import {createFades} from './fades.js';
 import {around} from './joins.js';
 import {DATA_LEVEL, keyOf, locate} from './tiles.js';
@@ -10,6 +11,9 @@ const JOBS = 3, // tiles being prepared at once
   SUN_DRIFT = 0.02, // radians the sun may turn before shadows are traced again
   W = N + 1;
 export const TILE_BYTES = W * W * 2 + SHADE * SHADE + BOUNCE.side ** 2 * 4 + W * W * 4 * 1.33;
+
+const count = 2 ** DATA_LEVEL;
+const cell = (t) => Math.min(count - 1, Math.max(0, Math.floor(((t + 1) / 2) * count)));
 
 // Decoded relief on the GPU: four texture arrays that share layer numbers (height, slope, horizon towards the sun, light returned by the ground around).
 export function createRelief(renderer, pack, makeWorker) {
@@ -230,27 +234,35 @@ export function createRelief(renderer, pack, makeWorker) {
     },
     // For every drawn tile: the data it shows, the coarser data it comes from, and the share of the first at the corners.
     // Another view of the ground, such as the reflections, brings its own fades.
-    assign(drawn, now, out, shown = fades) {
-      frame++;
-      const wanted = new Map(),
-        serialNow = {};
-      shown.update(drawn, now, resident);
-      drawn.forEach((t, i) => {
-        // Drawn from near to far, so the first to ask for a tile is the nearest.
+    assign(drawn, now, out, shown = fades, support = []) {
+      const primary = shown === fades;
+      // The occasional reflection capture must not age or evict the flight view.
+      if (primary) frame++;
+      const wanted = new Map(), serialNow = {};
+      let slots = LAYERS - pack.directory.roots.length;
+      function request(t, local) {
         for (let d = t.data; d.z > 0 && d.asked !== serialNow; d = d.parent) {
           d.asked = serialNow;
+          if (slots-- <= 0) break;
           const entry = resident.get(d.key);
           if (entry) entry.used = frame;
-          else if (!pending.has(d.key)) wanted.set(d.key, {at: [d.f, d.z, d.x, d.y], distance: t.distance - t.reach});
+          else if (!pending.has(d.key)) wanted.set(d.key, {at: [d.f, d.z, d.x, d.y], local, distance: local ? 0 : t.distance - t.reach});
         }
+      }
+      shown.update(support.length ? support.concat(drawn) : drawn, now, resident);
+      if (primary) {
+        for (const t of support) request(t, true);
+        for (const t of drawn) request(t, false);
+      }
+      drawn.forEach((t, i) => {
         const {tile, corners} = shown.level(t),
           own = nearest(tile),
           parent = nearest(tile.parent ?? tile);
-        own.used = parent.used = frame;
         // While the mesh eases into the tile above, so does its data.
         out(t, i, own, parent, corners, tile === t);
       });
-      const queue = [...wanted.values()].sort((a, b) => a.at[1] - b.at[1] || a.distance - b.distance);
+      if (!primary) return;
+      const queue = [...wanted.values()].sort((a, b) => b.local - a.local || a.at[1] - b.at[1] || a.distance - b.distance);
       stats.queue = queue.length + pending.size;
       // Never prepare a tile that has no layer to go to: the picture then keeps its coarser parent.
       let spare = free.length - pending.size;
@@ -274,35 +286,23 @@ export function createRelief(renderer, pack, makeWorker) {
         }
       }
     },
-    // Height in km above the mean sphere, from the finest tile on hand: the same samples as the mesh.
+    advance: fades.advance,
+    // Use the surface currently being drawn for contact, even while finer relief arrives.
     ground(up) {
-      const [f, u, v] = locate(up),
-        n = 2 ** DATA_LEVEL,
-        clamp = (t) => Math.min(n - 1, Math.max(0, Math.floor(((t + 1) / 2) * n)));
-      const entry = find(f, DATA_LEVEL, clamp(u), clamp(v)),
-        [, z, x, y] = entry.at;
-      const a = Math.min(N - 1e-6, Math.max(0, (((u + 1) / 2) * 2 ** z - x) * N)),
-        b = Math.min(N - 1e-6, Math.max(0, (((v + 1) / 2) * 2 ** z - y) * N)),
-        i = Math.floor(a),
-        j = Math.floor(b),
-        s = a - i,
-        t = b - j,
-        h = entry.heights,
-        at = j * W + i;
-      return ((h[at] * (1 - s) + h[at + 1] * s) * (1 - t) + (h[at + W] * (1 - s) + h[at + W + 1] * s) * t) / 2000;
+      const [f, u, v] = locate(up), x = cell(u), y = cell(v);
+      const active = fades.active(keyOf(f, DATA_LEVEL, x, y));
+      if (!active) return contactKm(u, v, find(f, DATA_LEVEL, x, y));
+      const {tile, corners} = active;
+      return contactKm(u, v, nearest(tile), nearest(tile.parent), corners);
     },
-    // Is the finest relief of a place on hand?
     finest(up) {
-      const [f, u, v] = locate(up),
-        n = 2 ** DATA_LEVEL,
-        cell = (t) => Math.min(n - 1, Math.max(0, Math.floor(((t + 1) / 2) * n)));
-      return find(f, DATA_LEVEL, cell(u), cell(v)).at[1] === DATA_LEVEL;
+      const [f, u, v] = locate(up);
+      const active = fades.active(keyOf(f, DATA_LEVEL, cell(u), cell(v)));
+      return active?.z === DATA_LEVEL && active.corners.every((c) => c.share === 1);
     },
     // How much of the sun a place sees, 0 to 1, from the shadow map the ground is drawn with.
     sunlit(up, height) {
-      const [f, u, v] = locate(up),
-        n = 2 ** DATA_LEVEL,
-        cell = (t) => Math.min(n - 1, Math.max(0, Math.floor(((t + 1) / 2) * n)));
+      const [f, u, v] = locate(up);
       const entry = find(f, DATA_LEVEL, cell(u), cell(v)),
         [, z, x, y] = entry.at,
         at = (t, c) => Math.round(Math.min(1, Math.max(0, ((t + 1) / 2) * 2 ** z - c)) * (SHADE - 1));

@@ -5,7 +5,7 @@ export const MODELS = ['Lunar mix', 'Lommel-Seeliger', 'Lambert'];
 // The opposition surge is added: that law has none.
 const MIX = [0.3585, 0.6415, 34.05],
   SEELIGER = [0.9126, 66.64, 0.0874, 8.92],
-  SURGE = [0.25, 2.5];
+  SURGE = [0.46, 1.65];
 const REFERENCE = {sun: 0.5, view: 1, phase: 60};
 // McEwen 1996: the share of Lommel-Seeliger falls as the phase grows.
 const SHARE = [1, -0.019, 0.242e-3, -1.46e-6];

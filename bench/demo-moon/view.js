@@ -13,6 +13,7 @@ import {createEye} from './eye.js';
 import {DAYLIGHT, EARTHLIGHT, earthOnGround, earthPhase, EYE, FAINTEST, fillShare, GALAXY, MODES, SOIL, starBrightness, STARLIGHT, wantedExposure} from './light.js';
 import {createUfo} from './ufo.js';
 import {ALBEDO_FACE, createSurface, TINT_FACE, TRIANGLES} from './surface.js';
+import {createFootprint} from './footprint.js';
 import {selector} from './tiles.js';
 import {relative} from './reflectance.js';
 
@@ -72,6 +73,7 @@ export async function createView(renderer, pack, makeWorker, ms) {
     camera = new PerspectiveCamera(),
     eye = new Vector3(),
     tiles = selector(),
+    footprint = createFootprint(tiles.tileAt),
     rig = createLightRig({capacity: LAMPS}),
     surface = createSurface(relief, {albedo, tint, soil, rubble}, rig.lights),
     backdrop = createSky(earthMap, {stars, galaxy}),
@@ -196,7 +198,7 @@ export async function createView(renderer, pack, makeWorker, ms) {
       }
       surface.uniforms.groundLevel.value = level;
       drawn = tiles.select(camera, eye, height / (2 * frame.half), options.detail * MathUtils.lerp(LOW.detail, 1, MathUtils.smoothstep(state.clearance, LOW.from, LOW.to)), level);
-      surface.update(drawn, eye, now);
+      surface.update(drawn, eye, now, undefined, footprint(eye, state.clearance, tiles.horizonAt(eye)));
       // Stars are drawn only once the eye is open enough to show them.
       const starLight = options.stars ? starBrightness(mode, e) : 0,
         seen = starLight > FAINTEST;

@@ -10,7 +10,8 @@ export function createFades() {
   const nodes = new Map(),
     corners = new Map(),
     p = new Vector3(),
-    levels = [];
+    levels = [],
+    moving = [];
   let frame = 0,
     last = 0;
   function node(tile) {
@@ -27,12 +28,24 @@ export function createFades() {
     return found;
   }
   const settled = (n) => !n || (n.corners[0].share === 1 && n.corners[1].share === 1 && n.corners[2].share === 1 && n.corners[3].share === 1);
+  // Step existing corners before the pilot samples the ground. The draw at
+  // the same timestamp may add neighbours, but never advances the fade twice.
+  function advance(now) {
+    const step = Math.max(0, now - last) / FADE_MS;
+    last = now;
+    for (const c of moving) c.share = Math.min(1, c.share + step);
+    moving.length = 0;
+  }
   return {
+    advance,
+    active(key) {
+      const current = nodes.get(key);
+      return current?.frame === frame ? this.level(current.tile) : null;
+    },
     // drawn: tiles of the picture. resident: keys on the GPU.
     update(drawn, now, resident) {
       frame++;
-      const step = Math.max(0, now - last) / FADE_MS;
-      last = now;
+      advance(now);
       for (const list of levels) if (list) list.length = 0;
       for (const {data} of drawn)
         for (let n = data.z ? node(data) : null; n && n.frame !== frame; n = n.parent) {
@@ -57,7 +70,9 @@ export function createFades() {
           for (const c of n.corners) {
             if (c.frame !== frame || c.stepped === frame) continue;
             c.stepped = frame;
-            c.share = c.whole ? (c.fresh ? 1 : Math.min(1, c.share + step)) : 0;
+            if (!c.whole) c.share = 0;
+            else if (c.fresh) c.share = 1;
+            else if (c.share < 1) moving.push(c);
           }
       }
     },

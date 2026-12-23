@@ -136,7 +136,6 @@ vec2 slopeAt(vec3 at){return texture(slopeMap,vec3((at.xy*${N}.+.5)/${N + 1}.,at
 float horizonAt(vec3 at){return texture(horizonMap,vec3((at.xy*${SHADE - 1}.+.5)/${SHADE}.,at.z)).r;}
 vec4 bounceAt(vec3 at){return texture(bounceMap,vec3((at.xy*${BOUNCE.side - 1}.+.5)/${BOUNCE.side}.,at.z));}
 const float FACE_EDGE=.0002; // of half a face: 350 m
-const float SHADE_LEFT=.12; // light left in the shadow of the craft or the whale
 void main(){
   vec3 up=normalize(normalUp);
   int face=int(tile.w+.5);
@@ -155,17 +154,23 @@ void main(){
   }
   float far=length(ground);
   vec3 view=-ground/far;
-  float grain=1.;
+  float grain=1.,craterOpen=1.;
   // Invented detail cannot continue onto the next face of the cube. It fades out towards that edge.
   vec2 onFace=abs((tile.xy+tileUV)*exp2(1.-tile.z)-1.);
   float inner=smoothstep(0.,FACE_EDGE,1.-max(onFace.x,onFace.y));
   if(inventedOn){
-    float pixelKm=max(length(dFdx(ground)),length(dFdy(ground)));
+    // Combined footprint stays invariant as the screen axes rotate.
+    // Bias towards the longer axis to filter grazing angles.
+    vec3 gx=dFdx(ground),gy=dFdy(ground);
+    float pixelKm=.82*sqrt(dot(gx,gx)+dot(gy,gy));
+    vec2 dx=dFdx(tileUV),dy=dFdy(tileUV);
     mat2 metric=mat2(dot(stepU,along),dot(stepU,across),dot(stepV,along),dot(stepV,across))*${MOON.radius};
-    slope+=inner*inventedSlope(tile.xyz,tileUV,tile.w,metric,pixelKm);
+    vec2 tangentSun=vec2(dot(sun,along),dot(sun,across));
+    float run=max(.001,length(tangentSun));
+    float elevation=(dot(sun,up)-dot(tangentSun,slope))/run;
+    slope+=inner*inventedSlope(tile.xyz,tileUV,tile.w,metric,pixelKm,tangentSun/run,elevation,craterOpen);
     // Lunar soil from the library's gravel and rock: 3 and 13 m of fine soil, 26 and 212 m of rubble that comes in patches.
     if(pixelKm<.03){
-      vec2 dx=dFdx(tileUV),dy=dFdy(tileUV);
       vec3 wide=groundAt(rubbleMap,tileUV,dx,dy,14.),stones=groundAt(rubbleMap,tileUV.yx,dx.yx,dy.yx,17.);
       vec3 soil=groundAt(soilMap,tileUV,dx,dy,18.),fine=groundAt(soilMap,tileUV.yx,dx.yx,dy.yx,20.);
       float patches=smoothstep(.9,1.25,wide.z);
@@ -179,7 +184,7 @@ void main(){
   if(shadowsOn){
     float skyline=edge*${(HORIZON.high - HORIZON.low).toFixed(3)}+${HORIZON.low.toFixed(3)};
     // The sun is half a degree wide: the edge of a shadow is soft over that angle.
-    light*=smoothstep(-sunWidth,sunWidth,height-skyline);
+    light*=smoothstep(-sunWidth,sunWidth,height-skyline)*mix(1.,craterOpen,inner);
   }else light*=smoothstep(-.02,.02,height+.02);
   float phase=degrees(acos(clamp(dot(view,sun),-1.,1.)));
   // Chosen by hand: across the join of two cube faces the automatic level jumps and draws a hairline.
@@ -197,7 +202,10 @@ void main(){
   vec3 facing=normalize(up*.8-(sun-up*dot(sun,up)));
   float fill=shadowLight*max(${FILL.night},smoothstep(${FILL.from},${FILL.to},sin(height)))*(.45+.55*max(0.,dot(n,facing)));
   float glow=earthLight*max(0.,dot(n,earth));
-  vec3 colour=albedo*(lit+fill+albedo*(returned*bounceLight)+glow*vec3(.8,.92,1.15))*exposure;
+  // A local shadow blocks direct sun. Keep earthlight, bounce, lamps and
+  // the Readable fill independent of that visibility.
+  vec3 indirect=fill+albedo*(returned*bounceLight)+glow*vec3(.8,.92,1.15);
+  vec3 colour=vec3(0.);
   if(blobsOn>0.&&length(blobs[3].xyz-ground)<.09){
     // Shadow of the whale, as balls along its body.
     float open=1.;
@@ -206,7 +214,7 @@ void main(){
       float t=dot(c,sun),soft=.05+abs(t)*sunWidth;
       if(t>0.)open=min(open,smoothstep(blobs[i].w-soft,blobs[i].w+soft,length(c-sun*t)));
     }
-    colour*=mix(SHADE_LEFT,1.,open);
+    lit*=open;
   }
   if(craftSize>0.){
     // Everything here in metres.
@@ -221,10 +229,11 @@ void main(){
       float ray=high/max(dot(sun,up),.01);
       float miss=length(toCraft-sun*ray),soft=.12+ray*sunWidth;
       float open=mix(1.,smoothstep(size-soft,size+soft,miss),step(0.,ray));
-      colour*=mix(SHADE_LEFT,1.,open);
+      lit*=open;
     }
     colour+=albedo*lamps;
   }
+  colour+=albedo*(lit+indirect)*exposure;
   if(levelsOn){
     vec2 border=min(tileUV,1.-tileUV)/max(fwidth(tileUV),vec2(1e-6));
     float line=1.-smoothstep(.3,1.4,min(border.x,border.y));
@@ -293,7 +302,7 @@ export function createSurface(relief, colours, lights) {
     mesh,
     uniforms,
     // fades: of a second view, see relief.assign.
-    update(drawn, eye, now, fades) {
+    update(drawn, eye, now, fades, support) {
       relief.assign(drawn, now, (t, i, own, parent, corners, eases) => {
         put('place', i, t.centre.x - eye.x, t.centre.y - eye.y, t.centre.z - eye.z, t.f);
         put('flatCentre', i, t.flat.x, t.flat.y, t.flat.z, t.half);
@@ -303,7 +312,7 @@ export function createSurface(relief, colours, lights) {
         put('levels', i, t.z, own.at[1], 0, 0);
         if (corners) put('shares', i, corners[0].share, corners[1].share, corners[2].share, corners[3].share);
         else put('shares', i, 1, 1, 1, 1);
-      }, fades);
+      }, fades, support);
     },
     show(drawn, wanted = () => true) {
       let count = 0;

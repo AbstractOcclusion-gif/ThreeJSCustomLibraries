@@ -1,6 +1,6 @@
 # Moon M01 · first study build
 
-Page: `bench/demo-moon/`. Tablet file: `node scripts/build-moon.mjs` → `dist/Moon-M04.html` (34.1 MB, offline). Tests: `node --test tests/demo-moon/*.test.js`.
+Open `bench/demo-moon/`. Create the current offline tablet file with `node scripts/build-moon.mjs` and open `dist/Moon-M04.1.html`. Run `node --test tests/demo-moon/*.test.js`. See M04.1 at the end for the low-flight changes.
 
 Scope chosen by Bert: about 500 m of real relief over the whole Moon is fine detail enough. Experiments A, B and C are done, D is done for mountains, E as shading only.
 
@@ -9,7 +9,7 @@ Scope chosen by Bert: about 500 m of real relief over the whole Moon is fine det
 | Question | Answer |
 |---|---|
 | Data | LROC GLD100 relief at 474 m, pole to pole, in six levels, 20.1 MB. NASA 8K colour, 2.1 MB. Everything travels in the file, nothing is streamed. |
-| Tessellation | GPU quadtree, one 24 × 24 grid drawn per tile, height read in the vertex shader. Levels depend on distance only, so late data cannot open a crack or pop. |
+| Tessellation | GPU quadtree, one 16 × 16 grid drawn per tile, height read in the vertex shader. Mesh levels depend on distance. Data fades share tile corners. |
 | Reflectance | Lunar mix of Lambert and Lommel-Seeliger (McEwen), phase curve fitted to Allen's lunar magnitudes. Lambert and pure Lommel-Seeliger stay as switches. |
 | Shadows | Height of the horizon towards the sun, traced per tile in the worker. Soft over the sun's half degree. Traced again when the sun turns more than 1.1°. |
 | Below the data | Invented craters under 1.3 km and gentle ground, as shading only. **Real data only** removes them. |
@@ -132,3 +132,17 @@ Height below 474 m, walking, boulders, full Hapke reference, comparison with ref
 ## Towards Space Earth
 
 `MOON` and `moonSky` in `body.js` describe the body, and everything is drawn relative to the camera. For the merge: raise Earth's 65,000 km travel limit, hand over from the sprite to `createView`, and release Earth's tiles while the Moon is close.
+
+## M04.1 · Low flight and crater light
+
+Start from M04 A–C at `1be7bda`. Use `node scripts/build-moon.mjs` to produce `dist/Moon-M04.1.html`. The UFO model is optional and remains private. Run `node --test tests/demo-moon/*.test.js`.
+
+**Why the ground moved.** A turn changes the set of visible data tiles. When a missing neighbour joined that set, its shared corner could fall to zero. That prevented the children from using a whole level and the loss propagated down the tree. At Taurus–Littrow, a fixed eye with first-view data loaded and further loading paused could go from level 5 to an effective 1.16 during one turn. Meanwhile the pilot was already using the finest resident height on a bilinear surface. The actual grid uses two triangles per cell.
+
+**What stays fixed.** Below 18 km, the view requests the data for the ground under the eye, its shared corners, and the parents those corners need, regardless of heading. The protected region overlaps borders. Reflections can use resident data without competing for the flight queue. This adds work on arrival but draws no extra triangles. The 150 layers and one upload per frame stay in place. The pilot and whale use the same fade, sample grid and triangle diagonal as the close mesh. This approximates the curved triangle in local face coordinates. It does not reconstruct the more distant simplified mesh.
+
+**Light.** Simulated crater bowls block low sunlight using an approximate rim horizon. They still add no geometry or collisions. The soil noise is repeatable and the filter uses both screen directions together. The stronger, narrower opposition peak is an artistic fit to the M04 target. The calibrated 60° reference is unchanged. The UFO and whale block direct sunlight while the remaining illumination follows the selected mode.
+
+**Replay.** Visit Taurus–Littrow in the UFO, hover around 60 m and turn the chase camera through a full circle. Compare a distant ridge with the nearer crater rims. Repeat with Options → Real data only, then with Light → Real. The first arrival can still refine and distant terrain still changes detail. On the tablet, compare Speed test and a low hover separately. The speed test ends 4 km above the ground.
+
+**Checks against 1be7bda.** All 22 Moon tests passed. A frozen-cache sweep of 36 headings held the finest ground at all 12 preset coordinates and a cube corner. In Chromium software WebGL at 800 × 480, the same 59 m Taurus–Littrow hover and full camera turn changed the mean absolute RGB difference between start and return from 21.52 to 1.02 out of 255. This compares the middle 315 rows with exposure fixed, including the craft. It is an image consistency check, not a height measurement. The craft drifted about 10 cm vertically in each run. The first view used 117 resident tiles instead of 88. Both drew 195 tiles. Median time over 13 synchronised frames in Real mode was 231 ms versus 280 ms in the original. This short software run includes test readback overhead and cannot establish tablet performance.

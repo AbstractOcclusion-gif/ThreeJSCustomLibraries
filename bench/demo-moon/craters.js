@@ -8,15 +8,19 @@ const FIRST = 11, // grid of 2^11 squares per face: craters up to 1.3 km, under 
   FILL = 0.36, // largest radius as a share of a square
   REACH = 1.36, // a rim fades out at this many radii. FILL times REACH must stay under half a square
   HILLS = 5, // octaves of gentle ground between the craters
-  HILL_SLOPE = 0.075;
+  HILL_SLOPE = 0.075,
+  NOISE_SEED = 1737400;
 export const INVENTED_BELOW_KM = (2 * 1737.4 * 2 * FILL) / 2 ** FIRST;
 const NOISE_CELLS = 64, // the noise repeats after this many squares
   NOISE_TEXELS = 4; // per square
 // Slopes of smooth value noise, -1.5 to 1.5 in both channels.
 export function createNoiseSlope() {
+  // Same hills on a return visit, independent of other random effects.
+  let seed = NOISE_SEED;
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const width = NOISE_CELLS * NOISE_TEXELS,
     data = new Uint8Array(width * width * 2),
-    lattice = Float32Array.from({length: NOISE_CELLS ** 2}, Math.random);
+    lattice = Float32Array.from({length: NOISE_CELLS ** 2}, random);
   const at = (x, y) => lattice[(y % NOISE_CELLS) * NOISE_CELLS + (x % NOISE_CELLS)],
     mix = (a, b, t) => a + (b - a) * t;
   for (let j = 0; j < width; j++)
@@ -52,10 +56,12 @@ vec2 hillSlope(vec2 whole,vec2 q,float seed){
   return (textureLod(noiseSlope,(mod(whole,${NOISE_CELLS}.)+q)/${NOISE_CELLS}.+seed,0.).rg-.5)*3.;
 }
 // tile: whole tile numbers and level. at: position inside it. metric: km along both slope axes per unit of face coordinate.
-vec2 inventedSlope(vec3 tile,vec2 at,float face,mat2 metric,float pixelKm){
+vec2 inventedSlope(vec3 tile,vec2 at,float face,mat2 metric,float pixelKm,vec2 toSun,float elevation,out float open){
+  open=1.;
   vec2 slope=vec2(0.);
-  for(int k=${FIRST};k<=${LAST};k++){
-    float count=exp2(float(k)-tile.z),square=2./exp2(float(k)),km=square*length(metric[0]);
+  float count=exp2(${FIRST}.-tile.z),unit=length(metric[0]),km=unit*${2 / 2 ** FIRST};
+  mat2 shape=metric/unit;
+  for(int k=${FIRST};k<=${LAST};k++,count*=2.,km*=.5){
     float seen=smoothstep(3.,14.,km/pixelKm);
     if(seen<=0.)break;
     vec2 whole=tile.xy*count;
@@ -68,13 +74,23 @@ vec2 inventedSlope(vec3 tile,vec2 at,float face,mat2 metric,float pixelKm){
       if(r.z<.5)continue;
       float size=(r.z-.5)/.5,radius=${FILL.toFixed(2)}*mix(.34,1.,size*size);
       vec2 d=q-cell-(.5+(r.xy-.5)*(1.-${(2 * REACH).toFixed(2)}*radius));
-      vec2 offset=metric*(d*square);
-      float x=length(offset)/(radius*square*length(metric[0]));
-      if(x>=${REACH})continue;
+      vec2 radial=shape*d/radius;
+      float r2=dot(radial,radial);
+      if(r2>=${REACH ** 2})continue;
+      float x=sqrt(r2);
       // Mostly worn, shallow bowls, a few fresh ones with a sharp rim.
       float fresh=r.w*r.w*r.w,depth=mix(.07,.42,fresh),edge=mix(.45,.84,fresh);
       float bowl=x*(1.-smoothstep(edge,1.02,x)),rim=smoothstep(edge+.05,1.04,x)*(1.-smoothstep(1.02,${REACH},x));
-      slope+=offset/max(length(offset),1e-6)*(1.5*bowl-.42*rim)*depth*seen;
+      slope+=radial/max(x,1e-6)*(1.5*bowl-.42*rim)*depth*seen;
+      // Horizon of a parabolic bowl towards the sun. The chord to the
+      // opposite rim gives the rise/run without a ray march or height data.
+      if(x<1. && elevation<1.4*depth+sunWidth){
+        float along=dot(radial,toSun);
+        float horizon=.55*depth*(sqrt(max(0.,1.-r2+along*along))+along);
+        float penumbra=sunWidth+depth*min(.25,pixelKm/(radius*km));
+        float shadow=1.-smoothstep(-penumbra,penumbra,elevation-horizon);
+        open=min(open,1.-shadow*seen*(1.-smoothstep(.88,1.,x)));
+      }
     }
   }
   return slope;

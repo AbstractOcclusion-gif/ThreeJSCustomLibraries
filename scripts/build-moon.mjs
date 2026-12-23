@@ -46,5 +46,5 @@ const html = read(bench + '/index.html')
   .replace('<script type="module" src="./main.js"></script>', () => data + '<script type="module">\n/*\n' + credits + '\n*/\n' + output('.js').replaceAll('</script', '<\\/script') + '</script>');
 if (html.includes('src="./main.js"')) throw Error('Offline build failed');
 mkdirSync('dist', {recursive: true});
-writeFileSync('dist/Moon-M04.html', html);
-console.log('dist/Moon-M04.html', (html.length / 1e6).toFixed(1), 'MB', existsSync(UFO) ? 'with the UFO model' : 'with a stand-in UFO');
+writeFileSync('dist/Moon-M04.1.html', html);
+console.log('dist/Moon-M04.1.html', (html.length / 1e6).toFixed(1), 'MB', existsSync(UFO) ? 'with the UFO model' : 'with a stand-in UFO');
