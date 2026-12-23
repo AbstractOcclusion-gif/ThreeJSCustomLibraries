@@ -140,10 +140,10 @@ export function createSkyState(atlas, states, localWeather) {
       } else {
         for (const n in weights)
           weights[n] = fresh || clockJump ? (aim[n] ?? 0) : damp(weights[n], aim[n] ?? 0, 1 / FOLLOW, dt);
-        fresh = false;
         sky.amount = null;
         sky.rain = clamp((weights.rainy + weights.snowy) * 0.65 + weights.stormy, 0, 1);
       }
+      fresh = false;
       if (tweaks.manual) sky.amount = tweaks.cover / 100;
       sky.rain = clamp(sky.rain * tweaks.rain, 0, 1);
       sky.storm = weights.stormy;

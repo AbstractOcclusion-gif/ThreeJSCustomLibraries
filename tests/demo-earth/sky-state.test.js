@@ -147,3 +147,25 @@ test('A paused UTC edit samples the same archive hour for sky, wind and shader',
     }
   }
 });
+
+test('A selected preset consumes its refresh once and still follows relocations', () => {
+  let reads = 0;
+  const atlas = {uniforms, explain() { reads++; return night; }};
+  const sky = createSkyState(atlas, states, {transitionTo() {}});
+  const sun = new Vector3(-1, 0, 0);
+  const s = {up: new Vector3(1, 0, 0), km: 1};
+  sky.choose('rainy');
+  for (let frame = 0; frame < 60; frame++) {
+    sky.update(s, 1 / 30, sun);
+    assert.equal(sky.amount, 0.87);
+    assert.equal(sky.rain, 0.65);
+  }
+  assert.equal(reads, 8);
+  s.up.negate();
+  sky.update(s, 0, sun);
+  assert.equal(reads, 9);
+  sky.choose(JUNE);
+  sky.update(s, 0, sun);
+  assert.equal(reads, 10);
+  assert.equal(sky.amount, null);
+});
