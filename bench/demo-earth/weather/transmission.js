@@ -1,6 +1,7 @@
 // Both sides of the lighting calculation use the same local solar projection.
 export const SIDE_KM = 72;
 export const lightBasis = `
+uniform vec2 columnShift;
 const float sunSpan=${SIDE_KM}.;
 const float referenceKm=2.;
 void lightFrame(out vec3 east,out vec3 north,out vec2 slope){
@@ -27,7 +28,7 @@ float lightAt(vec3 offset,float z,out float weight){
  vec3 east,north;vec2 slope;
  lightFrame(east,north,slope);
  vec2 p=vec2(dot(offset,east),dot(offset,north))+slope*(referenceKm-z);
- vec2 uv=p/sunSpan;
+ vec2 uv=p/sunSpan+columnShift;
  weight=(1.-smoothstep(.38,.5,max(abs(uv.x),abs(uv.y))))*
    smoothstep(.04,.115,dot(vertical,sun))*smoothstep(.004,.012,abs(vertical.z))*
    (1.-smoothstep(19.,27.,heightKm));

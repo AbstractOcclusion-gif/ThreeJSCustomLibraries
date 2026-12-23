@@ -1,3 +1,4 @@
+import {lightCache} from './light-cache.js';
 import {localWeight} from './flyby-field.js';
 import {flybyDensity} from './flyby-field.js';
 import {detail22} from './volume.js';
@@ -134,7 +135,7 @@ float integrateSun(vec3 ray,float limit,float noise){
  float mu=dot(ray,vertical);
  limit=min(limit,${AIR.reachKm});
  vec2 slopeRay=vec2(dot(ray,east),dot(ray,north))-slope*mu;
- vec2 uv0=.5+slope*(referenceKm-heightKm)/sunSpan;
+ vec2 uv0=.5+columnShift+slope*(referenceKm-heightKm)/sunSpan;
  float total=0.,openPath=0.;
  for(int i=0;i<16;i++){
    if(i>=airSteps)break;
@@ -171,35 +172,28 @@ export function sunColumns(uniforms, camera, source) {
   const quad = new Mesh(new PlaneGeometry(2, 2), material);
   quad.frustumCulled = false;
   scene.add(quad);
-  let previous = '';
+  const cache = lightCache(uniforms.columnShift.value);
   return {
     texture: map.texture,
-    draw(renderer, level) {
-      const size = resolution[level];
-      const key = [
-        size,
-        uniforms.unified22.value,
-        uniforms.fly17?.value
-          ? [uniforms.heightKm.value, uniforms.cut.value, ...uniforms.eye17.value].join(',')
-          : '',
-        ...uniforms.vertical.value,
-        ...uniforms.sun.value.toArray().map((x) => Math.round(x * 1800)),
-        uniforms.grouped.value,
-        ...(uniforms.formation?.value ?? []),
-        uniforms.meteo?.value,
-        uniforms.homeCover?.value,
-        Math.floor(uniforms.weatherTime.value.w / 2),
-        Math.floor(uniforms.clockSeconds.value * 5),
-      ].join('/');
-      if (previous === key) return;
+    invalidate: cache.invalidate,
+    draw(renderer, level, replay, dt, scale) {
+      const size = Math.round(resolution[level] * scale);
+      if (!cache.refresh(uniforms, size, replay, dt)) return false;
       map.setSize(size, size);
       const target = renderer.getRenderTarget();
-      renderer.setRenderTarget(map);
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(target);
-      previous = key;
+      try {
+        renderer.setRenderTarget(map);
+        renderer.render(scene, camera);
+      } catch (error) {
+        cache.invalidate();
+        throw error;
+      } finally {
+        renderer.setRenderTarget(target);
+      }
+      return true;
     },
     dispose() {
+      cache.invalidate();
       quad.geometry.dispose();
       material.dispose();
       map.dispose();

@@ -160,7 +160,7 @@ export const march22 = `
      }
      #endif
      if(useGrid22){
-       vec2 grid=(axis22*t+slope22*(referenceKm-alt))/sunSpan;
+       vec2 grid=(axis22*t+slope22*(referenceKm-alt))/sunSpan+columnShift;
        float extent=max(abs(grid.x),abs(grid.y));
        float trust=(1.-smoothstep(.37,.5,extent))*smoothstep(.04,.115,solarHeight);
        float opening=transmissionAt(textureLod(sunColumns,.5+grid,0.),alt);

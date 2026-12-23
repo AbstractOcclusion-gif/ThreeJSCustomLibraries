@@ -112,6 +112,7 @@ async function start() {
     const frozen = !lab.running && (document.getElementById('freeze22').checked || document.getElementById('sorties').open);
     if (frozen) dt = 0;
     const pixels = resolution.pixels(budget, lab.running);
+    state.cloudScale = bay.cloudScale = resolution.cloudScale;
     if (resized || budget.level !== level || pixelLimit !== pixels) {
       pixelLimit = pixels;
       level = budget.level;

@@ -317,6 +317,7 @@ export function puffPass(uniforms, shore) {
   const eye = new Vector3(),
     previousEye = new Vector3();
   let viewKey = '';
+  uniforms.columnShift = {value: new Vector2()};
   const occlusion = occlusionPass(),
     surfaceDepth = {value: null};
   const clipWeather = (uniforms.clipWeather = {value: false});
@@ -396,7 +397,7 @@ export function puffPass(uniforms, shore) {
   Object.assign(uniforms, {puffSize: size, puffImage: {value: buffer.texture}});
   return {
     bridge,
-    draw(renderer, s, w, h, level, world, worldCamera) {
+    draw(renderer, s, w, h, level, world, worldCamera, dt = 0) {
       const choice = document.getElementById('cloud22')?.value;
       const request = choice === 'hybrid';
       const unified = (unified22.value =
@@ -425,6 +426,7 @@ export function puffPass(uniforms, shore) {
         s.km > 205 ||
         !document.getElementById('puffs').checked
       ) {
+        columns.invalidate();
         bridge.prepare(s, false);
         bridge.dispose();
         pose = '';
@@ -434,7 +436,8 @@ export function puffPass(uniforms, shore) {
         if (status && status.textContent !== text) status.textContent = text;
         return;
       }
-      bridge.prepare(s, hybrid, localShare[level]);
+      const cloudScale = level === 0 ? s.cloudScale ?? 1 : 1;
+      bridge.prepare(s, hybrid, localShare[level] * cloudScale);
       if (!hybrid) bridge.dispose();
       renderCell.value = Boolean(shore.field.cell);
       const beams = document.getElementById('beams').checked;
@@ -448,11 +451,12 @@ export function puffPass(uniforms, shore) {
       shaftsOn.value = active && beams;
       projected.value = active;
       useGrid22.value = active && unified;
+      let lightRefresh = false;
       if (active) {
         airSteps.value = lightSteps[level];
-        columns.draw(renderer, level);
+        lightRefresh = columns.draw(renderer, level, s.cloudReplay, dt, cloudScale);
         if (projected.value) uniforms.gulf.value = columns.texture;
-      }
+      } else columns.invalidate();
       const lab = document.getElementById('depthHistory22');
       if (lab) lab.disabled = !unified || near;
       const clipping = Boolean(
@@ -468,13 +472,13 @@ export function puffPass(uniforms, shore) {
       configure(near ? (half ? 'fp16' : 'packed') : depth ? 'lab' : 'standard');
       // Byte targets round away the small steps of a long history. They keep the fixed dither.
       const converging = detailed.value && half;
-      const scale = hybrid
+      const scale = cloudScale * (hybrid
         ? localShare[level]
         : detailed.value
           ? detailShare[level]
           : near
             ? nearShare[level]
-            : [0.59, 0.62, 0.65, 0.69, 0.74, 0.79, 0.87][level];
+            : [0.59, 0.62, 0.65, 0.69, 0.74, 0.79, 0.87][level]);
       marchCount.value = hybrid
         ? [22, 24, 26, 28, 30, 34, 38][level]
         : near
@@ -503,6 +507,8 @@ export function puffPass(uniforms, shore) {
         width: buffer.width,
         height: buffer.height,
         steps: marchCount.value,
+        lightRefresh,
+        cloudScale,
         localSteps: hybrid ? shore.volume.budget.tier.steps : 0,
         localCover: hybrid ? uniforms.amount.value : 0,
         separateDepth: !!extra,
@@ -547,6 +553,7 @@ export function puffPass(uniforms, shore) {
       const frameKey = valley
         ? [
             revision,
+            cloudScale,
             w,
             h,
             level,
@@ -561,6 +568,7 @@ export function puffPass(uniforms, shore) {
       windDelta.value = uniforms.clockSeconds.value - previousDrift;
       const key = [
         revision,
+        cloudScale,
         w,
         h,
         level,

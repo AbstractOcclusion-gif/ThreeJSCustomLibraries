@@ -19,6 +19,11 @@ export function earthResolution() {
     get active() {
       return index > 0;
     },
+    // Spend fewer pixels on the two reconstructed cloud layers only
+    // under sustained Auto pressure. Keep the scene and ray counts intact.
+    get cloudScale() {
+      return index === 4 ? .74 : index === 3 ? .86 : 1;
+    },
     pixels(budget, lab) {
       if (budget.level !== 0 || budget.mode !== 'auto' || lab) reset();
       if (lab) return caps[0];

@@ -304,7 +304,7 @@ export async function makeView(renderer, shore) {
         state.postRays = post.enabled && !testing && renderer.getRenderTarget() === null;
         state.cloudMeter?.begin();
         try {
-          puffs.draw(renderer, state, width, height, level, scene, terrain.camera);
+          puffs.draw(renderer, state, width, height, level, scene, terrain.camera, dt);
         } finally {
           state.cloudMeter?.end();
         }

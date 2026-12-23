@@ -9,6 +9,7 @@ export function measure(f, state, seconds, trace) {
     tiers = {},
     engines = new Set(),
     modes = new Set();
+  const lighting = {cloudFrames: 0, gridRefreshes: 0, reducedCloudMs: 0};
   const initial = {...state.groundCounters},
     settings = state.groundRun?.();
   let peakFades = 0,
@@ -40,6 +41,11 @@ export function measure(f, state, seconds, trace) {
     if (dt <= 0) return;
     previous = now;
     frames.push(dt);
+    if (state.cloudPass) {
+      lighting.cloudFrames++;
+      if (state.cloudPass.lightRefresh) lighting.gridRefreshes++;
+      if (state.cloudPass.cloudScale < 1) lighting.reducedCloudMs += dt;
+    }
     if (s.viewMs > 0) builds.push(s.viewMs);
     peakFades = Math.max(peakFades, s.fades || 0);
     peakPages = Math.max(peakPages, f.stream.pages?.size || 0);
@@ -76,6 +82,7 @@ export function measure(f, state, seconds, trace) {
     f.result = {
       version: 42,
       cloudPass: state.cloudPass,
+      lighting,
       extendedTerrain: !!f.options.horizon && !f.options.saver,
       outerTiles: s.outer || 0,
       terrainClouds: document.getElementById('depth21').checked,
