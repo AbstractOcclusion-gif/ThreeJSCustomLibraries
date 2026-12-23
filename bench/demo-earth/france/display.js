@@ -12,6 +12,7 @@ import {vertexShader, fragmentShader} from '../inland/material.js';
 import {vertex, fragment, depthStart} from './material.js';
 import {NODES, createHarmony, setOf} from './harmony.js';
 import {unpackBake} from './colour-bake.js';
+import {SEASON_ZOOM, createSeason} from './season.js';
 import {loadPacked} from '../../demo-flyby/coast.js';
 import {xy, id, wrapX, ll, GRID, SIDE, RAD, at} from './grid.js';
 // One byte per texel, with mips for the view from far above.
@@ -298,12 +299,15 @@ export function liveView(scene, u, renderer, fallback, camera) {
     visibleNetworks: {value:new T.Vector3()},
     weatherMode: u.valleyMode,
   };
-  const harmony = createHarmony(),frontages=makeFrontages(),rain=rainHistory();
+  const harmony = createHarmony(),season = createSeason(),frontages=makeFrontages(),rain=rainHistory();
   // France arrives with its colours already matched. Elsewhere, and until this file
   // has loaded, the solver works from the photographs as before.
   loadPacked(new URL('../maps/colour.gz', import.meta.url))
     .then((data) => harmony.load(unpackBake(data)))
     .catch((error) => console.warn('Baked terrain colours are unavailable, matching live instead.', error));
+  loadPacked(new URL('../maps/season.gz', import.meta.url))
+    .then((data) => season.load(unpackBake(data, SEASON_ZOOM)))
+    .catch((error) => console.warn('Seasonal colours are unavailable, the ground stays in June.', error));
   function draw(s, w, h, grid, dt,forward,level) {
     u.franceBits.value = u.midBits.value = u.farBits.value = 0;
     const stream = s.plane?.stream;
@@ -361,6 +365,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
     stream.stats.uploadBytes = 0;
     stream.stats.uploadMs = 0;
     harmony.update(pages, dt);
+    const seasonRevision = season.revision;
     // A descent can expose a backlog accumulated in orbit. Service one
     // pending view in demand order, keeping the coarser cover until ready.
     let built = 0;
@@ -557,11 +562,13 @@ export function liveView(scene, u, renderer, fallback, camera) {
         borrowed = above ? setOf(above) : '',
         ownRevision = harmony.revisionOf(own),
         parentRevision = harmony.revisionOf(borrowed),
-        tag = [own, borrowed, ownRevision, parentRevision, harmony.tweaks.on, harmony.tweaks.strength].join();
+        tag = [own, borrowed, ownRevision, parentRevision, harmony.tweaks.on, harmony.tweaks.strength, seasonRevision].join();
       if (p.view.toned !== tag) {
         p.view.toned = tag;
-        m.gains.needsUpdate = harmony.write(m.gains.value, own, p);
-        p.view.parentMatched = harmony.write(m.parentGains.value, borrowed, p);
+        const matched = harmony.write(m.gains.value, own, p),
+          parentMatched = harmony.write(m.parentGains.value, borrowed, p);
+        m.gains.needsUpdate = season.apply(m.gains.value, p) || matched;
+        p.view.parentMatched = season.apply(m.parentGains.value, p) || parentMatched;
       }
       const shown = p.texture ? p : above;
       const metres = shown ? shown.span / shown.rgb.image.width : 0;
@@ -667,5 +674,5 @@ export function liveView(scene, u, renderer, fallback, camera) {
     });
     Object.assign(s.surveyStats, {town, crowns});
   }
-  return {draw, harmony, rain, dispose: frontages.reset};
+  return {draw, harmony, season, rain, dispose: frontages.reset};
 }

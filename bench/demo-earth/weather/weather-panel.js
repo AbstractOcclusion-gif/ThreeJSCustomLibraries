@@ -15,7 +15,7 @@ const REFRESH_MS = 300;
 const labels = () => Object.fromEntries([...$('homeSky').options].map((o) => [o.text, o.value]));
 
 export function weatherPanel(state, view, signal, ui) {
-  const {sky, fog, sea, harmony, detail, light, cloudLight, air: model, atlas, post, banks} = view;
+  const {sky, fog, sea, harmony, season, detail, light, cloudLight, air: model, atlas, post, banks} = view;
   const ab = $('groundAB');
   state.groundRun = () => ({match: {...harmony.tweaks}, detail: {...detail.tweaks}, waves: sea.tweaks.on});
   state.groundCounters = harmony.counters;
@@ -123,6 +123,9 @@ export function weatherPanel(state, view, signal, ui) {
     const ground = gui.addFolder('Ground');
     ground.add(harmony.tweaks, 'on').name('Match map colours');
     ground.add(harmony.tweaks, 'strength', 0, 1, 0.05).name('Matching');
+    ground.add(season.tweaks, 'on').name('Season colours · France');
+    ground.add(season.tweaks, 'day', 1, 365, 1).name('Day of the year');
+    ground.add(season.tweaks, 'strength', 0, 1.5, 0.05).name('Season strength ×');
     ground.add(detail.tweaks, 'on').name('Close-up detail');
     ground.add(detail.tweaks, 'strength', 0, 2, 0.05).name('Detail strength ×');
 
@@ -180,7 +183,7 @@ export function weatherPanel(state, view, signal, ui) {
     weather: {source: sky.source, ...sky.tweaks},
     fog: fog.tweaks,
     sea: sea.tweaks,
-    ground: {harmony: harmony.tweaks, detail: detail.tweaks},
+    ground: {harmony: harmony.tweaks, season: season.tweaks, detail: detail.tweaks},
     light,
     cloudLight: cloudLight.tweaks,
     air: model.tweaks,

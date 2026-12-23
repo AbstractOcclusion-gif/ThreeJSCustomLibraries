@@ -154,3 +154,7 @@ The scattering of light inside the low clouds is adapted from [Tailfin](https://
 > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
+
+## E49 · Seasons
+
+season.gz holds colour ratios between months from NASA's [Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/), world.200401 to world.200412, 5400 × 2700, by Reto Stöckli, NASA Earth Observatory (NASA Goddard Space Flight Center), public domain. The files were read on 23 December 2026 from the copies in [fhteagle/EarthNow](https://github.com/fhteagle/EarthNow). No image is included.

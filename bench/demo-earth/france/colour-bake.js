@@ -30,12 +30,12 @@ export function packBake({x0, y0, w, h, sets}) {
   return out;
 }
 
-export function unpackBake(buffer) {
+export function unpackBake(buffer, nodeZoom = BAKE_ZOOM) {
   const bytes = new Uint8Array(buffer),
     length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true),
     {zoom, x0, y0, w, h, sets} = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + length))),
     plane = CHANNELS * w * h;
-  if (zoom !== BAKE_ZOOM) throw Error(`Colour bake is at zoom ${zoom}, expected ${BAKE_ZOOM}`);
+  if (zoom !== nodeZoom) throw Error(`Colour bake is at zoom ${zoom}, expected ${nodeZoom}`);
   if (bytes.length !== 4 + length + sets.length * plane) throw Error('Colour bake has the wrong length');
   return {
     x0,
