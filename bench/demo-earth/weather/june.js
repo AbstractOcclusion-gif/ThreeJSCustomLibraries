@@ -17,7 +17,8 @@ import {loadPacked} from '../../demo-flyby/coast.js';
 import coast from '../maps/coast.json' with {type: 'json'};
 import {REGION_CENTER} from '../navigation.js';
 
-export const MIDNIGHT = Date.UTC(2020, 5, 21);
+import {MIDNIGHT, sourceTime} from './source-time.js';
+export {MIDNIGHT};
 export const HOURS = [0, 6, 9, 12, 18, 24];
 const CLOCK_JUMP_HOURS = 0.15; // Reset cloud advection after a large UTC seek.
 const N = 193,
@@ -137,6 +138,7 @@ export async function makeJune() {
     layers = new Vector3(1, 1, 1),
     breeze = new Vector4(),
     drift = new Vector4();
+  const clock = sourceTime();
   let hour = 9,
     slots = bracket(hour);
   const uniforms = {
@@ -174,7 +176,7 @@ export async function makeJune() {
   Object.assign(uniforms, formations.uniforms);
   const atBay = {};
   function update(utc, dt, s, clouds, testing, sun) {
-    hour = (((utc % 86400000) + 86400000) % 86400000) / 3600000;
+    hour = clock.sample(utc);
     slots = bracket(hour);
     // Select the frame's UTC before the sky reads the archive, and use
     // its new cover for the bay in this same frame, even on a paused seek.
@@ -210,6 +212,7 @@ export async function makeJune() {
   }
   return {
     uniforms,
+    clock,
     // After a change of RULES.
     rebake() {
       bake();

@@ -183,14 +183,18 @@ export function weatherPanel(state, view, signal) {
   signal.addEventListener('abort', () => gui?.destroy(), {once: true});
   return function refresh(now) {
     if (menu.value !== sky.source) menu.value = sky.source;
-    if (!gui || gui._hidden || now < next) return;
+    const visible = gui && !gui._hidden;
+    if (now < next || (!visible && $('weatherPane').hidden)) return;
     next = now + REFRESH_MS;
+    const time = atlas.clock.describe();
+    $('weatherTime').textContent = time;
+    if (!visible) return;
     if (pick.weather !== sky.source) {
       pick.weather = sky.source;
       source.updateDisplay();
     }
     const c = atlas.explain(state.up);
-    note.textContent =
+    note.textContent = time + ' · ' +
       (sky.source === JUNE ? why(c).replaceAll('\n', ' · ') : 'Preset') +
       ' · fog floor ' +
       Math.round(fog.floor) +

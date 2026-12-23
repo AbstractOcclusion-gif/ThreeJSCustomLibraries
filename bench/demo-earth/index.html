@@ -12,7 +12,7 @@
   </div>
   <nav>
     <button id="clock" title="UTC time controls"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><span id="utc">09:00 UTC</span></button>
-    <button id="weatherBtn" aria-label="June weather" title="June weather"><svg viewBox="0 0 24 24"><path d="M3 8h9a3 3 0 1 0-3-3M1 12h18a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3"/></svg></button>
+    <button id="weatherBtn" aria-label="Weather and replay" title="Weather and replay"><svg viewBox="0 0 24 24"><path d="M3 8h9a3 3 0 1 0-3-3M1 12h18a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3"/></svg></button>
     <button id="travel" aria-label="Fast travel" title="Fast travel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-6 6-6 12 0 18M12 3c6 6 6 12 0 18"/></svg></button>
     <button id="views" aria-label="Flight views" title="Flight views"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/><circle cx="12" cy="12" r="4"/></svg></button>
     <button id="full" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M3 3l6 6m6 6 6 6"/></svg></button>
@@ -244,6 +244,7 @@
   <div class="heading"><b id="name"></b><button id="close" aria-label="Close">×</button></div>
   <section id="weatherPane" hidden>
     <label>Weather<select id="homeSky"><option value="june">June 2020 archive</option><option value="clear">Clear</option><option value="cloudy 1">Few</option><option value="cloudy 2">Cumulus</option><option value="cloudy 3">Broken</option><option value="overcast">Overcast</option><option value="foggy">Fog</option><option value="rainy">Rain</option><option value="stormy">Storm</option><option value="snowy">Snow</option><option value="front">Storm approach · Thoré</option></select></label>
+    <div id="weatherTime"></div>
     <button id="weatherLabOpen">Tweak weather, light and post effects</button>
     <div id="wxRead"></div>
     <small>FLOW · ABOVE 10 KM</small>

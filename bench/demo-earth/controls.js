@@ -62,7 +62,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     $('panel').scrollTop = 0;
     if (panel === 'travelPane') travel.refresh();
     for (const [button, pane, name] of [
-      ['weatherBtn', 'weatherPane', '21 JUN 2020 · UTC'],
+      ['weatherBtn', 'weatherPane', 'WEATHER · UTC'],
       ['clock', 'timePane', 'UTC CLOCK'],
       ['travel', 'travelPane', 'FAST TRAVEL'],
       ['views', 'viewPane', 'VIEWS'],
