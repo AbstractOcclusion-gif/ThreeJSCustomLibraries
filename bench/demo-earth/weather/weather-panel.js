@@ -15,7 +15,7 @@ const REFRESH_MS = 300;
 const labels = () => Object.fromEntries([...$('homeSky').options].map((o) => [o.text, o.value]));
 
 export function weatherPanel(state, view, signal, ui) {
-  const {sky, fog, sea, harmony, detail, light, cloudLight, atlas, post, banks} = view;
+  const {sky, fog, sea, harmony, detail, light, cloudLight, air: model, atlas, post, banks} = view;
   const ab = $('groundAB');
   state.groundRun = () => ({match: {...harmony.tweaks}, detail: {...detail.tweaks}, waves: sea.tweaks.on});
   state.groundCounters = harmony.counters;
@@ -95,6 +95,7 @@ export function weatherPanel(state, view, signal, ui) {
 
     const air = gui.addFolder('Volumetric light');
     air.add($('beams'), 'checked').name('Light shafts').listen();
+    air.add(model.tweaks, 'full').name('Ozone and light scattered often');
     air.add(light, 'density', 0, 0.3, 0.001).name('Air density · 1/km');
     air.add(light, 'baseKm', 0, 3, 0.01).name('Even up to · km');
     air.add(light, 'scaleKm', 0.1, 4, 0.05).name('Fades over · km');
@@ -182,6 +183,7 @@ export function weatherPanel(state, view, signal, ui) {
     ground: {harmony: harmony.tweaks, detail: detail.tweaks},
     light,
     cloudLight: cloudLight.tweaks,
+    air: model.tweaks,
     post: post.settings,
     rules: RULES,
   });

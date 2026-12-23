@@ -17,7 +17,7 @@ import {terrainView} from './terrain/render.js';
 import {approach, layers} from './approach.js';
 import * as T from 'three';
 import {vertexShader, fragmentShader} from './planet-shader.js';
-import {transmittance} from './atmosphere.js';
+import {createAir} from './atmosphere.js';
 import {REGION_CENTER, eastAt, northAt} from './navigation.js';
 
 const maps = {
@@ -93,7 +93,6 @@ export async function makeView(renderer, shore) {
     localWeight: 1,
     siteEast: eastAt(REGION_CENTER),
     siteNorth: northAt(REGION_CENTER),
-    optics: transmittance(),
     lens: new T.Vector2(),
     // Set by post.js.
     uMode: 0,
@@ -128,6 +127,7 @@ export async function makeView(renderer, shore) {
     landDetail: {value: 1},
   });
   const stream = approach(renderer, {...uniforms});
+  const air = createAir(uniforms);
   const cloudLight = createCloudLight(uniforms, shore.atlas);
   const puffs = puffPass(uniforms, shore);
   const {volume: nearClouds, frame: nearFrame, sun: nearSun} = puffs.bridge;
@@ -194,6 +194,7 @@ export async function makeView(renderer, shore) {
     detail,
     light,
     cloudLight,
+    air,
     post,
     resetContext() {
       gusts.dispose();
@@ -305,6 +306,7 @@ export async function makeView(renderer, shore) {
         live(state, width, height, grid, dt,frame.forward,level);
         // Flyby gathers its sun rays in the post pass. The cloud pass only stands in for them.
         state.postRays = post.enabled && !testing && renderer.getRenderTarget() === null;
+        air.update();
         cloudLight.update(state, dt);
         state.cloudMeter?.begin();
         try {
@@ -355,7 +357,8 @@ export async function makeView(renderer, shore) {
       post.dispose();
       stream.dispose();
       terrain.dispose();
-      for (const key of [...Object.keys(maps), 'optics']) {
+      air.dispose();
+      for (const key of Object.keys(maps)) {
         values[key].dispose();
         values[key].image.close?.();
       }

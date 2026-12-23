@@ -228,13 +228,13 @@ vec3 renderPlanet(vec2 uv) {
     vec3 n=normalize(origin+d*t1);
     float limb=1.-max(0.,dot(n,-d));
     float glow=pow(limb,4.)*smoothstep(48.,550.,heightKm);
-    outColor+=glow*vec3(.041,.185,.52)*smoothstep(-.18,.19,dot(n,sun));
+    outColor+=(1.-.25*airModel)*glow*vec3(.041,.185,.52)*smoothstep(-.18,.19,dot(n,sun));
   }
   // A soft high-altitude haze compensates for the absent multiple-scattering term.
   if(!ground && heightKm>70. && b<0.) {
     float h=max(0.,length(closest)-radius);
     float lit=smoothstep(-.18,.24,dot(closest,sun)/radius);
-    outColor+=vec3(.025,.16,.50)*exp(-h/16.)*lit*smoothstep(70.,400.,heightKm);
+    outColor+=(1.-.6*airModel)*vec3(.025,.16,.50)*exp(-h/16.)*lit*smoothstep(70.,400.,heightKm);
   }
 
   if(valleyWeight+franceAir>0.){
