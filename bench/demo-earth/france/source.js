@@ -2,6 +2,8 @@ import {SIDE} from './grid.js';
 const cap = {
   catalog: 128000,
   osm: 2400000,
+  osmRivers: 2400000,
+  hydro: 1536000,
   dem: SIDE * SIDE * 4,
   rgb: 800000,
   map: 1536000,
@@ -21,6 +23,8 @@ export function validate(k, mime, size) {
       pnoa: /^image\/jpeg\b/i,
       rgb: /^image\/jpeg\b/i,
       catalog: /^application\/json\b/i,
+      osmRivers: /^application\/(x-protobuf|vnd.mapbox-vector-tile|octet-stream)\b/i,
+      hydro: /^application\/(x-protobuf|vnd.mapbox-vector-tile|octet-stream)\b/i,
       osm: /^application\/(x-protobuf|vnd.mapbox-vector-tile|octet-stream)\b/i,
       map: /^application\/(x-protobuf|vnd.mapbox-vector-tile|octet-stream)\b/i,
     }[k].test(mime)

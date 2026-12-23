@@ -1,6 +1,7 @@
 import {wayAtlasSize, wayBorder, waySize} from './ways.js';
 import {liveShelfGLSL} from '../coast/optics.js';
-import {corridorGLSL} from '../networks/surface.js';
+import {corridorGLSL, regionGLSL} from '../networks/surface.js';
+import {freshLightGLSL} from '../networks/freshwater.js';
 import {seaGLSL} from '../weather/sea.js';
 import {detailGLSL} from './detail.js';
 import {NODES} from './harmony.js';
@@ -204,11 +205,12 @@ float mappedFade(vec2 uv){
 }
 vec2 corridorUV(vec2 uv){return (uv*${waySize}.+${wayBorder}.)/${wayAtlasSize}.;}
 #define STREAMED_MARKINGS
+${freshLightGLSL}
 ${corridorGLSL}
+${regionGLSL}
 #define LIVE_SHELF
 ${liveShelfGLSL}
 ${seaGLSL}
-uniform vec2 seaWind;
 uniform bool mappedOcean;
 float chartOcean(vec2 uv){return 1.-smoothstep(.18,.75,texture2D(weather,uv).g);}
 // Certain only where the coarse map shows no land for tens of kilometres around.
@@ -296,6 +298,7 @@ ${cellClip}
    c=sqrt(max(vec3(0.),paintWays(c*c,local,routeUV,pixel,(1.-smoothstep(1.7,4.,d)),
                   grazing*grazing*grazing,localWet,ink)));
  }
+ if(riverUV.w>0. && world.y>0.1)c=sqrt(max(vec3(0.),paintRegion(c*c,tile,pixel)));
  float shade=1.;
  if(projected&&castShadows&&cloudAmount>0.){
  float weight;
@@ -306,6 +309,10 @@ ${cellClip}
  float cosine=max(0.,dot(localSun,n));
  vec3 rgb=valleySurface(c*(1.-.19*localWet),mu,cosine,shade,rainAt(air.x));
  vec3 dir=relativePosition/max(.0001,d);
+ if(fresh.x>0.){
+   vec3 glint;
+   rgb=freshLight(rgb,vertical,dir,mu,1.85*shade*toSun(0.,mu),glint)+glint;
+ }
  float ocean=0.;
  vec3 chart=vec3(0.);
  // The map also tells the open sea, where a photograph may hold clouds or nothing.

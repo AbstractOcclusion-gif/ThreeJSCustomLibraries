@@ -22,6 +22,14 @@ const widths = {
   unclassified: 4,
   living_street: 4,
 };
+// How far a centre line carries its current into the mapped water around it, in metres.
+// It only turns still water into flowing water, up to the banks that the polygon gives.
+const MAPPED_RIVER_REACH = 90;
+function currentReach(p, osm) {
+  if (osm) return p.class === 'river' ? MAPPED_RIVER_REACH : 0;
+  if (/(?:plus de|supérieur.*à) 50/i.test(p.classe_de_largeur)) return MAPPED_RIVER_REACH;
+  return /15 et 50/.test(p.classe_de_largeur) ? 30 : /5 et 15/.test(p.classe_de_largeur) ? 10 : 5;
+}
 const schematic = (p) => /^(true|oui|1)$/i.test(p.fictif);
 // TerraSketch separates paved roads, vehicle tracks and foot traffic.
 // Keep those classes in B outside water, sharing the existing atlas.
@@ -116,13 +124,17 @@ export function rasterWays(layers, span, osm = false) {
           const d = Math.sqrt((x - dx * t) ** 2 + (y - dy * t) ** 2) * step - half;
           const k = 4 * (j * n + i),
             value = clamp(Math.round(17 * (d + 10)), 0, 255);
-          if (hint && (!flowing[k / 4] || d >= 0)) continue;
-          if (value >= data[k + channel] || (trail && data[k] < 170 && data[k + 2] >= 128)) continue;
           if (hint) {
+            if (!flowing[k / 4] || d >= 0) continue;
+            // The nearest line owns the phase, across the whole width of the river.
+            const rank = 1 + Math.floor((-254 * d) / half);
             hints ??= new Uint8Array(n * n);
-            if (hints[k / 4] >= 170 - value) continue;
-            hints[k / 4] = 170 - value;
-          } else data[k + channel] = value;
+            if (hints[k / 4] >= rank) continue;
+            hints[k / 4] = rank;
+          } else {
+            if (value >= data[k + channel] || (trail && data[k] < 170 && data[k + 2] >= 128)) continue;
+            data[k + channel] = value;
+          }
           painted = true;
           if (!channel) {
             data[k + 2] = trail === FOOT ? 0 : trail === TRACK ? 52 : 128;
@@ -186,11 +198,16 @@ export function rasterWays(layers, span, osm = false) {
       // This is paint only. Elevation and collision stay on the original DEM.
       const minimum = trail === TRACK ? 1.34 : trail === FOOT ? 1.1 : 1.2;
       const stroke = channel ? w : Math.max(w, Math.min(5, step * minimum));
-      for (const path of f.loadGeometry()) {
-        if (channel && p.sens_de_l_ecoulement === 'Sens inverse') path.reverse();
+      const draw = (path, half, hint) => {
         let run = 0;
         for (let j = 1; j < path.length && budget > 0 && segments++ < limit; j++)
-          run += segment(path[j - 1], path[j], n / f.extent, stroke / 2, channel, run, hint, trail, detail);
+          run += segment(path[j - 1], path[j], n / f.extent, half, channel, run, hint, trail, detail);
+      };
+      const reach = channel && flowing && detail ? currentReach(p, osm) : 0;
+      for (const path of f.loadGeometry()) {
+        if (channel && p.sens_de_l_ecoulement === 'Sens inverse') path.reverse();
+        if (!hint) draw(path, stroke / 2, false);
+        if (hint || reach > stroke / 2) draw(path, Math.max(reach, stroke / 2), true);
       }
     }
   }

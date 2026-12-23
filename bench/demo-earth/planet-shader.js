@@ -5,6 +5,7 @@ import {surveyGLSL} from './survey/shader.js';
 import {cubeWeather} from './weather/globe.js';
 import {orbitalClouds} from './storm/orbital.js';
 import {networkGLSL} from './networks/surface.js';
+import {freshLightGLSL} from './networks/freshwater.js';
 import {citiesGLSL} from './terrain/cities.js';
 import {weatherGLSL} from './flight/weather-field.js';
 import {gradeShader} from '../../src/camera/grade-shader.js';
@@ -50,6 +51,7 @@ ${valleyHaze}
 ${districtGLSL}
 ${scattering}
 ${gridGLSL}
+${freshLightGLSL}
 ${networkGLSL}
 ${citiesGLSL}
 ${surveyGLSL('continent')}
@@ -110,6 +112,7 @@ vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
     if(localWeight>0. && heightKm<22.){
       float footprint=max(length(dFdx(p)),length(dFdy(p)));
       photo=sqrt(max(vec3(0.),surveySurface(photo*photo,p,bay,footprint)));
+      fresh.x*=fade;
     }
     albedo=mix(albedo,photo,fade);
     ocean=mix(ocean,water,fade);
@@ -190,6 +193,11 @@ vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
     sea.direct=mix(sea.direct,vec3(.64,.74,.77)*max(mu,0.),foam);
     diffuse=mix(diffuse,sea.rest,ocean);
     direct=mix(direct,sea.direct*1.85*beam,ocean);
+  }
+  if(fresh.x>0.){
+    vec3 glint;
+    diffuse=freshLight(diffuse,n,ray,mu,1.85*beam,glint);
+    direct+=glint;
   }
   vec3 lights=max(vec3(0.),city-vec3(.045,.047,.09));
   lights*=lights*vec3(3.2,2.4,1.8);

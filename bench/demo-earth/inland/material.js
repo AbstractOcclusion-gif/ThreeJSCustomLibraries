@@ -1,4 +1,4 @@
-import {freshwaterGLSL} from '../networks/freshwater.js';
+import {freshwaterGLSL, freshLightGLSL} from '../networks/freshwater.js';
 import {fogTapGLSL} from '../weather/height-fog.js';
 import {AIR, airGLSL} from '../weather/sun-columns.js';
 import {localWeight} from '../weather/flyby-field.js';
@@ -145,6 +145,7 @@ uniform bool shaftsOn;
 ${airGLSL}
 ${profileGLSL}
 ${projectedLight}
+${freshLightGLSL}
 ${freshwaterGLSL}
 float noise2(vec2 a){return fract(sin(dot(a,vec2(41.3,287.3)))*1452.24);}
 float contour(float x,float edge){return smoothstep(edge-.025,edge+.025,x);}
@@ -216,13 +217,15 @@ vec3 localColor(){
    // and suppress narrow feeders at every distance.
    float strength=.78*smoothstep(.48,.79,fill);
    c=mix(c,sqrt(streamPaint(c*c,into)),wet*strength);
+   fresh.x=wet*strength;
  }else{
  // The survey has no direction field. Keep a gentle surface motion
  // on wide water without reconstructing a current or foam.
  float phase=dot(world.xz,vec2(.13,.08));
  float f=1.-clamp(dot(v,n),0.,1.);
- vec3 water=riverPaint(c*c,into,vec2(cos(phase),sin(phase)),time,dist*1.35,f*f*f);
+ vec3 water=riverPaint(c*c,world.xz,into,vec2(cos(phase),sin(phase)),time,dist*1.35,f*f*f);
  c=mix(c,sqrt(water),wet);
+ fresh.x=wet;
  }
  }
  #endif
@@ -265,6 +268,12 @@ vec3 localColor(){
  vec3 air=airPoint(world,relativePosition);
  float rain=rainAt(air.x);
  vec3 rgb=valleySurface(c,localSun.y,cosine,shade,rain);
+ #ifdef LAND
+ if(fresh.x>0.){
+   vec3 glint;
+   rgb=freshLight(rgb,vertical,relativePosition/dist,localSun.y,1.85*shade*warm*daylight,glint)+glint;
+ }
+ #endif
  #if defined(HORIZON) && defined(LAND)
  rgb+=districtLights(world.xz,dist,localSun.y);
  #endif

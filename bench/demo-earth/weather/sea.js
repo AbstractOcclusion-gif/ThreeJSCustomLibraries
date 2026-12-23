@@ -48,15 +48,13 @@ export function seaLayer(source, n) {
 }
 
 const f = (x) => x.toFixed(5);
-export const seaGLSL = `
-${APERIODIC_GLSL}
-${anchorGLSL}
-// Turn and scale from metres east and south of the eye, then phase at the eye.
-uniform vec4 seaBands[5];
+// What any flat water mirrors: the sea, rivers and lakes share the sky and the sun.
+// Needs sun and skyGloom. Comes before the first shader that uses it, so it guards itself.
+export const mirrorGLSL = `
+#ifndef WATER_MIRROR
+#define WATER_MIRROR
 uniform vec4 seaLook; // waves, glitter, foam, on
 uniform float seaCover;
-struct Sea{vec3 direct,rest;};
-vec4 seaTap(vec2 uv,float lod){return textureLod(weatherCube,vec3(uv,${SEA_LAYER}.),lod)-.5;}
 // Radiance of the sky in one direction. The same haze as in valleyAir.
 vec3 seaSky(vec3 r,float height,float mu){
  float day=smoothstep(-.093,.27,mu);
@@ -69,6 +67,33 @@ vec3 seaSky(vec3 r,float height,float mu){
  clear=mix(clear,grey,.8*seaCover);
  return clear*mix(1.,.5,skyGloom);
 }
+// Bruneton: the mean Fresnel term of a rough surface.
+float roughFresnel(float nv,float sigma){
+ return .02+.98*pow(1.-min(1.,nv),5.*exp(-2.69*sigma))/(1.+22.7*pow(sigma,1.5));
+}
+// Cox and Munk: mean square slope of open water against the wind at 10 m.
+float windSlopes(vec2 wind){return .003+.00512*sqrt(dot(wind,wind)+2.5);}
+// The sun in facets around the normal. rough: their mean square slope.
+float sunGlint(vec3 n,vec3 v,float nv,float rough){
+ vec3 h=normalize(v+sun);
+ float nh=max(.05,dot(n,h)),nh2=nh*nh;
+ float spread=exp(-(1.-nh2)/(nh2*rough))/(rough*nh2*nh2);
+ return (.02+.98*pow(1.-max(0.,dot(v,h)),5.))*spread/(4.*max(nv,.12));
+}
+// Relative to the sun on a level plane, as the direct light of the ground.
+vec3 glitter(float glint,float mu){
+ return min(glint*seaLook.y*smoothstep(-.02,.06,mu),14.)*vec3(1.1,1.,.8);
+}
+#endif
+`;
+export const seaGLSL = `
+${APERIODIC_GLSL}
+${anchorGLSL}
+${mirrorGLSL}
+// Turn and scale from metres east and south of the eye, then phase at the eye.
+uniform vec4 seaBands[5];
+struct Sea{vec3 direct,rest;};
+vec4 seaTap(vec2 uv,float lod){return textureLod(weatherCube,vec3(uv,${SEA_LAYER}.),lod)-.5;}
 // Water over sand keeps the turquoise of the photograph, deep water has its own colour.
 vec3 seaBody(vec3 photo){
  // An optical shoal hint in already-wet pixels only. Retain regional
@@ -86,8 +111,7 @@ Sea seaSurface(vec3 up,vec3 ray,vec3 rel,vec2 wind,vec3 body,float mu){
  float footprint=groundFootprint(p);
  // Even a calm sea keeps some old swell.
  float speed=sqrt(dot(wind,wind)+2.5);
- // Cox and Munk: mean square slope against the wind at 10 m.
- float slopes=(.003+.00512*speed)*seaLook.x*seaLook.x;
+ float slopes=windSlopes(wind)*seaLook.x*seaLook.x;
  float gust=textureLod(weatherCube,vec3(anchored(p,seaBands[4]),72.),0.).r;
  gust=mix(gust,.5,smoothstep(50.,170.,footprint));
  slopes*=mix(.45,1.55,smoothstep(.25,.75,gust));
@@ -130,16 +154,12 @@ Sea seaSurface(vec3 up,vec3 ray,vec3 rel,vec2 wind,vec3 body,float mu){
  #endif
  vec3 v=-ray;
  float nv=max(.02,dot(n,v));
- // Bruneton: the mean Fresnel term of a rough sea.
  float sigma=sqrt(rough);
- float fresnel=.02+.98*pow(1.-min(1.,nv),5.*exp(-2.69*sigma))/(1.+22.7*pow(sigma,1.5));
+ float fresnel=roughFresnel(nv,sigma);
  vec3 r=reflect(ray,n);
  float height=abs(dot(r,up))+.6*sigma;
  Sea sea;
- vec3 h=normalize(v+sun);
- float nh=max(.05,dot(n,h)),nh2=nh*nh;
- float spread=exp(-(1.-nh2)/(nh2*rough))/(rough*nh2*nh2);
- float glint=(.02+.98*pow(1.-max(0.,dot(v,h)),5.))*spread/(4.*max(nv,.12));
+ float glint=sunGlint(n,v,nv,rough);
  // Whitecaps cover this share of the sea (Monahan). Streaks beside them trail wider.
  float cover=min(.35,2.2*3.84e-6*pow(max(speed,.01),3.41))*seaLook.z*mix(.5,1.6,gust);
  float level=sqrt(max(0.,-2.*log(clamp(2.5*cover,.0001,1.))));
@@ -151,7 +171,7 @@ Sea seaSurface(vec3 up,vec3 ray,vec3 rel,vec2 wind,vec3 body,float mu){
  // Thin crests let light through.
  body*=1.+.55*clamp(ridge,-1.,1.6)*(1.-lost);
  sea.rest=mix(body*light*(1.-fresnel)+fresnel*seaSky(r,height,mu),vec3(.72)*light*1.5,foam);
- sea.direct=mix(body*(1.-fresnel)*max(mu,0.)+min(glint*seaLook.y*smoothstep(-.02,.06,mu),14.)*vec3(1.1,1.,.8),vec3(.62)*max(mu,0.),foam);
+ sea.direct=mix(body*(1.-fresnel)*max(mu,0.)+glitter(glint,mu),vec3(.62)*max(mu,0.),foam);
  return sea;
 }
 `;

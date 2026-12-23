@@ -3,6 +3,7 @@ import {heights} from './grid.js';
 import {features} from './vectors.js';
 import {inherit} from './world.js';
 import {decodeRaster} from './raster.js';
+import {decodeRivers} from '../networks/region.js';
 self.onmessage = async ({data: {ticket, t, kind, bytes, dem, coast}}) => {
   const timing = {},
     start = performance.now();
@@ -19,6 +20,7 @@ self.onmessage = async ({data: {ticket, t, kind, bytes, dem, coast}}) => {
       value = heights(bytes);
       if (t.z <= 14 && value.missing) throw Error('Incomplete regional DEM');
     } else if (kind === 'map' || kind === 'osm') value = features(bytes, t, dem, kind === 'osm');
+    else if (kind === 'hydro' || kind === 'osmRivers') value = {mask: decodeRivers(bytes, t, kind === 'osmRivers')};
     else value = await decodeRaster(t, kind, bytes, timing, coast);
     const transfers = Object.values(value)
       .filter((a) => ArrayBuffer.isView(a))

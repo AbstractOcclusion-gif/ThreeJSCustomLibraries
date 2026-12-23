@@ -1,4 +1,5 @@
 import {freshwaterGLSL} from './freshwater.js';
+import {REGION} from './region.js';
 // Linear-light material shared by the two planetary paths and the Flyby clipmap.
 // R/G are signed edge distances. BA carries phase along the channel, at
 // different amplitude for perennial streams and seasonal beds.
@@ -75,6 +76,9 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
    asphalt*=strength;
  }
  ink=fade*max(asphalt,river);
+ #ifdef FRESH_LIGHT
+ fresh.x=fade*river;
+ #endif
  if(river>.001){
    #ifdef STREAMED_MARKINGS
    if(staticWater)
@@ -86,17 +90,41 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
    if(amplitude<.002){
      water=freshWater(base,p,-edge.y,routeTime,footprint,fresnel,0.);
    }else{
-     water=riverPaint(base,-edge.y,signal,routeTime,footprint,fresnel);
+     water=riverPaint(base,p,-edge.y,signal,routeTime,footprint,fresnel);
      #ifndef STREAMED_MARKINGS
      // The original TerraSketch field encodes seasonal beds with a
      // reduced phase amplitude. Keep the existing dry-season control.
      float wet=max(smoothstep(.33,.56,sqrt(amplitude)),visibleNetworks.z);
      water=mix(vec3(.22,.19,.12),water,wet);
+     #ifdef FRESH_LIGHT
+     fresh.x*=wet;
+     #endif
      #endif
    }
    result=mix(result,water,river);
  }
  return mix(base,result,fade);
+}
+`;
+// Principal rivers and lakes of a wide tile, for the heights and distances where the close
+// atlas has not arrived or its lines are thinner than a pixel. Comes after corridorGLSL.
+export const regionGLSL = `
+uniform sampler2D riverMap; // signed metres into the water
+uniform vec4 riverUV; // corner and scale inside the wide tile, readiness
+vec3 paintRegion(vec3 base,vec2 q,float footprint){
+ float weight=riverUV.w*visibleNetworks.y*smoothstep(${REGION.near})*(1.-smoothstep(${REGION.far}));
+ if(weight<.001)return base;
+ float lod=clamp(log2(footprint/${REGION.texelMetres}),0.,2.);
+ float into=(textureLod(riverMap,riverUV.xy+q*riverUV.z,lod).r*255.-${REGION.zero})/${REGION.perMetre};
+ // Never thinner than a pixel, so that a river far below stays one unbroken line.
+ float wide=max(.5*footprint,${REGION.softMetres});
+ float cover=weight*smoothstep(-wide,wide,into);
+ if(cover<.002)return base;
+ vec3 before=fresh;
+ vec3 water=streamPaint(base,into);
+ // Close to the eye the finer atlas has set its own ripples already.
+ fresh=before.x>cover?before:vec3(cover,fresh.yz);
+ return mix(base,water,${REGION.paint}*cover);
 }
 `;
 

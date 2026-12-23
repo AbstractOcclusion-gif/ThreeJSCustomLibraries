@@ -124,3 +124,7 @@ International buildings and woodland polygons from [OpenFreeMap](https://openfre
 ## E45 · Terrain colour match
 
 colour.gz holds colour gains only, about one per 1.7 km, and no imagery. Derived on 23 December 2026 from © IGN France BD ORTHO® via [Géoplateforme](https://data.geopf.fr/) under [Licence Ouverte 2.0](https://www.etalab.gouv.fr/wp-content/uploads/2018/11/open-licence.pdf), compared with [EOxCloudless](https://cloudless.eox.at/) by [EOX IT Services GmbH](https://eox.at/) (Contains modified Copernicus Sentinel data 2016). Rebuild it with scripts/earth/bake-colour.mjs.
+
+## E46 · Rivers from far above
+
+Principal rivers and lakes of the wide tiles in France come from the PLAN IGN vector tiles of [Géoplateforme](https://data.geopf.fr/tms/1.0.0/PLAN.IGN/metadata.json), © IGN, Licence Ouverte 2.0, elsewhere from OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors. Both are fetched in flight and none is distributed in the standalone file.

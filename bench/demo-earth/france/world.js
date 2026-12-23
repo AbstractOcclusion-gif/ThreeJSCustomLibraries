@@ -62,6 +62,8 @@ export const label = {
   rgb: 'IGN',
   map: 'IGN',
   osm: 'OpenFreeMap',
+  hydro: 'IGN',
+  osmRivers: 'OpenFreeMap',
   pnoa: 'PNOA',
   eox: 'EOX',
   terrarium: 'Mapzen',
@@ -80,6 +82,7 @@ export function sources(t, k) {
   return name === 'Fr' ? ['rgb', 'eox'] : name === 'Sp' ? ['pnoa', 'eox'] : ['eox'];
 }
 export function url(t, kind) {
+  if (kind === 'hydro') return 'https://data.geopf.fr/tms/1.0.0/PLAN.IGN/' + t.key + '.pbf';
   if (kind === 'terrarium')
     return 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + t.key + '.png';
   if (kind === 'eox')

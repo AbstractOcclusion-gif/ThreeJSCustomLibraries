@@ -3,6 +3,7 @@ import {detailWeights} from './detail.js';
 import {backdrop} from './backdrop.js';
 import {updateShelf} from '../coast/tile.js';
 import {updateWays, stepWays, joinWays, residentWays} from './way-texture.js';
+import {REGION_SIDE} from '../networks/region.js';
 import {makeFrontages,rainHistory} from './finish.js';
 import * as T from 'three';
 import {direction, eastAt, northAt, RADIUS} from '../navigation.js';
@@ -13,6 +14,15 @@ import {NODES, createHarmony, setOf} from './harmony.js';
 import {unpackBake} from './colour-bake.js';
 import {loadPacked} from '../../demo-flyby/coast.js';
 import {xy, id, wrapX, ll, GRID, SIDE, RAD, at} from './grid.js';
+// One byte per texel, with mips for the view from far above.
+function riverTexture(mask) {
+  const map = new T.DataTexture(mask, REGION_SIDE, REGION_SIDE, T.RedFormat);
+  map.magFilter = T.LinearFilter;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.needsUpdate = true;
+  return map;
+}
 export function settledPhoto({fade,edges,photoSize,photoCorners}) {
   const {x,y,z,w} = edges.value;
   const c = photoCorners?.value;
@@ -145,6 +155,8 @@ function make(p, scene, common, fallback, ancestor, grand) {
     mappedOcean: {value:false},
     shelfTile: {value:new T.Vector2(1/p.span,0)},
     corridors: {value:null},
+    riverMap: {value: null},
+    riverUV: {value: new T.Vector4()},
     wayFade: {value: new Float32Array(4)},
     wayEdges: {value: new Float32Array(16)},
     wayCorners: {value: new Float32Array(16)},
@@ -245,6 +257,7 @@ function make(p, scene, common, fallback, ancestor, grand) {
       m.material.dispose();
     }
     view.ways?.dispose();
+    view.riverMap?.dispose();
     uniforms.shoalMap.value?.dispose();
     p.texture?.dispose();
     p.texture = null;
@@ -410,6 +423,16 @@ export function liveView(scene, u, renderer, fallback, camera) {
           bytes+=view.shelf.data.byteLength;
         }
       }
+      if (p.rivers?.mask && view.land) {
+        if (!view.riverMap && !upload) {
+          upload = true;
+          view.riverMap = riverTexture(p.rivers.mask);
+        }
+        if (view.riverMap) {
+          view.riverFade = Math.min(1, (view.riverFade ?? 0) + dt * 2);
+          bytes += (p.rivers.mask.byteLength * 4) / 3;
+        }
+      }
       if (p.texture && p.origins.rgb?.endsWith('EOX')) eox = true;
       if (p.texture) m.fade.value = Math.min(1, m.fade.value + dt * 2.7);
       if (p.texture && m.fade.value < 1) stream.stats.fades++;
@@ -477,6 +500,12 @@ export function liveView(scene, u, renderer, fallback, camera) {
       p.view.uniforms.roadUV.value.z=map ? (p.z === 16 ? .25 : 1) : 0;
       const root = p.z > 12 ? pages.get(id(12, p.x >> (p.z - 12), p.y >> (p.z - 12))) : null;
       p.view.group.visible = p.z <= 12 || !!(parent?.view && root?.view);
+      const wide = p.z === 12 ? p.view : root?.view;
+      p.view.uniforms.riverMap.value = wide?.riverMap ?? null;
+      if (rivers && wide?.riverMap) {
+        const n = 2 ** (p.z - 12);
+        p.view.uniforms.riverUV.value.set((p.x % n) / n, (p.y % n) / n, 1 / n, wide.riverFade);
+      } else p.view.uniforms.riverUV.value.w = 0;
       if (p.z === 8) {
         // A z12 patch may arrive before the intermediate DEM.
         const m = p.view.uniforms;

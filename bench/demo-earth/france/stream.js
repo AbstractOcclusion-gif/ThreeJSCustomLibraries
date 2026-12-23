@@ -3,7 +3,7 @@ import {Shelves} from '../coast/stream.js';
 import {horizonDemand} from './horizon.js';
 import WorkerIGN from './ign.worker.js?worker&inline';
 import {demand, id, xy, at} from './grid.js';
-import {overlayURL, overlayRows} from './overlays.js';
+import {isOverlay, overlayURL, overlayRows, riverRows} from './overlays.js';
 import {label, sources, url} from './world.js';
 import {read, remember} from './storage.js';
 import {transfer, validate} from './source.js';
@@ -120,6 +120,8 @@ export class Stream {
     this.lead = lead;
     const rows = demand(lat, lon, heading, saver, lead, look, bank);
     rows.push(...overlayRows(rows, overlays));
+    // Wanted from high up as well, where the close overlays pause.
+    rows.push(...riverRows(rows, {overlays: this.opts.overlays && this.opts.online, saver: this.opts.saver}));
     if (far) rows.push(...horizonDemand(lat, lon, heading, look, bank, sim.speed, sim.pos.y));
     // Acquire the regional backdrop alongside the two centre elevation requests.
     // Avoid waiting behind transient z16 detail on a cold, slow connection.
@@ -198,7 +200,7 @@ export class Stream {
       value;
     try {
       let entry;
-      if (kind !== 'osm' && kind !== 'inherit' && (this.opts.store || !this.opts.online))
+      if (!isOverlay(kind) && kind !== 'inherit' && (this.opts.store || !this.opts.online))
         try {
           entry = await read(t, kind);
         } catch {
@@ -220,7 +222,7 @@ export class Stream {
         const start = now();
         push(s.queue, start - row.since);
         const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(14000)]);
-        const endpoint = kind === 'osm' ? await overlayURL(t, signal) : url(t, kind);
+        const endpoint = isOverlay(kind) ? await overlayURL(t, signal) : url(t, kind);
         entry = await transfer(endpoint, kind, signal);
         push(s.network, now() - start);
         size = entry.bytes.byteLength;
@@ -233,7 +235,7 @@ export class Stream {
       }
       ctrl.signal.throwIfAborted();
       stage = 'decode';
-      const copy = kind !== 'osm' && !cached && this.opts.store ? entry.bytes?.slice(0) : null;
+      const copy = !isOverlay(kind) && !cached && this.opts.store ? entry.bytes?.slice(0) : null;
       const ticket = ++this.serial,
         start = now();
       value = await new Promise((resolve, reject) => {
@@ -282,7 +284,7 @@ export class Stream {
         }
         const tries = (old?.tries || 0) + 1;
         const delay = Math.max(e.retry || 0, Math.min(60000, 1500 * 2 ** tries) * (1 + Math.random() * 0.25));
-        if (e.retry && kind !== 'osm') nextCall = Math.max(nextCall, now() + delay);
+        if (e.retry && !isOverlay(kind)) nextCall = Math.max(nextCall, now() + delay);
         this.failed.set(key, {
           choice,
           tries,

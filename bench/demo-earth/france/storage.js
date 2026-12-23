@@ -121,9 +121,10 @@ export async function importArea(file, validate) {
       ![8, 10, 12, 14, 15, 16].includes(z) ||
       (z < 12 && !['terrarium', 'eox'].includes(k)) ||
       ![x, y].every((i) => Number.isInteger(i) && i >= 0 && i < 2 ** z) ||
-      (!isLegacy(k) && (v !== 'earth19/' || !['pnoa', 'terrarium', 'eox'].includes(k))) ||
+      (!isLegacy(k) && (v !== 'earth19/' || !['pnoa', 'terrarium', 'eox', 'hydro'].includes(k))) ||
       (z === 16 && ['terrarium', 'eox'].includes(k)) ||
       (z === 15) !== (k === 'map') ||
+      (k === 'hydro' && z !== 12) ||
       !Number.isInteger(size) ||
       size <= 0 ||
       at + size > file.size ||
