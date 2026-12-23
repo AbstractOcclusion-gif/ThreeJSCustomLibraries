@@ -149,6 +149,9 @@ async function start() {
       const t=view.living.step(probe?.bayStep??dt);
       const utc=view.living.utc;
       const world=view.living.world;
+      // Practice keeps its existing authored weather until a replay is active.
+      bay.sky = view.sky.replaying ? view.sky : undefined;
+      bay.decks = view.sky.replaying ? state.decks : undefined;
       if(world){
         const basis=view.living.liveCamera(t);
         if (!basis) return;
@@ -161,7 +164,7 @@ async function start() {
       reviewBudget(now);
       if (!renderer.getContext().isContextLost()) loading.hidden = true;
       if(probe){
-        probe.bay={...view.living.snapshot(),now,level,pixels,calls:renderer.info.render.calls,
+        probe.bay={...view.living.snapshot(),weatherGeneration:view.atlas.clock.generation,now,level,pixels,calls:renderer.info.render.calls,
           triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures};
       }
       return;

@@ -140,6 +140,10 @@ export function createHeightFog(u, frame, ground) {
     uniforms,
     near,
     tweaks,
+    restoreOffset(offset) {
+      uniforms.fogOffset.value.fromArray(offset);
+      previous = null; // Ignore the old frame's wind delta on the next sample.
+    },
     get floor() {
       return floor;
     },

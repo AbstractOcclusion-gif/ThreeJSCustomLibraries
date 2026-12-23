@@ -36,6 +36,20 @@ export const RULES = {
   realDepth: true,
 };
 
+// Shared by the June panel and the replay file validator. Only the first two thresholds are editable.
+export const RULE_CONTROLS = [
+  ['streetWind', 'Street wind · m/s', 25, 0.5],
+  ['streetShear', 'Street shear · m/s', 10, 0.1],
+  ['closedCover', 'Closed cells cover', 1, 0.01],
+  ['openCover', 'Open cells cover', 1, 0.01],
+  ['drizzle', 'Drizzle · mm/h', 1, 0.01],
+  ['frontRain', 'Rain band · mm/h', 5, 0.05],
+  ['mistWind', 'Mist wind · m/s', 10, 0.1],
+  ['mistSpread', 'Mist dryness · °C', 10, 0.1],
+  ['fogBase', 'Fog base · m', 500, 10],
+  ['snow', 'Snow · °C', 5, 0.1],
+];
+
 const NIGHT_FLATTENING = 0.6,
   GUESSED_THINNING = 0.52,
   MIST_SHARE = 0.45, // of Flyby's full fog

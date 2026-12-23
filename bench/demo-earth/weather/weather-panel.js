@@ -3,7 +3,7 @@ import GUI from 'lil-gui';
 import {APPEARANCE_FIELDS} from '../../../src/weather/three/settings.js';
 import {BANKS} from '../../demo-flyby/fog.js';
 import {JUNE} from './sky-state.js';
-import {RULES} from './regime.js';
+import {RULES, RULE_CONTROLS} from './regime.js';
 import {why} from './instruments.js';
 import {EARTH_LOOKS} from '../post.js';
 import {TONE_MAPS} from '../../demo-flyby/looks.js';
@@ -141,18 +141,7 @@ export function weatherPanel(state, view, signal, ui) {
 
     // Thresholds of the June rules. The whole planet is classified again.
     const rules = gui.addFolder('June rules').close();
-    for (const [key, name, max, step] of [
-      ['streetWind', 'Street wind · m/s', 25, 0.5],
-      ['streetShear', 'Street shear · m/s', 10, 0.1],
-      ['closedCover', 'Closed cells cover', 1, 0.01],
-      ['openCover', 'Open cells cover', 1, 0.01],
-      ['drizzle', 'Drizzle · mm/h', 1, 0.01],
-      ['frontRain', 'Rain band · mm/h', 5, 0.05],
-      ['mistWind', 'Mist wind · m/s', 10, 0.1],
-      ['mistSpread', 'Mist dryness · °C', 10, 0.1],
-      ['fogBase', 'Fog base · m', 500, 10],
-      ['snow', 'Snow · °C', 5, 0.1],
-    ])
+    for (const [key, name, max, step] of RULE_CONTROLS)
       ['from', 'full'].forEach((word, i) =>
         rules
           .add(RULES[key], i, 0, max, step)

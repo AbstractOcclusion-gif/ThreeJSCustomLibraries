@@ -171,7 +171,8 @@ export async function makeShore(renderer, budget, signal) {
     const flying = living.active;
     const low = (!flying||living.transit) && clouds && bay.layers.x > 0 && (field.active || bay.local.x > 0.02);
     surfaceLight(low && $('shadows').checked ? (field.cell?.body ?? 1) : 0);
-    if (storm.set(low)) cold = true;
+    const preset = weather.names.includes(s.sky?.source);
+    if (storm.set(low, s.sky?.replaying && preset && !field.active)) cold = true;
     const [east, north] = bay.wind;
     weather.windHeading = (Math.atan2(-north, east) * 180) / Math.PI;
     drift(bay.current, dt);
@@ -205,7 +206,6 @@ export async function makeShore(renderer, budget, signal) {
     const strikes = $('strikes').checked;
     const event = storm.prepare(position, dt, strikes);
     // The archive has no rain here. A chosen preset brings its own.
-    const preset = weather.names.includes(s.sky?.source);
     if (!field.active)
       weather.setScales({wind: preset ? 1 : Math.hypot(east, north) / 1.5, rain: preset ? 1 : 0});
     const sun = lighting(system, volume, sky, dt);
@@ -285,6 +285,10 @@ export async function makeShore(renderer, budget, signal) {
     networks,
     survey,
     atlas,
+    resetWeather() {
+      storm.invalidate();
+      cold = true;
+    },
     reset() {
       cold = true;
     },

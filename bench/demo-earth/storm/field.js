@@ -87,6 +87,7 @@ export async function makeField(tower, wind) {
     get active() {
       return active;
     },
+    restoreClock(seconds) { clock = seconds; },
     get clock() {
       return clock;
     },

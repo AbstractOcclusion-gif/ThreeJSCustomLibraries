@@ -15,11 +15,11 @@ export function squall({field, weather, view, volume, scenery, air}) {
   let mode = '',
     remaining = 1.6,
     index = 0;
-  function set(on) {
+  function set(on, keepPreset = false) {
     const next = on ? (field.cell && field.cell.body < 0.15 ? 'clear' : field.active ? 'rainy' : 'cloudy 2') : 'clear';
     if (mode === next) return false;
     mode = next;
-    weather.transitionTo(next, {seconds: 0});
+    if (!keepPreset) weather.transitionTo(next, {seconds: 0});
     view.configure({sky: {thickness: (field.active ? STORM_DEPTH : LAYER) / 1.35}});
     air.cut = cut.value = on ? (field.active ? STORM_CUT : CUMULUS_CUT) : 434;
     air.amount = amount.value = on ? (field.active ? 0.76 : 0.4) : 0;
@@ -54,6 +54,7 @@ export function squall({field, weather, view, volume, scenery, air}) {
   }
   return {
     set,
+    invalidate() { mode = ''; },
     prepare,
     light(strikes) {
       flash.value = field.active && strikes ? Math.min(0.94, Math.max(view.lightningFlash, field.cell?.flash ?? 0)) : 0;

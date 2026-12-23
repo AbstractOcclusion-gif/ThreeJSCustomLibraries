@@ -63,9 +63,19 @@ export function createSkyState(atlas, states, localWeather) {
   const {weather} = createWeatherSystem({weather: {states, initial: 'cloudy 2', seed: 17}});
   const weights = Object.fromEntries(weather.names.map((n) => [n, 0])),
     front = new Vector4();
-  const tweaks = {manual: false, cover: 40, rain: 1, rainLock: false, rainValue: 0, gloom: 1, realBase: true, base: BOTTOM};
+  const tweaks = {
+    manual: false,
+    cover: 40,
+    rain: 1,
+    rainLock: false,
+    rainValue: 0,
+    gloom: 1,
+    realBase: true,
+    base: BOTTOM,
+  };
   const seen = new Vector3();
-  let restoring = null, resume = false;
+  let restoring = null,
+    resume = false;
   let source = JUNE,
     wait = 0,
     fresh = true,
@@ -105,27 +115,42 @@ export function createSkyState(atlas, states, localWeather) {
       return FORMATION_OF[source] ?? (source === JUNE ? 'weather' : 'scattered');
     },
     snapshot() {
-      return {source, locks: {...tweaks}, planet: transitionOf(weather), local: transitionOf(localWeather)};
+      // Shore warmup can leave a rainy controller behind even in clear
+      // archived weather. Only an explicit preset owns local transitions.
+      const planet = transitionOf(weather);
+      const local = weather.names.includes(source)
+        ? localWeather.target === source
+          ? transitionOf(localWeather)
+          : planet
+        : null;
+      return {source, locks: {...tweaks}, planet, local};
     },
     checkSnapshot(data) {
       checkTransition(data.planet, states);
-      checkTransition(data.local, states);
-      if (weather.names.includes(data.source) && data.source !== data.planet.target)
-        throw Error('Preset and transition disagree');
+      if (weather.names.includes(data.source)) {
+        checkTransition(data.local, states);
+        if (data.source !== data.planet.target || data.source !== data.local.target)
+          throw Error('Preset and transition disagree');
+      } else if (data.local !== null) throw Error('Unexpected local preset');
     },
     restore(data, instant) {
-      restoring = instant ? null : {elapsed: 0, weights: {...weights}, rain: sky.rain,
-        amount: sky.amount, base: sky.base};
+      restoring = instant
+        ? null
+        : {elapsed: 0, weights: {...weights}, rain: sky.rain, amount: sky.amount, base: sky.base};
       source = data.source;
       Object.assign(tweaks, data.locks);
       installTransition(weather, data.planet);
-      installTransition(localWeather, data.local);
+      if (data.local) installTransition(localWeather, data.local);
       fresh = resume = true;
     },
-    get restoring() { return !!restoring; },
+    get replaying() {
+      return !!atlas.clock?.replaying;
+    },
+    get restoring() {
+      return !!restoring;
+    },
     choose(next) {
-      if (next !== JUNE && next !== FRONT && !weather.names.includes(next))
-        throw Error('Unknown weather: ' + next);
+      if (next !== JUNE && next !== FRONT && !weather.names.includes(next)) throw Error('Unknown weather: ' + next);
       restoring = null;
       const instant = source === JUNE || source === FRONT;
       source = next;
@@ -152,9 +177,7 @@ export function createSkyState(atlas, states, localWeather) {
       }
       seen.copy(s.up);
       const real = clamp(here.ground + here.above, BASE.lowest, BASE.highest),
-        away =
-          smoothstep(s.up.distanceTo(REGION_CENTER) * RADIUS, ...COAST_KM) *
-          (1 - smoothstep(s.km, ...LIFT_KM)),
+        away = smoothstep(s.up.distanceTo(REGION_CENTER) * RADIUS, ...COAST_KM) * (1 - smoothstep(s.km, ...LIFT_KM)),
         base = s.storm || s.flybyPass ? BOTTOM : lerp(BOTTOM, tweaks.realBase ? real : tweaks.base, away);
       sky.base = jumped ? base : damp(sky.base, base, 1 / FOLLOW, dt);
 

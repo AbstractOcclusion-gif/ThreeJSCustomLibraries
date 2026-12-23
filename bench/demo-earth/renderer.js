@@ -181,7 +181,14 @@ export async function makeView(renderer, shore) {
     harmony,
     rain,
     get cloudSeconds() { return uniforms.clockSeconds.value; },
-    resetWeather() { gusts.reset(); },
+    get nearWind() { return nearFrame.wind; },
+    resetWeather(phase) {
+      gusts.reset();
+      if (phase) {
+        nearFrame.restoreWind(phase.wind);
+        fog.restoreOffset(phase.fog);
+      }
+    },
     detail,
     light,
     post,

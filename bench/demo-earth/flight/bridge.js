@@ -54,7 +54,13 @@ export async function makeFlight(renderer, budget, signal) {
     atlas: shore.atlas,
     rain: planet.rain,
     get cloudSeconds() { return planet.cloudSeconds; },
-    resetWeather: planet.resetWeather,
+    get nearWind() { return planet.nearWind; },
+    get shoreSeconds() { return shore.field.clock; },
+    resetWeather(phase) {
+      planet.resetWeather(phase);
+      if (phase) shore.field.restoreClock(phase.shore);
+      shore.resetWeather();
+    },
     banks: shore.banks,
     sky: planet.sky,
     fog: planet.fog,

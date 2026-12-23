@@ -564,7 +564,7 @@ export async function livingFlight({
     }
     const tick = watch ? 0 : dt;
     shower.update(dt, sim.pos, weather, true);
-    if (live || (crossing && !$('showerCheck').checked)) {
+    if (host.sky.replaying || live || (crossing && !$('showerCheck').checked)) {
       shower.local.rain = host.sky.rain * (1 - (host.sky.weights.snowy || 0));
       shower.local.snow = host.sky.weights.snowy || 0;
     }

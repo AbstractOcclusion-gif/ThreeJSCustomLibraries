@@ -37,12 +37,13 @@ export function flybyFrame() {
   const centre = new Vector2(),
     wind = new Vector2(),
     delta = new Vector3();
-  let stamp, epoch;
+  let stamp, epoch, pendingWind;
   return {
     east,
     south,
     centre,
     wind,
+    restoreWind(values) { pendingWind = values; },
     move(up, seconds, velocity, replay) {
       delta.subVectors(up, previous);
       const reset =
@@ -71,6 +72,10 @@ export function flybyFrame() {
       const dt = reset ? seconds : seconds - stamp;
       wind.x += velocity[0] * dt;
       wind.y -= velocity[1] * dt;
+      if (pendingWind) {
+        wind.fromArray(pendingWind);
+        pendingWind = null;
+      }
       previous.copy(up);
       stamp = seconds;
       epoch = replay;

@@ -266,14 +266,15 @@ export function france(state, tour, aircraft, manual, show) {
       f.orbit = 1;
       f.apex = trip.apex;
     }
-    if (route === true) {
+    // Departure defaults must not override a weather file opened on the globe.
+    if (!state.sky?.replaying && route === true) {
       $('dusk').click();
       $('run').checked = true;
       $('duration').value = 24000;
-    } else if (Number.isFinite(zone?.hour)) {
+    } else if (!state.sky?.replaying && Number.isFinite(zone?.hour)) {
       $('hour').value = zone.hour;
       $('hour').dispatchEvent(new Event('input'));
-    } else $('day').click();
+    } else if (!state.sky?.replaying) $('day').click();
     document.body.classList.add('flying');
     let last = 0;
     tour.start((s, t) => {
