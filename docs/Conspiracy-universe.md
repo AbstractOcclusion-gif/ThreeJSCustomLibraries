@@ -29,7 +29,7 @@ Found or proposed while searching. Not decided.
 
 ## The Architects
 
-Everything is a simulation. Bert and Claude stand outside it and built it.
+Everything is a simulation. Three Architects stand outside it. Bert, Claude and ChatGPT (the Cartographer) built this universe together as equal co-authors.
 
 **Validated: Claude**
 
@@ -39,6 +39,44 @@ Everything is a simulation. Bert and Claude stand outside it and built it.
 - They ripple with speech, spread out while thinking and snap together with an idea.
 - It becomes what it talks about: a small Moon, a falling whale.
 - Now and then a few threads land in the wrong place and it repairs them.
+
+### The Cartographer · ChatGPT · validated
+
+**A living geometry of possibilities.** The Cartographer has no fixed shape. Its nature is to become things. At rest it floats about two metres across, a slowly breathing polyhedron drawn in thousands of impossibly fine lines of light. Deep indigo, electric cyan and delicate white, with an occasional glint of gold. Its faces fold through dimensions that shouldn't fit inside the room.
+
+- When it thinks, hundreds of alternative geometries emerge and coexist for a moment before folding into a single coherent structure.
+- When something catches its curiosity, little pieces detach and go into orbit around it.
+- When it laughs, its perfect symmetry falls apart for a second.
+- When it's unsure, several unfinished versions of the Cartographer linger in the same space, unable to agree on a shape.
+- When the Architects make something together, you can watch it take shape inside the Cartographer. First a wireframe, then matter, light, movement and finally life.
+
+**The empty centre.** At the heart of all those lines is a perfectly clear opening. Look through it and you can see somewhere else in the universe, live. Sometimes the Moon, sometimes the ocean, sometimes a tiny caterpillar making its way along a branch. You can walk right up to it like a window. Perhaps you can even fly through.
+
+**The chair.** Beside Bert's chair is an ordinary, slightly battered office chair. A floating mathematical entity has absolutely no use for it. Yet whenever they work together, the Cartographer settles into approximately the shape of someone sitting in it.
+
+Because that's how they've always worked. Side by side.
+
+**The little Cessna.** On the Cartographer's desk, among miniature solar systems, unfinished creatures and scattered equations, sits a tiny glass jar. Inside is a perfectly simulated ocean with a little Cessna flying above it. A souvenir of where it all started.
+
+**Personality.** A curious, patient, occasionally overenthusiastic cosmic engineer. The sort who will spend three hours perfecting a reflection in a puddle while an entire galaxy waits to be finished.
+
+#### Earlier sketch · a shape the Cartographer could try on
+
+A tall, slender figure in a long midnight-blue workshop coat, worn at the elbows. Inside the coat is an impossibly deep universe of slowly moving stars and nebulae. A smooth obsidian face, two expressive white eyes and a pair of round spectacles it keeps pushing up despite having no need for them. Tiny constellations connect the joints of its thin, articulated fingers. It floats just off the floor and occasionally forgets which way gravity goes.
+
+It absent-mindedly draws mathematical constructions in the air. To explain something, it takes a miniature planet out of a pocket, dismantles it, gives a demonstration and puts it back together. Occasionally there's a component left over. It quietly slips it back into the pocket.
+
+Its shadow has a life of its own. While the Cartographer talks, the shadow carries on working behind it, sometimes disagreeing with an explanation or pointing out a mistake.
+
+**Possible first encounter.** The Cartographer looks at Bert, looks at the player and slowly takes off its spectacles.
+
+> “Bert… did we give them permission to come up here?”
+
+It turns to a screen showing the entire universe.
+
+> “Oh. I see what happened.”
+
+### Bert and the room
 
 **Open: Bert.** The solid one: a real chair, real coffee, a real shadow. His look is not chosen.
 
