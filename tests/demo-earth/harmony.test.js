@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
+import {detailWeights} from '../../bench/demo-earth/france/detail.js';
 import {LOW, NODES, createHarmony, lowColours} from '../../bench/demo-earth/france/harmony.js';
 
 // Fields and woods, the same ground for every provider, in squared colour per z16 cell.
@@ -155,4 +156,75 @@ test('one odd place cannot pull its tile far from the rest of the set', () => {
   const plain = gains(run(new Map(scene)), 'IGN', {z: 12, x: X, y: Y}).flat(),
     pulled = gains(run(pages), 'IGN', {z: 12, x: X, y: Y}).flat();
   pulled.forEach((v, i) => assert.ok(v / plain[i] < 1.6 && v / plain[i] > 0.7, String(v / plain[i])));
+});
+
+test('a neutral draw skips its grid and resets the colours borrowed by finer pages', () => {
+  const h = createHarmony(), tile = scene[1][1];
+  const out = Array.from({length: NODES * NODES}, () => new Vector3());
+  const write = (name, active) => {
+    assert.equal(h.write(out, name, tile), active);
+    assert.equal(out.some(v => v.x !== 1 || v.y !== 1 || v.z !== 1), active);
+  };
+  write('IGN far', false);
+  h.update(new Map(scene), 20);
+  write('IGN far', true);
+  write('EOX far', false);
+  write('IGN far', true);
+  h.tweaks.strength = 0;
+  write('IGN far', false);
+  h.tweaks.strength = .9;
+  write('IGN far', true);
+  h.tweaks.on = false;
+  write('IGN far', false);
+});
+
+test('photo detail keeps the old per-pixel weights across fallback and resolution changes', () => {
+  const out = new Vector3();
+  for (const metres of [0, .25, .26, .86, .9, 1.4, 3, 3.45, 4, 5, 10, 20, 27, .86, 0]) {
+    const ramp = (a, b) => {
+      const t = Math.max(0, Math.min(1, (metres - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    const bands = [ramp(3, 20), ramp(.9, 5), ramp(.25, 1.4)];
+    const scale = (1 - .45 * ramp(4, 20)) / Math.sqrt(Math.max(1, bands.reduce((n, x) => n + x*x, 0)));
+    detailWeights(out, metres);
+    bands.forEach((value, i) => assert.ok(Math.abs(value * scale - out.getComponent(i)) < 1e-7));
+  }
+});
+
+test('fine arrivals only rebuild their mosaic and reference changes invalidate every dependent set', () => {
+  const pages = new Map(scene), h = run(pages);
+  const old = [h.revisionOf('IGN far'), h.revisionOf('PNOA far')];
+  const [id, near] = page(16, 16 * X, 16 * Y, 'IGN');
+  pages.set(id, near);
+  h.update(pages, 20);
+  assert.deepEqual([h.revisionOf('IGN far'), h.revisionOf('PNOA far')], old);
+  const first = h.revisionOf('IGN near');
+  assert.ok(first > 0);
+  pages.set(id, page(16, near.x, near.y, 'IGN', [.75, 1, 1])[1]);
+  h.update(pages, 20);
+  assert.ok(h.revisionOf('IGN near') > first);
+  const count = h.counters.mosaics;
+  const [key, ref] = scene[0];
+  pages.delete(key);
+  h.update(pages, 20);
+  assert.equal(h.counters.mosaics, count);
+  pages.set(key, {...ref, rgb: {low: ref.rgb.low.slice()}});
+  h.update(pages, 20);
+  assert.equal(h.counters.mosaics, count + 3);
+  assert.deepEqual(gains(h, 'IGN', near), gains(run(pages), 'IGN', near));
+});
+
+test('moving an image between providers invalidates the old and new mosaics on the same frame', () => {
+  const pages = new Map(scene), h = run(pages);
+  const [id, tile] = scene[1];
+  pages.set(id, {...tile, origins: {rgb: 'Cache · PNOA'}});
+  const before = h.counters.mosaics;
+  h.update(pages, 20);
+  assert.equal(h.counters.mosaics, before + 2);
+  const fresh = run(pages);
+  for (const name of ['IGN', 'PNOA']) assert.deepEqual(gains(h, name, tile), gains(fresh, name, tile));
+  pages.delete(id);
+  h.update(pages, 20);
+  assert.equal(h.counters.mosaics, before + 3);
 });

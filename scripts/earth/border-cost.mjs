@@ -1,7 +1,7 @@
 // Fixed synthetic border using the same z10/z12 layout as harmony.test.js.
 // Time the actual CPU path. Excludes imagery fetch, graphics and frame pacing.
 import {Vector3} from 'three';
-import {LOW, NODES, createHarmony} from '../../bench/demo-earth/france/harmony.js';
+import {LOW, NODES, createHarmony, setOf} from '../../bench/demo-earth/france/harmony.js';
 const page = (z, x, y, name) => {
   const low = new Float32Array(4 * LOW[z] ** 2);
   const c = name === 'IGN' ? 0.26 : name === 'PNOA' ? 0.14 : 0.19;
@@ -39,11 +39,13 @@ const arrival = (i) => {
 };
 const write = () => {
   for (const t of tiles) {
-    h.write(out, t.origins.rgb, t);
-    h.write(out, t.z === 12 ? 'EOX' : t.origins.rgb, t);
+    const parent = pages.get([t.z - 2, t.x >> 2, t.y >> 2].join('/'));
+    h.write(out, setOf(t), t);
+    h.write(out, setOf(parent), t);
   }
 };
 time(16, arrival);
+if (!h.write(out, setOf(tiles[0]), tiles[0])) throw Error('Missing border colour field');
 time(20, write);
 for (let r = 0; r < 3; r++) {
   const solve = time(50, arrival),

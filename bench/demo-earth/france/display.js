@@ -1,4 +1,5 @@
 import {pageVisibility, selectTerrain, selectTrees, terrainBounds, townBounds} from './visibility.js';
+import {detailWeights} from './detail.js';
 import {backdrop} from './backdrop.js';
 import {updateShelf} from '../coast/tile.js';
 import {updateWays, stepWays, joinWays, residentWays} from './way-texture.js';
@@ -174,7 +175,8 @@ function make(p, scene, common, fallback, ancestor, grand) {
     parentEdges: {value: new T.Vector4()},
     gains: {value: Array.from({length: NODES * NODES}, () => new T.Vector3(1, 1, 1))},
     parentGains: {value: Array.from({length: NODES * NODES}, () => new T.Vector3(1, 1, 1))},
-    photoMetres: {value: 0},
+    detailNeed: {value: new T.Vector3()},
+    toneEnabled: {value: new T.Vector2()},
     childrenMask: {value: 0},
     grandMask: {value: 0},
     grandOrigin: {value: new T.Vector2()},
@@ -517,14 +519,20 @@ export function liveView(scene, u, renderer, fallback, camera) {
       }
       const own = p.texture ? setOf(p) : '',
         borrowed = above ? setOf(above) : '',
-        tag = [own, borrowed, harmony.revision, harmony.tweaks.on, harmony.tweaks.strength].join();
+        ownRevision = harmony.revisionOf(own),
+        parentRevision = harmony.revisionOf(borrowed),
+        tag = [own, borrowed, ownRevision, parentRevision, harmony.tweaks.on, harmony.tweaks.strength].join();
       if (p.view.toned !== tag) {
         p.view.toned = tag;
-        harmony.write(m.gains.value, own, p);
-        harmony.write(m.parentGains.value, borrowed, p);
+        m.gains.needsUpdate = harmony.write(m.gains.value, own, p);
+        p.view.parentMatched = harmony.write(m.parentGains.value, borrowed, p);
       }
       const shown = p.texture ? p : above;
-      m.photoMetres.value = shown ? shown.span / shown.rgb.image.width : 0;
+      const metres = shown ? shown.span / shown.rgb.image.width : 0;
+      if (p.view.photoMetres !== metres) {
+        p.view.photoMetres = metres;
+        detailWeights(m.detailNeed.value, metres);
+      }
     }
     // How far the photograph and the ground across each side have arrived.
     for (const p of pages.values()) {
@@ -551,6 +559,10 @@ export function liveView(scene, u, renderer, fallback, camera) {
         under.regionCover.value.w = 0;
         stream.stats.parentSkips++;
       }
+      // Each uniform grid contains 25 vec3 values. The linked shader
+      // must ignore its previous draw's grid whenever we skip an upload.
+      under.parentGains.needsUpdate = under.hasParent.value > 0 && !!p.view.parentMatched;
+      under.toneEnabled.value.set(+!!under.gains.needsUpdate, +under.parentGains.needsUpdate);
       for (const [name, step] of [
         ['parent', 2],
         ['grand', 4],

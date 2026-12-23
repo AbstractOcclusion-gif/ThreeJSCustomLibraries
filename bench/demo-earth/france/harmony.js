@@ -68,11 +68,35 @@ function accumulate(s,w,low,k,sum,count){
 export function createHarmony() {
   const tweaks = {...HARMONY_TWEAKS},
     fields = new Map(); // set → {mean, nodes: Map(node → {aim, gain})}
-  let signature = '',
-    settled = true,
-    revision = 0;
+  // Decoded samples are immutable. Detect replacement at the same
+  // coordinates as well as a load or eviction, without pinning bitmaps.
+  const inputs = new Map(), changed = new Set();
+  let revision = 0;
+  function updateInputs(pages) {
+    changed.clear();
+    for (const [at, old] of inputs) {
+      if (!pages.get(at)?.rgb?.low) {
+        changed.add(old.set);
+        inputs.delete(at);
+      }
+    }
+    for (const [at, p] of pages) {
+      const low = p.rgb?.low;
+      if (!low) continue;
+      const old = inputs.get(at);
+      if (old?.low === low && old.origin === p.origins?.rgb) continue;
+      if (old) changed.add(old.set);
+      const set = setOf(p);
+      inputs.set(at, {low, set, origin: p.origins?.rgb});
+      changed.add(set);
+    }
+    return changed.size > 0;
+  }
 
   function solve(pages) {
+    // All mosaics depend on the broad reference. A local change only
+    // affects one provider at one scale, including its shared mean.
+    const allSets = changed.has(REFERENCE + ' far');
     const reference = new Map(),
       photos = new Map();
     for (const p of pages.values()) {
@@ -86,8 +110,9 @@ export function createHarmony() {
         name = providerOf(p);
       if (!low || !name) continue;
       if (p.z < 12 || name === REFERENCE || !reference.has(key(p.x >> (p.z - 10), p.y >> (p.z - 10)))) continue;
-      const set = setOf(p),
-        cells = photos.get(set) ?? photos.set(set, new Map()).get(set),
+      const set = setOf(p);
+      if (!allSets && !changed.has(set)) continue;
+      const cells = photos.get(set) ?? photos.set(set, new Map()).get(set),
         n = LOW[p.z];
       for (let j = 0; j < n; j++)
         for (let i = 0; i < n; i++) {
@@ -142,49 +167,51 @@ export function createHarmony() {
       }
       for (const at of field.nodes.keys()) if (!sums.has(at)) field.nodes.delete(at);
       field.ready = true;
+      field.moving = true;
+      counters.mosaics++;
     }
-    settled = false;
   }
 
-  const counters = {solves:0, writes:0, solveMs:0, skipped:0};
+  const counters = {solves:0, mosaics:0, writes:0, solveMs:0, skipped:0};
   const get = (field,x,y) => field.nodes.get(key(wrapX(14,x),y))?.gain ?? field.mean;
   return {
     tweaks, counters,
     get revision() {
       return revision;
     },
+    revisionOf(name) {
+      return fields.get(name)?.revision ?? 0;
+    },
     update(pages, dt) {
       if(!tweaks.on || tweaks.strength===0) {
         counters.skipped++;
         return;
       }
-      let next = '';
-      for (const p of pages.values()) if (p.rgb?.low) next += p.page + providerOf(p) + ' ';
-      if (next !== signature) {
-        signature = next;
+      if (updateInputs(pages)) {
         const start = performance.now();
         solve(pages);
         counters.solves++;
         counters.solveMs+=performance.now()-start;
       }
-      if (settled) return;
-      settled = true;
-      revision++;
       const k = 1 - Math.exp(-EASE * dt);
-      for (const {nodes} of fields.values())
-        for (const {aim, gain} of nodes.values())
+      for (const field of fields.values()) {
+        if (!field.moving) continue;
+        field.moving = false;
+        field.revision = ++revision;
+        for (const {aim, gain} of field.nodes.values())
           for (let c = 0; c < 3; c++) {
             gain[c] += (aim[c] - gain[c]) * k;
-            if (Math.abs(aim[c] - gain[c]) > 0.002) settled = false;
+            if (Math.abs(aim[c] - gain[c]) > 0.002) field.moving = true;
             else gain[c] = aim[c];
           }
+      }
     },
     // Gains for a photograph of one set over the ground of tile p, row by row from the
     // north-west. They multiply a colour before it is squared, hence the root.
     write(out, name, p) {
       counters.writes++;
       const field = fields.get(name),
-        active = tweaks.on && field?.mean;
+        active = tweaks.on && tweaks.strength > 0 && !!field?.mean;
       const scale = 2 ** (14 - p.z);
       for (let j = 0; j < NODES; j++)
         for (let i = 0; i < NODES; i++) {
@@ -204,6 +231,7 @@ export function createHarmony() {
             to.setComponent(c, Math.sqrt(g)**tweaks.strength);
           }
         }
+      return active;
     },
   };
 }

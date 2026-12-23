@@ -59,10 +59,12 @@ const float EASE=.12;
 // A corner is shared by four pages. Blend towards the minimum readiness
 // of all four there, even when only the diagonal page is late.
 float coverageAt(vec2 q,float ready,vec4 sides,vec4 corners,float width){
+ vec2 distanceToEdge=min(q,1.-q);
+ if(min(distanceToEdge.x,distanceToEdge.y)>=width)return ready;
  vec2 side=step(vec2(.5),q);
  vec2 pair=min(vec2(ready),mix(sides.xz,sides.yw,side));
  float diag=mix(mix(corners.x,corners.y,side.x),mix(corners.z,corners.w,side.x),side.y);
- vec2 w=smoothstep(vec2(0.),vec2(width),min(q,1.-q));
+ vec2 w=smoothstep(vec2(0.),vec2(width),distanceToEdge);
  float both=min(diag,min(pair.x,pair.y));
  return mix(mix(both,pair.y,w.x),mix(pair.x,ready,w.x),w.y);
 }
@@ -84,6 +86,7 @@ uniform vec2 parentCorner,grandCorner;
 uniform float parentMorph,grandMorph;
 uniform vec3 tileUp;
 // Broad colour of this photograph and of the one it borrows, see harmony.js.
+uniform vec2 toneEnabled;
 uniform vec3 gains[${NODES * NODES}],parentGains[${NODES * NODES}];
 vec3 toneAt(vec3 g[${NODES * NODES}],vec2 q){
  q=clamp(q,0.,1.)*${NODES - 1}.;
@@ -94,14 +97,19 @@ vec3 toneAt(vec3 g[${NODES * NODES}],vec2 q){
 }
 void main(){
  bankMetres=shoreMetres;
- tone=toneAt(gains,uv);
- parentTone=toneAt(parentGains,uv);
- // The parent is itself eased toward the globe at its open edges.
- float parent=coverageAt(parentCorner+uv*.25,parentMorph,parentJoined,parentCorners,EASE);
- float grand=coverageAt(grandCorner+uv*.0625,grandMorph,grandJoined,grandCorners,EASE);
- float under=mix(mix(initialHeight.z,initialHeight.y,grand),initialHeight.x,parent);
+ tone=vec3(1.);
+ parentTone=vec3(1.);
+ if(toneEnabled.x>0.)tone=toneAt(gains,uv);
+ if(toneEnabled.y>0.)parentTone=toneAt(parentGains,uv);
  float settled=coverageAt(uv,morph,joined,corners,EASE);
- float rise=(under-metres)*(1.-settled);
+ float rise=0.;
+ if(settled<1.){
+   // Only the moving mesh and open borders need the older heights.
+   float parent=coverageAt(parentCorner+uv*.25,parentMorph,parentJoined,parentCorners,EASE);
+   float grand=coverageAt(grandCorner+uv*.0625,grandMorph,grandJoined,grandCorners,EASE);
+   float under=mix(mix(initialHeight.z,initialHeight.y,grand),initialHeight.x,parent);
+   rise=(under-metres)*(1.-settled);
+ }
  if(showBed)rise-=bedDrop*shelfTile.y*settled;
  world=vec3(position.x,metres+rise,position.z);
  relativePosition=(modelMatrix*vec4(position,1.)).xyz+tileUp*(rise*.001);
@@ -174,12 +182,12 @@ float sunInAir(vec3 p,float h){return 1.;}
 ` +
   `
 // A photograph moved to the common colour. White is snow, surf or paint, and stays white.
-vec4 toned(sampler2D photo,vec2 q,vec3 tone){
- vec4 t=texture2D(photo,q);
+vec4 toned(vec4 t,vec3 tone){
  vec3 c=t.rgb/max(t.a,.004);
  float white=smoothstep(.66,.9,min(c.r,min(c.g,c.b)));
  return vec4(c*mix(tone,vec3(1.),white),t.a);
 }
+float insetScale(float size){return size==256.?1.:(size-2.)/size;}
 vec2 insetUV(vec2 q,float size){return size==256.?q:(q*(size-2.)+1.)/size;}
 uniform sampler2D continent,pyr;
 uniform vec4 ready;
@@ -201,7 +209,6 @@ ${corridorGLSL}
 ${liveShelfGLSL}
 ${seaGLSL}
 uniform vec2 seaWind;
-uniform float photoMetres;
 uniform bool mappedOcean;
 float chartOcean(vec2 uv){return 1.-smoothstep(.18,.75,texture2D(weather,uv).g);}
 // Certain only where the coarse map shows no land for tens of kilometres around.
@@ -238,17 +245,21 @@ ${cellClip}
  vec3 n=normalize(norm);
  vec3 c=vec3(0.);
  float photo=0.;
- if(hasParent>0.){
-   vec2 q=offsetUV.xy+tile*offsetUV.z;
-   vec4 t=toned(parentPhoto,insetUV(q,parentSize),parentTone);
-   c=t.rgb;
-   photo=coverageAt(q,hasParent,parentEdges,parentPhotoCorners,EASE)*t.a;
- }
+ // Gradients must be available before neighbouring pixels take
+ // different branches at a seam or cut-out in the source image.
+ vec2 dx=dFdx(tile),dy=dFdy(tile);
  if(photoSize>0.){
-   vec4 t=toned(ortho,insetUV(tile,photoSize),tone);
-   float own=coverageAt(tile,fade,edges,photoCorners,EASE)*t.a;
-   float all=own+photo*(1.-own);
-   c=mix(c,t.rgb,own/max(.0001,all));
+   vec4 t=toned(texture2D(ortho,insetUV(tile,photoSize)),tone);
+   c=t.rgb;
+   photo=coverageAt(tile,fade,edges,photoCorners,EASE)*t.a;
+ }
+ if(hasParent>0. && photo<1.){
+   vec2 q=offsetUV.xy+tile*offsetUV.z;
+   float scale=offsetUV.z*insetScale(parentSize);
+   vec4 t=toned(textureGrad(parentPhoto,insetUV(q,parentSize),dx*scale,dy*scale),parentTone);
+   float layer=coverageAt(q,hasParent,parentEdges,parentPhotoCorners,EASE)*t.a;
+   float all=photo+layer*(1.-photo);
+   c=mix(t.rgb,c,photo/max(.0001,all));
    photo=all;
  }
  // Sample the already resident backdrop only in uncovered fragments.
@@ -256,7 +267,8 @@ ${cellClip}
    vec2 q=regionCover.xy+tile*.0625;
    vec2 f=offsetUV.xy+tile*.25;
    vec3 tint=mix(mix(regionGains[0],regionGains[1],f.x),mix(regionGains[2],regionGains[3],f.x),f.y);
-   vec4 t=toned(regionPhoto,insetUV(q,regionCover.z),tint);
+   float scale=.0625*insetScale(regionCover.z);
+   vec4 t=toned(textureGrad(regionPhoto,insetUV(q,regionCover.z),dx*scale,dy*scale),tint);
    float layer=coverageAt(q,regionCover.w,regionEdges,regionCorners,EASE)*t.a*(1.-photo);
    c=mix(c,t.rgb,layer/max(.0001,photo+layer));
    photo+=layer;
@@ -266,14 +278,14 @@ ${cellClip}
  vec2 groundMetres=1000.*vec2(dot(relativePosition,fogAxis),dot(relativePosition,fogSouth));
  float pixel=groundFootprint(groundMetres);
  vec3 raw=c;
- float detailMix=detailWeight(pixel,photoMetres);
+ float detailMix=detailWeight(pixel);
  if(photo>0.&&detailStrength>0.&&detailMix>0.){
    // The photograph against a blurred copy of itself, as in InvestorsJourney: what stands out
    // is a road, a track or a roof, and the detail leaves it alone.
    vec3 blurred=photoSize>0.?textureLod(ortho,insetUV(tile,photoSize),3.5).rgb*tone
      :textureLod(parentPhoto,insetUV(offsetUV.xy+tile*offsetUV.z,parentSize),3.5).rgb*parentTone;
    float standsOut=smoothstep(.012,.05,dot(raw-blurred,vec3(.27,.6,.13)));
-   c=groundDetail(c,groundMetres,pixel,photoMetres,1.-standsOut,detailMix,n);
+   c=groundDetail(c,groundMetres,pixel,1.-standsOut,detailMix,n);
  }
  c=clamp((c-vec3(.053,.065,.09))*1.19+vec3(.029,.039,.017),.037,.98);
  float ink=0.;

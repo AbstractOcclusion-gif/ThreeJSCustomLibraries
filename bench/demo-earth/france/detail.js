@@ -1,4 +1,4 @@
-import {Vector4} from 'three';
+import {MathUtils, Vector4} from 'three';
 import {anchor, anchorGLSL} from '../weather/anchor.js';
 
 // Structure that a photograph is too coarse to show: 10 m per pixel over most of the
@@ -17,16 +17,28 @@ const NOISE_LAYER = 72,
   ];
 export const DETAIL_TWEAKS = {on: true, strength: 1};
 
+// These weights depend only on the source photograph. Resolve them
+// when it changes, including when a page borrows a different parent.
+export function detailWeights(out, metres) {
+  out.set(
+    MathUtils.smoothstep(metres, ...NEEDED[0]),
+    MathUtils.smoothstep(metres, ...NEEDED[1]),
+    MathUtils.smoothstep(metres, ...NEEDED[2]),
+  );
+  return out.multiplyScalar((1 - .45 * MathUtils.smoothstep(metres, 4, 20)) / Math.max(1, out.length()));
+}
+
 export const detailGLSL = `
 ${anchorGLSL}
 uniform vec4 detailBands[3];
 uniform float detailStrength;
+uniform vec3 detailNeed;
 // Skip the contrast sample as well when all detail bands have faded out.
-float detailWeight(float footprint,float metres){
- return metres<=${NEEDED[2][0]} ? 0. : 1.-smoothstep(5.,14.,footprint);
+float detailWeight(float footprint){
+ return detailNeed.z<=0. ? 0. : 1.-smoothstep(5.,14.,footprint);
 }
 // c: the photograph. n: the normal, bent by the same relief.
-vec3 groundDetail(vec3 c,vec2 p,float footprint,float metres,float share,float near,inout vec3 n){
+vec3 groundDetail(vec3 c,vec2 p,float footprint,float share,float near,inout vec3 n){
  if(share<=0.)return c;
  // Dark green is canopy, light green is grass or crops. Grey is mostly built and stays clean.
  float luma=dot(c,vec3(.27,.6,.13));
@@ -34,21 +46,17 @@ vec3 groundDetail(vec3 c,vec2 p,float footprint,float metres,float share,float n
  float canopy=green*(1.-smoothstep(.2,.4,luma));
  float built=1.-smoothstep(.03,.1,max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)));
  float amount=mix(mix(.42,.12,built),mix(.3,1.25,canopy),green);
- vec3 need=vec3(smoothstep(${NEEDED[0].map((x) => x.toFixed(2)).join(',')},metres),smoothstep(${NEEDED[1].map((x) => x.toFixed(2)).join(',')},metres),smoothstep(${NEEDED[2].map((x) => x.toFixed(2)).join(',')},metres));
- // Several scales together are as strong as one, and a blurred photograph says less
- // about what grows there.
- need*=inversesqrt(max(1.,dot(need,need)))*(1.-.45*smoothstep(4.,20.,metres));
  float relief=0.;
  vec2 bend=vec2(0.);
  for(int i=0;i<3;i++){
-   if(need[i]<=0.)continue;
+   if(detailNeed[i]<=0.)continue;
    vec4 band=detailBands[i];
    float lod=log2(max(footprint*length(band.xy)*193.,1.));
    vec4 t=textureLod(weatherCube,vec3(anchored(p,band),${NOISE_LAYER}.),lod)-.5;
    // Crowns are round lumps between narrow dark gaps. Their average fades with the mip levels.
-   float crown=2.*(.136*exp(-pow(lod/2.2,2.))-abs(t.b));
-   relief+=need[i]*mix(t.b+.6*t.a,crown,canopy);
-   bend+=need[i]*t.ba;
+   float crown=2.*(.136*exp(-lod*lod/4.84)-abs(t.b));
+   relief+=detailNeed[i]*mix(t.b+.6*t.a,crown,canopy);
+   bend+=detailNeed[i]*t.ba;
  }
  amount*=detailStrength*near*share;
  n=normalize(n+vec3(bend.x,0.,bend.y)*.8*amount);
