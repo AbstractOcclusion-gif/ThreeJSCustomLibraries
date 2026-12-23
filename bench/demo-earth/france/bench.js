@@ -91,7 +91,7 @@ export function measure(f, state, seconds, trace) {
       imageryPct: imagery / (10 * elapsed),
       detailPct: detail / (10 * elapsed),
       targetKmh: f.aim * 3.6,
-      release: 'E43.1 Valley Flight',
+      release: 'E43.2 Valley Flight',
       ground: {
         settings,
         endSettings: state.groundRun?.(),
@@ -182,5 +182,5 @@ export function measure(f, state, seconds, trace) {
 }
 export function report(f) {
   if (!f?.result) throw Error('Finish a timed flight test first');
-  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E43.1-results.json');
+  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E43.2-results.json');
 }
