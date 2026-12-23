@@ -1,3 +1,4 @@
+import {bindFullscreen} from './fullscreen.js';
 import {createRotor} from './rotor.js';
 import {createHarbourWeather} from './shower-panel.js';
 import {harbourView} from './architecture-views.js';
@@ -418,6 +419,7 @@ async function start() {
   });
   const resize = viewport.request;
   addEventListener('resize', resize, {signal});
+  bindFullscreen($('fullscreen'), resize, say, signal);
   function stickLayout() {
     const twin = $('twin').checked,
       vertical = !!aircraft.vehicle;
