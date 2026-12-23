@@ -29,3 +29,4 @@ export {RowReadback} from './ocean/readback.js';
 export {createOceanShore, SHORE_DEFAULTS, SHORE_DEBUG_MODES} from './ocean/bed.js';
 export {skyFromWeather, proceduralSky, customSky} from './sky-binding.js';
 export {createFoamTexture, createLaceTexture, createFreezeTexture} from './foam-texture.js';
+export {BANK_GLSL} from './ocean/bank.js';

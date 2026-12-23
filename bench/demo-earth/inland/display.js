@@ -1,3 +1,4 @@
+import {surveyFrontages} from './frontages.js';
 import {valleyView} from '../horizon/display.js';
 import * as T from 'three';
 import {RADIUS} from '../navigation.js';
@@ -111,6 +112,7 @@ function assemble(scene, core, data, shared, renderer) {
   }
   const soils = [16, 32, 64, 128].map((n) => add(land(n), 'LAND'));
   const houses = add(townShape(data.town), 'HOUSES');
+  const finish = surveyFrontages(group, u, false);
   const trees = [0, 1].map((n) => add(crowns(data.trees, n), 'TREES'));
   const wires = new T.LineSegments(
     new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(data.cables, 3)),
@@ -177,8 +179,8 @@ function assemble(scene, core, data, shared, renderer) {
       u.viewport.value.set(width, height);
       u.weatherMode.value = weather.mode;
       u.time.value = weather.seconds;
-      u.useWater.value = attr('homeWater');
-      u.showWays.value = attr('routes');
+      u.useWater.value = attr('homeWater') && attr('showRivers');
+      u.showWays.value = attr('routes') && attr('showRoads');
       houses.visible = attr('homeTown') && s.km < 3.6;
       wires.visible = houses.visible && s.km < 1.6;
       const low = level <= 1;
@@ -198,6 +200,7 @@ function assemble(scene, core, data, shared, renderer) {
         );
       }
       forward.set(core.east.dot(frame.forward), core.up.dot(frame.forward), core.south.dot(frame.forward));
+      finish.update(agl < 280 ? data : null, houses, s, forward, level);
       for (let j = 0; j < 8; j++)
         for (let i = 0; i < 8; i++) {
           const a = i * 250 - 875,
@@ -242,6 +245,7 @@ function assemble(scene, core, data, shared, renderer) {
     },
     dispose() {
       scene.remove(group);
+      finish.dispose();
       for (const m of group.children) m.geometry.dispose();
       for (const m of materials.values()) m.dispose();
       wires.material.dispose();

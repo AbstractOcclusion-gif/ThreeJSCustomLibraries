@@ -1,5 +1,6 @@
 import {DataTexture, LinearFilter, LinearMipmapLinearFilter} from 'three';
 import {BAY, SOUTH} from '../../demo-flyby/coast.js';
+import {BANK_GLSL} from '../../../src/water/ocean/bank.js';
 import {JERLOV} from '../../../src/water/jerlov.js';
 
 const side = 1024;
@@ -68,7 +69,7 @@ export function carveShelf(base, bytes) {
     return y + (-depth - y) * Math.min(1, edge / 62, (-y - 0.4) / 1.6);
   };
 }
-export function attachShelf(scene, data) {
+export function attachShelf(scene, data, bankTime) {
   const map = new DataTexture(data, side, side);
   map.minFilter = LinearMipmapLinearFilter;
   map.magFilter = LinearFilter;
@@ -88,6 +89,24 @@ export function attachShelf(scene, data) {
     Object.assign(m.uniforms, {shoalMap: {value: map}, waterView: mode, waterClarity: clarity});
     if (land) {
       rings.push(m);
+      const sand = 'float urban=smoothstep';
+      if (!m.fragmentShader.includes(sand)) throw Error('Missing beach surface');
+      m.fragmentShader = m.fragmentShader.replace(
+        sand,
+        `
+        if(waterView>.5&&waterView<1.5&&site.y<1.65&&site.y>=0.&&slope.y>.89){
+          vec4 edge=shoreField(site.xz);
+          if(edge.x> -8.&&edge.x<=0.){
+            float pixel=max(.07,distance(cameraPosition,site)*.0014);
+            vec3 wash=bankWash(site.xz,edge.x,routeTime,4.6,pixel);
+            float beach=(1.-smoothstep(.52,1.65,site.y))*(1.-smoothstep(1.2,4.,pixel));
+            albedo*=1.-beach*wash.z*.37;
+            albedo=mix(albedo,albedo*vec3(.57,.84,.92)+vec3(.021,.055,.061),wash.x*beach);
+            albedo=mix(albedo,vec3(.75,.82,.78),wash.y*beach);
+          }
+        }
+        ` + sand,
+      );
       m.fragmentShader =
         field +
         m.fragmentShader.replace(
@@ -114,14 +133,26 @@ export function attachShelf(scene, data) {
         );
     } else {
       sea = true;
+      m.uniforms.bankTime = bankTime;
       m.fragmentShader =
         field +
+        BANK_GLSL +
+        'uniform float bankTime;\n' +
         m.fragmentShader
           .replace(
             'if(bed.x<=0.)discard;',
             'if(bed.x<=0. || (waterView>1.5 && detailWeight(detailUV(vWorld.xz))>.01))discard;',
           )
-          .replace(hook, transmission + hook);
+          .replace(hook, transmission + hook)
+          .replace(
+            'col=mix(col,vec3(.80,.96,1.)',
+            `
+             if(waterView>.5&&waterView<1.5&&bed.x<13.&&range<1400.){
+               vec3 wash=bankWash(vWorld.xz,bed.x,bankTime,4.6,footprint);
+               foam=max(foam,wash.y*(1.-smoothstep(450.,1400.,range)));
+             }
+             col=mix(col,vec3(.80,.96,1.)`,
+          );
     }
     m.needsUpdate = true;
   });

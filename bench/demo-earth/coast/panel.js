@@ -10,6 +10,7 @@ const shots = [
   ['La Massane', -3250, -1960, 2, 163, 2.77, 0.87],
   ['D914', -962, 1731, 80, 365, -0.28, 0.55],
   ['Roads', -2450, -90, 37, 335, 0.31, 1.08],
+  ['Swash', -2913, -2100, 0, 57, 0.77, 0.56],
 ];
 export function coastPanel({shelf, control, ground, refresh, fly, signal}) {
   let index = 0,
@@ -23,14 +24,17 @@ export function coastPanel({shelf, control, ground, refresh, fly, signal}) {
     updateInfo();
     refresh();
   }
+  const coastal = (i) => i < 3 || shots[i][0] === 'Swash';
   function updateInfo() {
     const [, x, z] = shots[index];
     const bed = ground(x, z);
     info.textContent =
-      index < 3
+      coastal(index)
         ? [
             'Original E35 water',
-            'Simulated depth · ' + Math.max(0, -bed).toFixed(1) + ' m at centre',
+            shots[index][0] === 'Swash'
+              ? 'Argelès · Run-up, foam and wet sand'
+              : 'Simulated depth · ' + Math.max(0, -bed).toFixed(1) + ' m at centre',
             'Illustrative relief · 5 m contours',
             'IGN aerial · original sea colours',
           ][shelf.mode.value]
@@ -49,8 +53,8 @@ export function coastPanel({shelf, control, ground, refresh, fly, signal}) {
     $('bayTitle').textContent = label + ' · Coast';
     for (const [j, b] of [...$('coastShots').children].entries())
       b.setAttribute('aria-pressed', String(j === index));
-    $('coastMode').hidden = $('clarityRow').hidden = i >= 3;
-    $('waysRow').hidden = i < 3;
+    $('coastMode').hidden = $('clarityRow').hidden = !coastal(i);
+    $('waysRow').hidden = coastal(i);
     mode(1);
   }
   $('coastShots').replaceChildren();

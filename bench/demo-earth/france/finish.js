@@ -81,7 +81,8 @@ export function makeFrontages() {
           light,
         );
         for (const m of new Set(details.group.children.map((o) => o.material)))
-          m.vertexShader = m.vertexShader.replace('viewMatrix*vec4(site', 'modelViewMatrix*vec4(site');
+          m.vertexShader = m.vertexShader.replace('viewMatrix*vec4(site',
+            p.view.curved ? 'modelViewMatrix*vec4(site-vec3(0.,dot(site.xz,site.xz)/12742000.,0.)' : 'modelViewMatrix*vec4(site');
         p.view.group.add(details.group);
       }
     }

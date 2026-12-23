@@ -36,13 +36,30 @@ export async function collioureNetworks(survey) {
   );
   const sync = () =>
     uniforms.visibleNetworks.value.set(+options[0].checked, +options[1].checked, +options[2].checked);
-  sync();
-  for (const input of options) input.onchange = sync;
+  // The valley and coast panels control the same two layers in every view.
+  const bindings = [
+    ['routes', options[0]],
+    ['homeWater', options[1]],
+  ].map(([key, primary]) => {
+    const alias = document.getElementById(key);
+    const change = () => {
+      primary.checked = alias.checked;
+      sync();
+    };
+    alias.addEventListener('change', change);
+    return {primary, alias, change};
+  });
+  const apply = () => {
+    for (const {primary, alias} of bindings) alias.checked = primary.checked;
+    sync();
+  };
+  apply();
+  for (const input of options) input.onchange = apply;
   return {
     cuts,
     shore(scene) {
       port.attach(scene);
-      shelf = attachShelf(scene, depth);
+      shelf = attachShelf(scene, depth, uniforms.routeTime);
     },
     get shelf() {
       return shelf;
@@ -78,6 +95,7 @@ export async function collioureNetworks(survey) {
           structures.dispose();
           shelf?.dispose();
           atlas.dispose();
+          for (const {alias, change} of bindings) alias.removeEventListener('change', change);
           for (const input of options) input.onchange = null;
         },
       };

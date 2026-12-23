@@ -16,6 +16,9 @@ import Pbf from 'pbf';
 const $ = (id) => document.getElementById(id);
 const places = [
   ...crossing,
+  [42.55, 3.045, 'Argelès-sur-Mer · shore'],
+  [45.885, 6.158, 'Lac d’Annecy · lake'],
+  [43.4888, 2.76306, 'Saint-Pons · Jaur'],
   ...explorers,
   beyond[0],
   beyond[8],

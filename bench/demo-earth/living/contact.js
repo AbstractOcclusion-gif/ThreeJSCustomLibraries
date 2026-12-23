@@ -6,6 +6,7 @@ import {frame} from '../inland/field.js';
 import {eastAt, northAt} from '../navigation.js';
 import {PAGE} from '../horizon/format.js';
 import {drawnHeight} from '../france/display.js';
+import {bedAt} from './bed.js';
 import {RAD} from '../france/grid.js';
 import {addTown, roofs} from './practice.js';
 import {copy} from './transfer.js';
@@ -51,7 +52,7 @@ function patch(stream, core, anchor, rows) {
     basis,
     buildings,
     ground,
-    clearance: ground,
+    clearance: bedAt(ground, stream, core, basis),
     attached,
     height: (p) => Math.max(0, ground(p.x, p.z)),
     valid: (p) => Number.isFinite(ground(p.x, p.z)),

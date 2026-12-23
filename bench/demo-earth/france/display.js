@@ -1,3 +1,4 @@
+import {bankDistance} from './banks.js';
 import {updateWays} from './way-texture.js';
 import {makeFrontages,rainHistory} from './finish.js';
 import * as T from 'three';
@@ -62,6 +63,10 @@ function surface(p, fallback, ancestor) {
   const h = p.dem.h,
     valid = p.dem.valid,
     scale = p.span / GRID;
+  const shore=new T.BufferAttribute(new Float32Array(position.count),1);
+  g.setAttribute('shoreMetres',shore);
+  const coast=p.z>=14 && p.dem.min<=0.05 && p.dem.max>0.05 ?
+    bankDistance(Uint8Array.from(h,v=>v<=.05),SIDE,scale,valid):null;
   const dl = (2 * Math.PI) / 2 ** p.z;
   for (let j = -1; j <= n + 1; j++) {
     const v = Math.max(0, Math.min(1, j / n)),
@@ -77,6 +82,7 @@ function surface(p, fallback, ancestor) {
         a = iy * SIDE + ix;
       const edge = i < 0 || j < 0 || i > n || j > n;
       const height = valid[a] ? h[a] : fallback(direction(lat, p.lon + ((u - 0.5) * dl) / RAD));
+      shore.setX(k,coast&&valid[a]?coast[a]:height<=.05?512:-512);
       const r = earth + height - (edge ? (p.z <= 12 ? 1300 : p.z === 14 ? 110 : 48) : 0);
       const theta = (u - 0.5) * dl,
         b = c * Math.cos(theta);

@@ -1,3 +1,4 @@
+import {BANK_GLSL} from '../../../src/water/ocean/bank.js';
 import {fogTapGLSL} from '../weather/height-fog.js';
 import {AIR, airGLSL} from '../weather/sun-columns.js';
 import {localWeight} from '../weather/flyby-field.js';
@@ -144,6 +145,7 @@ uniform bool shaftsOn;
 ${airGLSL}
 ${profileGLSL}
 ${projectedLight}
+${BANK_GLSL}
 float noise2(vec2 a){return fract(sin(dot(a,vec2(41.3,287.3)))*1452.24);}
 float contour(float x,float edge){return smoothstep(edge-.025,edge+.025,x);}
 vec3 localColor(){
@@ -173,7 +175,13 @@ vec3 localColor(){
  n=normalize(mix(vec3(grad.x*landDetail,1.,grad.y*landDetail),slope,shoulder));
  // Roads remain photoreal at distance. Only reinforce verified open road pixels.
  float line=showWays?masks.g*(1.-masks.b)*mix(.65,.26,smoothstep(.3,1.9,dist))*(1.-shoulder):0.;
- c=mix(c,vec3(.365,.36,.35)+.12*c,line);
+ // Respect the surveyed road mask and its building exclusion. A narrow
+ // light shoulder and darker aggregate follow both sides of each bend.
+ float closeRoad=1.-smoothstep(.23,1.4,dist);
+ float border=4.*masks.g*(1.-masks.g);
+ float aggregate=bankGrain(floor(world.xz*1.6))-.5;
+ vec3 paving=vec3(.315,.319,.325)+.12*c+closeRoad*(vec3(.13,.11,.08)*border+.035*aggregate);
+ c=mix(c,paving,min(1.,line*(1.+.42*closeRoad)));
  if(localSun.y>.06){
  // Project the measured canopy and reconstructed eaves towards the current Sun.
  #ifdef HORIZON
@@ -197,7 +205,20 @@ vec3 localColor(){
  vec3 wn=normalize(vec3(.09*wave,1.,.068*sin(world.x+time)));
  float f=pow(1.-clamp(dot(v,wn),0.,1.),3.);
  float wet=smoothstep(.4,.8,masks.r)*(1.-shoulder);
- vec3 water=mix(vec3(.095,.285,.255)+wave*.025,vec3(.59,.75,.81),.14+f*.79);
+ float metre=1.953125;
+ #ifdef HORIZON
+ float maskSpan=546.875;
+ #else
+ float maskSpan=2000.;
+ #endif
+ vec2 side=vec2(metre*1.65/maskSpan,0.);
+ float fill=.25*(texture2D(groundMask,maskUV+side).r+texture2D(groundMask,maskUV-side).r+
+                 texture2D(groundMask,maskUV+side.yx).r+texture2D(groundMask,maskUV-side.yx).r);
+ float into=(masks.r-.5)*metre+fill*fill*4.8;
+ vec3 bed=mix(c*c,vec3(.22,.189,.11),.47);
+ vec3 water=bankWater(bed,world.xz,into,time,dist*1.35,f,.74);
+ vec3 wash=bankWash(world.xz,into,time,.48,dist*1.35);
+ water=sqrt(max(vec3(.0),water+wash.y*vec3(.21,.26,.25)));
  c=mix(c,water,wet);
  n=mix(n,wn,wet);
  glint=wet*pow(max(dot(reflect(-localSun,wn),v),0.),110.);

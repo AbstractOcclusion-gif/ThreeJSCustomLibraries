@@ -59,12 +59,13 @@ float inside(vec2 q,vec4 open){
  return w.x*w.y*w.z*w.w;
 }
 varying vec3 relativePosition,world,norm,tone,parentTone;
+varying float bankMetres;
 varying vec2 tile;
 `;
 export const vertex =
   shared +
   `
-attribute float metres;
+attribute float metres,shoreMetres;
 attribute vec3 initialHeight; // of the parent tile, of its parent and of the globe
 uniform float morph;
 // How far the ground next door has risen to its own heights.
@@ -82,6 +83,7 @@ vec3 toneAt(vec3 g[${NODES * NODES}],vec2 q){
  return mix(mix(g[k],g[k+1],f.x),mix(g[k+${NODES}],g[k+${NODES + 1}],f.x),f.y);
 }
 void main(){
+ bankMetres=shoreMetres;
  tone=toneAt(gains,uv);
  parentTone=toneAt(parentGains,uv);
  // The parent is itself eased toward the globe at its open edges.
@@ -168,6 +170,7 @@ ${surveyGLSL('continent')}
 ${regionalGLSL}
 ${seaGLSL}
 ${detailGLSL}
+#define STREAMED_MARKINGS
 ${corridorGLSL}
 uniform vec4 roadUV;
 uniform vec2 seaWind;
@@ -230,11 +233,12 @@ ${cellClip}
    c=groundDetail(c,relativePosition,photoMetres,1.-standsOut,n);
  }
  c=clamp((c-vec3(.053,.065,.09))*1.19+vec3(.029,.039,.017),.037,.98);
+ float ink=0.;
  if(roadUV.z>0. && d<4. && world.y>0.1){
    vec2 routeUV=roadUV.z==1.?tile:roadUV.xy+tile*roadUV.z;
    vec2 local=routeUV*roadUV.w;
    float pixel=groundFootprint(local);
-   c=sqrt(max(vec3(0.),paintWays(c*c,local,routeUV,pixel,1.-smoothstep(1.7,4.,d))));
+   c=sqrt(max(vec3(0.),paintWays(c*c,local,routeUV,pixel,1.-smoothstep(1.7,4.,d),ink)));
  }
  float shade=1.;
  if(projected&&castShadows&&cloudAmount>0.){
@@ -251,7 +255,7 @@ ${cellClip}
  // The map also tells the open sea, where a photograph may hold clouds or nothing.
  bool low=world.y<3.;
  vec2 globeUV=atlasUV.xy+tile*atlasUV.zw;
- if(photo<1.)rgb=mix(globeSurface(globeUV,d,mu,cosine,shade,ocean,chart),rgb,photo);
+ if(photo<1.)rgb=mix(globeSurface(globeUV,d,mu,cosine,shade,ocean,chart),rgb,max(photo,ink));
  else if(low)ocean=chartOcean(globeUV);
  if(seaLook.w>.5&&(low||ocean>.01)){
    // Sea level, flat, and blue rather than bright: beaches, surf and quays stay photographs.
@@ -259,9 +263,33 @@ ${cellClip}
    float blue=smoothstep(.05,.17,(raw.b-raw.r)/max(.06,raw.b))*(1.-smoothstep(.5,.72,dot(raw,vec3(.3,.5,.2))));
    float wet=level*max(blue,ocean>.93?smoothstep(.93,1.,offshore(globeUV)):0.);
    wet=mix(ocean,wet,photo);
+   // Cut a visual shelf below the still water surface. The DEM remains
+   // authoritative for the aircraft and all parent/child land joins.
+   float resolved=1.-smoothstep(.65,2.4,d);
+   float shore=resolved*(1.-smoothstep(44.,84.,abs(bankMetres)));
+   vec3 wash=vec3(0.);
+   if(shore>.001&&world.y<2.){
+     wash=bankWash(world.xz,bankMetres,routeTime,3.8,max(.08,d*1.7));
+     float beach=shore*(1.-smoothstep(.28,1.9,world.y))*smoothstep(.95,.997,n.y);
+     float mapped=max(blue,smoothstep(.22,.85,ocean));
+     wet=max(wet,beach*wash.x*mapped);
+     rgb*=1.-beach*wash.z*.24*mapped;
+   }
    if(wet>.004){
      vec3 up=normalize(vertical*(radius+heightKm)+relativePosition);
-     Sea sea=seaSurface(up,dir,relativePosition,seaWind,seaBody(mix(chart,raw,photo)),mu);
+     vec3 body=seaBody(mix(chart,raw,photo));
+     if(shore>.001){
+       float visibility=clamp((raw.g-raw.r)*2.6+raw.g*.6,.0,1.);
+       float depth=max(.12,bankMetres*.19*(1.3-.76*visibility));
+       float gravel=bankNoise(world.xz*.37);
+       vec3 bed=mix(vec3(.085,.12,.08),vec3(.54,.42,.25),.36+.56*gravel);
+       vec3 trans=exp(-vec3(.91,.34,.29)*depth/max(.41,-dot(dir,up)));
+       body=mix(body,mix(body,bed*vec3(.64,.94,.87),trans),shore);
+     }
+     Sea sea=seaSurface(up,dir,relativePosition,seaWind,body,mu);
+     float froth=clamp(wash.y*shore*seaLook.z,0.,.85);
+     sea.rest=mix(sea.rest,vec3(.21,.26,.29)*smoothstep(-.08,.32,mu),froth);
+     sea.direct=mix(sea.direct,vec3(.64,.74,.77)*max(mu,0.),froth);
      rgb=mix(rgb,sea.rest+sea.direct*1.85*shade*toSun(0.,mu),wet);
    }
  }

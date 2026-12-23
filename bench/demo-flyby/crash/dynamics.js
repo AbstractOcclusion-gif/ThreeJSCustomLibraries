@@ -140,7 +140,7 @@ export function simulateWreck(sim, first, scenery, camera, onHit, profile) {
   });
   const sample = new T.Vector3();
   function float(b, dt) {
-    if (b.position.y > 10 || b.sleepState === C.Body.SLEEPING) return;
+    if (b.position.y > Math.max(10, first.point.y + 10) || b.sleepState === C.Body.SLEEPING) return;
     sample.copy(b.position);
     const water = scenery.height(sample, camera);
     if (water <= scenery.clearance(sample.x, sample.z)) return;

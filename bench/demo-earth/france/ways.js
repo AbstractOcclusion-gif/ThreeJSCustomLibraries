@@ -1,3 +1,4 @@
+import {waterPolygons} from './banks.js';
 // North-first. Use the same signed distances in metres and downstream
 // phase as scripts/earth/bake-fields.mjs. Never rasterise in the frame loop.
 const extent = 512;
@@ -20,10 +21,11 @@ function width(p, osm, river) {
   if (osm) {
     if (p.brunnel || Number(p.layer) || p.tunnel || p.bridge || p.indoor) return 0;
     if (river) return {river: 13, canal: 9, stream: 3.5}[p.class] || 0;
-    const w = widths[p.class];
+    const w = widths[String(p.class).replace(/_link$/, '')];
     return w ? clamp(Number(p.width) || w, 2.4, 16) : 0;
   }
-  if (Number(p.position_par_rapport_au_sol) || p.fictif === true || /^(true|oui|1)$/i.test(p.fictif)) return 0;
+  if (Number(p.position_par_rapport_au_sol) || p.fictif === true || /^(true|oui|1)$/i.test(p.fictif))
+    return 0;
   if (river) {
     if (!/^(Ecoulement naturel|Canal|Retenue)$/i.test(p.nature) || p.persistance !== 'Permanent') return 0;
     return /15 et 50/.test(p.classe_de_largeur) ? 19 : /5 et 15/.test(p.classe_de_largeur) ? 8 : 4.5;
@@ -34,6 +36,7 @@ function width(p, osm, river) {
 export function rasterWays(layers, span, osm = false) {
   const n = osm ? extent : extent / 2,
     step = span / n;
+  const banks = waterPolygons(osm ? layers.water : layers.surface_hydrographique, n, step);
   let data,
     budget = 400000,
     segments = 0,
@@ -77,6 +80,13 @@ export function rasterWays(layers, span, osm = false) {
           if (value >= data[k + channel]) continue;
           data[k + channel] = value;
           painted = true;
+          if (!channel && half >= 3.1 && d < 0) {
+            // Reserve BA on the road interior for centre dashes. A water
+            // channel drawn later owns the phase at any crossing.
+            const along = run + t * len * step;
+            data[k + 2] = Math.round(255 * clamp(1 - (d + half) / (step * 0.84), 0, 1));
+            data[k + 3] = Math.round(127 + 126 * Math.cos((along * Math.PI) / 6));
+          }
           if (channel) {
             const angle = ((run + t * len * step) * Math.PI) / 24;
             data[k + 2] = 128 + Math.round(126 * Math.cos(angle));
@@ -105,5 +115,20 @@ export function rasterWays(layers, span, osm = false) {
       }
     }
   }
-  return painted ? data : null;
+  if (banks) {
+    if (!data) {
+      data = new Uint8Array(n * n * 4);
+      data.fill(255);
+    }
+    for (let i = 0; i < banks.length; i++) {
+      const metres = banks[i],
+        k = 4 * i;
+      if (metres <= -5) continue;
+      // Preserve current phase on a mapped river within a water polygon.
+      const channel = data[k + 1] < 170;
+      data[k + 1] = Math.min(data[k + 1], clamp(Math.round(17 * (10 - metres)), 0, 255));
+      if (!channel) data[k + 2] = data[k + 3] = 128;
+    }
+  }
+  return painted || banks ? data : null;
 }

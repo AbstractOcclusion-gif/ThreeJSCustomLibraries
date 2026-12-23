@@ -1,3 +1,4 @@
+import {surveyFrontages} from '../inland/frontages.js';
 import * as T from 'three';
 import {land, crowns, townShape} from '../inland/display.js';
 import {vertexShader, fragmentShader} from '../inland/material.js';
@@ -28,6 +29,7 @@ export function valleyView(scene, core, u) {
     quality: {value: 1},
     surveyGrid: {value: false},
   };
+  const finish = surveyFrontages(group, shared, true);
   function create(p) {
     const [topo, mask, ortho] = p.textures;
     const uniforms = {
@@ -122,8 +124,8 @@ export function valleyView(scene, core, u) {
       shared.viewport.value.set(width, height);
       shared.weatherMode.value = weather.mode;
       shared.time.value = weather.seconds;
-      shared.showWays.value = enabled('routes');
-      shared.useWater.value = enabled('homeWater');
+      shared.showWays.value = enabled('routes') && enabled('showRoads');
+      shared.useWater.value = enabled('homeWater') && enabled('showRivers');
       shared.surveyGrid.value = document.getElementById('gridToggle').classList.contains('active');
       const low = level <= 1,
         treesOn = enabled('homeTrees'),
@@ -131,6 +133,8 @@ export function valleyView(scene, core, u) {
       const cells = [0, 0, 0, 0],
         bits = u.valleyTiles.value;
       bits.fill(0);
+      let nearest = null,
+        best = Infinity;
       let count = 0,
         town = 0;
       const limit = low ? 940 : 1250;
@@ -175,6 +179,11 @@ export function valleyView(scene, core, u) {
         if (houses) {
           houses.visible = townOn && Math.hypot(dx, dz) < 1480;
           if (houses.visible) town += p.parts;
+          const range = dx * dx + dz * dz;
+          if (houses.visible && p.fade === 1 && range < best && Math.abs(dy) < 280) {
+            best = range;
+            nearest = p;
+          }
         }
         if (wires) {
           wires.visible = townOn;
@@ -213,9 +222,11 @@ export function valleyView(scene, core, u) {
           if (n[k]) m.geometry.attributes.tree.data.needsUpdate = true;
         });
       }
+      finish.update(nearest, nearest?.view?.houses, s, forward, level);
       Object.assign(s.surveyStats, {cells, crowns: count, town, coreMs: performance.now() - start});
     },
     dispose() {
+      finish.dispose();
       for (const p of core.pages.values()) p.remove?.();
       group.removeFromParent();
     },

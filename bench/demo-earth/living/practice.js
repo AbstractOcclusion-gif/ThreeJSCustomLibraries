@@ -1,3 +1,4 @@
+import {bedAt} from './bed.js';
 import {Vector3} from 'three';
 import {createBuildings} from '../../demo-flyby/buildings.js';
 import {PAGE} from '../horizon/format.js';
@@ -145,6 +146,9 @@ function worldPatch(f, towns) {
 export function localPractice(f, core, towns) {
   if (!f || f.orbit || f.monitor || f.high) return null;
   const site = f.stream ? worldPatch(f, towns) : valleyPatch(f, core, towns);
-  if (site) site.heading = f.heading;
+  if (site) {
+    site.heading = f.heading;
+    site.clearance = bedAt(site.ground, f.stream, core, site.basis);
+  }
   return site;
 }
