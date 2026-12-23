@@ -1,3 +1,4 @@
+import {createRotor} from './rotor.js';
 import {createHarbourWeather} from './shower-panel.js';
 import {harbourView} from './architecture-views.js';
 import {loadColours} from './true-colours.js';
@@ -209,6 +210,15 @@ async function start() {
     prevForward.set(0, 0, -1).applyQuaternion(sim.q);
     chaseUp.copy(up);
   }
+  const rotor = createRotor();
+  const parkedHeli = () => landing.grounded && aircraft.vehicle?.id === 'helicopter' && !crash.active;
+  $('motor').onclick = () => {
+    if (!parkedHeli() || inspecting) return;
+    if (!running) run(true);
+    if (landing.assist) landing.command();
+    power(50);
+    rotor.toggle();
+  };
   $('landAction').onclick = () => {
     if (crash.active || !canLand()) return;
     if (!running) run(true);
@@ -452,6 +462,7 @@ async function start() {
     shower.leave();
     $('comparison').hidden = true;
     trial = null;
+    rotor.reset();
     landing.reset(aircraft.craft?.id ?? 'cessna');
     powerStick.reset();
     crash.reset();
@@ -525,6 +536,7 @@ async function start() {
       takeOver();
       recovery(false);
       crash.select(aircraft.craft);
+      rotor.reset();
       landing.reset(aircraft.craft?.id ?? 'cessna');
       stickLayout();
       if (aircraft.vehicle) {
@@ -874,6 +886,7 @@ async function start() {
 
       controls.jet = aircraft.jet;
       if (canLand()) landing.prepare(controls);
+      if (parkedHeli()) rotor.step(STEP, controls);
       const wasGrounded = landing.grounded;
       if (!landing.advance(STEP, controls)) {
         if (aircraft.vehicle) hoverPilot.advance(sim, STEP, controls, air, aircraft.vehicle, approachHold);
@@ -934,6 +947,9 @@ async function start() {
     }
     if (hud) {
       const action = canLand() && !crash.active ? landing.action : null;
+      $('motor').hidden = !parkedHeli();
+      const engineAction = rotor.powered ? 'Stop engine' : 'Start engine';
+      if ($('motor').textContent !== engineAction) $('motor').textContent = engineAction;
       $('landAction').hidden = !action;
       if (action && $('landAction').textContent !== action) $('landAction').textContent = action;
       document.body.classList.toggle('parked', landing.grounded && !crash.active);
@@ -944,7 +960,14 @@ async function start() {
     if (crash.active) {
       crash.draw(debrisTime, orbit, lift);
     } else {
-      aircraft.update(animation, sim, controls, !started, volume.uniforms.flightLight.value.w, cam === cockpit);
+      aircraft.update(
+        animation * rotor.speed,
+        sim,
+        controls,
+        !started,
+        volume.uniforms.flightLight.value.w,
+        cam === cockpit,
+      );
       cameraFrame(animation, dt);
     }
     if (hud) {
@@ -957,7 +980,7 @@ async function start() {
       running &&
       pos.y < 1400 &&
       scenery.ground(pos.x + sim.vel.x * 3, pos.z + sim.vel.z * 3) > Math.max(1, pos.y + sim.vel.y * 3 - 24);
-    const guidance = canLand() ? landing.status : '';
+    const guidance = parkedHeli() && rotor.status ? rotor.status : canLand() ? landing.status : '';
     const alert = crash.active
       ? crash.report
       : guidance
@@ -1050,7 +1073,7 @@ async function start() {
       .set(storm > 0.4 ? 0xbad9ff : 0xfff0cf)
       .lerp(warmFill, dusk)
       .lerp(nightFill, 1 - sunlight);
-    audio.frame(cam === nose || cam === cockpit, crash.active, aircraft.craft?.id);
+    audio.frame(cam === nose || cam === cockpit, crash.active || watching, aircraft.craft?.id, rotor.speed);
     if (hud && !$('opts').hidden) audio.refresh();
     const inside = air.mass;
     mist = damp(mist, inside, 5, animation || 0.09);

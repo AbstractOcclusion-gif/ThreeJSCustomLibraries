@@ -83,7 +83,7 @@ export function rainContacts(scene, scenery) {
       alpha=smoothstep(gate,gate+.18,drops.y*1.18)*(1.-smoothstep(14.,27.,range));
       v=position.xy*2.;
       vec3 side=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
-      float size=.046+seed*.061;
+      float size=.036+seed*.049;
       if(drip){
         float age=phase*.79;
         p.y-=4.905*age*age;
@@ -97,7 +97,7 @@ export function rainContacts(scene, scenery) {
         p.xz+=vec2(cos(seed*142.),sin(seed*142.))*age*.67;
         p+=side*position.x*size;
         p.y+=position.y*size;
-        alpha*=1.-smoothstep(.16,1.,phase);
+        alpha*=.76*(1.-smoothstep(.16,1.,phase));
       }
       gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
     }`,

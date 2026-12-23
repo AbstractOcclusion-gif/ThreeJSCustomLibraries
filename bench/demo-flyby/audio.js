@@ -166,7 +166,7 @@ export function makeAudio({camera, prop, sim, air, weather, scenery, view, level
         maxVoices: 3,
       });
     },
-    frame(nose, wrecked = false, vehicle) {
+    frame(nose, wrecked = false, vehicle, rotor = 1) {
       if (!active || !ambience) return;
       const now = sound.context.currentTime;
       if (now < nextMix) return;
@@ -180,12 +180,13 @@ export function makeAudio({camera, prop, sim, air, weather, scenery, view, level
         drive = id ? sound.play(id, {loop: true, gain: 0}) : null;
         delete last.drive;
       }
-      if (drive && changed('drive', sim.rpm, 0.002)) {
-        drive.setGain(0.31 + 0.43 * sim.rpm, 0.14);
-        drive.setPlaybackRate(0.71 + 0.55 * sim.rpm, 0.15);
+      const rotorChanged = changed('rotor', rotor, 0.002);
+      if (drive && (changed('drive', sim.rpm, 0.002) || rotorChanged)) {
+        drive.setGain((0.31 + 0.43 * sim.rpm) * rotor, 0.14);
+        drive.setPlaybackRate((0.71 + 0.55 * sim.rpm) * (0.3 + 0.7 * rotor), 0.15);
       }
       if (vehicle === 'helicopter') {
-        mix.engine *= 0.36;
+        mix.engine *= 0.36 * rotor;
         mix.rate *= 0.71;
       }
       if (wrecked || (vehicle && vehicle !== 'helicopter')) mix.engine = 0;
