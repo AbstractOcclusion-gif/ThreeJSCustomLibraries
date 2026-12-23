@@ -23,6 +23,18 @@ Source and licence review against the revisions below. Follow the links to inspe
 
 For a fork, pin the commit, keep source notices and applicable licence texts, preserve applicable Apache NOTICE entries and identify edits. Audit content independently. Start with stock packages in a disposable comparison branch. Fork only when a measured bottleneck requires a source change.
 
+## Reading on clouds and air
+
+Added 24 December 2026 at Bert's request. The last column is our own reading of where each one meets this code.
+
+| Source | Subject | In this project |
+| --- | --- | --- |
+| Schneider and Vos, [The Real-time Volumetric Cloudscapes of Horizon: Zero Dawn](https://advances.realtimerendering.com/s2015/), SIGGRAPH 2015 | Clouds from layered noise and a weather map, marched on the GPU. | Ancestor of the density in `src/weather/three/cloud-density.js`. |
+| Schneider, [Nubis Cubed](https://guerrilla-games.com/read/nubis-cubed), 2023 | Voxel clouds to fly through, a compressed distance field to speed up the march, finer detail added on the way, faster light samples. | Not used yet. Candidate: a distance channel for the `tower` volume, so the near march jumps over clear air. |
+| Hart, [Sphere Tracing](https://doi.org/10.1007/s003710050084), The Visual Computer 12, 1996 | Steps as long as the distance to the nearest surface, which can never jump through it. | The rule behind that distance channel. |
+| Hillaire, [A Scalable and Production Ready Sky and Atmosphere Rendering Technique](https://doi.org/10.1111/cgf.14050), Computer Graphics Forum 39, 2020 | Small tables for the sky and for light scattered many times. | The second part is in `bench/demo-earth/atmosphere.js` since E48. Candidate: his table of the air in front of the ground, in place of the steps `scatter` takes in every pixel. |
+| Bruneton and Neyret, [Precomputed Atmospheric Scattering](https://doi.org/10.1111/j.1467-8659.2008.01245.x), Computer Graphics Forum 27, 2008 | Sky and air from the ground to space, computed ahead of time. | Physical reference, see the table above. |
+
 ## Bench contract and existing work
 
 The mixed bench owns orchestration and assets. Leave shared modules and Flyby unchanged. Reuse bench/kit createTouchControls, startFrameLoop and onLeave, Flyby's flightBudget, coast gridGLSL, the sound mixer slider, createSound, DAY_FIELDS, the kit gradeShader and the bundled Moon, galaxy and stars. Register as a mixed demo. No replacement weather, terrain, water or audio engine. The UTC ephemeris and space-view material belong to this integration.
