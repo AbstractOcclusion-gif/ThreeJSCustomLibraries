@@ -3,7 +3,7 @@ import {direction, eastAt, northAt, RADIUS} from '../navigation.js';
 import {townShape, crowns} from '../inland/display.js';
 import {vertexShader, fragmentShader} from '../inland/material.js';
 import {vertex, fragment, depthStart} from './material.js';
-import {NODES, createHarmony, providerOf} from './harmony.js';
+import {NODES, createHarmony, setOf} from './harmony.js';
 import {xy, id, wrapX, ll, GRID, SIDE, RAD, at} from './grid.js';
 const earth = 1000 * RADIUS;
 // Cells along the side of a drawn tile.
@@ -368,8 +368,8 @@ export function liveView(scene, u, renderer, fallback) {
           above = ancestor;
         }
       }
-      const own = p.texture ? providerOf(p) : '',
-        borrowed = above ? providerOf(above) : '',
+      const own = p.texture ? setOf(p) : '',
+        borrowed = above ? setOf(above) : '',
         tag = [own, borrowed, harmony.revision, harmony.tweaks.on, harmony.tweaks.strength].join();
       if (p.view.toned !== tag) {
         p.view.toned = tag;

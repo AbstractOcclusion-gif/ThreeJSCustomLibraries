@@ -10,14 +10,14 @@ const ground = (x, y) => {
   return wood ? [0.03, 0.07, 0.025] : [0.2 + 0.2 * r, 0.2 + 0.12 * r, 0.08 + 0.06 * r];
 };
 const CASTS = {IGN: [1.21, 1.04, 0.77], PNOA: [0.61, 0.76, 0.74], EOX: [0.71, 0.81, 0.64]};
-const page = (z, x, y, name) => {
+const page = (z, x, y, name, cast = CASTS[name]) => {
   const n = LOW[z],
     k = 2 ** (16 - z) / n,
     low = new Float32Array(4 * n * n);
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       const c = ground((x * n + i) * k, (y * n + j) * k);
-      for (let q = 0; q < 3; q++) low[4 * (j * n + i) + q] = c[q] * CASTS[name][q];
+      for (let q = 0; q < 3; q++) low[4 * (j * n + i) + q] = c[q] * cast[q];
       low[4 * (j * n + i) + 3] = 1;
     }
   return [`${z}/${x}/${y}`, {z, x, y, page: `${z}/${x}/${y}`, origins: {rgb: name}, rgb: {low}}];
@@ -38,7 +38,7 @@ const run = (pages, seconds = 20) => {
 };
 const gains = (h, name, p) => {
   const out = Array.from({length: NODES * NODES}, () => new Vector3());
-  h.write(out, name, p);
+  h.write(out, name + (p.z <= 12 ? ' far' : ' near'), p);
   return out.map((v) => v.toArray().map((g) => g * g));
 };
 
@@ -64,9 +64,6 @@ test('neighbours share their gains and the order of arrival does not matter', ()
   for (let j = 0; j < NODES; j++) assert.deepEqual(west[j * NODES + NODES - 1], east[j * NODES]);
   const other = gains(run(new Map([...scene].reverse())), 'IGN', {z: 12, x: X, y: Y});
   west.flat().forEach((v, i) => assert.ok(Math.abs(v - other.flat()[i]) < 1e-9));
-  // A child covers a part of its parent's ground.
-  const child = gains(h, 'IGN', {z: 14, x: 4 * X + 1, y: 4 * Y});
-  child[0].forEach((v, c) => assert.ok(Math.abs(v - west[1][c]) < 1e-9));
 });
 
 test('without a reference, with the switch off, or for the reference itself nothing changes', () => {
@@ -114,4 +111,30 @@ test('water, clouds and gaps are left out of the average', () => {
   const [r, g, b, w] = lowColours(pixels, side, 1);
   assert.ok(Math.abs(r - 0.16) < 1e-6 && Math.abs(g - 0.16) < 1e-6 && Math.abs(b - 0.04) < 1e-6);
   assert.equal(w, 13 / 16);
+});
+
+test('another mosaic at small scale gets its own correction, and children agree with their parent', () => {
+  const NEAR = [0.9, 1.3, 1.1],
+    pages = new Map(scene),
+    near = {z: 14, x: 4 * X + 1, y: 4 * Y + 1};
+  for (let j = 0; j < 4; j++)
+    for (let i = 0; i < 4; i++) pages.set(...page(14, 4 * X + i, 4 * Y + j, 'IGN', NEAR));
+  const h = run(pages),
+    close = gains(h, 'IGN', near),
+    wide = gains(h, 'IGN', {z: 12, x: X, y: Y});
+  for (let c = 0; c < 3; c++) {
+    assert.ok(Math.abs(Math.log((close[12][c] * NEAR[c]) / CASTS.EOX[c])) < 0.02);
+    assert.ok(Math.abs(Math.log((wide[12][c] * CASTS.IGN[c]) / CASTS.EOX[c])) < 0.02);
+  }
+  const child = gains(h, 'IGN', {z: 16, x: 4 * near.x, y: 4 * near.y});
+  child[0].forEach((v, c) => assert.ok(Math.abs(v - close[0][c]) < 1e-9));
+});
+
+test('one odd place cannot pull its tile far from the rest of the set', () => {
+  const pages = new Map(scene.map(([k, p]) => [k, {...p, rgb: {low: p.rgb.low.slice()}}])),
+    odd = pages.get(`12/${X}/${Y}`).rgb.low;
+  for (let k = 0; k < odd.length; k += 4) for (let c = 0; c < 3; c++) odd[k + c] *= c === 2 ? 0.2 : 0.5;
+  const plain = gains(run(new Map(scene)), 'IGN', {z: 12, x: X, y: Y}).flat(),
+    pulled = gains(run(pages), 'IGN', {z: 12, x: X, y: Y}).flat();
+  pulled.forEach((v, i) => assert.ok(v / plain[i] < 1.6 && v / plain[i] > 0.7, String(v / plain[i])));
 });

@@ -35,6 +35,9 @@ vec3 groundDetail(vec3 c,vec3 rel,float metres,float share,inout vec3 n){
  float built=1.-smoothstep(.03,.1,max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)));
  float amount=mix(mix(.42,.12,built),mix(.3,1.25,canopy),green);
  vec3 need=vec3(smoothstep(${NEEDED[0].map((x) => x.toFixed(2)).join(',')},metres),smoothstep(${NEEDED[1].map((x) => x.toFixed(2)).join(',')},metres),smoothstep(${NEEDED[2].map((x) => x.toFixed(2)).join(',')},metres));
+ // Several scales together are as strong as one, and a blurred photograph says less
+ // about what grows there.
+ need*=inversesqrt(max(1.,dot(need,need)))*(1.-.45*smoothstep(4.,20.,metres));
  float relief=0.;
  vec2 bend=vec2(0.);
  for(int i=0;i<3;i++){

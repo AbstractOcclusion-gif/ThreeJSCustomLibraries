@@ -136,8 +136,9 @@ export class Stream {
     for (const row of this.wanted.values()) {
       const {t, k, key} = row,
         p = this.pages.get(row.page);
-      // Reserve a slot for close terrain if a slow outer server backs up.
-      if (t.z < 12 && this.pending.size >= 3) continue;
+      // One slot at a time for the wide tiles, so that a slow outer server cannot
+      // hold up close terrain, nor close terrain the backdrop of everything else.
+      if (t.z < 12 && [...this.pending.keys()].some((busy) => parseInt(busy) < 12)) continue;
       if (p[k] || this.pending.has(key) || this.ready.some((a) => a.key === key)) continue;
       const retry = this.failed.get(key);
       const kind = row.kinds[retry?.choice || 0];

@@ -20,7 +20,8 @@ test('Two bounded horizon levels wrap at the date line and never request an inva
     for (const {t, cost, k, kinds} of rows) {
       assert.ok(t.z === 10 || t.z === 8);
       assert.ok(t.x >= 0 && t.x < 2 ** t.z && t.y >= 0 && t.y < 2 ** t.z);
-      assert.ok(cost > 4);
+      // After the elevation under the aircraft, which costs nothing.
+      assert.ok(cost > 0.5);
       assert.equal(kinds[0], k === 'dem' ? 'terrarium' : 'eox');
     }
     for (const z of [8, 10]) {

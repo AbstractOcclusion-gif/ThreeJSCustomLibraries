@@ -51,13 +51,15 @@ export async function decodeRaster(t, kind, bytes) {
     ctx.drawImage(image, 0, 0, n, n);
     const pix = ctx.getImageData(0, 0, n, n).data;
     if (height) return terrain(pix);
-    let empty = 0;
+    let empty = 0,
+      black = 0;
     for (let i = 0; i < pix.length; i += 4) {
-      if (Math.min(pix[i], pix[i + 1], pix[i + 2]) > 250 || Math.max(pix[i], pix[i + 1], pix[i + 2]) < 5)
-        empty++;
+      if (Math.min(pix[i], pix[i + 1], pix[i + 2]) > 250) empty++;
+      else if (Math.max(pix[i], pix[i + 1], pix[i + 2]) < 5) black++;
     }
     // Inside a country white is snow. Elsewhere it may be the end of the coverage.
-    if (empty === n * n || (kind !== 'eox' && empty > n * n * MOSTLY)) throw Error('Empty image');
+    if (empty + black === n * n || (kind !== 'eox' && (black > n * n * GAPS || empty > n * n * MOSTLY)))
+      throw Error('Empty image');
     if (kind !== 'eox' && empty && !coverage(t).whole) {
       const canvas = new OffscreenCanvas(width, width),
         full = canvas.getContext('2d');

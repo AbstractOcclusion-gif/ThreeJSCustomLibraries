@@ -12,13 +12,20 @@ export const NODES = 5; // gains along the side of a drawn tile
 const REFERENCE = 'EOX',
   CELLS_PER_NODE = 4,
   REACH = 7, // cells, about 3 km in France
-  LIMITS = [0.5, 2],
-  PRIOR = 1.5, // cells of the average of the provider that stand behind every node
+  LIMITS = [0.55, 1.8], // of the average gain of a set
+  LOCAL = 1.2, // how far one place may depart from that average
+  PRIOR = 12, // cells of the average that stand behind every node
   ENOUGH = 0.25, // of a cell must be usable
   EASE = 1.4; // 1/s
 export const HARMONY_TWEAKS = {on: true, strength: 0.9};
 
 export const providerOf = (page) => page.origins?.rgb?.replace('Cache · ', '') ?? '';
+// Small scales often come from another mosaic of the same provider, with other colours.
+export const setOf = (page) => {
+  const name = providerOf(page);
+  return name && name + (page.z <= 12 ? ' far' : ' near');
+};
+const clamp = (v, [a, b]) => Math.min(b, Math.max(a, v));
 
 // Mean colour of the usable pixels of each cell, in the squared colours that the
 // shaders light, with the usable share. Water, clouds, snow and gaps say nothing
@@ -51,7 +58,7 @@ export function lowColours(pixels, side, cells) {
 const key = (x, y) => x + '/' + y;
 export function createHarmony() {
   const tweaks = {...HARMONY_TWEAKS},
-    fields = new Map(); // provider → {mean, nodes: Map(node → {aim, gain})}
+    fields = new Map(); // set → {mean, nodes: Map(node → {aim, gain})}
   let signature = '',
     settled = true,
     revision = 0;
@@ -65,7 +72,8 @@ export function createHarmony() {
       if (!low || !name) continue;
       if (p.z === 10 && name === REFERENCE) reference.set(key(p.x, p.y), low);
       if (p.z < 12 || name === REFERENCE) continue;
-      const cells = photos.get(name) ?? photos.set(name, new Map()).get(name),
+      const set = setOf(p),
+        cells = photos.get(set) ?? photos.set(set, new Map()).get(set),
         n = LOW[p.z];
       for (let j = 0; j < n; j++)
         for (let i = 0; i < n; i++) {
@@ -111,11 +119,14 @@ export function createHarmony() {
       }
       // Without a reference keep what is known: a gap in the network is not a change of colour.
       if (!all.weight) continue;
-      field.mean = all.ref.map((v, c) => v / all.own[c]);
+      field.mean = all.ref.map((v, c) => clamp(v / all.own[c], LIMITS));
       for (const [at, s] of sums) {
         const aim = s.ref.map((v, c) => {
           const prior = (PRIOR * all.own[c]) / all.weight;
-          return Math.min(LIMITS[1], Math.max(LIMITS[0], (v + prior * field.mean[c]) / (s.own[c] + prior)));
+          return (
+            field.mean[c] *
+            clamp((v + prior * field.mean[c]) / (s.own[c] + prior) / field.mean[c], [1 / LOCAL, LOCAL])
+          );
         });
         const node = field.nodes.get(at);
         if (node) node.aim = aim;
@@ -163,7 +174,7 @@ export function createHarmony() {
             else gain[c] = aim[c];
           }
     },
-    // Gains for a photograph of one provider over the ground of tile p, row by row from the
+    // Gains for a photograph of one set over the ground of tile p, row by row from the
     // north-west. They multiply a colour before it is squared, hence the root.
     write(out, name, p) {
       const field = fields.get(name),
