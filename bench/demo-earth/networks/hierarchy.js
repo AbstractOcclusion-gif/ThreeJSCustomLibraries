@@ -2,7 +2,11 @@
 // from an arterial, or a headwater marked "Principal" from a trunk river.
 const MARKED_WIDTH_M = 6.2;
 const MIN_ORDER = 4;
-const BROAD_RIVER_M = 12;
+export const BROAD_RIVER_M = 12;
+// Static water uses B=0. Distinguish mapped banks and broad channels
+// from minor centre lines without touching contact or adding a sampler.
+// The lowest possible B+A of a flowing vector is 77.
+export const BANKED_WATER = 48;
 export function principalRiver(p, osm, metres) {
   if (osm) return p.class === 'river' && metres >= BROAD_RIVER_M;
   // Some IGN stream centre lines share all the rank fields of the

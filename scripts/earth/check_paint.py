@@ -26,7 +26,7 @@ const polygon = {length:1,feature:()=>({
 })};
 const map = rasterWays({
   surface_hydrographique:polygon,
-  troncon_de_route:lines([32,{nature:'Sentier'}],[64,{nature:'Chemin'}],[96,{largeur_de_chaussee:10,importance:4}]),
+  troncon_de_route:lines([32,{nature:'Sentier',largeur_de_chaussee:6}],[64,{nature:'Chemin',largeur_de_chaussee:6}],[96,{largeur_de_chaussee:10,importance:4}]),
   troncon_hydrographique:lines([128,{...branch,numero_d_ordre:2}],[160,{...branch,numero_d_ordre:4}])
 },256*3.5);
 console.log(JSON.stringify({glsl:corridorGLSL,bytes:Buffer.from(map).toString('base64')}));
@@ -55,11 +55,12 @@ render = """({glsl,bytes})=>{
     vec2 corridorUV(vec2 uv){return uv;}
     float mappedFade(vec2 uv){return 1.;}
     ${glsl}
+    uniform float km;
     out vec4 colour;
     void main(){
       float ink;
       vec2 uv=gl_FragCoord.xy/1024.;
-      vec3 rgb=paintWays(vec3(.12,.21,.08),uv*896.,uv,.5,1.,.14,0.,ink);
+      vec3 rgb=paintWays(vec3(.12,.21,.08),uv*896.,uv,.5,1.,.14,0.,km,ink);
       colour=vec4(rgb,1.);
     }`);
   gl.linkProgram(program);
@@ -70,7 +71,8 @@ render = """({glsl,bytes})=>{
                 Uint8Array.from(atob(bytes),c=>c.charCodeAt(0)));
   for(const param of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])
     gl.texParameteri(gl.TEXTURE_2D,param,gl.LINEAR);
-  function draw(t,roads,water) {
+  function draw(t,roads,water,distance=.03) {
+    gl.uniform1f(gl.getUniformLocation(program,'km'),distance);
     gl.uniform1f(gl.getUniformLocation(program,'routeTime'),t);
     gl.uniform3f(gl.getUniformLocation(program,'visibleNetworks'),roads,water,0);
     gl.drawArrays(gl.TRIANGLES,0,3);
@@ -80,6 +82,7 @@ render = """({glsl,bytes})=>{
     return new Uint32Array(pixels.buffer);
   }
   const both=draw(0,1,1),later=draw(2,1,1),roads=draw(0,1,0),water=draw(0,0,1);
+  const mid=draw(0,1,1,.15),far=draw(0,1,1,.24),farLater=draw(2,1,1,1.);
   return [32,64,96,128,160,192].map(y=>{
     let changed=0,road=0,river=0;
     for(let i=1024*(4*y-16);i<1024*(4*y+16);i++){
@@ -87,7 +90,13 @@ render = """({glsl,bytes})=>{
       road+=both[i]!==water[i];
       river+=both[i]!==roads[i];
     }
-    return {changed,road,river,centre:both[1024*4*y+512]};
+    const at=1024*4*y+512;
+    let farInk=0,farMotion=0;
+    for(let i=1024*(4*y-16);i<1024*(4*y+16);i++){
+      farInk+=far[i]!==roads[i];
+      farMotion+=farLater[i]!==far[i];
+    }
+    return {changed,road,river,centre:both[at],mid:mid[at],far:far[at],farInk,farMotion};
   });
 }"""
 
@@ -111,5 +120,15 @@ with sync_playwright() as pw:
         assert all(r['river'] > 0 and not r['road'] for r in rows[3:])
         assert rows[4]['changed'] > 0
         assert rows[5]['changed'] == 0
+        # The whole minor stream, including its filtered bank, fades away.
+        assert rows[3]['farInk'] == rows[3]['farMotion'] == 0
+        assert rows[4]['farMotion'] == rows[4]['changed']
+        assert rows[5]['farInk'] > 0 and not rows[5]['farMotion']
+        green = lambda value: (value >> 8) & 255
+        assert green(rows[3]['centre']) < green(rows[3]['mid']) < green(rows[3]['far'])
+        for row, red, strength in zip(rows[:2], (.29, .245), (.66, .74)):
+            expected = 255 * (.12 + (red - .12) * .65 * strength)
+            assert abs((row['centre'] & 255) - expected) <= 1
+            assert row['centre'] == row['far']
     finally:
         browser.close()

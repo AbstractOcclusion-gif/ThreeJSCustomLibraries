@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {VectorTile} from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 import {rasterWays} from '../../bench/demo-earth/france/ways.js';
+import {BANKED_WATER} from '../../bench/demo-earth/networks/hierarchy.js';
 import {tile} from '../../bench/demo-earth/france/grid.js';
 
 const row = (properties, y = 128) => ({
@@ -21,7 +22,7 @@ const row = (properties, y = 128) => ({
   }),
 });
 const ign = {nature: 'Ecoulement naturel', persistance: 'Permanent'};
-const painted = (data, k) => data[k + 2] === 0 && data[k + 3] === 0;
+const painted = (data, k) => data[k + 2] === 0 && [0, BANKED_WATER].includes(data[k + 3]);
 
 test('small streams use static paint without changing bank distances, even at a road crossing', () => {
   for (const osm of [true, false]) {
@@ -34,7 +35,7 @@ test('small streams use static paint without changing bank distances, even at a 
       const k = 4 * ((n * n) / 2 + x);
       assert.ok(mask[k] < 170);
       assert.equal(mask[k + 1], 162);
-      assert.ok(painted(mask, k));
+      assert.deepEqual([...mask.subarray(k + 2, k + 4)], [0, 0]);
     }
   }
 });
@@ -158,7 +159,19 @@ test('OpenFreeMap channel polygons use paint, including the exterior filter texe
     for (const y of [119, 120, 128, 135, 136]) {
       const k = 4 * (y * 512 + 100);
       assert.equal(painted(mask, k), kind !== 'lake');
+      assert.equal(mask[k + 3], kind === 'lake' ? 128 : BANKED_WATER);
       assert.equal(mask[k + 1] < 170, y >= 120 && y < 136);
     }
   }
+});
+
+test('minor and broad static water use distinct fade tags without changing contact distances', () => {
+  const k = 4 * (256 * 512 + 145);
+  for (const width of [3.5, 6, 11, 12, 14]) {
+    const data = rasterWays({waterway: row({class: 'canal', width})}, 1792, true);
+    assert.equal(data[k + 1], Math.round(17 * (10 + 1.75 - width / 2)));
+    assert.equal(data[k + 2], 0);
+    assert.equal(data[k + 3], width >= 12 ? BANKED_WATER : 0);
+  }
+  assert.ok(BANKED_WATER < 255 * .28);
 });

@@ -1,4 +1,4 @@
-import {principalRiver, mainRoad} from '../networks/hierarchy.js';
+import {principalRiver, mainRoad, BANKED_WATER, BROAD_RIVER_M} from '../networks/hierarchy.js';
 import {waterPolygons} from './banks.js';
 // North-first. Use the same signed distances in metres and downstream
 // phase as scripts/earth/bake-fields.mjs. Never rasterise in the frame loop.
@@ -136,10 +136,10 @@ export function rasterWays(layers, span, osm = false) {
             data[k + 3] = Math.round(127 + 126 * Math.cos((along * Math.PI) / 6));
           }
           if (channel && !detail) {
-            // Reserve BA = 0,0 for static lines, including their filter halo.
-            // A real phase centred on (128,128) has B+A >= 77. Still water
-            // stays at (128,128). R and G keep their original contact distances.
-            data[k + 2] = data[k + 3] = 0;
+            // Narrow lines fade to imagery. Broad channels keep their
+            // painted banks even where the source supplies no flow rank.
+            data[k + 2] = 0;
+            data[k + 3] = half * 2 >= BROAD_RIVER_M ? BANKED_WATER : 0;
           } else if (channel) {
             const angle = ((run + t * len * step) * Math.PI) / 24;
             data[k + 2] = 128 + Math.round(126 * Math.cos(angle));
@@ -204,11 +204,16 @@ export function rasterWays(layers, span, osm = false) {
       const channel = data[k + 1] < 170 || hints?.[i];
       data[k + 1] = Math.min(data[k + 1], clamp(Math.round(17 * (10 - metres)), 0, 255));
       // A narrow feeder must not turn a reservoir into a painted stripe.
-      const paint = data[k + 2] === 0 && data[k + 3] === 0;
+      const paint = data[k + 2] === 0 && data[k + 3] <= BANKED_WATER;
       if (!channel || (paint && metres > 0)) {
         // A channel polygon supplies banks, never proof of a major river.
-        const stillPaint = metres > 0 ? flowing[i] : paint || channelBank(flowing, i, n);
-        data[k + 2] = data[k + 3] = stillPaint ? 0 : 128;
+        const banked = metres > 0 ? flowing[i] : channelBank(flowing, i, n);
+        if (banked) {
+          data[k + 2] = 0;
+          data[k + 3] = BANKED_WATER;
+        } else if (metres > 0 || !paint) {
+          data[k + 2] = data[k + 3] = 128;
+        }
       }
     }
   }
