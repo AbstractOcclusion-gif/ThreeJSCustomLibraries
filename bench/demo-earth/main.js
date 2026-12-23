@@ -25,7 +25,7 @@ import './weather/overlay.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E43.0a could not start. ' + error.message;
+  loading.textContent = 'E43.0b could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
