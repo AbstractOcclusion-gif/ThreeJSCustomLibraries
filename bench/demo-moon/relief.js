@@ -176,6 +176,12 @@ export function createRelief(renderer, pack, makeWorker) {
     }
     return null;
   }
+  const nearest = (tile) => {
+    for (; ; tile = tile.parent) {
+      const entry = resident.get(tile.key);
+      if (entry) return entry;
+    }
+  };
   return {
     textures,
     stats,
@@ -221,34 +227,23 @@ export function createRelief(renderer, pack, makeWorker) {
     // Another view of the ground, such as the reflections, brings its own fades.
     assign(drawn, now, out, shown = fades) {
       frame++;
-      const wanted = new Map();
-      const want = (f, z, x, y, distance) => {
-        for (; z > 0; z--, x >>= 1, y >>= 1) {
-          const key = keyOf(f, z, x, y),
-            entry = resident.get(key);
-          if (entry) entry.used = frame;
-          else if (!pending.has(key) && !(wanted.get(key)?.distance <= distance)) wanted.set(key, {at: [f, z, x, y], distance});
-        }
-      };
-      const addresses = drawn.map((t) => {
-        const deep = Math.max(0, t.z - DATA_LEVEL);
-        return [t.f, t.z - deep, t.x >> deep, t.y >> deep];
-      });
-      shown.update(addresses, now, (key) => resident.has(key));
+      const wanted = new Map(),
+        serialNow = {};
+      shown.update(drawn, now, resident);
       drawn.forEach((t, i) => {
-        const [, z, x, y] = addresses[i];
-        want(t.f, z, x, y, t.distance - t.reach);
-        const {z: level, shares} = shown.level(addresses[i]),
-          up = Math.max(0, level - 1),
-          parent = find(t.f, up, x >> (z - up), y >> (z - up)),
-          own = find(t.f, level, x >> (z - level), y >> (z - level));
+        // Drawn from near to far, so the first to ask for a tile is the nearest.
+        for (let d = t.data; d.z > 0 && d.asked !== serialNow; d = d.parent) {
+          d.asked = serialNow;
+          const entry = resident.get(d.key);
+          if (entry) entry.used = frame;
+          else if (!pending.has(d.key)) wanted.set(d.key, {at: [d.f, d.z, d.x, d.y], distance: t.distance - t.reach});
+        }
+        const {tile, corners} = shown.level(t),
+          own = nearest(tile),
+          parent = nearest(tile.parent ?? tile);
         own.used = parent.used = frame;
-        const place = (entry) => {
-          const s = 2 ** (entry.at[1] - t.z);
-          return [entry.layer, t.x * s - entry.at[2], t.y * s - entry.at[3], s];
-        };
         // While the mesh eases into the tile above, so does its data.
-        out(t, i, place(own), place(parent), shares, level === t.z, own);
+        out(t, i, own, parent, corners, tile === t);
       });
       const queue = [...wanted.values()].sort((a, b) => a.at[1] - b.at[1] || a.distance - b.distance);
       stats.queue = queue.length + pending.size;

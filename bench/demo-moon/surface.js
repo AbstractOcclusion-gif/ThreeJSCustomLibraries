@@ -2,7 +2,7 @@ import {BufferAttribute, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, Inst
 import {AXES, CELLS, DATA_LEVEL, MAX_DRAWN, MORPH} from './tiles.js';
 import {HORIZON, N, SHADE} from './relief-math.js';
 import {MOON} from './body.js';
-import {cratersGLSL} from './craters.js';
+import {cratersGLSL, createNoiseSlope} from './craters.js';
 import {reflectanceGLSL} from './reflectance.js';
 
 const SKIRT = 0.012; // depth of the hidden border as a share of the tile's width
@@ -10,7 +10,7 @@ export const ALBEDO_FACE = 2048,
   TINT_FACE = 256; // pixels across a cube face of the colour maps
 export const TRIANGLES = CELLS * CELLS * 2 + CELLS * 8;
 // Per tile: centre from the camera and face; flat centre and half width; both data windows; does its data ease, ease distance, column, row; level; share of the own data at the corners.
-const PER_TILE = {shares: 4, place: 4, flatCentre: 4, own: 4, parentData: 4, timing: 4, levels: 2};
+const PER_TILE = {shares: 4, place: 4, flatCentre: 4, own: 4, parentData: 4, timing: 4, levels: 4};
 
 function gridGeometry() {
   const geometry = new InstancedBufferGeometry(),
@@ -50,7 +50,7 @@ uniform isampler2DArray heights;
 uniform vec3 axisU[6],axisV[6];
 uniform float groundLevel;
 in vec4 place,flatCentre,own,parentData,timing,shares;
-in vec2 levels;
+in vec4 levels;
 out vec3 ground,normalUp;
 out vec2 tileUV;
 out vec3 ownUV,parentUV;
@@ -109,7 +109,7 @@ uniform vec4 blobs[8];
 uniform float blobsOn;
 uniform mat3 craftFrame;
 uniform float shadowLight;
-uniform float craftSize,dustPower,dustTime;
+uniform float craftSize;
 uniform bool colourOn,shadowsOn,inventedOn,levelsOn;
 in vec3 ground,normalUp;
 in vec2 tileUV;
@@ -133,17 +133,8 @@ vec3 groundAt(sampler2D map,vec2 at,vec2 dx,vec2 dy,float repeats){
 }
 vec2 slopeAt(vec3 at){return texture(slopeMap,vec3((at.xy*${N}.+.5)/${N + 1}.,at.z)).rg;}
 float horizonAt(vec3 at){return texture(horizonMap,vec3((at.xy*${SHADE - 1}.+.5)/${SHADE}.,at.z)).r;}
-// Streaks that run outwards from the craft: noise over the angle and the distance, moving along the distance.
 const float FACE_EDGE=.0002; // of half a face: 350 m
 const float SHADE_LEFT=.12; // light left in the shadow of the craft or the whale
-float streaks(vec2 p,float r,float ways,float speed,uint seed){
-  float a=(atan(p.y,p.x)*.15915494+.5)*ways,t=r*.11-dustTime*speed+4096.;
-  float i=floor(a),j=floor(t);
-  vec2 f=vec2(a-i,t-j);
-  f*=f*(3.-2.*f);
-  uint n=uint(ways),x=uint(i)%n,y=(x+1u)%n,k=uint(j);
-  return mix(mix(hash4(uvec3(x,k,seed)).x,hash4(uvec3(y,k,seed)).x,f.x),mix(hash4(uvec3(x,k+1u,seed)).x,hash4(uvec3(y,k+1u,seed)).x,f.x),f.y);
-}
 void main(){
   vec3 up=normalize(normalUp);
   int face=int(tile.w+.5);
@@ -223,15 +214,6 @@ void main(){
       float miss=length(toCraft-sun*ray),soft=.12+ray*sunWidth;
       float open=mix(1.,smoothstep(size-soft,size+soft,miss),step(0.,ray));
       colour*=mix(SHADE_LEFT,1.,open);
-      if(dustPower>0.){
-        float sheet=.62*streaks(p,r,72.,2.3,71u)+.38*streaks(p,r,190.,3.4,72u);
-        float reach=16.+58.*dustPower;
-        float veil=dustPower*smoothstep(1.,size*.95,r)*exp(-r/reach)*smoothstep(220.,140.,r)*smoothstep(.22,.8,sheet)*2.1;
-        // The sheet hides the ground under it. It is lit like level ground, and the craft shades it.
-        vec3 cloud=albedo*1.45*(reflectance(model,max(0.,dot(up,sun))*step(.001,light),max(dot(up,view),.25),phase)+bounce)*mix(.22,1.,open)*exposure+albedo*1.45*lamps;
-        colour=mix(colour,cloud,min(.93,veil));
-        lamps*=1.-min(.93,veil);
-      }
     }
     colour+=albedo*lamps;
   }
@@ -241,7 +223,8 @@ void main(){
     vec3 code=.5+.5*cos(6.2832*(dataLevel/${DATA_LEVEL + 1}.+vec3(0.,.33,.67)));
     colour=mix(colour*mix(vec3(1.),code,.45),code,line*.8);
   }
-  paint=vec4(colour,1.);
+  // The picture is stored in 32 bits. This noise hides its steps in smooth ground.
+  paint=vec4(colour*(1.+(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.03),1.);
 }`;
 
 // lights: {glsl, uniforms} of the light rig that holds the craft's lamps, in the craft's axes and metres.
@@ -257,6 +240,7 @@ export function createSurface(relief, colours, lights) {
     tintMap: {value: colours.tint},
     soilMap: {value: colours.soil},
     rubbleMap: {value: colours.rubble},
+    noiseSlope: {value: createNoiseSlope()},
     axisU: {value: AXES.map((a) => a.u)},
     axisV: {value: AXES.map((a) => a.v)},
     sun: {value: new Vector3(1, 0, 0)},
@@ -274,8 +258,6 @@ export function createSurface(relief, colours, lights) {
     craftSize: {value: 0},
     blobs: {value: Array.from({length: 8}, () => new Vector4())},
     blobsOn: {value: 0},
-    dustPower: {value: 0},
-    dustTime: {value: 0},
   };
   const geometry = gridGeometry(),
     material = new ShaderMaterial({uniforms, vertexShader, fragmentShader: fragmentShader(lights.glsl), glslVersion: GLSL3, depthFunc: LessDepth}),
@@ -284,20 +266,33 @@ export function createSurface(relief, colours, lights) {
   const a = Object.fromEntries(Object.keys(PER_TILE).map((k) => [k, geometry.attributes[k]]));
   // Every tile of the picture is filled in once. Each pass then shows the ones it needs.
   const staged = Object.fromEntries(Object.entries(PER_TILE).map(([k, size]) => [k, new Float32Array(MAX_DRAWN * size)]));
-  const put = (name, i, ...values) => staged[name].set(values, i * PER_TILE[name]);
+  const put = (name, i, a, b, c, d) => {
+    const at = i * 4,
+      to = staged[name];
+    to[at] = a;
+    to[at + 1] = b;
+    to[at + 2] = c;
+    to[at + 3] = d;
+  };
+  // Which part of a stored tile a drawn tile shows.
+  const window = (name, i, t, {layer, at: [, z, x, y]}) => {
+    const s = 2 ** (z - t.z);
+    put(name, i, layer, t.x * s - x, t.y * s - y, s);
+  };
   return {
     mesh,
     uniforms,
     // fades: of a second view, see relief.assign.
     update(drawn, eye, now, fades) {
-      relief.assign(drawn, now, (t, i, own, parent, shares, eases, entry) => {
+      relief.assign(drawn, now, (t, i, own, parent, corners, eases) => {
         put('place', i, t.centre.x - eye.x, t.centre.y - eye.y, t.centre.z - eye.z, t.f);
         put('flatCentre', i, t.flat.x, t.flat.y, t.flat.z, t.half);
-        put('own', i, ...own);
-        put('parentData', i, ...parent);
+        window('own', i, t, own);
+        window('parentData', i, t, parent);
         put('timing', i, +eases, Math.min(t.ease, 1e9), t.x, t.y);
-        put('levels', i, t.z, entry.at[1]);
-        put('shares', i, ...(shares ? shares.map((c) => c.share) : [1, 1, 1, 1]));
+        put('levels', i, t.z, own.at[1], 0, 0);
+        if (corners) put('shares', i, corners[0].share, corners[1].share, corners[2].share, corners[3].share);
+        else put('shares', i, 1, 1, 1, 1);
       }, fades);
     },
     show(drawn, wanted = () => true) {
@@ -321,6 +316,7 @@ export function createSurface(relief, colours, lights) {
       return count;
     },
     dispose() {
+      uniforms.noiseSlope.value.dispose();
       geometry.dispose();
       material.dispose();
     },

@@ -251,14 +251,22 @@ test('tiles have the same height and slope along every shared edge, also between
 });
 
 test('neighbours show the same mix of data along their edge while finer data arrives in any order', () => {
-  const fades = createFades(), have = new Set(), wanted = [];
-  for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) wanted.push([0, 5, 12 + x, 12 + y]);
+  const fades = createFades(), have = new Set(), wanted = [], made = new Map();
+  const tileAt = (z, x, y) => {
+    const key = keyOf(0, z, x, y);
+    if (!made.has(key)) {
+      const t = {f: 0, z, x, y, key, parent: z ? tileAt(z - 1, x >> 1, y >> 1) : null};
+      made.set(key, Object.assign(t, {data: t}));
+    }
+    return made.get(key);
+  };
+  for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) wanted.push(tileAt(5, 12 + x, 12 + y));
   const all = new Map();
-  for (const [f, z, x, y] of wanted) for (let d = 0; d < z; d++) all.set(keyOf(f, z - d, x >> d, y >> d), true);
+  for (const {f, z, x, y} of wanted) for (let d = 0; d < z; d++) all.set(keyOf(f, z - d, x >> d, y >> d), true);
   const order = [...all.keys()].sort((a, b) => ((a.length * 31 + a.charCodeAt(4) * 17 + a.charCodeAt(a.length - 1) * 7) % 13) - ((b.length * 31 + b.charCodeAt(4) * 17 + b.charCodeAt(b.length - 1) * 7) % 13));
   // The level shown at a point, as a number: 3.4 is level 3 with 0.4 of level 4.
-  const shown = ([f, z, x, y], px, py) => {
-    const {z: level, shares} = fades.level([f, z, x, y]), s = 2 ** (level - z), n = 2 ** (z - level);
+  const shown = (t, px, py) => {
+    const {z, x, y} = t, {tile: {z: level}, corners: shares} = fades.level(t), s = 2 ** (level - z), n = 2 ** (z - level);
     if (!shares) return 0;
     const a = px * s - Math.floor(x / n), b = py * s - Math.floor(y / n), w = shares.map((c) => c.share);
     return level - 1 + (w[0] * (1 - a) + w[1] * a) * (1 - b) + (w[2] * (1 - a) + w[3] * a) * b;
@@ -266,19 +274,19 @@ test('neighbours show the same mix of data along their edge while finer data arr
   let partial = 0;
   for (let step = 0; step < 400; step++) {
     if (step % 3 === 0 && order.length) have.add(order.shift());
-    fades.update(wanted, step * 60, (key) => have.has(key));
-    for (const [f, z, x, y] of wanted)
+    fades.update(wanted, step * 60, have);
+    for (const {z, x, y} of wanted)
       for (const [dx, dy] of [[1, 0], [0, 1]]) {
         if (x + dx > 19 || y + dy > 19) continue;
         for (const t of [0, 0.3, 1]) {
-          const px = x + (dx || t), py = y + (dy || t), a = shown([f, z, x, y], px, py);
-          near(a, shown([f, z, x + dx, y + dy], px, py), 1e-9, `step ${step}`);
+          const px = x + (dx || t), py = y + (dy || t), a = shown(tileAt(z, x, y), px, py);
+          near(a, shown(tileAt(z, x + dx, y + dy), px, py), 1e-9, `step ${step}`);
           if (a % 1) partial++;
         }
       }
   }
   assert.ok(partial > 100, 'nothing ever faded');
-  for (const at of wanted) near(shown(at, at[2] + 0.5, at[3] + 0.5), 5, 1e-9);
+  for (const at of wanted) near(shown(at, at.x + 0.5, at.y + 0.5), 5, 1e-9);
 });
 
 test('the page never holds more than its budget of tiles', () => {

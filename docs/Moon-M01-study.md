@@ -32,8 +32,8 @@ Known places: Apollo 11, 12, 14, 15 and 17 are within 90 m of their published he
 
 | Item | Target | State |
 |---|---|---|
-| Frame, 30 FPS | 33 ms | **Untested.** Only a software renderer here. Use Options → Speed test. |
-| Triangles | 500,000 | Confirmed from orbit: 444,000 at most (1040 × 650). At UFO height 451,000 at most in the views checked (Tycho, Taurus-Littrow, Mare Serenitatis). |
+| Frame, 30 FPS | 33 ms | 20 FPS reported on the tablet before the performance pass below. Not measured since. |
+| Triangles | 500,000 | Confirmed: 143,000 at most in the views checked after the performance pass (1000 × 625), 418,000 before. |
 | Tile textures | 96 MB | Confirmed: 79 MB for 150 tiles. Colour adds about 34 MB. |
 | Uploads | 1 tile per frame | Confirmed |
 | Standalone file | 40 MB | Confirmed: 33.8 MB |
@@ -56,8 +56,8 @@ The relief is unchanged. All of this comes from existing tools:
 
 - **Post effects:** the frame is drawn in linear HDR and goes through Flyby's `post.js` (bloom, sun rays, film curve). `Options → Look` lists its looks, plus one for the Moon.
 - **Ground:** `gravelly_sand` and `rocky_terrain_02` from `assets/terrain`, repeated at 3, 13, 26 and 212 m. Invented detail: `Real data only` removes it. Each repeat fades out before it shows as a pattern.
-- **Reflections:** `reflection-probe.js` takes the real ground and sky around the UFO, at most once a second. The soft light in that picture is invented, because a black sky leaves metal black.
-- **Lamps:** a beam and two headlights in the library's light rig. The ground shader, the hull, the whale and the lit dust (`volumetric.js`) read the same rig. The lit dust is left out on the lowest quality steps.
+- **Reflections:** `reflection-probe.js` takes the real ground and sky around the UFO, at most every 2.5 seconds. The soft light in that picture is invented, because a black sky leaves metal black.
+- **Lamps:** a beam and two headlights in the library's light rig. The ground shader, the hull, the whale and the lit dust (`volumetric.js`) read the same rig. The lit dust is left out on the four lower quality steps.
 - **Shadows:** filled with far more light than the Moon has, so that they can be read. `Light in shadows` changes it.
 - **Earth and Sun:** true directions, 2.6 times true size as stand-ins. The switch in Options brings back the true size.
 
@@ -68,6 +68,17 @@ The relief is unchanged. All of this comes from existing tools:
 - `LEAST_SPLIT` in `tiles.js` is the lowest mesh detail at which neighbours still fit.
 - Invented detail fades out over 350 m at the edges of the six cube faces, where its pattern cannot continue.
 
+## Performance pass
+
+Low hover over Tycho, 520,000 pixels, lowest quality step, software renderer: 455 ms before, 179 ms after. Script: 2.5 ms before, about 1.7 ms after. Only the ratio means anything, a tablet divides its time differently.
+
+- Four lower quality steps: no multisampling, edges softened by the existing filter of Flyby's `post.js`. This was the largest cost.
+- Mesh: 16 squares per tile and one level less. At the finest level one square is now exactly one relief sample.
+- Picture buffer: 32 bits per pixel in place of 64, with a little noise against banding.
+- Order: UFO, near ground, far ground, sky, dust. Hidden ground is no longer shaded. Shadow map and reflections are drawn before the picture.
+- Invented ground: noise from a texture, two octaves less.
+- Reflections: 64 pixels, every 2.5 seconds at most.
+
 ## Rejected
 
 - **Lossless relief:** over 90 MB at this resolution. AVIF differences between levels are about five times smaller.
@@ -77,9 +88,9 @@ The relief is unchanged. All of this comes from existing tools:
 ## UFO, dust and whale
 
 - **UFO:** Flyby's hover pilot and vehicle on a Moon-sized sphere. Faster with height, follows the ground when low, lands. `node scripts/build-moon.mjs` embeds `private-assets/flyby/bob_lazar_ufo.glb` when it is there, and uses a plain saucer of the same size otherwise.
-- **Dust:** starts below 48 m. A thin radial sheet in the ground shader, plus clots from `src/particles` that follow arcs at 1.62 m/s². No drag, no billowing.
+- **Dust:** the standard soft puffs of `src/particles`, thrown outwards below 48 m and falling back at 1.62 m/s². No drag, no wind.
 - **Whale:** six cannon-es bodies on cone joints, 1.8 times true size. It falls 36 m when the UFO comes near its spot in Mare Serenitatis. The downwash and the hull move it.
-- Below 300 m the ground is drawn in two depth ranges, split at 2 km. Mesh levels go to 10, distances are taken from the local ground height.
+- Below 300 m the ground is drawn in two depth ranges, split at 2 km. Mesh levels go to 9, distances are taken from the local ground height.
 
 ## Not done
 

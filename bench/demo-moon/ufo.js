@@ -4,7 +4,7 @@ import {nav} from '../demo-earth/navigation.js';
 import {makeHoverPilot, prepareVehicle, sources} from '../demo-flyby/fleet.js';
 import {MOON} from './body.js';
 import {createCraftLight} from './craft-light.js';
-import {createLunarDust} from './dust.js';
+import {createLunarDust, DUST_LAYER} from './dust.js';
 import {HIGHEST} from './flight.js';
 import {finishHull, standInHull} from './hull.js';
 import {createWhale} from './whale.js';
@@ -181,14 +181,12 @@ export async function createUfo(renderer, flight, relief, rig) {
       const u = uniforms;
       u.craftSize.value = active ? DISC / 1000 : 0;
       if (!active) {
-        u.dustPower.value = u.blobsOn.value = 0;
+        u.blobsOn.value = 0;
         return;
       }
       u.craft.value.copy(base.up).multiplyScalar(MOON.radius + base.km).sub(eye);
       // From Moon axes to the craft's, where its lamps are.
       u.craftFrame.value.setFromMatrix4(frame.makeBasis(base.east, base.up, back.copy(base.north).negate())).transpose();
-      u.dustPower.value = dust.power;
-      u.dustTime.value = dust.time;
       u.blobsOn.value = +whale.near;
       if (whale.near)
         whale.balls.forEach(({position: p, radius}, i) => {
@@ -202,10 +200,9 @@ export async function createUfo(renderer, flight, relief, rig) {
       light.surround(texture, frame.makeBasis(base.east, base.up, back.copy(base.north).negate()));
     },
     // level: exposure of the ground, so that both are lit by one sun.
-    light(level) {
+    // Everything that draws into other buffers comes before the picture: a tablet pays for each switch.
+    prepare(level, aspect, frameView, air) {
       light.update({direction: localSun, lit, level, floor: lastGround - base.km * 1000, height, dust: dust.power, thrust: sim.rpm, attitude: sim.q});
-    },
-    draw(aspect, frameView) {
       camera.fov = (Math.atan(frameView.half) * 360) / Math.PI;
       camera.aspect = aspect;
       camera.near = 1;
@@ -217,10 +214,21 @@ export async function createUfo(renderer, flight, relief, rig) {
       camera.lookAt(back.copy(frameView.forward).transformDirection(frame).add(offset));
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-      light.shadow(camera);
+      // The ground works out the craft's shadow itself. Only the whale and the lit dust read this one.
+      if (whale.near || air) light.shadow(camera);
+    },
+    // Solid parts first, so that the ground behind them costs nothing. Dust goes over the ground at the end.
+    drawSolid() {
+      camera.layers.set(0);
       renderer.render(scene, camera);
     },
-    addAir: (picture) => light.addAir(camera, dust.group, picture),
+    drawDust() {
+      if (!dust.active) return;
+      camera.layers.set(DUST_LAYER);
+      renderer.render(scene, camera);
+      camera.layers.set(0);
+    },
+    addAir: (picture) => light.addAir(camera, picture),
     dispose() {
       dust.dispose();
       light.dispose();

@@ -10,7 +10,7 @@ const SUN = {colour: 0xfff6ea, intensity: 3.1},
   BEAM = {colour: 0x8fe4ff, strength: 9, angle: 0.95, penumbra: 0.95, air: 1, at: [0, -0.9, 0], to: [0, -1, 0], least: 3},
   HEADLIGHTS = [-1, 1].map((side) => ({colour: 0xfff0d8, strength: 13, angle: 0.4, penumbra: 0.85, air: 0.12, at: [side * 2.4, -0.6, -3.6], to: [side * 0.2, -0.5, -1], least: 8})),
   SHADOW = {cascades: 1, resolution: 1024, distance: 110, reach: 60, every: [1]},
-  DUST_AIR = {density: 0.012, lowest: -1000, fall: 2.6, beam: 0.16, distance: 90, steps: 20, lightSteps: 8, scale: 0.4, sun: 0.25, anisotropy: 0.3},
+  DUST_AIR = {density: 0.012, lowest: -1000, shade: 0.24, fall: 2.6, beam: 0.16, distance: 90, steps: 20, lightSteps: 8, scale: 0.4, sun: 0.25, anisotropy: 0.3},
   GROUND_LIGHT = 0.12; // reflectance of the dust in flight
 
 // The light around the craft, from the library: sun shadows, a rig with the beam, and lit air where dust gives it something to light.
@@ -51,7 +51,7 @@ export function createCraftLight(renderer, scene, rig) {
       sun.intensity = SUN.intensity * shine;
       environment.sun.direction.copy(direction);
       environment.sun.color.copy(sun.color).multiplyScalar(sun.intensity);
-      environment.light.copy(sun.color).multiplyScalar(GROUND_LIGHT * (0.015 + shine) * 2);
+      environment.light.copy(sun.color).multiplyScalar(GROUND_LIGHT * (DUST_AIR.shade * level + shine) * 2);
       mount.quaternion.copy(attitude);
       mount.updateMatrixWorld();
       for (const {light, slant, strength, least} of lamps) {
@@ -79,11 +79,10 @@ export function createCraftLight(renderer, scene, rig) {
       shadows.render(scene, camera, environment.sun.direction);
     },
     // The picture with lit dust over it, as {color, depth}. In clear space the picture itself.
-    addAir(camera, sprites, picture) {
+    addAir(camera, picture) {
       if (air.settings.density < 1e-4) return picture;
       renderer.getDrawingBufferSize(size);
       depth.setSize(size.x, size.y);
-      sprites.visible = false;
       scene.overrideMaterial = plain;
       const before = renderer.getRenderTarget();
       renderer.setRenderTarget(depth);
@@ -91,7 +90,6 @@ export function createCraftLight(renderer, scene, rig) {
       renderer.render(scene, camera);
       renderer.setRenderTarget(before);
       scene.overrideMaterial = null;
-      sprites.visible = true;
       return {color: air.capture(scene, camera, environment, {color: picture.color, depth: depth.depthTexture, waterPlane: ground}).color, depth: picture.depth};
     },
     dispose() {

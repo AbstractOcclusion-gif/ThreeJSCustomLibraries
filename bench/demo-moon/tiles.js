@@ -2,9 +2,9 @@ import {Frustum, Matrix4, Sphere, Vector3} from 'three';
 import {cube, FACE_COUNT} from '../demo-earth/terrain/projection.js';
 import {MOON} from './body.js';
 
-export const CELLS = 24, // grid squares across one drawn tile
+export const CELLS = 16, // grid squares across one drawn tile
   DATA_LEVEL = 5, // finest level with real relief
-  LAST_LEVEL = 10, // beyond DATA_LEVEL the mesh refines inside the same data
+  LAST_LEVEL = 9, // beyond DATA_LEVEL the mesh refines inside the same data. Here one square is one sample: finer shows nothing more
   SAMPLES = 256, // relief samples across a tile
   SAMPLE_PX = 1.25, // a tile splits when its samples grow past this on screen
   MAX_DRAWN = 640,
@@ -27,7 +27,10 @@ function makeTile(f, z, x, y, parent) {
   for (const i of [0, 2])
     for (const j of [0, 2])
       reach = Math.max(reach, centre.distanceTo(cube(corner, f, (2 * x + i) * half - 1, (2 * y + j) * half - 1).setLength(MOON.radius)));
-  return {f, z, x, y, parent, key: keyOf(f, z, x, y), half, flat, centre, reach, kids: null};
+  const tile = {f, z, x, y, parent, key: keyOf(f, z, x, y), half, flat, centre, reach, kids: null};
+  // The tile whose stored relief it shows.
+  tile.data = z > DATA_LEVEL ? parent.data : tile;
+  return tile;
 }
 export const roots = () => Array.from({length: FACE_COUNT}, (_, f) => makeTile(f, 0, 0, 0, null));
 const kidsOf = (t) => (t.kids ??= [0, 1, 2, 3].map((k) => makeTile(t.f, t.z + 1, 2 * t.x + (k & 1), 2 * t.y + (k >> 1), t)));

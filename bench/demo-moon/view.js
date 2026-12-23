@@ -1,4 +1,4 @@
-import {CubeTexture, DepthTexture, FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MathUtils, NoColorSpace, PerspectiveCamera, RedFormat, RepeatWrapping, RGBAFormat, Scene, Texture, Vector3, WebGLRenderTarget} from 'three';
+import {CubeTexture, DepthTexture, FloatType, LinearFilter, LinearMipmapLinearFilter, MathUtils, NoColorSpace, PerspectiveCamera, RedFormat, RepeatWrapping, RGBAFormat, RGBFormat, Scene, Texture, UnsignedInt101111Type, Vector3, WebGLRenderTarget} from 'three';
 import {cameraFrame} from '../demo-earth/navigation.js';
 import {createLightRig} from '../../src/lighting/rig.js';
 import {createReflectionProbe} from '../../src/lighting/reflection-probe.js';
@@ -25,11 +25,13 @@ const EYE = {target: 0.27, albedo: 0.12, adapt: 0.72, least: 0.16, seconds: 0.7}
 export const MOON_LOOKS = {Moon: {...LOOKS.Original, contrast: 1.18, saturation: 0.95, vignette: 0.3, bloom: 0.34, threshold: 1.25, radius: 1.3, rayGain: 1.1}, ...LOOKS};
 // Low over the ground the soil texture carries the detail, so the tiles can be a little coarser. clearance in km.
 const LOW = {detail: 0.8, from: 0.3, to: 3};
-const AIR_FROM = 0.245; // on the lowest quality steps the lit dust in the air is left out
+// Quality steps above this share light the dust in the air and draw smooth edges by multisampling, the dearest part of
+// the picture. Those below leave the first out and soften edges in the post pass.
+const RICH = 0.32;
 const SAMPLES = 4,
   SHADOW_LIGHT = 0.28, // share of full sunlight that reaches a shadow. On the Moon it is a few thousandths
   SOFTBOX = 0.5, // light of the sky in the reflections: a black sky would leave metal black
-  PROBE = {resolution: 96, near: 0.0006, far: 400, cooldown: 1, moved: [0.012, 0.15], sunless: 0.001}, // moved: km, and share of the height
+  PROBE = {resolution: 64, near: 0.0006, far: 400, cooldown: 2.5, moved: [0.03, 0.3], sunless: 0.001}, // moved: km, and share of the height
   BIG_SKY = 2.6; // stand-in size of Earth and sun
 async function bitmap(bytes, type) {
   return createImageBitmap(new Blob([bytes], {type}), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'});
@@ -49,7 +51,7 @@ export async function createView(renderer, pack, makeWorker, ms) {
   const [soil, rubble] = await Promise.all(
     ['soil', 'rubble'].map(async (name) => {
       const t = new Texture(await bitmap(await pack.read(pack.directory[name]), 'image/avif'));
-      return Object.assign(t, {flipY: false, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 4, needsUpdate: true});
+      return Object.assign(t, {flipY: false, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 2, needsUpdate: true});
     }),
   );
   const earthMap = new Texture(earthPicture);
@@ -67,7 +69,7 @@ export async function createView(renderer, pack, makeWorker, ms) {
     backdrop = createSky(earthMap),
     options = {exposure: 1, autoExposure: true, earthshine: 1, shadows: 1, detail: 1, bigSky: true, look: 'Moon'};
   const gl = renderer.getContext(),
-    target = new WebGLRenderTarget(1, 1, {type: HalfFloatType, samples: SAMPLES, depthTexture: new DepthTexture(1, 1, FloatType)}),
+    target = new WebGLRenderTarget(1, 1, {type: UnsignedInt101111Type, format: RGBFormat, depthTexture: new DepthTexture(1, 1, FloatType)}),
     post = createFlightPost(renderer),
     probe = createReflectionProbe({renderer, scene, position: new Vector3(), resolution: PROBE.resolution, near: PROBE.near, far: PROBE.far}),
     probed = new Vector3(),
@@ -132,6 +134,7 @@ export async function createView(renderer, pack, makeWorker, ms) {
     },
     // share: how much of the frame the tablet can spend on glow and rays, from the page's budget.
     draw(state, now, dt, share = 0.4) {
+      const rich = share > RICH;
       relief.settle(now);
       const {width, height} = renderer.domElement,
         aspect = width / height,
@@ -154,7 +157,7 @@ export async function createView(renderer, pack, makeWorker, ms) {
       surface.uniforms.earthLight.value = 0.009 * options.earthshine * ((1 - sky.sun.dot(sky.earth)) / 2);
       surface.uniforms.shadowLight.value = SHADOW_LIGHT * options.shadows;
       if (ufo?.active) {
-        ufo.light(e);
+        ufo.prepare(e, aspect, frame, rich);
         surroundings(e, dt);
       }
       surface.uniforms.groundLevel.value = level;
@@ -162,36 +165,43 @@ export async function createView(renderer, pack, makeWorker, ms) {
       surface.update(drawn, eye, now);
       backdrop.set(sky, e, options.bigSky ? BIG_SKY : 1);
       ufo?.mark(surface.uniforms, eye);
+      if (target.samples !== (rich ? SAMPLES : 0)) {
+        target.samples = rich ? SAMPLES : 0;
+        target.dispose();
+      }
       target.setSize(width, height);
       renderer.setRenderTarget(target);
       renderer.autoClear = false;
       renderer.clear();
-      const isFar = (t) => t.apart > SPLIT.at,
-        split = state.clearance < SPLIT.below && drawn.some(isFar);
-      if (split) {
+      // From near to far, so that nothing hidden is shaded. Each range has its own third of the depth buffer: nearer
+      // things win, and only the sky keeps depth 1.
+      gl.depthRange(0, 1 / 3);
+      if (ufo?.active) ufo.drawSolid();
+      const isFar = (t) => t.apart > SPLIT.at;
+      if (state.clearance < SPLIT.below && drawn.some(isFar)) {
+        surface.show(drawn, (t) => !isFar(t));
+        backdrop.mesh.visible = false;
+        gl.depthRange(1 / 3, 2 / 3);
+        renderer.render(scene, camera);
+        backdrop.mesh.visible = true;
         surface.show(drawn, isFar);
-        // Each range has its own third of the depth buffer: nearer things win, and only the sky keeps depth 1.
         gl.depthRange(2 / 3, 1);
         depthRange(SPLIT.at * 0.9, far);
         renderer.render(scene, camera);
-        backdrop.mesh.visible = false;
-        gl.depthRange(1 / 3, 2 / 3);
         depthRange(near, far);
-        surface.show(drawn, (t) => !isFar(t));
       } else {
         surface.show(drawn);
         gl.depthRange(1 / 3, 1);
+        renderer.render(scene, camera);
       }
-      renderer.render(scene, camera);
-      backdrop.mesh.visible = true;
       gl.depthRange(0, 1 / 3);
-      if (ufo?.active) ufo.draw(aspect, frame);
+      if (ufo?.active) ufo.drawDust();
       gl.depthRange(0, 1);
       const picture = {color: target.texture, depth: target.depthTexture},
-        lit = ufo?.active && share > AIR_FROM ? ufo.addAir(picture) : picture;
+        lit = ufo?.active && rich ? ufo.addAir(picture) : picture;
       renderer.autoClear = true;
       Object.assign(post.settings, MOON_LOOKS[options.look]);
-      post.draw(lit, camera, sky.sun, 0, share, 1, 0);
+      post.draw(lit, camera, sky.sun, 0, share, 1, 0, !rich);
       return {tiles: drawn.length, triangles: drawn.length * TRIANGLES, resident: relief.resident, queue: relief.stats.queue};
     },
     levels: () => drawn.map((t) => t.z),
