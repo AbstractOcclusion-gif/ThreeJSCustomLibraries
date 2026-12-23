@@ -162,6 +162,9 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
   let lastCone;
   return {
     mesh,
+    get drains() {
+      return architecture?.drains;
+    },
     update(camera) {
       const p = camera.position,
         cone = viewCone(camera);

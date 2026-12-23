@@ -1,3 +1,4 @@
+import {clipRain, rainContacts} from './rain-contact.js';
 import {Vector4} from 'three';
 import {harbourLightning} from './harbour-lightning.js';
 import {track, createShower} from './shower.js';
@@ -13,7 +14,9 @@ export function createHarbourWeather(foreground) {
   const effects = {value: new Vector4()};
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let enhanced = true,
-    bolts;
+    bolts,
+    contacts,
+    clip;
   const local = {rain: 0, gust: 0, shade: 0};
   let precipitation;
   const slider = $('passTime');
@@ -78,8 +81,16 @@ export function createHarbourWeather(foreground) {
     bind,
     field,
     local,
-    connect(scene, scenery) {
+    connect(scene, scenery, camera, renderer) {
+      contacts = rainContacts(scene, scenery);
+      clip = clipRain(this.meshes, camera, renderer);
       bolts = harbourLightning(scene, anchor, scenery, strike);
+    },
+    occlude(depth) {
+      clip(depth, effects.value.y > 0 && local.rain > 0);
+    },
+    impacts(p, light, level) {
+      contacts.update(p, field.time, local.rain * effects.value.y, light, strike.value.w, level);
     },
     lightning(dt, camera, audio) {
       bolts.update(
@@ -105,6 +116,7 @@ export function createHarbourWeather(foreground) {
       precipitation.update(dt, local, day, position);
     },
     dispose() {
+      contacts.dispose();
       bolts.dispose();
       precipitation.dispose();
     },
@@ -123,7 +135,8 @@ export function createHarbourWeather(foreground) {
       field.advance(sliding ? 0 : dt, enabled);
       clock.value = field.time;
       field.sample(p, local);
-      effects.value.set(enabled && enhanced ? 1 : 0, 0, 0, 0);
+      const active = enabled && enhanced;
+      effects.value.set(active ? 1 : 0, active && $('contacts').checked ? 1 : 0, 0, 0);
       // Never write the local sample into the preset. The base weather adapter
       // remembers wet air for 90 s, even after pausing or switching to Before.
       local.showerRain = local.rain * (1 - weather.snow);

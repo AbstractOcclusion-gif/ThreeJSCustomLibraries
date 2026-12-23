@@ -47,6 +47,18 @@ const surface = (local) => `
   float exposed=clamp(.65+.25*ridge+.3*dot(n.xz,wind),.33,1.);
   sea*=mix(1.,exposed,breakingSea);
   vec2 s=sea*(.48*a.rg+.38*b.rg+.22*c.rg+.13*d.rg);
+  ${
+    local
+      ? `float rainRing=0.;
+  if(stormFX.y>0. && range<58.){
+    float rain=rainAt(vWorld.xz);
+    if(rain>.01){
+      rainRing=impactRing(vWorld.xz,showerTime)*(1.-smoothstep(20.,58.,range))*rain;
+      s+=rainRing*vec2(.18,-.21);
+    }
+  }`
+      : ''
+  }
   vec2 slope=s.x*wind+s.y*crosswind;
   n=normalize(n+vec3(slope.x,0.,slope.y));
   vec3 R=reflect(-V,n);R.y=abs(R.y);
@@ -121,6 +133,7 @@ const surface = (local) => `
   }`
       : ''
   }
+  ${local ? 'col+=rainRing*vec3(.19,.28,.35)*(.2+flightLight.w);' : ''}
   col+=lightning*vec3(.14,.21,.38)*(.5+fresnel);
   float haze=1.-exp(-range*.000092)*(1.-smoothstep(10000.,19400.,range));
   vec3 mist=mix(seaHorizon,vec3(.044,.075,.137)*mix(.2,1.,flightLight.w),stormFront.z);
@@ -222,6 +235,9 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
       this.mode = name;
     },
     buildings: terrain.buildings,
+    get drains() {
+      return terrain.drains;
+    },
     ground: terrain.heightAt,
     clearance: terrain.clearance,
     height(p, camera) {
