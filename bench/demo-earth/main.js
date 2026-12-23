@@ -137,20 +137,25 @@ async function start() {
       const scale = Math.min(devicePixelRatio, Math.sqrt(pixels / (innerWidth * innerHeight)));
       renderer.setSize(Math.round(innerWidth * scale), Math.round(innerHeight * scale), false);
     }
+    // Three normally resets on every render pass. Count the whole frame
+    // for both flight monitors, from the first world pass through the aircraft.
+    const measuring = view.living.active ? probe || view.living.timing : state.plane?.monitor;
+    if (measuring) {
+      renderer.info.autoReset = false;
+      renderer.info.reset();
+    }
     if(view.living.active){
       lastLive=0;
       const t=view.living.step(probe?.bayStep??dt);
       const utc=view.living.utc;
       const world=view.living.world;
-      const measuring=probe||view.living.timing;
-      if(measuring){renderer.info.autoReset=false;renderer.info.reset()}
       if(world){
         const basis=view.living.liveCamera(t);
-        if(!basis){renderer.info.autoReset=true;return}
+        if (!basis) return;
         const sky=skyAt(utc,world.up,world.km);
         view.draw(world,basis,sky,utc,level,true,t,false,false);
       }else view.draw(bay,cameraFrame(bay,innerWidth/innerHeight),skyAt(utc,bay.up,bay.km),utc,level,true,t,false,false);
-      if(measuring){view.living.sample(now);renderer.info.autoReset=true}
+      if (measuring) view.living.sample(now);
       view.living.afterFrame();
       budget.sample(view.banks);
       reviewBudget(now);
@@ -198,11 +203,11 @@ async function start() {
       lab.grid,
       lab.running,
     );
+    aircraft.draw(state, sky, dt, view.post.settings);
     Object.assign(state.surveyStats, {
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
     });
-    aircraft.draw(state, sky, dt, view.post.settings);
     state.plane?.monitor?.(now, budget, canvas);
     meter.tick(now, budget);
     if (probe) {
@@ -283,11 +288,14 @@ async function start() {
   startFrameLoop(
     renderer,
     (dt, now) => {
+      const autoReset = renderer.info.autoReset;
       try {
         frame(dt, now);
       } catch (e) {
         renderer.setAnimationLoop(null);
         fail(e);
+      } finally {
+        renderer.info.autoReset = autoReset;
       }
     },
     {
