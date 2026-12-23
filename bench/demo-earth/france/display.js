@@ -17,7 +17,8 @@ const earth = 1000 * RADIUS;
 const cells = (z) => (z >= 14 || z === 10 ? 64 : 32);
 // Height of a tile as it is drawn: straight between its mesh vertices, not the
 // finer relief of its data. An edge that follows the data leaves cracks.
-export function drawnHeight({z, dem}, u, v) {
+export function drawnHeight({z, dem, view}, u, v) {
+  dem=view?.coastDEM??dem;
   const n = cells(z),
     step = GRID / n,
     i = Math.min(n - 1, Math.floor(u * n)),
@@ -34,20 +35,22 @@ export function drawnHeight({z, dem}, u, v) {
 }
 const seatOf = (parent, grand) => (parent?.dem ? 1 : 0) + (grand?.dem ? 2 : 0);
 // Heights of the ground this tile replaces: its open edges rest on them.
-function seat(g, p, fallback, ancestor, grand) {
+function seat(g, p, fallback, ancestor, grand, coastOnly=false) {
   const {uv, initialHeight} = g.attributes;
   for (let k = 0; k < uv.count; k++) {
     const u = uv.getX(k),
       v = uv.getY(k);
-    const globe = fallback(direction(...ll(p.x + u, p.y + v, p.z)));
+    const globe = coastOnly ? initialHeight.getZ(k) : fallback(direction(...ll(p.x + u, p.y + v, p.z)));
     const under = (page, n) => {
       const h = page?.dem ? drawnHeight(page, ((p.x % n) + u) / n, ((p.y % n) + v) / n) : NaN;
       return Number.isFinite(h) ? h : globe;
     };
-    initialHeight.setXYZ(k, under(ancestor, 4), under(grand, 16), globe);
+    if(coastOnly)initialHeight.setX(k,under(ancestor,4));
+    else initialHeight.setXYZ(k, under(ancestor, 4), under(grand, 16), globe);
   }
   initialHeight.needsUpdate = true;
   g.userData.seat = seatOf(ancestor, grand);
+  g.userData.coastSeat = ancestor?.view?.coastTag;
 }
 function surface(p, fallback, ancestor) {
   const n = cells(p.z);
@@ -342,7 +345,7 @@ export function liveView(scene, u, renderer, fallback) {
         a.push(stream.stats.uploadMs);
       }
       if (view.land && p.shelf) {
-        if(updateShelf(p,dt,!upload,renderer,stream.stats))upload=true;
+        if(updateShelf(p,dt,!upload,renderer,stream.stats)){upload=true;view.coastTag=p.shelfTag;}
         m.mappedOcean.value=!!p.ocean;
         if(view.shelf){
           activeShelves++;
@@ -417,6 +420,7 @@ export function liveView(scene, u, renderer, fallback) {
       const grand = pages.get(id(p.z - 4, p.x >> 4, p.y >> 4)),
         {geometry} = p.view.land;
       if (geometry.userData.seat !== seatOf(parent, grand)) seat(geometry, p, fallback, parent, grand);
+      else if(geometry.userData.coastSeat!==parent?.view?.coastTag) seat(geometry,p,fallback,parent,grand,true);
       m.hasParent.value = 0;
       m.parentPhoto.value = null;
       let above = null;
@@ -474,9 +478,9 @@ export function liveView(scene, u, renderer, fallback) {
       (a, p) =>
         a +
         (p.dem ? 5 * SIDE * SIDE : 0) +
-        (p.ocean?.byteLength||0)+(p.shoreMask?.byteLength||0)+(p.dem?.soundings?.byteLength||0)+
+        (p.oceanSource?.byteLength||0)+(p.ocean?.byteLength||0)+(p.shoreMask?.byteLength||0)+(p.dem?.soundings?.byteLength||0)+
         (p.rgb?.shelfPixels?.byteLength||0)+
-        (p.shelf ? p.shelf.data.byteLength+p.shelf.distance.byteLength : 0) +
+        (p.shelf ? p.shelf.data.byteLength+p.shelf.distance.byteLength+p.shelf.surface.byteLength : 0) +
         (p.rgb ? p.rgb.image.width ** 2 * 4 : 0) +
         (p.view?.bytes || 0) + (p.view?.ways?.image.data.byteLength||0) +
         (p.map ? (p.map.ways?.byteLength||0) + p.map.lights.byteLength + (p.map.outline?.byteLength||0) + (p.map.lots?.byteLength||0) + (p.map.styles?.byteLength||0) + p.map.box.byteLength + p.map.trees.byteLength : 0),
@@ -512,7 +516,7 @@ export function liveView(scene, u, renderer, fallback) {
       const live=new Set();
       for(const row of pages.values())if(row.shelf)live.add(row.shelf);
       for(const entry of stream.shelves.cache.values())
-        if(!live.has(entry))retained+=entry.data.byteLength+entry.distance.byteLength;
+        if(!live.has(entry))retained+=entry.data.byteLength+entry.distance.byteLength+entry.surface.byteLength;
     }
     stats.cpu = cpu+retained;
     stats.peakCPU = Math.max(stats.cpu, stats.peakCPU || 0);

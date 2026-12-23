@@ -1,4 +1,4 @@
-import {buildShelf} from '../coast/shelf.js';
+import {buildShelf, coastMask} from '../coast/shelf.js';
 import {heights} from './grid.js';
 import {features} from './vectors.js';
 import {inherit} from './world.js';
@@ -8,7 +8,10 @@ self.onmessage = async ({data: {ticket, t, kind, bytes, dem, coast}}) => {
     start = performance.now();
   try {
     let value;
-    if (kind === 'shelf') {
+    if (kind === 'waterline') {
+      value = {mask: coastMask(t.dem, t.ocean, t.pixels, t.step)};
+      timing.shelf = performance.now() - start;
+    } else if (kind === 'shelf') {
       value = buildShelf(t);
       timing.shelf = performance.now() - start;
     } else if (kind === 'inherit') value = inherit(t, dem);

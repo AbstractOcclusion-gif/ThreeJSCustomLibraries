@@ -34,7 +34,8 @@ export function bedAt(ground, stream, core, basis) {
         for (const zoom of [16, 14]) {
           const [p, u, v] = stream.point(lat, lon, zoom);
           if (!p?.view?.group.visible) continue;
-          if (p.ocean && !p.ocean[Math.round(v * GRID) * SIDE + Math.round(u * GRID)]) return 0;
+          const cell = Math.round(v * GRID) * SIDE + Math.round(u * GRID);
+          if (p.view.shelf?.distance[cell] < 0 || (p.ocean && !p.ocean[cell])) return 0;
           if (!p.shelf) continue;
           const depth = shelfDepth(p.shelf.data, SIDE, u * GRID, v * GRID);
           if (depth > 0) return -depth;

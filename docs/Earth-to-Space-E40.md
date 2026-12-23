@@ -22,3 +22,13 @@ Use the shared `experiment/earth-to-space-unified` branch. Run `npm ci` and `nod
 The shelf reuses already requested images. The worker downsamples during image decode, before upload. A maximum of one additional shelf job competes with the normal decode queue. A 129 × 129 RGBA field costs 66,564 bytes on the GPU. The CPU retains distances and up to twelve recent results per flight. Shelf and imagery uploads share a frame budget. No extra scene pass or full-screen render target is needed.
 
 Run `npm test` or `node --test tests/demo-earth/world-shelf.test.js`. Coverage includes real Argelès bay mask data, synthetic imagery, invalid cells, sea-level islands, native depth continuity, late joins across the date line, stale results and sampler limits. The browser check uses bundled scenery plus controlled cached elevation and JPEG tiles outside France. It does not certify third-party service availability or frame rate on a physical tablet.
+
+## E40.1 · Flat coasts
+
+**Fly World → Lloret de Mar · beach** starts close to the test area. Choose the Cessna, 063° and 150 m clearance. Compare the foam line with **Inspect seabed** after the fine tiles arrive. The earlier **Lloret de Mar** point is still the inland stop on the Barcelona route.
+
+In this region, the close-up tiles inherit regional heights. Even a few centimetres of interpolation error can break the sea into rectangles. The worker now passes the regional ocean outline down to the close-up grid. It considers cells near sea level and follows connected, water-coloured samples for up to about 55 m, with a 5 m height ceiling. Where available, a mapped land cell blocks that growth. Warm, bright beach pixels stay dry even if the ocean polygon extends into them. Negative noise below a quarter metre no longer produces bright shoals.
+
+Only low sand close to the water gets an artificial profile. The profile rises to 65 cm and tapers back to the original ground by 38 m inland. The mesh, ground probes and aircraft use the same corrected surface. Source heights stay available for subsequent refinements. This remains an approximation. Rocks, shadows, brown water and stale photography can all affect classification.
+
+The regression suite in `tests/demo-earth/flat-coast.test.js` covers late ocean masks, child joins, mixed dry sand and noisy water, raised surfaces, isolated pools and sub-metre noise. The browser test uses cached PNOA images and Terrarium terrain at Lloret de Mar. The vector overlay is optional and is fetched separately when online.

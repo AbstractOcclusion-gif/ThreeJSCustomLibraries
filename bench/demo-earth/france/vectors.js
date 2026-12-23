@@ -3,7 +3,8 @@ import Pbf from 'pbf';
 import {ShapeUtils, Vector2} from 'three';
 import {localLayers} from './openmap.js';
 import {rasterWays} from './ways.js';
-import {at,SIDE} from './grid.js';
+import {OCEAN_SIDE, SEA_NOISE} from '../coast/waterline.js';
+import {at} from './grid.js';
 import {oceanMask} from './banks.js';
 const inside = (x, y, r) => {
   let hit = false;
@@ -147,7 +148,7 @@ export function features(bytes, t, dem, osm = false) {
     }
   }
   return {
-    ocean:osm && dem.min<=0 ? oceanMask(tile.layers.water,SIDE) : null,
+    ocean:osm && dem.min<=SEA_NOISE ? oceanMask(tile.layers.water,OCEAN_SIDE) : null,
     ways:rasterWays(tile.layers,t.span,osm),
     records,ceiling,outline:new Float32Array(outline),lots:new Float32Array(lots),styles:new Uint8Array(styles),
     town: new Float32Array(town),

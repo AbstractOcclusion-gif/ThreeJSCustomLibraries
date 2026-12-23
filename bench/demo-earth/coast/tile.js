@@ -11,17 +11,36 @@ export function updateShelf(p, dt, allow, renderer, stats) {
   const fresh = p.shelf !== view.shelf;
   if (fresh && allow) {
     const t = performance.now(),
-      {data, distance} = p.shelf;
-    const {uv, shoreMetres, bedDrop, metres} = view.land.geometry.attributes;
+      {data, distance, surface} = p.shelf;
+    const {uv, shoreMetres, bedDrop, metres, position, normal} = view.land.geometry.attributes;
     for (let i = 0; i < uv.count; i++) {
       const k = Math.round(uv.getY(i) * GRID) * SIDE + Math.round(uv.getX(i) * GRID);
       shoreMetres.setX(i, distance[k]);
+      if (p.dem.valid[k]) {
+        const delta = surface[k] - metres.getX(i);
+        position.setY(i, position.getY(i) + delta);
+        metres.setX(i, surface[k]);
+        const l = k % SIDE ? k - 1 : k,
+          r = k % SIDE < GRID ? k + 1 : k;
+        const t = k >= SIDE ? k - SIDE : k,
+          b = k < GRID * SIDE ? k + SIDE : k;
+        const step = p.span / GRID;
+        if (p.dem.valid[l] && p.dem.valid[r] && p.dem.valid[t] && p.dem.valid[b])
+          normal.setXYZ(
+            i,
+            (surface[l] - surface[r]) / ((r - l) * step),
+            1,
+            (surface[t] - surface[b]) / (((b - t) * step) / SIDE),
+          );
+      }
       bedDrop.setX(
         i,
         metres.getX(i) <= 0 ? Math.max(0, (data[4 * k] * MAX_DEPTH) / 255 + metres.getX(i)) : 0,
       );
     }
     shoreMetres.needsUpdate = bedDrop.needsUpdate = true;
+    position.needsUpdate = normal.needsUpdate = metres.needsUpdate = true;
+    view.coastDEM = {h: surface, valid: p.dem.valid};
     const tex = m.shoalMap.value ?? new DataTexture(data, SIDE, SIDE);
     tex.image.data = data;
     tex.magFilter = tex.minFilter = LinearFilter;

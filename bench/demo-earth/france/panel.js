@@ -17,6 +17,7 @@ const $ = (id) => document.getElementById(id);
 const places = [
   ...crossing,
   [42.55, 3.045, 'Argelès-sur-Mer · shore'],
+  [41.6975, 2.848, 'Lloret de Mar · beach'],
   [48.622, -4.578, 'Brittany · Plouguerneau'],
   [41.557, 9.333, 'Corsica · Palombaggia'],
   [4.175, 73.509, 'Maldives · Malé'],

@@ -271,7 +271,13 @@ ${cellClip}
    float wet=level*max(blue,ocean>.93?smoothstep(.93,1.,offshore(globeUV)):0.);
    wet=mix(ocean,wet,photo);
    float resolved=1.-smoothstep(.95,2.5,d);
-   if(mappedOcean && shelfTile.y>0.)wet=mix(wet,smoothstep(-.4,.4,bankMetres)*level,shelfTile.y*resolved);
+   // One waterline for swash, refracted shallows and dry sand. Aerial
+   // colour alone must not flood a low beach or break up the foam front.
+   if(shelfTile.y>0. && (mappedOcean || abs(bankMetres)<55.)){
+     float coverage=smoothstep(-.55,.55,bankMetres)*(1.-smoothstep(.75,2.2,world.y));
+     float trust=mappedOcean?1.:1.-smoothstep(25.,55.,abs(bankMetres));
+     wet=mix(wet,coverage,shelfTile.y*resolved*trust);
+   }
    float shore=resolved*(1.-smoothstep(165.,278.,abs(bankMetres)));
    vec3 wash=vec3(0.);
    if(showBed && shelfTile.y>0. && world.y<0. && bankMetres>0.){
@@ -288,7 +294,7 @@ ${cellClip}
      float pixel=max(.07,d*1.4);
      float mapped=max(blue,smoothstep(.22,.85,ocean));
      float beach=shore*(1.-smoothstep(.52,1.65,world.y))*smoothstep(.89,.99,n.y);
-     if(bankMetres>0. && world.y<=.05)
+     if(bankMetres>55. && world.y<=.05)
        wet=max(wet,shore*shelfTile.y*mapped);
      if(abs(bankMetres)<13. && !showBed && shelfTile.y>0.){
        wash=bankWash(p,bankMetres,routeTime,4.6,pixel);

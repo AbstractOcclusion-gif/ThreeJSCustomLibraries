@@ -1,3 +1,4 @@
+import {SEA_NOISE} from '../coast/waterline.js';
 import {Shelves} from '../coast/stream.js';
 import {horizonDemand} from './horizon.js';
 import WorkerIGN from './ign.worker.js?worker&inline';
@@ -82,7 +83,7 @@ export class Stream {
   sample(lat, lon) {
     for (const z of [16, 14, 12]) {
       const [p, u, v] = this.point(lat, lon, z);
-      const h = at(p?.dem, u, v);
+      const h = at(p?.view?.coastDEM ?? p?.dem, u, v);
       if (Number.isFinite(h)) return {h, z, p};
     }
     return null;
@@ -237,7 +238,7 @@ export class Stream {
         start = now();
       value = await new Promise((resolve, reject) => {
         this.jobs.set(ticket, {resolve, reject, start});
-        const coast = k === 'rgb' && t.z >= 14 && (!p.dem || p.dem.min <= 0);
+        const coast = k === 'rgb' && t.z >= 14 && (!p.dem || p.dem.min <= SEA_NOISE);
         this.worker.postMessage(
           {ticket, t, kind, bytes: entry.bytes, dem, coast},
           entry.bytes ? [entry.bytes] : [],
@@ -298,7 +299,7 @@ export class Stream {
     if (!job) return this.shelves.run(this);
     const {key, k, p, value, origin, since, size} = job;
     if (this.pages.get(p.page) === p) {
-      if (k === 'rgb' && p.dem?.min > 0) value.shelfPixels = null;
+      if (k === 'rgb' && p.dem?.min > SEA_NOISE) value.shelfPixels = null;
       p[k] = value;
       p.origins[k] = origin;
       (p.retrieved ??= {})[k] = job.stamp;

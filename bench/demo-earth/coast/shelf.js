@@ -1,5 +1,7 @@
 // North-first shelf shared by the tiled coast and the baked Argelès pack.
 // R is depth in 42/255 m units, GB sediment and contrast, A colour confidence.
+import {beachSurface, SEA_NOISE} from './waterline.js';
+export {coastMask} from './waterline.js';
 import {bankDistance} from '../france/banks.js';
 import {GRID, SIDE, clamp} from '../france/grid.js';
 
@@ -21,10 +23,7 @@ export function shelfDepth(data, side, x, y) {
   return ((row(k) * (1 - y + j) + row(next) * (y - j)) * MAX_DEPTH) / 255;
 }
 
-// Unknown is distinct from sea. Dry wins when two sources disagree at a join.
-export function coastMask(dem, ocean) {
-  return Uint8Array.from(dem.h, (h, i) => (!dem.valid[i] ? 0 : h <= 0 && (!ocean || ocean[i]) ? 1 : 2));
-}
+// Dry wins when two sources disagree at a join.
 function distances(masks, step) {
   const pad = Math.min(GRID, Math.ceil(REACH / step) + 1),
     n = SIDE + 2 * pad;
@@ -95,7 +94,7 @@ function colours(pixels, distance) {
 }
 
 // One worker job per changed neighbourhood. No GPU readback or per-frame bake.
-export function buildShelf({span, masks, soundings, pixels}) {
+export function buildShelf({span, masks, soundings, pixels, heights}) {
   const step = span / GRID,
     distance = distances(masks, step);
   const data = new Uint8Array(SIDE * SIDE * 4);
@@ -119,7 +118,7 @@ export function buildShelf({span, masks, soundings, pixels}) {
     let prior = Math.min(MAX_DEPTH, 1.5 + 0.19 * d);
     // Retain provider relief away from discontinuous sample borders.
     let nativeWeight = 0;
-    if (nativeDepth > 0 && edge > 0) {
+    if (nativeDepth > SEA_NOISE && edge > 0) {
       // A provider can switch from blank sea to soundings mid-tile.
       // Ease into measured samples over three neighbouring cells.
       let reach = 4;
@@ -138,7 +137,7 @@ export function buildShelf({span, masks, soundings, pixels}) {
           break;
         }
       }
-      nativeWeight = edge * ramp(0, step * 2, d) * ramp(0, 4, reach);
+      nativeWeight = edge * ramp(SEA_NOISE, 1, nativeDepth) * ramp(0, step * 2, d) * ramp(0, 4, reach);
       prior += (Math.min(MAX_DEPTH, nativeDepth) - prior) * nativeWeight;
     }
     let confidence = 0,
@@ -175,5 +174,6 @@ export function buildShelf({span, masks, soundings, pixels}) {
     data[4 * k + 2] = Math.round(255 * (0.5 + 0.5 * confidence * detail));
     data[4 * k + 3] = Math.round(255 * confidence);
   }
-  return {data, distance, supported, wet, near};
+  const surface = heights ? beachSurface(heights, masks[4], distance, pixels) : null;
+  return {data, distance, supported, wet, near, surface};
 }
