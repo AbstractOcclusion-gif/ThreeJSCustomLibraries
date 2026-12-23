@@ -236,3 +236,43 @@ test('June never stores a local preset left by shader warmup', () => {
   sky.choose('june');
   assert.equal(sky.snapshot().local, null);
 });
+
+test('surface wind interpolates through north at the date line in the last replay interval', () => {
+  // Encode approximately 359° and 1° at 18 and 24 UTC on the north face.
+  // Change only the two components of the 10 m wind, keeping the real sampler.
+  const texture = atlas.uniforms.weatherCube.value.image;
+  const {width, data} = texture;
+  const side = (width - 1) / 2;
+  const slab = width * width * 4;
+  const saved = data.slice();
+  try {
+    for (const [slot, east] of [
+      [4, -1],
+      [5, 1],
+    ]) {
+      const start = (36 + 6 * slot + 4) * slab;
+      for (let y = 0; y < side; y++)
+        for (let x = side; x < side * 2; x++) {
+          const i = start + (y * width + x) * 4;
+          data[i + 2] = 128 + east;
+          data[i + 3] = 128 + 57;
+        }
+    }
+    atlas.clock.replay(winter, end - 6 * 3600000);
+    for (const [h, expected] of [
+      [0, -1 / 3],
+      [3, 0],
+      [6, 1 / 3],
+    ]) {
+      atlas.update(winter + h * 3600000, 0, sample, true, false);
+      for (const lon of [-179.999, 179.999]) {
+        const [east, north] = atlas.vector(direction(78, lon), 0);
+        assert.ok(Math.abs(east - expected) < 1e-6);
+        assert.ok(Math.abs(north - 19) < 1e-6);
+      }
+    }
+  } finally {
+    data.set(saved);
+    atlas.clock.loop();
+  }
+});
