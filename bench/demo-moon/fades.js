@@ -2,6 +2,7 @@ import {Vector3} from 'three';
 import {cube} from '../demo-earth/terrain/projection.js';
 
 const FADE_MS = 420,
+  TRAVEL_FADE_MS = 100, // finish the nested blends during automatic descent
   LOST = 2; // frames out of sight after which a corner no longer fades but simply shows what is there
 
 // Which data each tile shows while finer data arrives. The share of the finer data belongs to the corners, which
@@ -30,8 +31,8 @@ export function createFades() {
   const settled = (n) => !n || (n.corners[0].share === 1 && n.corners[1].share === 1 && n.corners[2].share === 1 && n.corners[3].share === 1);
   // Step existing corners before the pilot samples the ground. The draw at
   // the same timestamp may add neighbours, but never advances the fade twice.
-  function advance(now) {
-    const step = Math.max(0, now - last) / FADE_MS;
+  function advance(now, travelling = false) {
+    const step = Math.max(0, now - last) / (travelling ? TRAVEL_FADE_MS : FADE_MS);
     last = now;
     for (const c of moving) c.share = Math.min(1, c.share + step);
     moving.length = 0;

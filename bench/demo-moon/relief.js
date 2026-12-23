@@ -119,9 +119,12 @@ export function createRelief(renderer, pack, makeWorker) {
         (async () => {
           await prepare(f, z - 1, x >> 1, y >> 1);
           const bytes = await pack.read(pack.directory.groups[group]);
-          const {missing} = await ask('group', {f, z: z - 1, x: x >> 1, y: y >> 1, bytes}, [bytes.buffer]);
+          const {missing, evicted} = await ask('group', {f, z: z - 1, x: x >> 1, y: y >> 1, bytes}, [bytes.buffer]);
           if (missing) forget(missing);
-          else parsed.add(group);
+          else {
+            evicted.forEach(forget);
+            parsed.add(group);
+          }
         })().finally(() => grouped.delete(group)),
       );
     await grouped.get(group);
@@ -130,7 +133,7 @@ export function createRelief(renderer, pack, makeWorker) {
     const [f, z, x, y] = key.split('_').map(Number);
     if (z) parsed.delete(keyOf(f, z - 1, x >> 1, y >> 1));
   }
-  async function fetchTile(at) {
+  async function fetchTile(at, local = false) {
     const key = keyOf(...at),
       start = performance.now();
     working++;
@@ -139,10 +142,10 @@ export function createRelief(renderer, pack, makeWorker) {
       for (let tries = 0; tries < 4; tries++) {
         // Its neighbours as well: they share its edges.
         await Promise.all(around(...at).map((next) => prepare(...next)));
-        const data = await ask('tile', {at, stamp: sunStamp});
+        const data = await ask('tile', {at, stamp: sunStamp, preview: at[1] > 0});
         if (!data.missing) {
           // Still pending until it reaches the GPU, so it is not asked for twice.
-          ready.push({key, at, data, used: frame, stamp: data.stamp});
+          ready.push({key, at, data, local, used: frame, stamp: data.stamp});
           stats.decoded++;
           stats.decodeMs += performance.now() - start;
           return;
@@ -194,6 +197,11 @@ export function createRelief(renderer, pack, makeWorker) {
   return {
     textures,
     stats,
+    coverage(tiles) {
+      let loaded = 0;
+      for (const tile of tiles) if (resident.has(tile.key)) loaded++;
+      return tiles.length ? loaded / tiles.length : 1;
+    },
     get resident() {
       return resident.size;
     },
@@ -211,8 +219,9 @@ export function createRelief(renderer, pack, makeWorker) {
     // At most one new tile reaches the GPU per frame.
     settle(now) {
       if (!ready.length) return false;
-      // Coarse tiles first: they stand in for everything below them.
-      ready.sort((a, b) => b.at[1] - a.at[1]);
+      // Preserve landing priority through upload. Within each set, coarse
+      // tiles come first because they stand in for their children.
+      ready.sort((a, b) => a.local - b.local || b.at[1] - a.at[1]);
       const entry = ready.pop();
       pending.delete(entry.key);
       if (resident.has(entry.key)) return false;
@@ -254,10 +263,15 @@ export function createRelief(renderer, pack, makeWorker) {
         for (const t of support) request(t, true);
         for (const t of drawn) request(t, false);
       }
+      const visible = primary ? new Set() : null;
       drawn.forEach((t, i) => {
         const {tile, corners} = shown.level(t),
           own = nearest(tile),
           parent = nearest(tile.parent ?? tile);
+        if (visible) {
+          visible.add(own);
+          if (tile === t || corners?.some((c) => c.share < 1)) visible.add(parent);
+        }
         // While the mesh eases into the tile above, so does its data.
         out(t, i, own, parent, corners, tile === t);
       });
@@ -268,18 +282,19 @@ export function createRelief(renderer, pack, makeWorker) {
       let spare = free.length - pending.size;
       for (const entry of resident.values()) if (entry.at[1] > 0 && entry.used < frame - 1) spare++;
       if (spare <= 0 && !pending.size) stats.queue = 0;
-      for (const {at} of queue) {
+      for (const {at, local} of queue) {
         if (working >= JOBS || ready.length >= READY || spare-- <= 0) break;
         pending.set(keyOf(...at), true);
-        fetchTile(at).catch(failed);
+        fetchTile(at, local).catch(failed);
       }
-      // Shadows follow the sun once nothing is missing from the picture.
+      // Resolve lighting independently, nearest visible ground first.
+      // Never spend a full trace on an off-screen ancestor during arrival.
       if (!stats.queue) {
         let busy = 0;
         for (const entry of resident.values()) if (entry.relighting) busy++;
-        for (const entry of resident.values()) {
-          if (busy >= JOBS) break;
-          if (entry.stamp !== sunStamp && !entry.relighting && entry.used >= frame - 1) {
+        for (const entry of visible) {
+          if (busy >= 1) break;
+          if (entry.stamp !== sunStamp && !entry.relighting) {
             busy++;
             relight(entry).catch(failed);
           }

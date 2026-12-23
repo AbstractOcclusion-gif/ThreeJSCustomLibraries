@@ -11,8 +11,12 @@ const CRUISE = 0.85, // ground speed: this share of the height above ground per 
 const AHEAD = {km: 0.12, tilt: 1.44, most: 0.5};
 const TRIP = {base: 2.6, far: 3.4, arch: 0.8, level: 0.85};
 
+// Slow a cold approach while the destination streams. Leave the final
+// descent for the shared corner fades. A failed read cannot trap the pilot.
+const ARRIVAL = {free: 0.30, descent: 0.68, maxDelay: 15};
+
 // Earth's pole-safe navigation, with heights measured from the ground below and trips between places.
-export function createFlight(ground) {
+export function createFlight(ground, coverage = () => 1) {
   const state = nav(),
     target = new Vector3(),
     wanted = new Vector3();
@@ -42,7 +46,11 @@ export function createFlight(ground) {
     settle();
   }
   function advanceTrip(dt) {
-    trip.t = Math.min(1, trip.t + dt / trip.seconds);
+    const ready = coverage(trip.to);
+    const limit = ready === 1 || trip.delay >= ARRIVAL.maxDelay ? 1 : lerp(ARRIVAL.free, ARRIVAL.descent, ready);
+    const next = Math.min(1, trip.t + dt / trip.seconds);
+    trip.t = Math.max(trip.t, Math.min(next, limit));
+    trip.delay += (next - trip.t) * trip.seconds;
     const s = smootherstep(trip.t, 0, 1),
       arch = Math.sin(Math.PI * s),
       left = state.up.angleTo(trip.to.up),
@@ -59,6 +67,7 @@ export function createFlight(ground) {
   }
   // A getter on the state itself: Object.assign would copy its first value.
   Object.defineProperty(state, 'travelling', {get: () => !!trip});
+  Object.defineProperty(state, 'destination', {get: () => trip?.to});
   // The ground ahead in the middle of the picture, as a place to come down to.
   function ahead(from, km, tilt) {
     const view = nav();
@@ -87,6 +96,7 @@ export function createFlight(ground) {
       trip = {
         to: place,
         t: 0,
+        delay: 0,
         arc,
         from,
         tilt: state.tilt,

@@ -13,7 +13,7 @@ import {createEye} from './eye.js';
 import {DAYLIGHT, EARTHLIGHT, earthOnGround, earthPhase, EYE, FAINTEST, fillShare, GALAXY, MODES, SOIL, starBrightness, STARLIGHT, wantedExposure} from './light.js';
 import {createUfo} from './ufo.js';
 import {ALBEDO_FACE, createSurface, TINT_FACE, TRIANGLES} from './surface.js';
-import {createFootprint} from './footprint.js';
+import {APPROACH_KM, createFootprint} from './footprint.js';
 import {selector} from './tiles.js';
 import {relative} from './reflectance.js';
 
@@ -74,6 +74,8 @@ export async function createView(renderer, pack, makeWorker, ms) {
     eye = new Vector3(),
     tiles = selector(),
     footprint = createFootprint(tiles.tileAt),
+    approach = createFootprint(tiles.tileAt),
+    destination = new Vector3(),
     rig = createLightRig({capacity: LAMPS}),
     surface = createSurface(relief, {albedo, tint, soil, rubble}, rig.lights),
     backdrop = createSky(earthMap, {stars, galaxy}),
@@ -87,6 +89,15 @@ export async function createView(renderer, pack, makeWorker, ms) {
     stand = new Vector3(),
     probedSun = new Vector3(),
     probeFades = createFades();
+  let targetPlace, landing = [];
+  function destinationTiles(place) {
+    if (place !== targetPlace) {
+      targetPlace = place;
+      destination.copy(place.up).setLength(MOON.radius + MOON.highest + place.km);
+      landing = approach(destination, place.km, tiles.horizonAt(destination));
+    }
+    return landing;
+  }
   let stale = true,
     probedExposure = 1,
     wait = 0;
@@ -146,6 +157,7 @@ export async function createView(renderer, pack, makeWorker, ms) {
   }
   return {
     options,
+    coverage: (place) => relief.coverage(destinationTiles(place)),
     // Loaded on first use.
     async ufo(flight) {
       return (ufo ??= await createUfo(renderer, flight, relief, rig));
@@ -198,7 +210,13 @@ export async function createView(renderer, pack, makeWorker, ms) {
       }
       surface.uniforms.groundLevel.value = level;
       drawn = tiles.select(camera, eye, height / (2 * frame.half), options.detail * MathUtils.lerp(LOW.detail, 1, MathUtils.smoothstep(state.clearance, LOW.from, LOW.to)), level);
-      surface.update(drawn, eye, now, undefined, footprint(eye, state.clearance, tiles.horizonAt(eye)));
+      // Start work on landing terrain as soon as the trip starts. Protect
+      // the same data after arrival, even when looking away from the site.
+      const place = state.destination;
+      const support = place && place.km <= APPROACH_KM
+        ? destinationTiles(place)
+        : footprint(eye, state.clearance, tiles.horizonAt(eye));
+      surface.update(drawn, eye, now, undefined, support);
       // Stars are drawn only once the eye is open enough to show them.
       const starLight = options.stars ? starBrightness(mode, e) : 0,
         seen = starLight > FAINTEST;

@@ -1,3 +1,5 @@
+import {expandLight} from './light-preview.js';
+
 // Relief decoding shared by the worker, the tests and scripts/moon/relief.py. Heights are stored in half-metres.
 export const N = 256, // samples across a tile
   BORDER = 4,
@@ -110,12 +112,12 @@ export function slopes(tile, z, x, y, radius) {
 // Height of the horizon towards the sun, in radians, for each sample of a tile.
 // The ray runs from the ground to the sun itself, so a long shadow follows the curve of the Moon.
 export const HORIZON = {low: -0.16, high: 1.1, first: 0.8, grow: 1.32, farthest: 420};
-export function horizon(sampleKm, tile, f, z, x, y, sun, radius, cube, highest) {
+export function horizon(sampleKm, tile, f, z, x, y, sun, radius, cube, highest, stride = 1) {
   const out = new Uint8Array(SHADE * SHADE),
     spacing = (2 * radius) / 2 ** z / N;
   const p = {x: 0, y: 0, z: 0, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; }};
-  for (let j = 0; j < SHADE; j++)
-    for (let i = 0; i < SHADE; i++) {
+  for (let j = 0; j < SHADE; j += stride)
+    for (let i = 0; i < SHADE; i += stride) {
       const u = (2 * (x + i / N)) / 2 ** z - 1,
         v = (2 * (y + j / N)) / 2 ** z - 1;
       cube(p, f, u, v);
@@ -142,7 +144,7 @@ export function horizon(sampleKm, tile, f, z, x, y, sun, radius, cube, highest) 
       const share = (height + Math.atan(worst) - HORIZON.low) / (HORIZON.high - HORIZON.low);
       out[j * SHADE + i] = worst === -1 ? 0 : Math.max(0, Math.min(255, Math.round(share * 255)));
     }
-  return out;
+  return expandLight(out, SHADE, 1, stride);
 }
 
 // Light that sunlit ground around a sample sends back to it, as shares of sunlight on a white ground: what a level patch
@@ -153,7 +155,7 @@ export function horizon(sampleKm, tile, f, z, x, y, sun, radius, cube, highest) 
 export const BOUNCE = {side: 33, headings: 8, farthest: 120, night: -0.06, shadowReach: 60, none: 128}; // none: the byte that stands for no lean
 const POLE = 1e-6,
   NONE = BOUNCE.none;
-export function bounce(sampleKm, tile, f, z, x, y, sun, radius, cube, highest) {
+export function bounce(sampleKm, tile, f, z, x, y, sun, radius, cube, highest, stride = 1) {
   const {side, headings} = BOUNCE,
     out = new Uint8Array(side * side * 4),
     every = N / (side - 1),
@@ -181,8 +183,8 @@ export function bounce(sampleKm, tile, f, z, x, y, sun, radius, cube, highest) {
     }
     return facing;
   }
-  for (let j = 0; j < side; j++)
-    for (let i = 0; i < side; i++) {
+  for (let j = 0; j < side; j += stride)
+    for (let i = 0; i < side; i += stride) {
       cube(p, f, (2 * (x + (i * every) / N)) / 2 ** z - 1, (2 * (y + (j * every) / N)) / 2 ** z - 1);
       const l = Math.hypot(p.x, p.y, p.z),
         nx = p.x / l,
@@ -256,5 +258,5 @@ export function bounce(sampleKm, tile, f, z, x, y, sun, radius, cube, highest) {
       out[at + 2] = pack(tz);
       out[at + 3] = Math.round(255 * Math.sqrt(Math.min(1, level / headings)));
     }
-  return out;
+  return expandLight(out, side, 4, stride);
 }

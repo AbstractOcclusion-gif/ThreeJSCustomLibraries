@@ -1,4 +1,5 @@
 import {cube} from '../demo-earth/terrain/projection.js';
+import {PREVIEW_STEP} from './light-preview.js';
 import {MOON} from './body.js';
 import {bounce, decodeGroup, horizon, slopes, trim} from './relief-math.js';
 import {createJoin, groundReader} from './joins.js';
@@ -17,7 +18,7 @@ function keep(key, tile) {
   for (const old of tiles.keys())
     if (old.split('_')[1] !== '0') {
       tiles.delete(old);
-      break;
+      return old;
     }
 }
 async function greys(bytes) {
@@ -28,15 +29,15 @@ async function greys(bytes) {
   return pen.getImageData(0, 0, pen.canvas.width, pen.canvas.height).data;
 }
 const ground = (level) => groundReader((key) => tiles.get(key), join, level, MOON.radius, MOON.lowest);
-const shade = (tile, [f, z, x, y]) => horizon(ground(z), tile, f, z, x, y, sun, MOON.radius, cube, MOON.highest);
+const shade = (tile, [f, z, x, y], stride) => horizon(ground(z), tile, f, z, x, y, sun, MOON.radius, cube, MOON.highest, stride);
 // Light returned by the ground around, traced with the shadows: both follow the sun.
-const returned = (tile, [f, z, x, y]) => bounce(ground(z), tile, f, z, x, y, sun, MOON.radius, cube, MOON.highest);
-function finish(at, stamp) {
+const returned = (tile, [f, z, x, y], stride) => bounce(ground(z), tile, f, z, x, y, sun, MOON.radius, cube, MOON.highest, stride);
+function finish(at, stamp, preview) {
   const tile = join.tile(...at);
   const mips = slopes(tile, at[1], at[2], at[3], MOON.radius),
     heights = trim(tile),
-    light = shade(tile, at);
-  return {key: keyOf(...at), heights, mips, light, bounce: returned(tile, at), stamp};
+    light = shade(tile, at, preview ? PREVIEW_STEP.horizon : 1);
+  return {key: keyOf(...at), heights, mips, light, bounce: returned(tile, at, preview ? PREVIEW_STEP.bounce : 1), stamp: preview ? -1 : stamp};
 }
 const jobs = {
   async root({f, bytes}) {
@@ -49,13 +50,18 @@ const jobs = {
     const parent = tiles.get(keyOf(f, z, x, y));
     if (!parent) return {missing: keyOf(f, z, x, y)};
     keep(keyOf(f, z, x, y), parent);
-    decodeGroup(parent, await greys(bytes), 4, z + 1).forEach((tile, k) => keep(keyOf(f, z + 1, 2 * x + (k & 1), 2 * y + (k >> 1)), tile));
+    // A turn can evict several neighbours before the page asks for them
+    // again. Invalidate those predictions together in the group response.
+    const evicted = decodeGroup(parent, await greys(bytes), 4, z + 1)
+      .map((tile, k) => keep(keyOf(f, z + 1, 2 * x + (k & 1), 2 * y + (k >> 1)), tile))
+      .filter(Boolean);
+    return {evicted};
   },
-  tile({at, stamp}) {
+  tile({at, stamp, preview}) {
     const missing = join.missing(...at);
     if (missing) return {missing};
     keep(keyOf(...at), tiles.get(keyOf(...at)));
-    return finish(at, stamp);
+    return finish(at, stamp, preview);
   },
   light({at, stamp}) {
     const missing = join.missing(...at);

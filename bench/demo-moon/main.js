@@ -35,7 +35,7 @@ async function start() {
   let ufo = null,
     stop, // height at which the UFO levels out, when a place asks for one
     boarding = false; // on the way to the spot where the UFO waits
-  const flight = createFlight(view.relief.ground),
+  const flight = createFlight(view.relief.ground, view.coverage),
     controls = createControls(canvas, flight, view, budget, signal, START, {craft: () => ufo, travel, toggle}),
     test = createSpeedTest(flight, view);
   async function summon() {
@@ -130,7 +130,7 @@ async function start() {
       level = budget.level;
       resize();
     }
-    view.relief.advance(now);
+    view.relief.advance(now, flight.travelling);
     if (test.active) test.step(dt, now);
     else if (ufo?.active) ufo.advance(dt, controls.read(), view.sky.sun);
     else {
