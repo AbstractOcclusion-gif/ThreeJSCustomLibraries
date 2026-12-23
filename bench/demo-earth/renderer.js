@@ -171,7 +171,7 @@ export async function makeView(renderer, shore) {
   quad.renderOrder = 10;
   scene.add(quad);
   const terrain = await terrainView(scene, uniforms, shore.survey);
-  const {draw: live, harmony, dispose: disposeLive} = liveView(scene, uniforms, renderer, terrain.ground);
+  const {draw: live, harmony, rain, dispose: disposeLive} = liveView(scene, uniforms, renderer, terrain.ground);
   const inland = inlandView(scene, shore.survey, uniforms, renderer);
   return {
     terrain,
@@ -179,6 +179,9 @@ export async function makeView(renderer, shore) {
     fog,
     sea,
     harmony,
+    rain,
+    get cloudSeconds() { return uniforms.clockSeconds.value; },
+    resetWeather() { gusts.reset(); },
     detail,
     light,
     post,

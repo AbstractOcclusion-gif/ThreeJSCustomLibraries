@@ -595,5 +595,5 @@ export function liveView(scene, u, renderer, fallback) {
     });
     Object.assign(s.surveyStats, {town, crowns});
   }
-  return {draw, harmony, dispose: frontages.reset};
+  return {draw, harmony, rain, dispose: frontages.reset};
 }

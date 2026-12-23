@@ -103,6 +103,13 @@ export function rainHistory(capacity = 192) {
     step(dt) {
       time += dt;
     },
+    snapshot() {
+      return Array.from(pages, ([key,p]) => [key, p.wet, time-p.time]);
+    },
+    restore(rows) {
+      pages.clear();
+      for (const [key,wet,age] of rows) pages.set(key, {wet, time: time-age});
+    },
     sample(key, rain, dt) {
       const old = pages.get(key);
       if (!old && !rain) return 0;

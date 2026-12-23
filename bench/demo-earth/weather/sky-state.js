@@ -4,6 +4,7 @@ import {COVER_BY_STATE} from '../../demo-flyby/weather-panel.js';
 import {setFront} from '../../demo-flyby/weather.js';
 import {eastAt, northAt, RADIUS, REGION_CENTER} from '../navigation.js';
 import {BOTTOM} from '../storm/field.js';
+import {transitionOf, checkTransition, installTransition} from './preset-snapshot.js';
 import {mistChance, snowShare} from './regime.js';
 
 const {smoothstep, clamp, damp, lerp} = MathUtils;
@@ -62,8 +63,9 @@ export function createSkyState(atlas, states, localWeather) {
   const {weather} = createWeatherSystem({weather: {states, initial: 'cloudy 2', seed: 17}});
   const weights = Object.fromEntries(weather.names.map((n) => [n, 0])),
     front = new Vector4();
-  const tweaks = {manual: false, cover: 40, rain: 1, gloom: 1, realBase: true, base: BOTTOM};
+  const tweaks = {manual: false, cover: 40, rain: 1, rainLock: false, rainValue: 0, gloom: 1, realBase: true, base: BOTTOM};
   const seen = new Vector3();
+  let restoring = null, resume = false;
   let source = JUNE,
     wait = 0,
     fresh = true,
@@ -102,9 +104,29 @@ export function createSkyState(atlas, states, localWeather) {
     get formation() {
       return FORMATION_OF[source] ?? (source === JUNE ? 'weather' : 'scattered');
     },
+    snapshot() {
+      return {source, locks: {...tweaks}, planet: transitionOf(weather), local: transitionOf(localWeather)};
+    },
+    checkSnapshot(data) {
+      checkTransition(data.planet, states);
+      checkTransition(data.local, states);
+      if (weather.names.includes(data.source) && data.source !== data.planet.target)
+        throw Error('Preset and transition disagree');
+    },
+    restore(data, instant) {
+      restoring = instant ? null : {elapsed: 0, weights: {...weights}, rain: sky.rain,
+        amount: sky.amount, base: sky.base};
+      source = data.source;
+      Object.assign(tweaks, data.locks);
+      installTransition(weather, data.planet);
+      installTransition(localWeather, data.local);
+      fresh = resume = true;
+    },
+    get restoring() { return !!restoring; },
     choose(next) {
       if (next !== JUNE && next !== FRONT && !weather.names.includes(next))
         throw Error('Unknown weather: ' + next);
+      restoring = null;
       const instant = source === JUNE || source === FRONT;
       source = next;
       fresh = true;
@@ -116,6 +138,10 @@ export function createSkyState(atlas, states, localWeather) {
     // Metres above the sea, as drawn.
     base: BOTTOM,
     update(s, dt, sun, clockJump = false) {
+      if (resume) {
+        clockJump = true;
+        resume = false;
+      }
       wait -= dt;
       const jumped = clockJump || seen.distanceTo(s.up) * RADIUS > JUMP_KM;
       if (jumped || fresh || wait <= 0) {
@@ -131,7 +157,7 @@ export function createSkyState(atlas, states, localWeather) {
           (1 - smoothstep(s.km, ...LIFT_KM)),
         base = s.storm || s.flybyPass ? BOTTOM : lerp(BOTTOM, tweaks.realBase ? real : tweaks.base, away);
       sky.base = jumped ? base : damp(sky.base, base, 1 / FOLLOW, dt);
-      atlas.uniforms.cloudLift.value = (sky.base - BOTTOM) / 1000;
+
       if (COVER_BY_STATE[source] !== undefined) {
         weather.update(dt);
         Object.assign(weights, weather.weightsByName);
@@ -139,13 +165,28 @@ export function createSkyState(atlas, states, localWeather) {
         sky.rain = clamp(weather.rain, 0, 1);
       } else {
         for (const n in weights)
-          weights[n] = fresh || clockJump ? (aim[n] ?? 0) : damp(weights[n], aim[n] ?? 0, 1 / FOLLOW, dt);
+          weights[n] = fresh || clockJump || restoring ? (aim[n] ?? 0) : damp(weights[n], aim[n] ?? 0, 1 / FOLLOW, dt);
         sky.amount = null;
         sky.rain = clamp((weights.rainy + weights.snowy) * 0.65 + weights.stormy, 0, 1);
       }
       fresh = false;
       if (tweaks.manual) sky.amount = tweaks.cover / 100;
-      sky.rain = clamp(sky.rain * tweaks.rain, 0, 1);
+      sky.rain = tweaks.rainLock ? tweaks.rainValue : clamp(sky.rain * tweaks.rain, 0, 1);
+      if (restoring) {
+        const from = restoring;
+        from.elapsed += dt;
+        if (from.elapsed >= SECONDS) restoring = null;
+        else {
+          const t = smoothstep(from.elapsed, 0, SECONDS);
+          const cover = here.low;
+          if (from.amount != null || sky.amount != null)
+            sky.amount = lerp(from.amount ?? cover, sky.amount ?? cover, t);
+          sky.rain = lerp(from.rain, sky.rain, t);
+          sky.base = lerp(from.base, base, t);
+          for (const n in weights) weights[n] = lerp(from.weights[n], weights[n], t);
+        }
+      }
+      atlas.uniforms.cloudLift.value = (sky.base - BOTTOM) / 1000;
       sky.storm = weights.stormy;
       setFront(front, weights, true).multiplyScalar(tweaks.gloom);
     },

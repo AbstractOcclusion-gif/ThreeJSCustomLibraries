@@ -139,6 +139,7 @@ export async function makeJune() {
     breeze = new Vector4(),
     drift = new Vector4();
   const clock = sourceTime();
+  let resumeDrift = null;
   let hour = 9,
     slots = bracket(hour);
   const uniforms = {
@@ -195,8 +196,10 @@ export async function makeJune() {
     breeze.set(...mid, ...high);
     // Integrate small-scale structure in simulation seconds, separately from
     // hourly macro fields. A clock jump invalidates the advected detail.
-    if (jumped) drift.set(0, 0, 0, 0);
-    const step = Math.min(4, Math.max(dt, delta * 3600));
+    if (resumeDrift) drift.fromArray(resumeDrift);
+    else if (jumped) drift.set(0, 0, 0, 0);
+    const step = resumeDrift ? 0 : Math.min(4, Math.max(dt, delta * 3600));
+    resumeDrift = null;
     drift.addScaledVector(breeze, step * 0.001);
     for (let k = 0; k < 4; k++) drift.setComponent(k, drift.getComponent(k) % 1024);
     Object.assign(atBay, {
@@ -213,6 +216,7 @@ export async function makeJune() {
   return {
     uniforms,
     clock,
+    restoreDrift(values) { resumeDrift = values; },
     // After a change of RULES.
     rebake() {
       bake();
