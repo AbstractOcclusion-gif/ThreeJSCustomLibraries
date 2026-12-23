@@ -10,6 +10,7 @@ from playwright.sync_api import sync_playwright
 # fully loaded quarter, with all lighting and atmosphere held constant.
 fixture = """
 import {rasterWays} from './bench/demo-earth/france/ways.js';
+import {BANKED_WATER} from './bench/demo-earth/networks/hierarchy.js';
 import {corridorGLSL} from './bench/demo-earth/networks/surface.js';
 const lines = (...rows) => ({
   length:rows.length,
@@ -29,6 +30,12 @@ const map = rasterWays({
   troncon_de_route:lines([32,{nature:'Sentier',largeur_de_chaussee:6}],[64,{nature:'Chemin',largeur_de_chaussee:6}],[96,{largeur_de_chaussee:10,importance:4}]),
   troncon_hydrographique:lines([128,{...branch,numero_d_ordre:2}],[160,{...branch,numero_d_ordre:4}])
 },256*3.5);
+// A bank filtered with 1/8 of a neutral neighbour. Old sum-based
+// classification mistook this paint for a moving current.
+for(let y=221;y<227;y++)for(let x=0;x<256;x++){
+  const edge=Math.abs(y+.5-224)-2;
+  map.set([255,Math.round(170+17*3.5*edge),16,Math.round(BANKED_WATER*.875+16)],4*(256*y+x));
+}
 console.log(JSON.stringify({glsl:corridorGLSL,bytes:Buffer.from(map).toString('base64')}));
 """
 
@@ -83,7 +90,7 @@ render = """({glsl,bytes})=>{
   }
   const both=draw(0,1,1),later=draw(2,1,1),roads=draw(0,1,0),water=draw(0,0,1);
   const mid=draw(0,1,1,.15),far=draw(0,1,1,.24),farLater=draw(2,1,1,1.);
-  return [32,64,96,128,160,192].map(y=>{
+  return [32,64,96,128,160,192,224].map(y=>{
     let changed=0,road=0,river=0;
     for(let i=1024*(4*y-16);i<1024*(4*y+16);i++){
       changed+=both[i]!==later[i];
@@ -124,6 +131,7 @@ with sync_playwright() as pw:
         assert rows[3]['farInk'] == rows[3]['farMotion'] == 0
         assert rows[4]['farMotion'] == rows[4]['changed']
         assert rows[5]['farInk'] > 0 and not rows[5]['farMotion']
+        assert rows[6]['changed'] == rows[6]['farMotion'] == 0 and rows[6]['farInk'] > 0
         green = lambda value: (value >> 8) & 255
         assert green(rows[3]['centre']) < green(rows[3]['mid']) < green(rows[3]['far'])
         for row, red, strength in zip(rows[:2], (.29, .245), (.66, .74)):

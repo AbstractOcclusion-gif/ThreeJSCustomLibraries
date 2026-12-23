@@ -39,10 +39,15 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
  float shoulder=(1.-smoothstep(.45,1.42+aa,edge.x))*visibleNetworks.x;
  float river=coverage.y*visibleNetworks.y;
  if(shoulder+river<.002)return base;
+ vec2 signal=mask.ba*2.-1.;
+ float amplitude=dot(signal,signal);
  #ifdef STREAMED_MARKINGS
  // G still describes the full bed. Fade only its visible contribution,
  // including ink in tiles where the backdrop is still arriving.
- bool staticWater=mask.b+mask.a<.28;
+ // Flow vectors and their filtered averages fit inside the unit disc.
+ // Both paint codes lie outside it. A sum threshold can mistake a
+ // filtered static bank for moving water near a channel or lake.
+ bool staticWater=amplitude>1.;
  if(staticWater && river>.001){
    float banked=clamp((mask.a-mask.b)*(255./${BANKED_WATER}.),0.,1.);
    river*=mix(minorWaterWeight(km),.78,banked);
@@ -80,14 +85,11 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
  ink=fade*max(asphalt,river);
  if(river>.001){
    #ifdef STREAMED_MARKINGS
-   // Lower than any interpolated pair of flow vectors, still lake or trail.
    if(staticWater)
      return mix(base,mix(result,streamPaint(base,-edge.y),river),fade);
    #endif
-   vec2 signal=mask.ba*2.-1.;
    // Only unphased standing water uses the lake material. Filtered
    // channel vectors lose strength along their banks.
-   float amplitude=dot(signal,signal);
    vec3 water;
    if(amplitude<.002){
      water=freshWater(base,p,-edge.y,routeTime,footprint,fresnel,0.);

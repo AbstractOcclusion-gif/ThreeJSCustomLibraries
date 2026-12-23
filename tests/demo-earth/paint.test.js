@@ -52,7 +52,7 @@ test('only principal channels retain phase', () => {
     );
     for (let x = 0; x < n; x++) {
       const k = 4 * ((n * n) / 2 + x);
-      assert.ok(mask[k + 2] + mask[k + 3] > 255 * 0.28);
+      assert.ok(Math.hypot(mask[k + 2] - 127.5, mask[k + 3] - 127.5) <= 127.5);
       assert.ok(Math.hypot(mask[k + 2] - 128, mask[k + 3] - 128) > 124);
     }
   }
@@ -173,5 +173,5 @@ test('minor and broad static water use distinct fade tags without changing conta
     assert.equal(data[k + 2], 0);
     assert.equal(data[k + 3], width >= 12 ? BANKED_WATER : 0);
   }
-  assert.ok(BANKED_WATER < 255 * .28);
+  assert.ok(Math.hypot(127.5, BANKED_WATER - 127.5) > 127.5);
 });
