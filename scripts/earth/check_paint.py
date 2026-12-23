@@ -10,7 +10,6 @@ from playwright.sync_api import sync_playwright
 # fully loaded quarter, with all lighting and atmosphere held constant.
 fixture = """
 import {rasterWays} from './bench/demo-earth/france/ways.js';
-import {BANKED_WATER} from './bench/demo-earth/networks/hierarchy.js';
 import {corridorGLSL} from './bench/demo-earth/networks/surface.js';
 const lines = (...rows) => ({
   length:rows.length,
@@ -28,13 +27,15 @@ const polygon = {length:1,feature:()=>({
 const map = rasterWays({
   surface_hydrographique:polygon,
   troncon_de_route:lines([32,{nature:'Sentier',largeur_de_chaussee:6}],[64,{nature:'Chemin',largeur_de_chaussee:6}],[96,{largeur_de_chaussee:10,importance:4}]),
-  troncon_hydrographique:lines([128,{...branch,numero_d_ordre:2}],[160,{...branch,numero_d_ordre:4}])
+  troncon_hydrographique:lines([128,{...branch,numero_d_ordre:2}],[160,{...branch,numero_d_ordre:4}],
+    [208,{...branch,numero_d_ordre:4,discharge_m3s:.9}],
+    [240,{...branch,numero_d_ordre:2,discharge_m3s:1}])
 },256*3.5);
-// A bank filtered with 1/8 of a neutral neighbour. Old sum-based
+// A bank filtered with 29% of a neutral neighbour. Old sum-based
 // classification mistook this paint for a moving current.
 for(let y=221;y<227;y++)for(let x=0;x<256;x++){
   const edge=Math.abs(y+.5-224)-2;
-  map.set([255,Math.round(170+17*3.5*edge),16,Math.round(BANKED_WATER*.875+16)],4*(256*y+x));
+  map.set([255,Math.round(170+17*3.5*edge),37,37],4*(256*y+x));
 }
 console.log(JSON.stringify({glsl:corridorGLSL,bytes:Buffer.from(map).toString('base64')}));
 """
@@ -62,12 +63,11 @@ render = """({glsl,bytes})=>{
     vec2 corridorUV(vec2 uv){return uv;}
     float mappedFade(vec2 uv){return 1.;}
     ${glsl}
-    uniform float km;
     out vec4 colour;
     void main(){
       float ink;
       vec2 uv=gl_FragCoord.xy/1024.;
-      vec3 rgb=paintWays(vec3(.12,.21,.08),uv*896.,uv,.5,1.,.14,0.,km,ink);
+      vec3 rgb=paintWays(vec3(.12,.21,.08),uv*896.,uv,.5,1.,.14,0.,ink);
       colour=vec4(rgb,1.);
     }`);
   gl.linkProgram(program);
@@ -78,8 +78,7 @@ render = """({glsl,bytes})=>{
                 Uint8Array.from(atob(bytes),c=>c.charCodeAt(0)));
   for(const param of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])
     gl.texParameteri(gl.TEXTURE_2D,param,gl.LINEAR);
-  function draw(t,roads,water,distance=.03) {
-    gl.uniform1f(gl.getUniformLocation(program,'km'),distance);
+  function draw(t,roads,water) {
     gl.uniform1f(gl.getUniformLocation(program,'routeTime'),t);
     gl.uniform3f(gl.getUniformLocation(program,'visibleNetworks'),roads,water,0);
     gl.drawArrays(gl.TRIANGLES,0,3);
@@ -89,8 +88,7 @@ render = """({glsl,bytes})=>{
     return new Uint32Array(pixels.buffer);
   }
   const both=draw(0,1,1),later=draw(2,1,1),roads=draw(0,1,0),water=draw(0,0,1);
-  const mid=draw(0,1,1,.15),far=draw(0,1,1,.24),farLater=draw(2,1,1,1.);
-  return [32,64,96,128,160,192,224].map(y=>{
+  return [32,64,96,128,160,192,208,224,240].map(y=>{
     let changed=0,road=0,river=0;
     for(let i=1024*(4*y-16);i<1024*(4*y+16);i++){
       changed+=both[i]!==later[i];
@@ -98,12 +96,7 @@ render = """({glsl,bytes})=>{
       river+=both[i]!==roads[i];
     }
     const at=1024*4*y+512;
-    let farInk=0,farMotion=0;
-    for(let i=1024*(4*y-16);i<1024*(4*y+16);i++){
-      farInk+=far[i]!==roads[i];
-      farMotion+=farLater[i]!==far[i];
-    }
-    return {changed,road,river,centre:both[at],mid:mid[at],far:far[at],farInk,farMotion};
+    return {changed,road,river,centre:both[at]};
   });
 }"""
 
@@ -124,19 +117,15 @@ with sync_playwright() as pw:
         for k, (ground, tint) in enumerate(zip(base, pigment)):
             channel = (rows[2]['centre'] >> (8 * k)) & 255
             assert abs(channel - 255 * (.35 * ground + .65 * tint)) <= 1
-        assert all(r['river'] > 0 and not r['road'] for r in rows[3:])
-        assert rows[4]['changed'] > 0
-        assert rows[5]['changed'] == 0
-        # The whole minor stream, including its filtered bank, fades away.
-        assert rows[3]['farInk'] == rows[3]['farMotion'] == 0
-        assert rows[4]['farMotion'] == rows[4]['changed']
-        assert rows[5]['farInk'] > 0 and not rows[5]['farMotion']
-        assert rows[6]['changed'] == rows[6]['farMotion'] == 0 and rows[6]['farInk'] > 0
-        green = lambda value: (value >> 8) & 255
-        assert green(rows[3]['centre']) < green(rows[3]['mid']) < green(rows[3]['far'])
+        # Both an unranked tributary and a low-discharge principal
+        # channel disappear. A qualifying tributary is still paint only.
+        for i in [3, 6]:
+            assert rows[i]['river'] == rows[i]['changed'] == rows[i]['road'] == 0
+        for i in [4, 5, 7, 8]:
+            assert rows[i]['river'] > 0 and not rows[i]['road']
+            assert (rows[i]['changed'] > 0) == (i == 4)
         for row, red, strength in zip(rows[:2], (.29, .245), (.66, .74)):
             expected = 255 * (.12 + (red - .12) * .65 * strength)
             assert abs((row['centre'] & 255) - expected) <= 1
-            assert row['centre'] == row['far']
     finally:
         browser.close()

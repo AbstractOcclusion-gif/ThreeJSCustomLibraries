@@ -23,11 +23,6 @@ vec3 freshWater(vec3 bed,vec2 p,float depthM,float t,float pixel,float fresnel,f
  return water;
 }
 // A tint on the existing ground texture. No clock, wave, glint or noise.
-// Keep minor water legible at contact. From normal flying distance
-// let the imagery carry it without drawing another blue line.
-float minorWaterWeight(float km){
- return .55*(1.-smoothstep(.06,.24,km));
-}
 vec3 streamPaint(vec3 ground,float depthM){
  return mix(ground,mix(vec3(.095,.145,.125),vec3(.024,.094,.092),
                         smoothstep(-.4,1.8,depthM)),.86);

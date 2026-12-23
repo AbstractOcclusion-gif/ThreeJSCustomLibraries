@@ -1,4 +1,3 @@
-import {BANKED_WATER} from './hierarchy.js';
 import {freshwaterGLSL} from './freshwater.js';
 // Linear-light material shared by the two planetary paths and the Flyby clipmap.
 // R/G are signed edge distances. BA carries phase along the channel, at
@@ -19,7 +18,7 @@ float channelNoise(vec2 q){
  return mix(mix(terrainHash(a),terrainHash(a+vec2(1.,0.)),b.x),
             mix(terrainHash(a+vec2(0.,1.)),terrainHash(a+1.),b.x),b.y);
 }
-vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel,float wetness,float km,out float ink){
+vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel,float wetness,out float ink){
  ink=0.;
  fade*=1.-smoothstep(8.,34.,footprint);
  if(fade<.001)return base;
@@ -42,17 +41,10 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
  vec2 signal=mask.ba*2.-1.;
  float amplitude=dot(signal,signal);
  #ifdef STREAMED_MARKINGS
- // G still describes the full bed. Fade only its visible contribution,
- // including ink in tiles where the backdrop is still arriving.
- // Flow vectors and their filtered averages fit inside the unit disc.
- // Both paint codes lie outside it. A sum threshold can mistake a
- // filtered static bank for moving water near a channel or lake.
+ // The worker has already removed minor channels. A filtered
+ // static bank stays outside the disc of possible flow vectors.
  bool staticWater=amplitude>1.;
- if(staticWater && river>.001){
-   float banked=clamp((mask.a-mask.b)*(255./${BANKED_WATER}.),0.,1.);
-   river*=mix(minorWaterWeight(km),.78,banked);
-   if(shoulder+river<.002)return base;
- }
+ if(staticWater)river*=.78;
  fade*=mappedFade(uv);
  if(fade<.001)return base;
  #endif
@@ -111,5 +103,5 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
 export const networkGLSL = corridorGLSL + `
 vec3 surveySurface(vec3 base,vec2 p,vec2 uv,float footprint){
  float ink;
- return paintWays(base,p,uv,footprint,detailWeight(uv),.14,0.,0.,ink);
+ return paintWays(base,p,uv,footprint,detailWeight(uv),.14,0.,ink);
 }`;

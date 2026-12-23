@@ -2,11 +2,22 @@
 // from an arterial, or a headwater marked "Principal" from a trunk river.
 const MARKED_WIDTH_M = 6.2;
 const MIN_ORDER = 4;
-export const BROAD_RIVER_M = 12;
-// Static water uses B=0. Distinguish mapped banks and broad channels
-// from minor centre lines without touching contact or adding a sampler.
-// The lowest possible B+A of a flowing vector is 77.
-export const BANKED_WATER = 48;
+const BROAD_RIVER_M = 12;
+// Annual mean discharge, in cubic metres per second. A visibility
+// threshold, independent of the current animation and replay clock.
+export const MIN_DISCHARGE_M3S = 1;
+
+// Only consume fields that declare units. Never infer discharge from
+// channel width, rank or a direction vector. Zero is a valid measurement.
+export function showChannel(p, fallback) {
+  for (const raw of [p.mean_discharge_m3s, p.discharge_m3s, p.debit_m3_s]) {
+    if (typeof raw !== 'number' && !(typeof raw === 'string' && /^\d+(?:[.,]\d+)?$/.test(raw.trim()))) continue;
+    const q = typeof raw === 'number' ? raw : Number(raw.replace(',', '.'));
+    if (Number.isFinite(q) && q >= 0) return q >= MIN_DISCHARGE_M3S;
+  }
+  return fallback;
+}
+
 export function principalRiver(p, osm, metres) {
   if (osm) return p.class === 'river' && metres >= BROAD_RIVER_M;
   // Some IGN stream centre lines share all the rank fields of the

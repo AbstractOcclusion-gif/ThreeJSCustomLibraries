@@ -1,3 +1,4 @@
+import {showChannel} from '../networks/hierarchy.js';
 // North-first signed distance in metres. Only actual wet/dry neighbours
 // seed a shoreline. A clipped tile border must never turn into a beach.
 export function bankDistance(wet, n, step, valid) {
@@ -53,6 +54,11 @@ function polygonMask(layer, n, sea, flowing) {
       /^(Temporaire|Intermittent)$/i.test(p.persistance)
     )
       continue;
+    // A mapped river surface is evidence of real banks even if its
+    // centre line is clipped away. Keep standing water independent.
+    const channel = /^(Ecoulement naturel|Canal)$/i.test(p.nature)
+      || /^(river|stream|canal|drain|ditch)$/.test(p.class);
+    if (!sea && channel && !showChannel(p, p.class === 'river' || /^Ecoulement naturel$/i.test(p.nature))) continue;
     const scale = n / feature.extent,
       rows = [];
     for (const ring of feature.loadGeometry()) {
@@ -76,8 +82,7 @@ function polygonMask(layer, n, sea, flowing) {
           b = Math.min(n, Math.ceil(xs[i + 1] - 0.5));
         if (b <= a) continue;
         wet.fill(1, j * n + a, j * n + b);
-        if (flowing && (/^(Ecoulement naturel|Canal)$/i.test(p.nature)
-            || /^(river|stream|canal|drain|ditch)$/.test(p.class)))
+        if (flowing && channel)
           flowing.fill(1, j * n + a, j * n + b);
         filled = true;
       }

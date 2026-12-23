@@ -213,8 +213,8 @@ vec3 localColor(){
  // the existing four bank samples as a local width estimate.
  if(fill<=.82){
    // Old surveys have a single water mask. Preserve broader banks
-   // while letting narrow feeders fade like the streamed line network.
-   float strength=mix(minorWaterWeight(dist),.78,smoothstep(.48,.79,fill));
+   // and suppress narrow feeders at every distance.
+   float strength=.78*smoothstep(.48,.79,fill);
    c=mix(c,sqrt(streamPaint(c*c,into)),wet*strength);
  }else{
  // The survey has no direction field. Keep a gentle surface motion
