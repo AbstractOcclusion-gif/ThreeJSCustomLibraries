@@ -36,6 +36,7 @@ vec3 riverPaint(vec3 ground,float depthM,vec2 flow,float t,float pixel,float fre
  return streamPaint(ground,depthM)+vec3(.11,.18,.21)*(.68*fresnel+.30*crest);
 }
 vec3 roadPaint(vec3 ground,vec3 pigment,float wetness){
- return mix(ground,pigment*(1.-.24*wetness),.85);
+ // Retain the photograph's grain and colour even along the centre of a road.
+ return mix(ground,pigment*(1.-.24*wetness),.65);
 }
 `;

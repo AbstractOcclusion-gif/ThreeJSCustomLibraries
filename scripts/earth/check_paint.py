@@ -103,6 +103,11 @@ with sync_playwright() as pw:
         assert all(r['changed'] == 0 for r in rows[:4])
         assert all(r['road'] > 0 and not r['river'] for r in rows[:3])
         assert len({r['centre'] for r in rows[:3]}) == 3
+        # Full asphalt retains 35% of the photograph in linear light.
+        base, pigment = (.12, .21, .08), (.076, .079, .081)
+        for k, (ground, tint) in enumerate(zip(base, pigment)):
+            channel = (rows[2]['centre'] >> (8 * k)) & 255
+            assert abs(channel - 255 * (.35 * ground + .65 * tint)) <= 1
         assert all(r['river'] > 0 and not r['road'] for r in rows[3:])
         assert rows[4]['changed'] > 0
         assert rows[5]['changed'] == 0

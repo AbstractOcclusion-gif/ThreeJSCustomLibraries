@@ -58,7 +58,7 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
      }
    }
    #endif
-   vec3 verge=mix(base,vec3(.16,.131,.094),.22*shoulder);
+   vec3 verge=mix(base,vec3(.16,.131,.094),.16*shoulder);
    result=mix(verge,roadPaint(base,tint,wetness),asphalt);
  }
  ink=fade*max(asphalt,river);
