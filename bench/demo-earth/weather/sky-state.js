@@ -115,9 +115,9 @@ export function createSkyState(atlas, states, localWeather) {
     },
     // Metres above the sea, as drawn.
     base: BOTTOM,
-    update(s, dt, sun) {
+    update(s, dt, sun, clockJump = false) {
       wait -= dt;
-      const jumped = seen.distanceTo(s.up) * RADIUS > JUMP_KM;
+      const jumped = clockJump || seen.distanceTo(s.up) * RADIUS > JUMP_KM;
       if (jumped || fresh || wait <= 0) {
         wait = READ_EVERY;
         here = atlas.explain(s.up);
@@ -139,7 +139,7 @@ export function createSkyState(atlas, states, localWeather) {
         sky.rain = clamp(weather.rain, 0, 1);
       } else {
         for (const n in weights)
-          weights[n] = fresh ? (aim[n] ?? 0) : damp(weights[n], aim[n] ?? 0, 1 / FOLLOW, dt);
+          weights[n] = fresh || clockJump ? (aim[n] ?? 0) : damp(weights[n], aim[n] ?? 0, 1 / FOLLOW, dt);
         fresh = false;
         sky.amount = null;
         sky.rain = clamp((weights.rainy + weights.snowy) * 0.65 + weights.stormy, 0, 1);

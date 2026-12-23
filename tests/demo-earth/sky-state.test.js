@@ -122,3 +122,28 @@ test('an archived depth sets the height of the towers', () => {
   assert.equal(classify({...c, depth: 6000}).flat, 0);
   assert.equal(classify({...c, depth: 200}).flat, 0.75);
 });
+
+test('A paused UTC edit samples the same archive hour for sky, wind and shader', async (t) => {
+  const {readFileSync} = await import('node:fs');
+  const {direction} = await import('../../bench/demo-earth/navigation.js');
+  const {makeJune, MIDNIGHT} = await import('../../bench/demo-earth/weather/june.js');
+  t.mock.method(globalThis, 'fetch', async url => new Response(readFileSync(url)));
+  const atlas = await makeJune();
+  t.after(() => atlas.dispose());
+  atlas.uniforms.meteo = {value: false};
+  const sky = createSkyState(atlas, states, {transitionTo() {}});
+  const sun = direction(23, 0);
+  for (const [lat, lon] of [[43.4696, 2.58165], [-33.86, 151.2], [51.5, 0], [78, 179.9]]) {
+    const s = {sky, up: direction(lat, lon), km: 1};
+    for (const hour of [9, 18, 18.05, 0]) {
+      atlas.update(MIDNIGHT + hour * 3600000, 0, s, true, false, sun);
+      const c = atlas.explain(s.up);
+      const expected = Math.min(3000, Math.max(200, c.ground + c.above));
+      assert.ok(Math.abs(sky.base - expected) < 1e-6, 'cloud base at ' + lat + ', hour ' + hour);
+      assert.ok(Math.abs(atlas.uniforms.weatherTime.value.w - hour * 3600) < 1e-6);
+      assert.ok(Math.abs(atlas.vector(s.up, 1)[0] - c.aloft[0]) < 1e-6);
+      const w = juneWeights(c, sun.dot(s.up), false);
+      assert.equal(sky.weights.rainy, w.rainy);
+    }
+  }
+});

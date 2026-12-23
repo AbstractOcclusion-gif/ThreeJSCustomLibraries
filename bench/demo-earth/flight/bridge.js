@@ -63,7 +63,7 @@ export async function makeFlight(renderer, budget, signal) {
     clearance: (s) => shore.safeAltitude(s, planet.terrain.clearance(s.up)),
     draw(s, basis, sky, utc, level, clouds, dt, grid, testing) {
       const mix = testing || shore.living.world ? 0 : shore.living.active ? 1 : weight(s);
-      shore.atlas.update(utc, dt, s, clouds, testing);
+      shore.atlas.update(utc, dt, s, clouds, testing, sky.sun);
       shore.field.step(
         !testing && clouds && s.storm && !!shore.atlas.atBay.layers.x,
         testing ? 0 : dt,

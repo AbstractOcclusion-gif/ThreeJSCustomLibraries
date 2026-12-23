@@ -19,6 +19,7 @@ import {REGION_CENTER} from '../navigation.js';
 
 export const MIDNIGHT = Date.UTC(2020, 5, 21);
 export const HOURS = [0, 6, 9, 12, 18, 24];
+const CLOCK_JUMP_HOURS = 0.15; // Reset cloud advection after a large UTC seek.
 const N = 193,
   S = 96,
   SLAB = N * N * 4;
@@ -172,9 +173,14 @@ export async function makeJune() {
   const formations = createFormations(patterns, N, (up) => vector(up, 1));
   Object.assign(uniforms, formations.uniforms);
   const atBay = {};
-  function update(utc, dt, s, clouds, testing) {
+  function update(utc, dt, s, clouds, testing, sun) {
     hour = (((utc % 86400000) + 86400000) % 86400000) / 3600000;
     slots = bracket(hour);
+    // Select the frame's UTC before the sky reads the archive, and use
+    // its new cover for the bay in this same frame, even on a paused seek.
+    const delta = atBay.hour === undefined ? 0 : hour - atBay.hour;
+    const jumped = abs(delta) > CLOCK_JUMP_HOURS;
+    if (sun) s.sky?.update(s, dt, sun, jumped || (dt === 0 && delta !== 0));
     const [a, b, w] = slots;
     const vals = coast[a].map((x, i) => x + (coast[b][i] - x) * w);
     const mid = vector(REGION_CENTER, 2),
@@ -187,8 +193,7 @@ export async function makeJune() {
     breeze.set(...mid, ...high);
     // Integrate small-scale structure in simulation seconds, separately from
     // hourly macro fields. A clock jump invalidates the advected detail.
-    const delta = atBay.hour === undefined ? 0 : hour - atBay.hour;
-    if (abs(delta) > 0.15) drift.set(0, 0, 0, 0);
+    if (jumped) drift.set(0, 0, 0, 0);
     const step = Math.min(4, Math.max(dt, delta * 3600));
     drift.addScaledVector(breeze, step * 0.001);
     for (let k = 0; k < 4; k++) drift.setComponent(k, drift.getComponent(k) % 1024);

@@ -148,7 +148,6 @@ async function start() {
         const basis=view.living.liveCamera(t);
         if(!basis){renderer.info.autoReset=true;return}
         const sky=skyAt(utc,world.up,world.km);
-        view.sky.update(world,t,sky.sun);
         view.draw(world,basis,sky,utc,level,true,t,false,false);
       }else view.draw(bay,cameraFrame(bay,innerWidth/innerHeight),skyAt(utc,bay.up,bay.km),utc,level,true,t,false,false);
       if(measuring){view.living.sample(now);renderer.info.autoReset=true}
@@ -187,7 +186,6 @@ async function start() {
       state.clearance = null;
       state.plane.stream?.commit();
     } else guard(state, view.survey, view.clearance(state), dt);
-    view.sky.update(state, dt, sky.sun);
     const basis = cameraFrame(state, innerWidth / innerHeight);
     const {resident: count, stats} = view.draw(
       state,
