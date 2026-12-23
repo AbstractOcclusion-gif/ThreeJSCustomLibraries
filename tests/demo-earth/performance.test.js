@@ -1,12 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BufferAttribute, Matrix4, PerspectiveCamera, PlaneGeometry, Vector3} from 'three';
+import {earthResolution} from '../../bench/demo-earth/resolution.js';
+import {flightBudget} from '../../bench/demo-flyby/performance.js';
 import {crowns, land, setCell, townShape} from '../../bench/demo-earth/inland/display.js';
 import {envelope} from '../../bench/demo-earth/france/flight.js';
 import {id, ll, SIDE} from '../../bench/demo-earth/france/grid.js';
 import {
   pageVisibility, terrainBounds, selectTerrain, selectTrees, townBounds,
 } from '../../bench/demo-earth/france/visibility.js';
+
+test('Auto responds to sustained 25 FPS at its floor and recovers gradually', () => {
+  const b = flightBudget(), r = earthResolution();
+  b.setMode('auto', 0);
+  let t = 0;
+  function frames(count, interval, paused = false) {
+    for (let i = 0; i < count; i++) {
+      t += interval;
+      if (b.tick(t) < 0) continue;
+      b.sample(null, r.active);
+      r.sample(t, b, paused);
+    }
+    return r.pixels(b);
+  }
+  assert.equal(frames(60, 40, true), 520000);
+  assert.equal(frames(32, 40), 520000);
+  assert.equal(frames(32, 40), 425000);
+  assert.equal(frames(170, 40), 220000);
+  assert.equal(frames(220, 1000 / 30), 220000);
+  assert.equal(frames(65, 1000 / 30), 275000);
+  assert.equal(frames(300, 1000 / 30), 275000);
+  assert.equal(b.level, 0);
+  for (const mode of ['eco', 'fine']) {
+    b.setMode(mode);
+    assert.equal(frames(100, 50), b.tier.pixels);
+    assert.equal(r.active, false);
+  }
+});
+
+test('Auto ignores a lone stall, background pause and lab, responds to 60 Hz misses', () => {
+  const b = flightBudget(), r = earthResolution();
+  b.setMode('auto', 0);
+  let t = 0;
+  for (let i = 0; i < 100; i++) r.sample(t += i === 6 ? 275 : 1000 / 30, b);
+  r.sample(t += 2000, b);
+  assert.equal(r.active, false);
+  for (let i = 0; i < 60; i++) r.sample(t += i % 2 ? 50 : 1000 / 30, b);
+  assert.equal(r.pixels(b), 425000);
+  assert.equal(r.pixels(b, true), 520000);
+  assert.equal(r.active, false);
+});
 
 test('page-local trees survive turns and wind at the edge without redundant uploads', () => {
   const cam = new PerspectiveCamera(90, 1, .001, 10);

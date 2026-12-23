@@ -1,3 +1,4 @@
+import {earthResolution} from './resolution.js';
 import {atSite} from './flight/track.js';
 import {skyAt} from './sky.js';
 import {cloudMeter} from './weather/meter.js';
@@ -67,12 +68,7 @@ async function start() {
     resized = true,
     level = -1,
     pixelLimit = 0;
-  // Two smaller render sizes for sustained overload at the bottom Flyby tier.
-  // Only react to completed measurement windows. Keep fixed presets reproducible.
-  let overload = 0,
-    headroom = 0,
-    nextReview = 0;
-  const rescue = [520000, 340000, 220000];
+  const resolution = earthResolution();
   addEventListener(
     'resize',
     () => {
@@ -102,20 +98,10 @@ async function start() {
       lost = false;
       resized = true;
       budget.reset();
+      resolution.reset();
     },
     {signal},
   );
-  function reviewBudget(now) {
-    if (level === 0 && budget.mode === 'auto' && budget.fps && now >= nextReview) {
-      nextReview = now + 1200;
-      if (budget.fps < 24) overload = Math.min(overload + 1, rescue.length - 1);
-      headroom = budget.fps > 29.5 && budget.p90 < 35 ? headroom + 1 : 0;
-      if (headroom >= 6) {
-        overload = Math.max(0, overload - 1);
-        headroom = 0;
-      }
-    }
-  }
   function frame(_, now) {
     if (lost) return;
     let dt = budget.tick(now);
@@ -125,11 +111,7 @@ async function start() {
     if (probe?.step) dt = probe.step;
     const frozen = !lab.running && (document.getElementById('freeze22').checked || document.getElementById('sorties').open);
     if (frozen) dt = 0;
-    if (budget.level !== 0 || budget.mode !== 'auto') {
-      overload = 0;
-      headroom = 0;
-    }
-    const pixels = lab.running ? 520000 : overload ? rescue[overload] : budget.tier.pixels;
+    const pixels = resolution.pixels(budget, lab.running);
     if (resized || budget.level !== level || pixelLimit !== pixels) {
       pixelLimit = pixels;
       level = budget.level;
@@ -160,8 +142,8 @@ async function start() {
       }else view.draw(bay,cameraFrame(bay,innerWidth/innerHeight),skyAt(utc,bay.up,bay.km),utc,level,true,t,false,false);
       if (measuring) view.living.sample(now);
       view.living.afterFrame();
-      budget.sample(view.banks);
-      reviewBudget(now);
+      budget.sample(view.banks, resolution.active);
+      resolution.sample(now, budget, frozen);
       if (!renderer.getContext().isContextLost()) loading.hidden = true;
       if(probe){
         probe.bay={...view.living.snapshot(),weatherGeneration:view.atlas.clock.generation,now,level,pixels,calls:renderer.info.render.calls,
@@ -282,8 +264,8 @@ async function start() {
     ui.hud(now, basis, count, stats);
     flow(state, basis, now, lab.running);
     lab29(now);
-    if (!lab.running && !frozen) budget.sample(stats.local ? view.banks : undefined);
-    if(!lab.running&&!frozen)reviewBudget(now);
+    if (!lab.running && !frozen) budget.sample(stats.local ? view.banks : undefined, resolution.active);
+    resolution.sample(now, budget, lab.running || frozen);
     if(!lab.running&&!frozen&&!state.hold)view.living.cross(state.plane);
     if (!renderer.getContext().isContextLost()) loading.hidden = true;
   }
@@ -311,6 +293,7 @@ async function start() {
       onHidden: () => {
         lastLive = 0;
         budget.reset();
+        resolution.reset();
       },
     },
   );
