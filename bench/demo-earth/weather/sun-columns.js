@@ -2,7 +2,7 @@ import {lightCache} from './light-cache.js';
 import {localWeight} from './flyby-field.js';
 import {flybyDensity} from './flyby-field.js';
 import {detail22} from './volume.js';
-import {lightBasis, visibilityGLSL} from './transmission.js';
+import {GRID_SUN, lightBasis, visibilityGLSL} from './transmission.js';
 import {Mesh, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget} from 'three';
 import {RADIUS} from '../navigation.js';
 import {cubeSampling} from './sampling.js';
@@ -20,12 +20,17 @@ export const AIR_TWEAKS = Object.freeze({
   day: 4.7, // strength of the sun in the air, by day and at dusk
   dusk: 7,
   shade: 0.8, // how much shaded air darkens what is behind it
+  forward: 0.08, // share of the glow in a narrow beam straight towards the sun
+  lowSunRays: 0.8, // screen rays once the sun is too low for the shafts in the air
 });
+// Haze and dust throw most of their light forward: the lobe that makes a shaft blaze
+// when the eye looks up it.
+const FORWARD_G = 0.85;
 
 // Shared by the globe and by both detailed terrain materials.
 export const airGLSL = `
 uniform vec4 airMedium;
-uniform vec3 airSun; // strength, shade, dusk
+uniform vec4 airSun; // strength, shade, dusk, forward share
 // What the air along the ray takes from the light behind it.
 float sunAir(vec3 ray,float km){
  float end=heightKm+km*dot(vertical,ray);
@@ -35,10 +40,13 @@ float sunAir(vec3 ray,float km){
 }
 // Shafts need both parts: sunlit air glows, mostly towards the sun, and
 // shaded air only dims what is behind it.
+float airPhase(float g,float cosine){
+ return (1.-g*g)/(12.566*pow(1.+g*g-2.*g*cosine,1.5));
+}
 vec3 litAir(vec3 color,vec3 ray,float mu,float air,float open,vec3 beam){
- air*=smoothstep(.04,.115,mu);
- float g=airMedium.w;
- float phase=(1.-g*g)/(12.566*pow(1.+g*g-2.*g*dot(ray,sun),1.5));
+ air*=smoothstep(${GRID_SUN.gone},${GRID_SUN.full},mu);
+ float cosine=dot(ray,sun);
+ float phase=mix(airPhase(airMedium.w,cosine),airPhase(${FORWARD_G},cosine),airSun.w);
  color*=1.-airSun.y*air*(1.-open);
  // One direction of light has one phase, so the lit share is the whole integral.
  // Flyby's gold at dusk, the light that its fog banks catch as well.
@@ -51,7 +59,7 @@ vec3 litAir(vec3 color,vec3 ray,float mu,float air,float open,vec3 beam){
 // on the local tangent plane. Pack transmission at four heights into RGBA.
 export const lightSteps = [8, 9, 10, 11, 12, 14, 16];
 export function useShafts(enabled, km, cosine, latitudeZ, storm) {
-  return Boolean(enabled && !storm && km < 27 && cosine > 0.04 && Math.abs(latitudeZ) > 0.004);
+  return Boolean(enabled && !storm && km < 27 && cosine > GRID_SUN.gone && Math.abs(latitudeZ) > 0.004);
 }
 const fragmentShader = (source) => `
 varying vec2 vUv;

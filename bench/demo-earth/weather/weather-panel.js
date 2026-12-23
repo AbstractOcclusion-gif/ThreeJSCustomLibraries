@@ -101,6 +101,8 @@ export function weatherPanel(state, view, signal, ui) {
     air.add(light, 'day', 0, 30, 0.1).name('Strength · day');
     air.add(light, 'dusk', 0, 30, 0.1).name('Strength · dusk');
     air.add(light, 'anisotropy', 0, 0.9, 0.01).name('Glow around the sun');
+    air.add(light, 'forward', 0, 0.4, 0.01).name('Beam towards the sun');
+    air.add(light, 'lowSunRays', 0, 1.5, 0.05).name('Rays at low sun');
     air.add(light, 'shade', 0, 1, 0.01).name('Shadow depth');
 
     const ocean = gui.addFolder('Ocean');

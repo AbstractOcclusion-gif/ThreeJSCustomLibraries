@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
-import {createEarthPost, EARTH_LOOKS} from '../../bench/demo-earth/post.js';
+import {createEarthPost, EARTH_LOOKS, rayBalance} from '../../bench/demo-earth/post.js';
+import {GRID_SUN} from '../../bench/demo-earth/weather/transmission.js';
 import {ORIGINAL, TONE_MAPS} from '../../bench/demo-flyby/looks.js';
 
 test('materials stay neutral under the shared pass and carry the look without it', () => {
@@ -37,4 +38,14 @@ test('materials stay neutral under the shared pass and carry the look without it
 test('every look fills every setting', () => {
   for (const look of Object.values(EARTH_LOOKS))
     assert.deepEqual(Object.keys(look).sort(), Object.keys(ORIGINAL).sort());
+});
+test('screen rays take over from the air shafts as the sun sinks', () => {
+  const day = rayBalance(GRID_SUN.full, 0.8);
+  assert.equal(rayBalance(0.9, 0.8), day);
+  assert.equal(rayBalance(GRID_SUN.gone, 0.8), 0.8);
+  assert.equal(rayBalance(-0.05, 0.8), 0.8);
+  const between = rayBalance((GRID_SUN.gone + GRID_SUN.full) / 2, 0.8);
+  assert.ok(between > day && between < 0.8);
+  // Setting the low-sun strength to the daytime balance restores the E43 rays.
+  assert.equal(rayBalance(0.05, day), day);
 });

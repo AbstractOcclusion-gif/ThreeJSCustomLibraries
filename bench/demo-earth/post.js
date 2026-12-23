@@ -1,8 +1,10 @@
 import {DepthTexture, FloatType, HalfFloatType, MathUtils, WebGLRenderTarget} from 'three';
 import {LOOKS, ORIGINAL, TONE_MAPS} from '../demo-flyby/looks.js';
 import {RADIUS} from './navigation.js';
+import {AIR_TWEAKS} from './weather/sun-columns.js';
+import {GRID_SUN} from './weather/transmission.js';
 
-const {smoothstep} = MathUtils;
+const {lerp, smoothstep} = MathUtils;
 // The colours of the planet before it had a post pass, with Flyby's bloom and rays.
 export const EARTH = Object.freeze({
   ...ORIGINAL,
@@ -17,10 +19,14 @@ const NEUTRAL = {uMode: 0, uExposure: 1, uContrast: 1, uSaturation: 1, uVignette
 const LAMPS_KM = [8, 30];
 // Earth's sky already glows around the sun, where Flyby's painted dome does not.
 const RAY_BALANCE = 0.3;
+// The shafts in the air fade as the sun sinks below what their light grid can hold.
+// The rays gathered on screen carry the low sun instead.
+export const rayBalance = (mu, lowSun) =>
+  lerp(lowSun, RAY_BALANCE, smoothstep(mu, GRID_SUN.gone, GRID_SUN.full));
 
 // Flyby 17's post pass over the planet: linear HDR in, bloom, sun rays and grade out.
 // Collioure and the planet share the pass, its settings and its small buffer.
-export function createEarthPost(renderer, u, pass) {
+export function createEarthPost(renderer, u, pass, light = AIR_TWEAKS) {
   const target = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,
     depthTexture: new DepthTexture(1, 1, FloatType),
@@ -65,7 +71,7 @@ export function createEarthPost(renderer, u, pass) {
         u.sun.value,
         0,
         share,
-        RAY_BALANCE * smoothstep(mu + dip, 0, 0.1),
+        rayBalance(mu, light.lowSunRays) * smoothstep(mu + dip, 0, 0.1),
         night,
       );
       renderer.toneMappingExposure = 1;

@@ -1,5 +1,8 @@
 // Both sides of the lighting calculation use the same local solar projection.
 export const SIDE_KM = 72;
+// Height of the sun, as the cosine of its zenith angle. Below `gone` shadows run past
+// the grid. From `full` up it carries all of the light. Screen rays take over between.
+export const GRID_SUN = Object.freeze({gone: 0.04, full: 0.115});
 export const lightBasis = `
 uniform vec2 columnShift;
 const float sunSpan=${SIDE_KM}.;
@@ -30,7 +33,7 @@ float lightAt(vec3 offset,float z,out float weight){
  vec2 p=vec2(dot(offset,east),dot(offset,north))+slope*(referenceKm-z);
  vec2 uv=p/sunSpan+columnShift;
  weight=(1.-smoothstep(.38,.5,max(abs(uv.x),abs(uv.y))))*
-   smoothstep(.04,.115,dot(vertical,sun))*smoothstep(.004,.012,abs(vertical.z))*
+   smoothstep(${GRID_SUN.gone},${GRID_SUN.full},dot(vertical,sun))*smoothstep(.004,.012,abs(vertical.z))*
    (1.-smoothstep(19.,27.,heightKm));
  return transmissionAt(textureLod(gulf,uv+.5,0.),z);
 }

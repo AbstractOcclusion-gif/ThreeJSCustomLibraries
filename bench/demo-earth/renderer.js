@@ -77,7 +77,7 @@ export async function makeView(renderer, shore) {
     skyRain: 0,
     skyGloom: 0,
     airMedium: new T.Vector4(),
-    airSun: new T.Vector3(),
+    airSun: new T.Vector4(),
     site: REGION_CENTER,
     cityUp: new T.Vector3(),
     cityEast: new T.Vector3(),
@@ -139,7 +139,7 @@ export async function makeView(renderer, shore) {
   Object.assign(nearClouds.uniforms, fog.uniforms, {fogField: {value: fog.near}});
   const sky = createSkyState(shore.atlas, shore.weather.states, shore.weather);
   const light = {...AIR_TWEAKS};
-  const post = createEarthPost(renderer, uniforms, shore.post);
+  const post = createEarthPost(renderer, uniforms, shore.post, light);
   const gusts = flightProbe(
     {...uniforms, tower: shore.volume.uniforms.tower, eddy: shore.volume.uniforms.eddy},
     shore.flyby?.shader,
@@ -322,7 +322,7 @@ export async function makeView(renderer, shore) {
           rain: sky.weights.rainy,
         });
         u.airMedium.value.set(light.density, light.baseKm, light.scaleKm, light.anisotropy);
-        u.airSun.value.set(T.MathUtils.lerp(light.day, light.dusk, dusk.value), light.shade, dusk.value);
+        u.airSun.value.set(T.MathUtils.lerp(light.day, light.dusk, dusk.value), light.shade, dusk.value, light.forward);
         stats.depthWeather = u.clipWeather.value;
         const key = [mode, u.fly17.value, u.unified22.value, u.grouped.value].join('/');
         if (key !== probeKey) gusts.reset();

@@ -1,5 +1,6 @@
 import {localWeight} from './flyby-field.js';
 import {setup23, stride23, interior23} from './near-flight.js';
+import {GRID_SUN} from './transmission.js';
 
 // Tiers follow flightBudget. Distances are slant range in km, including
 // the clear part of the ray above or below the shell.
@@ -162,7 +163,7 @@ export const march22 = `
      if(useGrid22){
        vec2 grid=(axis22*t+slope22*(referenceKm-alt))/sunSpan+columnShift;
        float extent=max(abs(grid.x),abs(grid.y));
-       float trust=(1.-smoothstep(.37,.5,extent))*smoothstep(.04,.115,solarHeight);
+       float trust=(1.-smoothstep(.37,.5,extent))*smoothstep(${GRID_SUN.gone},${GRID_SUN.full},solarHeight);
        float opening=transmissionAt(textureLod(sunColumns,.5+grid,0.),alt);
        beam*=mix(1.,.12+.88*sqrt(max(.0,opening)),trust);
      }else{
