@@ -152,7 +152,7 @@ vec3 localColor(){
  vec3 v=normalize(localEye-world);
  float dist=length(relativePosition);
  vec3 n=slope,c=paint;
- float glint=0.,shadow=1.;
+ float shadow=1.;
  #ifdef LAND
  #ifdef HORIZON
  vec2 maskUV=(tile*256.+12.)/280.;
@@ -205,23 +205,21 @@ vec3 localColor(){
  #else
  float maskSpan=2000.;
  #endif
- vec2 side=vec2(metre*1.65/maskSpan,0.);
+ vec2 side=vec2(metre*3.1/maskSpan,0.);
  float fill=.25*(texture2D(groundMask,maskUV+side).r+texture2D(groundMask,maskUV-side).r+
                  texture2D(groundMask,maskUV+side.yx).r+texture2D(groundMask,maskUV-side.yx).r);
  float into=(masks.r-.5)*metre+fill*fill*4.8;
  // Older surveys supply fractional masks instead of line widths. Use
  // the existing four bank samples as a local width estimate.
- if(fill<=.6){
+ if(fill<=.82){
    c=mix(c,sqrt(streamPaint(c*c,into)),wet);
  }else{
- float wave=sin(world.x*1.8+time*2.6+sin(world.z*1.66))*cos(world.z*2.8+time*1.35);
- vec3 wn=normalize(vec3(.09*wave,1.,.068*sin(world.x+time)));
- float f=pow(1.-clamp(dot(v,wn),0.,1.),3.);
- vec3 bed=mix(c*c,vec3(.22,.189,.11),.47);
- vec3 water=sqrt(max(vec3(.0),freshWater(bed,world.xz,into,time,dist*1.35,f,.74)));
- c=mix(c,water,wet);
- n=mix(n,wn,wet);
- glint=wet*pow(max(dot(reflect(-localSun,wn),v),0.),110.);
+ // The survey has no direction field. Keep a gentle surface motion
+ // on wide water without reconstructing a current or foam.
+ float phase=dot(world.xz,vec2(.13,.08));
+ float f=1.-clamp(dot(v,n),0.,1.);
+ vec3 water=riverPaint(c*c,into,vec2(cos(phase),sin(phase)),time,dist*1.35,f*f*f);
+ c=mix(c,sqrt(water),wet);
  }
  }
  #endif
@@ -267,7 +265,6 @@ vec3 localColor(){
  #if defined(HORIZON) && defined(LAND)
  rgb+=districtLights(world.xz,dist,localSun.y);
  #endif
- rgb+=glint*shade*warm*.82*daylight;
  #ifdef HOUSES
  if(kind==1.)rgb+=vec3(.72,.37,.11)*step(.76,noise2(floor(tile/3.)))*window*(1.-smoothstep(-.072,.075,localSun.y))*(1.-smoothstep(.48,1.16,dist));
  #endif

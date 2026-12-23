@@ -79,6 +79,13 @@ export function updateWays(pages, parent, canUpload) {
   return true;
 }
 
+// A z16 child lies entirely within one of the four uploaded z15
+// quarters. An absent quarter has zero coverage, even along its edges.
+export function residentWays(view, z, x, y) {
+  if (z === 16 && !view?.quarters?.[((x & 2) >> 1) + (y & 2)]) return null;
+  return view?.ways;
+}
+
 // Only fade a boundary while the neighbouring quarter is absent or
 // arriving. Read the actual uploaded atlas, never the download queue.
 export function stepWays(view, dt) {

@@ -22,10 +22,8 @@ ${anchorGLSL}
 uniform vec4 detailBands[3];
 uniform float detailStrength;
 // c: the photograph. n: the normal, bent by the same relief.
-vec3 groundDetail(vec3 c,vec3 rel,float metres,float share,inout vec3 n){
+vec3 groundDetail(vec3 c,vec2 p,float footprint,float metres,float share,inout vec3 n){
  if(detailStrength<=0.||metres<=0.||share<=0.)return c;
- vec2 p=1000.*vec2(dot(rel,fogAxis),dot(rel,fogSouth));
- float footprint=groundFootprint(p);
  float near=1.-smoothstep(5.,14.,footprint);
  if(near<=0.)return c;
  // Dark green is canopy, light green is grass or crops. Grey is mostly built and stays clean.

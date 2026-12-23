@@ -261,6 +261,10 @@ ${cellClip}
    c=mix(c,t.rgb,layer/max(.0001,photo+layer));
    photo+=layer;
  }
+ // One derivative calculation for image detail and network paint.
+ // Use eye-relative metres before adding the world origin for the lake.
+ vec2 groundMetres=1000.*vec2(dot(relativePosition,fogAxis),dot(relativePosition,fogSouth));
+ float pixel=groundFootprint(groundMetres);
  vec3 raw=c;
  if(photo>0.&&detailStrength>0.){
    // The photograph against a blurred copy of itself, as in InvestorsJourney: what stands out
@@ -268,16 +272,13 @@ ${cellClip}
    vec3 blurred=photoSize>0.?textureLod(ortho,insetUV(tile,photoSize),3.5).rgb*tone
      :textureLod(parentPhoto,insetUV(offsetUV.xy+tile*offsetUV.z,parentSize),3.5).rgb*parentTone;
    float standsOut=smoothstep(.012,.05,dot(raw-blurred,vec3(.27,.6,.13)));
-   c=groundDetail(c,relativePosition,photoMetres,1.-standsOut,n);
+   c=groundDetail(c,groundMetres,pixel,photoMetres,1.-standsOut,n);
  }
  c=clamp((c-vec3(.053,.065,.09))*1.19+vec3(.029,.039,.017),.037,.98);
  float ink=0.;
  if(roadUV.z>0. && d<4. && world.y>0.1){
    vec2 routeUV=roadUV.z==1.?tile:roadUV.xy+tile*roadUV.z;
-   // Keep wave fronts, road aggregate and bank grain continuous through
-   // atlas boundaries and between a parent and its higher detail meshes.
-   vec2 local=shorePoint(relativePosition);
-   float pixel=groundFootprint(local);
+   vec2 local=fogEye+groundMetres;
    float grazing=1.-clamp(-dot(relativePosition,vertical)/max(d,.0001),0.,1.);
    c=sqrt(max(vec3(0.),paintWays(c*c,local,routeUV,pixel,(1.-smoothstep(1.7,4.,d)),
                   grazing*grazing*grazing,localWet,ink)));

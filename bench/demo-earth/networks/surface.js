@@ -52,7 +52,7 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
      if(mask.b<.49){
        vec3 dirt=mix(vec3(.29,.215,.125),vec3(.245,.20,.153),smoothstep(.03,.20,mask.b));
        tint=mix(dirt,tint,smoothstep(.25,.49,mask.b));
-     }else{
+     }else if(mask.b>.75){
        float dash=smoothstep(.49,.71,mask.a)*smoothstep(.51,.81,mask.b*2.-1.);
        tint+=vec3(.23,.215,.17)*dash*(1.-smoothstep(.6,2.7,footprint));
      }
@@ -69,40 +69,22 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
      return mix(base,mix(result,streamPaint(base,-edge.y),river),fade);
    #endif
    vec2 signal=mask.ba*2.-1.;
-   // An unphased water polygon is still water. Seasonal streams retain
-   // the small non-zero amplitude encoded by the TerraSketch baker.
-   float lake=1.-smoothstep(.035,.14,length(signal));
-   #ifdef STREAMED_MARKINGS
-   // Interpolation between a still bank and a moving channel attenuates
-   // the phase. It must not turn permanent water into a dry stripe.
-   float wet=1.;
-   #else
-   float wet=max(max(lake,smoothstep(.33,.56,length(signal))),visibleNetworks.z);
-   // Historical fields provide distance to the edge, without a line width.
-   if(edge.y>=-2.5 && wet>.999)
-     return mix(base,mix(result,streamPaint(base,-edge.y),river),fade);
-   #endif
-   float fine=1.-smoothstep(.9,5.,footprint);
-   float grain=fract(52.9829*fract(dot(floor(p*2.),vec2(.06711,.00584))));
-   float gravel=grain;
-   if(fine>.001 && edge.y>-5.)gravel=mix(grain,channelNoise(p*.93),.76);
-   vec3 bed=mix(vec3(.115,.096,.073),vec3(.42,.345,.216),gravel*gravel);
-   vec3 stream=freshWater(bed,p,-edge.y,routeTime,footprint,fresnel,1.-lake);
-   if(lake<.999 && fine>.001){
-     // Phase advances along the mapped line. Wrap with whole cycles so
-     // foam moves downstream without jumping at the atan discontinuity.
-     float phase=atan(signal.y,signal.x+.00001);
-     float along=phase*3.-routeTime*.74;
-     vec2 flow=vec2(cos(along),sin(along));
-     float eddy=channelNoise(p*.21+flow*.37);
-     float chop=channelNoise(p*.68+flow*.78);
-     float crest=sin(phase*8.-routeTime*2.35+eddy*6.+chop);
-     float riffle=smoothstep(.64,1.,crest)*smoothstep(.43,.82,eddy);
-     float shallows=1.-smoothstep(1.,6.,-edge.y);
-     stream+=fine*(1.-lake)*(vec3(.19,.235,.234)*riffle*(.32+.68*shallows)
-                            +vec3(.036,.065,.057)*(chop-.5));
+   // Only unphased standing water uses the lake material. Filtered
+   // channel vectors lose strength along their banks.
+   float amplitude=dot(signal,signal);
+   vec3 water;
+   if(amplitude<.002){
+     water=freshWater(base,p,-edge.y,routeTime,footprint,fresnel,0.);
+   }else{
+     water=riverPaint(base,-edge.y,signal,routeTime,footprint,fresnel);
+     #ifndef STREAMED_MARKINGS
+     // The original TerraSketch field encodes seasonal beds with a
+     // reduced phase amplitude. Keep the existing dry-season control.
+     float wet=max(smoothstep(.33,.56,sqrt(amplitude)),visibleNetworks.z);
+     water=mix(vec3(.22,.19,.12),water,wet);
+     #endif
    }
-   result=mix(result,mix(bed,stream,wet),river);
+   result=mix(result,water,river);
  }
  return mix(base,result,fade);
 }

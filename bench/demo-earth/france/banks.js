@@ -76,7 +76,8 @@ function polygonMask(layer, n, sea, flowing) {
           b = Math.min(n, Math.ceil(xs[i + 1] - 0.5));
         if (b <= a) continue;
         wet.fill(1, j * n + a, j * n + b);
-        if (flowing && /^(Ecoulement naturel|Canal)$/i.test(p.nature))
+        if (flowing && (/^(Ecoulement naturel|Canal)$/i.test(p.nature)
+            || /^(river|stream|canal|drain|ditch)$/.test(p.class)))
           flowing.fill(1, j * n + a, j * n + b);
         filled = true;
       }

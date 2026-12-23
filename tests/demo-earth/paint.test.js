@@ -39,13 +39,13 @@ test('small streams use static paint without changing bank distances, even at a 
   }
 });
 
-test('measured wide channels retain phase, including a wide feature named stream', () => {
+test('only principal channels retain phase', () => {
   for (const osm of [true, false]) {
     const n = osm ? 512 : 256;
     const mask = rasterWays(
       osm
-        ? {waterway: row({class: 'stream', width: 8})}
-        : {troncon_hydrographique: row({...ign, classe_de_largeur: 'Entre 5 et 15 m'})},
+        ? {waterway: row({class: 'river', width: 13})}
+        : {troncon_hydrographique: row({...ign, classe_de_largeur: 'Entre 5 et 15 m', numero_d_ordre: '4', reseau_principal_coulant: true})},
       n * 3.5,
       osm,
     );
@@ -89,20 +89,76 @@ test('a stream entering a reservoir does not replace the polygon material or its
   assert.deepEqual([...mask.slice(at(128) + 2, at(128) + 4)], [128, 128]);
 });
 
-test('mapped widths choose paint up to 5 m and keep distinct markings on larger roads', () => {
+test('stream and street classes override width even on unusually wide features', () => {
   const i = 4 * (256 * 512 + 145);
   for (const width of [3.5, 5, 5.1, 13]) {
     const data = rasterWays({waterway: row({class: 'stream', width})}, 1792, true);
-    assert.equal(painted(data, i), width <= 5);
+    assert.equal(painted(data, i), true);
   }
   for (const [kind, b] of [
     ['path', 0],
     ['track', 52],
     ['residential', 128],
+    ['service', 128],
+    ['secondary', 128],
+    ['primary_link', 128],
   ]) {
-    const data = rasterWays({transportation: row({class: kind})}, 1792, true);
+    const data = rasterWays({transportation: row({class: kind, width: 12})}, 1792, true);
     assert.deepEqual([...data.slice(i + 2, i + 4)], [b, 128]);
   }
   const main = rasterWays({transportation: row({class: 'primary'})}, 1792, true);
   assert.ok(main[i + 2] > 128);
+});
+
+test('IGN order, main network and branch must agree, even over mapped channel polygons', () => {
+  const shape = {
+    length: 1,
+    feature: () => ({
+      type: 3, properties: ign, extent: 256,
+      loadGeometry: () => [[{x: 0, y: 120}, {x: 256, y: 120}, {x: 256, y: 136}, {x: 0, y: 136}]],
+    }),
+  };
+  const major = {...ign, classe_de_largeur: 'Entre 5 et 15 m', numero_d_ordre: '4',
+    reseau_principal_coulant: true, type_de_bras: 'Principal', fictif: true};
+  for (const change of [{numero_d_ordre: '3'}, {reseau_principal_coulant: false},
+    {cpx_toponyme_de_cours_d_eau: 'Ruisseau des prés'}, {cpx_toponyme_de_cours_d_eau: 'Le ru du bois'},
+    {type_de_bras: 'Secondaire'}, {nature: 'Canal'}, {classe_de_largeur: 'Entre 0 et 5 m'}]) {
+    const data = rasterWays({troncon_hydrographique: row({...major, ...change}), surface_hydrographique: shape}, 896);
+    assert.ok(painted(data, 4 * (128 * 256 + 150)));
+    assert.ok(painted(data, 4 * (122 * 256 + 150)));
+  }
+});
+
+test('only major axes get markings and only broad OSM rivers get phase', () => {
+  const k = 4 * (128 * 256 + 100);
+  for (const importance of [1, 2, 3, 4, undefined]) {
+    const data = rasterWays({troncon_de_route: row({importance, largeur_de_chaussee: 10})}, 896);
+    assert.equal(data[k + 2] > 128, importance === 1 || importance === 2);
+  }
+  for (const kind of ['motorway', 'trunk', 'primary']) {
+    const data = rasterWays({transportation: row({class: kind})}, 1792, true);
+    assert.ok(data[4 * (256 * 512 + 145) + 2] > 128);
+  }
+  for (const [kind, width] of [['stream', 20], ['river', 6], ['canal', 22]]) {
+    const data = rasterWays({waterway: row({class: kind, width})}, 1792, true);
+    assert.ok(painted(data, 4 * (256 * 512 + 145)));
+  }
+});
+
+test('OpenFreeMap channel polygons use paint, including the exterior filter texel', () => {
+  for (const kind of ['river', 'stream', 'canal', 'lake']) {
+    const water = {
+      length: 1,
+      feature: () => ({
+        type: 3, properties: {class: kind}, extent: 512,
+        loadGeometry: () => [[{x: 0, y: 120}, {x: 512, y: 120}, {x: 512, y: 136}, {x: 0, y: 136}]],
+      }),
+    };
+    const mask = rasterWays({water}, 1792, true);
+    for (const y of [119, 120, 128, 135, 136]) {
+      const k = 4 * (y * 512 + 100);
+      assert.equal(painted(mask, k), kind !== 'lake');
+      assert.equal(mask[k + 1] < 170, y >= 120 && y < 136);
+    }
+  }
 });

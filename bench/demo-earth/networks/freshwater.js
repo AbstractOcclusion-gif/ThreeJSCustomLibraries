@@ -27,6 +27,14 @@ vec3 streamPaint(vec3 ground,float depthM){
  return mix(ground,mix(vec3(.095,.145,.125),vec3(.024,.094,.092),
                         smoothstep(-.4,1.8,depthM)),.86);
 }
+// The map already contains the downstream phase. Rotate its second
+// harmonic directly, without recovering an angle or sampling noise.
+vec3 riverPaint(vec3 ground,float depthM,vec2 flow,float t,float pixel,float fresnel){
+ vec2 phase=vec2(flow.x*flow.x-flow.y*flow.y,2.*flow.x*flow.y);
+ float wave=dot(phase,vec2(cos(t*.84),sin(t*.84)));
+ float crest=smoothstep(.42,.98,wave)*(1.-smoothstep(1.,5.,pixel));
+ return streamPaint(ground,depthM)+vec3(.11,.18,.21)*(.68*fresnel+.30*crest);
+}
 vec3 roadPaint(vec3 ground,vec3 pigment,float wetness){
  return mix(ground,pigment*(1.-.24*wetness),.85);
 }

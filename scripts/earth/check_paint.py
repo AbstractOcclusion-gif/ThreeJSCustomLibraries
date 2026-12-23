@@ -19,16 +19,22 @@ const lines = (...rows) => ({
   }
 });
 const permanent = {nature:'Ecoulement naturel',persistance:'Permanent'};
+const branch = {...permanent,classe_de_largeur:'Entre 5 et 15 m',reseau_principal_coulant:true,type_de_bras:'Principal'};
+const polygon = {length:1,feature:()=>({
+  type:3,extent:256,properties:permanent,
+  loadGeometry:()=>[[{x:0,y:190},{x:256,y:190},{x:256,y:194},{x:0,y:194}]],
+})};
 const map = rasterWays({
-  troncon_de_route:lines([32,{nature:'Sentier'}],[64,{nature:'Chemin'}],[96,{largeur_de_chaussee:4}]),
-  troncon_hydrographique:lines([128,permanent],[160,{...permanent,classe_de_largeur:'Entre 5 et 15 m'}])
+  surface_hydrographique:polygon,
+  troncon_de_route:lines([32,{nature:'Sentier'}],[64,{nature:'Chemin'}],[96,{largeur_de_chaussee:10,importance:4}]),
+  troncon_hydrographique:lines([128,{...branch,numero_d_ordre:2}],[160,{...branch,numero_d_ordre:4}])
 },256*3.5);
 console.log(JSON.stringify({glsl:corridorGLSL,bytes:Buffer.from(map).toString('base64')}));
 """
 
 render = """({glsl,bytes})=>{
   const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=512;
+  canvas.width=canvas.height=1024;
   const gl=canvas.getContext('webgl2');
   const program=gl.createProgram();
   function attach(type,source){
@@ -52,7 +58,7 @@ render = """({glsl,bytes})=>{
     out vec4 colour;
     void main(){
       float ink;
-      vec2 uv=gl_FragCoord.xy/512.;
+      vec2 uv=gl_FragCoord.xy/1024.;
       vec3 rgb=paintWays(vec3(.12,.21,.08),uv*896.,uv,.5,1.,.14,0.,ink);
       colour=vec4(rgb,1.);
     }`);
@@ -68,20 +74,20 @@ render = """({glsl,bytes})=>{
     gl.uniform1f(gl.getUniformLocation(program,'routeTime'),t);
     gl.uniform3f(gl.getUniformLocation(program,'visibleNetworks'),roads,water,0);
     gl.drawArrays(gl.TRIANGLES,0,3);
-    const pixels=new Uint8Array(512*512*4);
-    gl.readPixels(0,0,512,512,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    const pixels=new Uint8Array(1024*1024*4);
+    gl.readPixels(0,0,1024,1024,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
     if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL paint test failed');
     return new Uint32Array(pixels.buffer);
   }
-  const both=draw(0,1,1),later=draw(7,1,1),roads=draw(0,1,0),water=draw(0,0,1);
-  return [32,64,96,128,160].map(y=>{
+  const both=draw(0,1,1),later=draw(2,1,1),roads=draw(0,1,0),water=draw(0,0,1);
+  return [32,64,96,128,160,192].map(y=>{
     let changed=0,road=0,river=0;
-    for(let i=512*(2*y-8);i<512*(2*y+8);i++){
+    for(let i=1024*(4*y-16);i<1024*(4*y+16);i++){
       changed+=both[i]!==later[i];
       road+=both[i]!==water[i];
       river+=both[i]!==roads[i];
     }
-    return {changed,road,river,centre:both[512*2*y+256]};
+    return {changed,road,river,centre:both[1024*4*y+512]};
   });
 }"""
 
@@ -99,5 +105,6 @@ with sync_playwright() as pw:
         assert len({r['centre'] for r in rows[:3]}) == 3
         assert all(r['river'] > 0 and not r['road'] for r in rows[3:])
         assert rows[4]['changed'] > 0
+        assert rows[5]['changed'] == 0
     finally:
         browser.close()

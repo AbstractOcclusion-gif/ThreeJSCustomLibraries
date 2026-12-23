@@ -1,6 +1,6 @@
 import {backdrop} from './backdrop.js';
 import {updateShelf} from '../coast/tile.js';
-import {updateWays, stepWays, joinWays} from './way-texture.js';
+import {updateWays, stepWays, joinWays, residentWays} from './way-texture.js';
 import {makeFrontages,rainHistory} from './finish.js';
 import * as T from 'three';
 import {direction, eastAt, northAt, RADIUS} from '../navigation.js';
@@ -440,14 +440,14 @@ export function liveView(scene, u, renderer, fallback) {
       if (!p.view?.land) continue;
       const parent = pages.get(id(p.z - 2, p.x >> 2, p.y >> 2));
       const source=p.z===16?parent:p.z===14?p:null;
-      const map=source?.view?.ways;
+      const map = (roads || rivers) ? residentWays(source?.view, p.z, p.x, p.y) : null;
       if (map) {
         p.view.uniforms.wayFade.value = source.view.wayFade;
         p.view.uniforms.wayEdges.value = source.view.wayEdges;
         p.view.uniforms.wayCorners.value = source.view.wayCorners;
       }
       p.view.uniforms.corridors.value=map??null;
-      p.view.uniforms.roadUV.value.z=map && (roads||rivers) ? (p.z === 16 ? .25 : 1) : 0;
+      p.view.uniforms.roadUV.value.z=map ? (p.z === 16 ? .25 : 1) : 0;
       const root = p.z > 12 ? pages.get(id(12, p.x >> (p.z - 12), p.y >> (p.z - 12))) : null;
       p.view.group.visible = p.z <= 12 || !!(parent?.view && root?.view);
       if (p.z === 8) {

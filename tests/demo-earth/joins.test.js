@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector4} from 'three';
-import {updateWays, stepWays, joinWays} from '../../bench/demo-earth/france/way-texture.js';
+import {updateWays, stepWays, joinWays, residentWays} from '../../bench/demo-earth/france/way-texture.js';
 import {waySize, wayBorder, wayAtlasSize} from '../../bench/demo-earth/france/ways.js';
 import {demand, id} from '../../bench/demo-earth/france/grid.js';
 import {overlayKey} from '../../bench/demo-earth/france/overlays.js';
@@ -91,4 +91,26 @@ test('The padding never shifts water contacts into the adjacent road', () => {
   const depth = x => channelDepth({point: () => [t, x / waySize, 16 / waySize]}, null, basis, 0, 0);
   assert.equal(depth(32), 4);
   assert.equal(depth(33), 0);
+});
+
+test('fine terrain only samples a resident map quarter, including deferred uploads and eviction', () => {
+  const parent = page(42, 43);
+  const pages = new Map();
+  for (let i = 0; i < 4; i++) {
+    pages.set(id(15, 84 + (i & 1), 86 + (i >> 1)), pattern(waySize / 2, i));
+    assert.equal(updateWays(pages, parent, false), false);
+    const check = (count) => {
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+        const quarter = Math.floor(y / 2) * 2 + Math.floor(x / 2);
+        assert.equal(!!residentWays(parent.view, 16, 168 + x, 172 + y), quarter < count);
+      }
+    };
+    check(i);
+    assert.ok(updateWays(pages, parent, true));
+    assert.equal(residentWays(parent.view, 14, 42, 43), parent.view.ways);
+    check(i + 1);
+  }
+  pages.clear();
+  updateWays(pages, parent, false);
+  assert.equal(residentWays(parent.view, 16, 168, 172), null);
 });

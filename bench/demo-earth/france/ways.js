@@ -1,8 +1,8 @@
+import {principalRiver, mainRoad} from '../networks/hierarchy.js';
 import {waterPolygons} from './banks.js';
 // North-first. Use the same signed distances in metres and downstream
 // phase as scripts/earth/bake-fields.mjs. Never rasterise in the frame loop.
 const extent = 512;
-const PAINT_WIDTH_M = 5, MARKED_WIDTH_M = 6.2;
 export const waySize = extent;
 // Four texels align the last sampled mip (LOD 2) with the adjacent atlas.
 export const wayBorder = 4;
@@ -56,19 +56,31 @@ function width(p, osm, river, trail) {
   if (trail) return clamp(Number(p.largeur_de_chaussee) || (trail === TRACK ? 3.5 : 2), 1, 6);
   return clamp(Number(p.largeur_de_chaussee) || (Number(p.importance) <= 3 ? 7 : 4), 3, 14);
 }
+// Extend the static tag to the dry texel across a bank. Linear filtering
+// against neutral lake bytes would otherwise invent a moving phase.
+// This runs after checking centre-line hints, and never grows the wet mask.
+function channelBank(flowing, i, n) {
+  const x = i % n;
+  for (let j = i - n; j <= i + n; j += n) {
+    if (flowing[j] || (x && flowing[j - 1]) || (x < n - 1 && flowing[j + 1])) return true;
+  }
+  return false;
+}
+
 export function rasterWays(layers, span, osm = false) {
   const n = osm ? extent : extent / 2,
     step = span / n;
   // IGN carries the current through wide river polygons on schematic
   // centre lines. These are direction hints, never evidence of new water.
-  const flowing = !osm && layers.surface_hydrographique ? new Uint8Array(n * n) : null;
-  const banks = waterPolygons(osm ? layers.water : layers.surface_hydrographique, n, step, flowing);
+  const surfaces = osm ? layers.water : layers.surface_hydrographique;
+  const flowing = surfaces ? new Uint8Array(n * n) : null;
+  const banks = waterPolygons(surfaces, n, step, flowing);
   let hints;
   let data,
     budget = 400000,
     segments = 0,
     painted = false;
-  function segment(a, b, scale, half, channel, run, hint, trail) {
+  function segment(a, b, scale, half, channel, run, hint, trail, detail) {
     const x0 = a.x * scale,
       y0 = a.y * scale,
       dx = (b.x - a.x) * scale,
@@ -116,14 +128,14 @@ export function rasterWays(layers, span, osm = false) {
             data[k + 2] = trail === FOOT ? 0 : trail === TRACK ? 52 : 128;
             data[k + 3] = 128;
           }
-          if (!channel && !trail && half * 2 >= MARKED_WIDTH_M && d < 0) {
+          if (!channel && detail && d < 0) {
             // Reserve BA on the road interior for centre dashes. A water
             // channel drawn later owns the phase at any crossing.
             const along = run + t * len * step;
             data[k + 2] = 128 + Math.round(127 * clamp(1 - (d + half) / (step * 0.84), 0, 1));
             data[k + 3] = Math.round(127 + 126 * Math.cos((along * Math.PI) / 6));
           }
-          if (channel && !hint && half * 2 <= PAINT_WIDTH_M) {
+          if (channel && !detail) {
             // Reserve BA = 0,0 for static lines, including their filter halo.
             // A real phase centred on (128,128) has B+A >= 77. Still water
             // stays at (128,128). R and G keep their original contact distances.
@@ -166,6 +178,7 @@ export function rasterWays(layers, span, osm = false) {
       }
       const w = width(p, osm, channel, trail);
       if (!w) continue;
+      const detail = channel ? principalRiver(p, osm, w) : !trail && mainRoad(p, osm, w);
       // Preserve coverage between texel centres on the 3–5 m streamed grid.
       // This is paint only. Elevation and collision stay on the original DEM.
       const minimum = trail === TRACK ? 1.34 : trail === FOOT ? 1.1 : 1.2;
@@ -174,7 +187,7 @@ export function rasterWays(layers, span, osm = false) {
         if (channel && p.sens_de_l_ecoulement === 'Sens inverse') path.reverse();
         let run = 0;
         for (let j = 1; j < path.length && budget > 0 && segments++ < limit; j++)
-          run += segment(path[j - 1], path[j], n / f.extent, stroke / 2, channel, run, hint, trail);
+          run += segment(path[j - 1], path[j], n / f.extent, stroke / 2, channel, run, hint, trail, detail);
       }
     }
   }
@@ -192,7 +205,11 @@ export function rasterWays(layers, span, osm = false) {
       data[k + 1] = Math.min(data[k + 1], clamp(Math.round(17 * (10 - metres)), 0, 255));
       // A narrow feeder must not turn a reservoir into a painted stripe.
       const paint = data[k + 2] === 0 && data[k + 3] === 0;
-      if (!channel || (paint && metres > 0)) data[k + 2] = data[k + 3] = 128;
+      if (!channel || (paint && metres > 0)) {
+        // A channel polygon supplies banks, never proof of a major river.
+        const stillPaint = metres > 0 ? flowing[i] : paint || channelBank(flowing, i, n);
+        data[k + 2] = data[k + 3] = stillPaint ? 0 : 128;
+      }
     }
   }
   return painted || banks ? data : null;
