@@ -1,6 +1,6 @@
 # Moon M01 · first study build
 
-Page: `bench/demo-moon/`. Tablet file: `node scripts/build-moon.mjs` → `dist/Moon-M01.html` (31.8 MB, offline). Tests: `node --test tests/demo-moon/*.test.js`.
+Page: `bench/demo-moon/`. Tablet file: `node scripts/build-moon.mjs` → `dist/Moon-M04.html` (34.1 MB, offline). Tests: `node --test tests/demo-moon/*.test.js`.
 
 Scope chosen by Bert: about 500 m of real relief over the whole Moon is fine detail enough. Experiments A, B and C are done, D is done for mountains, E as shading only.
 
@@ -58,8 +58,8 @@ The relief is unchanged. All of this comes from existing tools:
 - **Ground:** `gravelly_sand` and `rocky_terrain_02` from `assets/terrain`, repeated at 3, 13, 26 and 212 m. Invented detail: `Real data only` removes it. Each repeat fades out before it shows as a pattern.
 - **Reflections:** `reflection-probe.js` takes the real ground and sky around the UFO, at most every 2.5 seconds. The soft light in that picture is invented, because a black sky leaves metal black.
 - **Lamps:** a beam and two headlights in the library's light rig. The ground shader, the hull, the whale and the lit dust (`volumetric.js`) read the same rig. The lit dust is left out on the four lower quality steps.
-- **Shadows:** filled with far more light than the Moon has, so that they can be read. `Light in shadows` changes it.
-- **Earth and Sun:** true directions, 2.6 times true size as stand-ins. The switch in Options brings back the true size.
+- **Shadows:** see M04 below. `Light in shadows` scales the fill and the returned light.
+- **Earth and Sun:** true directions, 2.6 times true size as stand-ins in Readable. The switch in Options, or Real, brings back the true size.
 
 ## Tile borders
 
@@ -78,6 +78,39 @@ Low hover over Tycho, 520,000 pixels, lowest quality step, software renderer: 45
 - Order: UFO, near ground, far ground, sky, dust. Hidden ground is no longer shaded. Shadow map and reflections are drawn before the picture.
 - Invented ground: noise from a texture, two octaves less.
 - Reflections: 64 pixels, every 2.5 seconds at most.
+
+## M04 · light, steps A to C
+
+Build: `node scripts/build-moon.mjs` → `dist/Moon-M04.html` (34.1 MB). Steps D to H are not done yet.
+
+All light is on one scale in `light.js`: sunlight on level ground with the sun overhead is 1. `Light → Readable / Real` switches between two sets of named values; the code is the same.
+
+| Light | Real | Readable | Source |
+|---|---|---|---|
+| Sun on level ground, overhead | 1 | 1 | Definition |
+| Earth, full, overhead | 0.000055 | × 160 | Glenar et al. 2019, Icarus 321: 0.15 W/m², half of it visible, against 1361 W/m² |
+| Earth by phase | matt ball, 1/π at half Earth | same | Lambert phase law. Earth's distance is not applied (± 12%) |
+| Light returned by the ground | soil colour × what the place sees of sunlit ground, typically 0.001 to 0.01 | × 4 | Traced per tile, see below |
+| Fill in shadows | 0 | 0.2 from the side of the sun | Invented, Readable only |
+| Brightest stars | 0.00042 | same, and they gain on the ground as the eye opens | Set by hand, see below |
+| Milky Way | 7% of the stars | same | Lifted: its true value is near 0.00000001 |
+| Soft light in the craft's reflections | 0 | 0.5 | Invented, Readable only |
+| UFO lamps | set for the picture | same | Not on the scale yet |
+| Zodiacal light | not drawn yet | | Step F. About 0.00000004 at 30° from the sun, derived from 2.4e-5 W m⁻² sr⁻¹ µm⁻¹ at 550 nm (review arXiv:2005.07480) |
+
+**The eye** (`eye.js`). One pixel holds the brightness of the ground in the picture, the middle counting most. It is read back with the library's `RowReadback` (pixel buffers and fences, two or three frames late, never waiting). Sky is not counted, so neither the sun's disc nor Earth closes the eye; lamps are capped. It closes in 0.5 s and opens in 5 s, by 80% of what full adaptation would need, between 0.4 and 60 times daylight exposure (Readable) or 6000 times (Real). Above 200 km the lit disc keeps it closed, so a crescent does not burn out. A tablet that cannot draw into a float pixel keeps the old estimate from the height of the sun.
+
+**Stars.** The library's `stars.png` holds 8,978 stars, about what a naked eye sees, and `galaxy.png`. Both are drawn, not measured: no real constellation is in them. They turn with the Moon's IAU axes and do not twinkle. They are on the light scale, so nothing switches them: beside sunlit ground the film curve shows them black, and they appear once the eye has opened about six times. Their brightness is set by hand; a magnitude 1 star spread over one pixel would be near 0.00002. In Readable they gain on the ground by the square of the eye's opening, which is invented. Below about 3 pixels per star-map texel the library draws them filtered, so on the lowest quality steps some are short dashes.
+
+**Light returned by the ground** (`bounce` in `relief-math.js`). For 33 × 33 places per tile and 8 headings, the worker walks out to 120 km. Ground that rises above what lies before it is seen from the place; its slope and a short ray towards the sun say how brightly it is lit. Stored: what a level patch receives, and a vector for what a patch gains by leaning. Traced with the shadows, only when the sun moves. 0.65 MB for 150 tiles. It adds about a quarter to the worker's time per tile (Node: 142 ms beside 619 ms for the shadows). Same scan as `src/core/sky-visibility.js`, which cannot be used as is: it returns one number, and each heading has to be weighted by its sunlight.
+
+Reuse: `RowReadback` and the star points of `src/core/sky.js` as is (the star code is now also exported on its own as `STAR_POINTS_GLSL`; `SKY_GLSL` is unchanged, checked character by character). `src/lighting/probes.js` not used: a flat grid round one point.
+
+Measured: 18 tests pass. New ones: earthlight against the published value and zero on the far side; limits of the eye; stars hidden in sunlight; the bounce map identical on tile borders and cube faces; a crater wall receives more than four times the average.
+
+Seen in a software renderer only, 800 × 500: Tycho, Taurus-Littrow, Shackleton, night under a full Earth, far side at night, whole Moon (unchanged), low hover by day and by night. Low hover over Tycho, 520,000 pixels: 228 ms against 254 ms for 86b3a50 on the lowest quality step, 517 against 543 on the richest. Only the ratio means anything, and it says no extra cost.
+
+Guesses: the star brightness, the Milky Way, the Readable lifts, and every tablet frame rate. Not checked: a tablet without float pixels, a lost context, the picture against an Apollo photograph. `Relief tile cannot be decoded` appeared once while a test hopped across the Moon fifteen times in a row, and not again.
 
 ## Rejected
 

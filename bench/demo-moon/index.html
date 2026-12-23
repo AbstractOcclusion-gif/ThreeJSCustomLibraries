@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<link rel="icon" href="data:,"><title>Moon · M01</title>
+<link rel="icon" href="data:,"><title>Moon · M04</title>
 </head><body>
 <header>
   <div class="brand"><b>MOON</b><small id="stats">Loading</small></div>
@@ -27,6 +27,8 @@
     <button data-date="2020-07-05T04:44Z">Full Moon</button><button data-date="1972-12-11T19:55Z">Apollo 17</button>
   </div>
   <label>Morning light when I arrive<input id="arrive" type="checkbox" checked></label>
+  <label>Light<select id="lightMode"></select></label>
+  <p>Readable lifts shadows and the night so that you can play in them. Real keeps the true amounts: shadows and night show only as the eye opens, or under the UFO's lamps.</p>
   <label class="wide">Exposure<input id="exposure" type="range" min="0.3" max="3" step="0.05" value="1"></label>
   <label class="wide">Light in shadows<input id="shadowLight" type="range" min="0" max="3" step="0.05" value="1"></label>
 </aside>
@@ -38,7 +40,8 @@
   <label>Surface model<select id="model"></select></label>
   <label>Mountain shadows<input id="shadows" type="checkbox" checked></label>
   <label>Colour map<input id="colour" type="checkbox" checked></label>
-  <label>Earthshine, brightened<input id="earthshine" type="checkbox" checked></label>
+  <label>Earthshine<input id="earthshine" type="checkbox" checked></label>
+  <label>Stars and Milky Way, invented pattern<input id="stars" type="checkbox" checked></label>
   <label>Detail levels<input id="levels" type="checkbox"></label>
   <label>30 FPS cap<input id="cap" type="checkbox" checked></label>
   <button id="test">Speed test · 40 s</button>

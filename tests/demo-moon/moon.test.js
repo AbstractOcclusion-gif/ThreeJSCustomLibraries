@@ -8,9 +8,10 @@ import {cube} from '../../bench/demo-earth/terrain/projection.js';
 import {direction, latLon, litFraction, MOON, moonSky, PLACES, sunHeight, whenSunAt} from '../../bench/demo-moon/body.js';
 import {createFlight, LOWEST} from '../../bench/demo-moon/flight.js';
 import {createFades} from '../../bench/demo-moon/fades.js';
-import {around, createJoin} from '../../bench/demo-moon/joins.js';
+import {around, createJoin, groundReader} from '../../bench/demo-moon/joins.js';
+import {DAYLIGHT, EARTHLIGHT, earthOnGround, FAINTEST, MODES, SOIL, starBrightness, wantedExposure} from '../../bench/demo-moon/light.js';
 import {relative} from '../../bench/demo-moon/reflectance.js';
-import {BORDER, decodeGroup, N, SIZE, slopes} from '../../bench/demo-moon/relief-math.js';
+import {BORDER, bounce, BOUNCE, decodeGroup, N, SIZE, slopes} from '../../bench/demo-moon/relief-math.js';
 import {AXES, CELLS, keyOf, LAST_LEVEL, locate, MAX_DRAWN, MORPH, onFace, selector} from '../../bench/demo-moon/tiles.js';
 
 const PACK = 'bench/demo-moon/maps/moon.moonpack';
@@ -336,4 +337,103 @@ test('the whale drops slowly, settles limp on a slope, holds together and slides
   run(5, {position: {x: from.x - 5, y: from.y + 9, z: from.z}, velocity: {x: 0, y: 0, z: 0}, power: 0.8});
   const slid = whale.parts.waist.position.x - from.x;
   assert.ok(slid > 1, `slid only ${slid.toFixed(2)} m`);
+});
+
+test('earthlight is the published amount at full Earth, follows its phase and never reaches the far side', () => {
+  // Glenar et al. 2019: 0.15 W/m² at full Earth, about half of it reflected sunlight, against 1361 W/m² from the sun.
+  const published = 0.075 / 1361,
+    full = moonSky(Date.UTC(2020, 5, 21, 6, 41)), // new Moon: Earth is full
+    half = moonSky(Date.UTC(2020, 5, 28, 8, 16)),
+    dark = moonSky(Date.UTC(2020, 6, 5, 4, 44)); // full Moon: Earth is new
+  const under = earthOnGround(full, full.earth) * MODES.Real.earth;
+  assert.ok(under > published / 2 && under < published * 2, `full Earth gives ${under}`);
+  assert.equal(EARTHLIGHT, published);
+  near(earthOnGround(half, half.earth) / under, 1 / Math.PI, 0.03, 'half Earth');
+  assert.ok(earthOnGround(dark, dark.earth) < under / 500, 'new Earth');
+  for (const [lat, lon] of [[0, 180], [40, 120], [-60, -150], [0, 100]]) assert.equal(earthOnGround(full, direction(lat, lon)), 0, `far side at ${lat}, ${lon}`);
+  assert.ok(MODES.Readable.earth > 1, 'the readable mode lifts it');
+});
+
+test('the eye opens for the dark and closes for the light within its limits, and sunlight hides the stars', () => {
+  for (const [name, mode] of Object.entries(MODES)) {
+    near(wantedExposure(SOIL, mode.eye), DAYLIGHT, 1e-9, name + ' in sunlight');
+    assert.ok(wantedExposure(SOIL / 100, mode.eye) > 5 * DAYLIGHT, name + ' opens in a shadow');
+    near(wantedExposure(1e-12, mode.eye), DAYLIGHT * mode.eye.most, 1e-6, name + ' night stays night');
+    near(wantedExposure(1e3, mode.eye), DAYLIGHT * mode.eye.least, 1e-9, name + ' closes no further');
+    // Not fully: ground a hundred times darker still comes out darker.
+    assert.ok((wantedExposure(SOIL / 100, mode.eye) * SOIL) / 100 < DAYLIGHT * SOIL, name);
+    assert.ok(starBrightness(mode, DAYLIGHT) < FAINTEST, name + ': stars beside sunlit ground');
+    assert.ok(starBrightness(mode, wantedExposure(EARTHLIGHT * mode.earth * SOIL, mode.eye)) > 100 * FAINTEST, name + ': stars over earthlit ground');
+  }
+});
+
+test('light returned by the ground is the same on both sides of tile borders and cube faces', {skip: !pack}, () => {
+  const get = (key) => tile(...key.split('_').map(Number)),
+    join = createJoin(get),
+    side = BOUNCE.side,
+    every = N / (side - 1);
+  // A sun 15 degrees above the horizon of the tile, so that walls throw light into shadows.
+  const lowSun = (f, z, x, y) => {
+    const up = cube(new Vector3(), f, (2 * x + 1) / 2 ** z - 1, (2 * y + 1) / 2 ** z - 1).normalize(),
+      east = new Vector3(0, 0, 1).cross(up).normalize();
+    return up.multiplyScalar(Math.sin(0.26)).addScaledVector(east, Math.cos(0.26));
+  };
+  const map = (sun, f, z, x, y) => bounce(groundReader(get, join, z, MOON.radius, MOON.lowest), join.tile(f, z, x, y), f, z, x, y, sun, MOON.radius, cube, MOON.highest);
+  const texel = (m, i, j) => [...m.subarray(4 * (j * side + i), 4 * (j * side + i) + 4)];
+  let light = 0;
+  for (const [a, b] of [[[0, 4, 7, 8], [0, 4, 8, 8]], [[0, 5, 15, 17], [0, 5, 16, 17]]]) {
+    const sun = lowSun(...a),
+      p = map(sun, ...a),
+      q = map(sun, ...b);
+    for (let j = 0; j < side; j++) {
+      assert.deepEqual(texel(p, side - 1, j), texel(q, 0, j), `${a} and ${b}, sample ${j}`);
+      light += texel(p, side - 1, j)[3];
+    }
+  }
+  for (const [f, z, x, y] of [[0, 3, 7, 3], [4, 3, 2, 7], [5, 3, 0, 0]]) {
+    const sun = lowSun(f, z, x, y),
+      own = map(sun, f, z, x, y),
+      n = 2 ** z,
+      uv = [0, 0],
+      p = new Vector3();
+    let seen = 0;
+    for (const other of around(f, z, x, y).filter((o) => o[0] !== f)) {
+      const theirs = map(sun, ...other);
+      for (let k = 0; k < side; k++)
+        for (const [i, j] of [[0, k], [side - 1, k], [k, 0], [k, side - 1]]) {
+          cube(p, f, (2 * (x + (i * every) / N)) / n - 1, (2 * (y + (j * every) / N)) / n - 1);
+          if (!onFace(other[0], p, uv)) continue;
+          const s = ((((uv[0] + 1) / 2) * n - other[2]) * N) / every,
+            t = ((((uv[1] + 1) / 2) * n - other[3]) * N) / every,
+            inside = (c) => c > -1e-6 && c < side - 1 + 1e-6;
+          if (!inside(s) || !inside(t)) continue;
+          assert.deepEqual(texel(own, i, j), texel(theirs, Math.round(s), Math.round(t)), `face ${f} to ${other}`);
+          light += texel(own, i, j)[3];
+          seen++;
+        }
+    }
+    assert.ok(seen > side, 'no shared edge found');
+  }
+  assert.ok(light > 0, 'no light on any edge, so the test proves nothing');
+});
+
+test('a shadowed crater wall that faces a sunlit wall receives more light than the middle of a wide shadow', {skip: !pack}, () => {
+  // Tycho with the sun 14 degrees up, as in the picture check.
+  const get = (key) => tile(...key.split('_').map(Number)),
+    join = createJoin(get),
+    centre = direction(-43.3, -11.4),
+    sun = moonSky(whenSunAt(centre, 14, true, Date.UTC(2020, 5, 21))).sun,
+    [f, u, v] = locate(centre),
+    z = 5,
+    at = [f, z, Math.floor(((u + 1) / 2) * 2 ** z), Math.floor(((v + 1) / 2) * 2 ** z)];
+  const map = bounce(groundReader(get, join, z, MOON.radius, MOON.lowest), join.tile(...at), ...at, sun, MOON.radius, cube, MOON.highest);
+  let most = 0,
+    total = 0;
+  for (let i = 3; i < map.length; i += 4) {
+    most = Math.max(most, (map[i] / 255) ** 2);
+    total += (map[i] / 255) ** 2;
+  }
+  const mean = total / BOUNCE.side ** 2;
+  assert.ok(most > 0.01 && most < 0.2, `the brightest place receives ${most} of sunlight on white ground`);
+  assert.ok(most > 4 * mean, `walls ${most} against ${mean} on average`);
 });

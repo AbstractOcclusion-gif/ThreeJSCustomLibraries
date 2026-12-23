@@ -199,10 +199,10 @@ export async function createUfo(renderer, flight, relief, rig) {
     surround(texture) {
       light.surround(texture, frame.makeBasis(base.east, base.up, back.copy(base.north).negate()));
     },
-    // level: exposure of the ground, so that both are lit by one sun.
+    // level: exposure of the ground, so that both are lit by one sun. ambient: light without the sun, as a share of sunlight.
     // Everything that draws into other buffers comes before the picture: a tablet pays for each switch.
-    prepare(level, aspect, frameView, air) {
-      light.update({direction: localSun, lit, level, floor: lastGround - base.km * 1000, height, dust: dust.power, thrust: sim.rpm, attitude: sim.q});
+    prepare(level, aspect, frameView, air, ambient) {
+      light.update({direction: localSun, lit, level, ambient, floor: lastGround - base.km * 1000, height, dust: dust.power, thrust: sim.rpm, attitude: sim.q});
       camera.fov = (Math.atan(frameView.half) * 360) / Math.PI;
       camera.aspect = aspect;
       camera.near = 1;

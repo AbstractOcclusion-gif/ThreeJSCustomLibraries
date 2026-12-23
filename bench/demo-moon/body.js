@@ -46,7 +46,8 @@ export function moonSky(ms) {
   const earth = fixed(centre.moon).negate();
   // Earth's own axes, so the right continents face the Moon.
   const earthAxes = ['x', 'y', 'z'].map((k) => fixed(new Vector3(+(k === 'x'), +(k === 'y'), +(k === 'z'))));
-  return {sun: fixed(centre.sun).normalize(), earth: earth.normalize(), distance, earthAxes};
+  // axes: the Moon's own axes among the stars, which turns the star map as the Moon turns.
+  return {sun: fixed(centre.sun).normalize(), earth: earth.normalize(), distance, earthAxes, axes};
 }
 // Part of the disc that is lit, seen from Earth.
 export const litFraction = ({sun, earth}) => (1 + sun.dot(earth)) / 2;

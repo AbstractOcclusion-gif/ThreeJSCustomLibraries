@@ -15,6 +15,31 @@ import * as THREE from 'three';
 import {CLEAR_NOON_SUN} from './lighting.js';
 
 const HDR_MAX_RADIANCE = 24.0; // clamps HDR fireflies in reflections (both pages)
+// The star points and the seam-free equirect lookup on their own, for a host that draws its own sky.
+// The host declares `uniform sampler2D tStars`. SKY_GLSL below contains the same text.
+export const STAR_POINTS_GLSL = /* glsl */ `// equirect lookup with seam-free gradients (atan wraps at +-pi and would pick the smallest mip on a 1-px line)
+vec3 equirectSample(sampler2D map, vec2 uv){ vec2 dx = dFdx(uv), dy = dFdy(uv); dx.x -= floor(dx.x + 0.5); dy.x -= floor(dy.x + 0.5); return textureGrad(map, uv, dx, dy).rgb; }
+// stars: the map holds one bright texel per star (about 5 screen pixels per texel at 60 deg fov). Bilinear magnification turns each
+// into a blurry square that saturates when brightened, so every texel is drawn as a round point of fixed on-screen size centred on
+// that texel. Once texels shrink below ~2 px (narrow view, rippled reflections) the filtered map is used.
+const float STAR_SIGMA_PX = 0.7;               // point radius (Gaussian sigma) in screen pixels
+const float STAR_PEAK = 1.6;                   // max core radiance: brighter stars grow a little instead of saturating into blocks
+const float STAR_GROWTH = 0.22;                // sigma growth per doubling of brightness above STAR_PEAK
+const vec2  STAR_FILTER_TEXEL_PX = vec2(1.5, 3.0);   // texel size in px: filtered below .x, points above .y
+vec3 starPoints(vec2 uv, float intensity){
+  vec2 size = vec2(textureSize(tStars, 0)); vec2 dx = dFdx(uv), dy = dFdy(uv); dx.x -= floor(dx.x + 0.5); dy.x -= floor(dy.x + 0.5);
+  mat2 texelsPerPixel = mat2(dx * size, dy * size); float det = abs(determinant(texelsPerPixel)), texelPx = inversesqrt(max(det, 1e-8));
+  vec3 filtered = textureGrad(tStars, uv, dx, dy).rgb * intensity;
+#ifdef SKY_STARS_FILTERED
+  return filtered * uStarReflection;   // water reflections (own brightness multiplier): wave-normal derivatives are no screen footprint, points would sparkle or NaN
+#endif
+  if (texelPx < STAR_FILTER_TEXEL_PX.x || det < 1e-6) return filtered;   // degenerate footprint (parallel derivatives) has no inverse: keep the filtered map
+  vec2 texel = uv * size, cell = floor(texel), offsetPx = inverse(texelsPerPixel) * (texel - cell - 0.5);   // pixel offset from the star (texel) centre
+  vec3 radiance = texelFetch(tStars, ivec2(mod(cell, size)), 0).rgb * intensity; float peak = max(max(radiance.r, radiance.g), radiance.b);
+  float sigma = STAR_SIGMA_PX * (1.0 + STAR_GROWTH * log2(max(peak / STAR_PEAK, 1.0)));
+  vec3 star = radiance * (min(peak, STAR_PEAK) / max(peak, 1e-5)) * exp(-dot(offsetPx, offsetPx) / (2.0 * sigma * sigma));
+  return mix(filtered, star, smoothstep(STAR_FILTER_TEXEL_PX.x, STAR_FILTER_TEXEL_PX.y, texelPx)); }
+`;
 export const SKY_GLSL = /* glsl */ `
 #ifndef SKY_HOST_UNIFORMS
 uniform vec3 uSunCol, uAmb; uniform int uSky;
@@ -53,29 +78,7 @@ vec3 sunDisc(vec3 d){
   return uSunCol * (radiance * disc * limb * smoothstep(-0.01, 0.0, d.y) * uDaylight); }
 #ifdef SKY_CELESTIAL
 uniform sampler2D tMoon, tStars, tGalaxy;
-// equirect lookup with seam-free gradients (atan wraps at +-pi and would pick the smallest mip on a 1-px line)
-vec3 equirectSample(sampler2D map, vec2 uv){ vec2 dx = dFdx(uv), dy = dFdy(uv); dx.x -= floor(dx.x + 0.5); dy.x -= floor(dy.x + 0.5); return textureGrad(map, uv, dx, dy).rgb; }
-// stars: the map holds one bright texel per star (about 5 screen pixels per texel at 60 deg fov). Bilinear magnification turns each
-// into a blurry square that saturates when brightened, so every texel is drawn as a round point of fixed on-screen size centred on
-// that texel. Once texels shrink below ~2 px (narrow view, rippled reflections) the filtered map is used.
-const float STAR_SIGMA_PX = 0.7;               // point radius (Gaussian sigma) in screen pixels
-const float STAR_PEAK = 1.6;                   // max core radiance: brighter stars grow a little instead of saturating into blocks
-const float STAR_GROWTH = 0.22;                // sigma growth per doubling of brightness above STAR_PEAK
-const vec2  STAR_FILTER_TEXEL_PX = vec2(1.5, 3.0);   // texel size in px: filtered below .x, points above .y
-vec3 starPoints(vec2 uv, float intensity){
-  vec2 size = vec2(textureSize(tStars, 0)); vec2 dx = dFdx(uv), dy = dFdy(uv); dx.x -= floor(dx.x + 0.5); dy.x -= floor(dy.x + 0.5);
-  mat2 texelsPerPixel = mat2(dx * size, dy * size); float det = abs(determinant(texelsPerPixel)), texelPx = inversesqrt(max(det, 1e-8));
-  vec3 filtered = textureGrad(tStars, uv, dx, dy).rgb * intensity;
-#ifdef SKY_STARS_FILTERED
-  return filtered * uStarReflection;   // water reflections (own brightness multiplier): wave-normal derivatives are no screen footprint, points would sparkle or NaN
-#endif
-  if (texelPx < STAR_FILTER_TEXEL_PX.x || det < 1e-6) return filtered;   // degenerate footprint (parallel derivatives) has no inverse: keep the filtered map
-  vec2 texel = uv * size, cell = floor(texel), offsetPx = inverse(texelsPerPixel) * (texel - cell - 0.5);   // pixel offset from the star (texel) centre
-  vec3 radiance = texelFetch(tStars, ivec2(mod(cell, size)), 0).rgb * intensity; float peak = max(max(radiance.r, radiance.g), radiance.b);
-  float sigma = STAR_SIGMA_PX * (1.0 + STAR_GROWTH * log2(max(peak / STAR_PEAK, 1.0)));
-  vec3 star = radiance * (min(peak, STAR_PEAK) / max(peak, 1e-5)) * exp(-dot(offsetPx, offsetPx) / (2.0 * sigma * sigma));
-  return mix(filtered, star, smoothstep(STAR_FILTER_TEXEL_PX.x, STAR_FILTER_TEXEL_PX.y, texelPx)); }
-#endif
+${STAR_POINTS_GLSL}#endif
 vec3 celestialNight(vec3 d){
   vec3 night = vec3(0.0);
 #ifdef SKY_CELESTIAL

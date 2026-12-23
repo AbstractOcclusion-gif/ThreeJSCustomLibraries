@@ -1,9 +1,10 @@
 import {BufferAttribute, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, LessDepth, Matrix3, Mesh, ShaderMaterial, Vector3, Vector4} from 'three';
 import {AXES, CELLS, DATA_LEVEL, MAX_DRAWN, MORPH} from './tiles.js';
-import {HORIZON, N, SHADE} from './relief-math.js';
+import {BOUNCE, HORIZON, N, SHADE} from './relief-math.js';
 import {MOON} from './body.js';
 import {cratersGLSL, createNoiseSlope} from './craters.js';
 import {reflectanceGLSL} from './reflectance.js';
+import {FILL} from './light.js';
 
 const SKIRT = 0.012; // depth of the hidden border as a share of the tile's width
 export const ALBEDO_FACE = 2048,
@@ -98,7 +99,7 @@ void main(){
 const fragmentShader = (lampsGLSL) => `
 precision highp sampler2DArray;
 precision highp samplerCube;
-uniform sampler2DArray slopeMap,horizonMap;
+uniform sampler2DArray slopeMap,horizonMap,bounceMap;
 uniform samplerCube albedoMap,tintMap;
 uniform sampler2D soilMap,rubbleMap;
 uniform vec3 axisU[6],axisV[6],sun,earth;
@@ -108,7 +109,7 @@ uniform vec3 craft;
 uniform vec4 blobs[8];
 uniform float blobsOn;
 uniform mat3 craftFrame;
-uniform float shadowLight;
+uniform float shadowLight,bounceLight;
 uniform float craftSize;
 uniform bool colourOn,shadowsOn,inventedOn,levelsOn;
 in vec3 ground,normalUp;
@@ -133,6 +134,7 @@ vec3 groundAt(sampler2D map,vec2 at,vec2 dx,vec2 dy,float repeats){
 }
 vec2 slopeAt(vec3 at){return texture(slopeMap,vec3((at.xy*${N}.+.5)/${N + 1}.,at.z)).rg;}
 float horizonAt(vec3 at){return texture(horizonMap,vec3((at.xy*${SHADE - 1}.+.5)/${SHADE}.,at.z)).r;}
+vec4 bounceAt(vec3 at){return texture(bounceMap,vec3((at.xy*${BOUNCE.side - 1}.+.5)/${BOUNCE.side}.,at.z));}
 const float FACE_EDGE=.0002; // of half a face: 350 m
 const float SHADE_LEFT=.12; // light left in the shadow of the craft or the whale
 void main(){
@@ -145,9 +147,11 @@ void main(){
   vec3 along=normalize(stepU),across=cross(up,along);
   vec2 slope=slopeAt(ownUV);
   float edge=horizonAt(ownUV);
+  vec4 around=bounceAt(ownUV);
   if(blend<1.&&ownUV!=parentUV){
     slope=mix(slopeAt(parentUV),slope,blend);
     edge=mix(horizonAt(parentUV),edge,blend);
+    around=mix(bounceAt(parentUV),around,blend);
   }
   float far=length(ground);
   vec3 view=-ground/far;
@@ -184,12 +188,16 @@ void main(){
   vec3 albedo=clamp(grain,.55,1.6)*(colourOn?stored*stored*.36*textureLod(tintMap,up,level-${Math.log2(ALBEDO_FACE / TINT_FACE)}.).rgb*2.:vec3(.12));
   float seen=max(dot(n,view),.02);
   float lit=reflectance(model,light,seen,phase);
-  // No air. Shadows only receive light from nearby sunlit ground, and Earth's glow on the near side.
-  // Brightened, so that they can be read. It comes from the slopes that face the sun, which keeps the relief visible.
+  // No air. Shadows only receive the light that sunlit ground around them sends back, and Earth's glow on the near side.
+  // The map holds what a level patch receives and what a patch gains by leaning towards the lit ground (relief-math.js).
+  // That light has already been reflected once, so it carries the colour of the soil.
+  vec3 lean=(around.rgb*255.-${BOUNCE.none}.)/${BOUNCE.none - 1}.;
+  float returned=max(0.,around.a*around.a*dot(n,up)+dot(lean*abs(lean),n));
+  // Invented, for the readable mode only: a fill from the slopes that face the sun, which keeps the relief visible.
   vec3 facing=normalize(up*.8-(sun-up*dot(sun,up)));
-  float bounce=shadowLight*max(.15,smoothstep(-.1,.12,sin(height)))*(.45+.55*max(0.,dot(n,facing)));
+  float fill=shadowLight*max(${FILL.night},smoothstep(${FILL.from},${FILL.to},sin(height)))*(.45+.55*max(0.,dot(n,facing)));
   float glow=earthLight*max(0.,dot(n,earth));
-  vec3 colour=albedo*(lit+bounce+glow*vec3(.8,.92,1.15))*exposure;
+  vec3 colour=albedo*(lit+fill+albedo*(returned*bounceLight)+glow*vec3(.8,.92,1.15))*exposure;
   if(blobsOn>0.&&length(blobs[3].xyz-ground)<.09){
     // Shadow of the whale, as balls along its body.
     float open=1.;
@@ -233,9 +241,11 @@ export function createSurface(relief, colours, lights) {
     ...lights.uniforms,
     craftFrame: {value: new Matrix3()},
     shadowLight: {value: 0},
+    bounceLight: {value: 1},
     heights: {value: relief.textures.heights},
     slopeMap: {value: relief.textures.slopeMap},
     horizonMap: {value: relief.textures.horizonMap},
+    bounceMap: {value: relief.textures.bounceMap},
     albedoMap: {value: colours.albedo},
     tintMap: {value: colours.tint},
     soilMap: {value: colours.soil},

@@ -92,7 +92,7 @@ async function start() {
   canvas.addEventListener(
     'webglcontextrestored',
     () =>
-      view.relief.reset().then(() => {
+      view.reset().then(() => {
         lost = false;
         resized = true;
         budget.reset();

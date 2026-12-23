@@ -144,3 +144,117 @@ export function horizon(sampleKm, tile, f, z, x, y, sun, radius, cube, highest) 
     }
   return out;
 }
+
+// Light that sunlit ground around a sample sends back to it, as shares of sunlight on a white ground: what a level patch
+// receives (alpha) and, as a vector in Moon axes, what a patch gains by leaning that way (rgb). The surface shader adds the
+// colour of the soil. Along each heading the ground that rises above what lies before it is seen from the sample: its slope
+// and a short ray towards the sun say how brightly it is lit. Same scan as src/core/sky-visibility.js, weighted by that light.
+// Headings are laid from the place alone, never from the tile, so two tiles agree on their shared edge.
+export const BOUNCE = {side: 33, headings: 8, farthest: 120, night: -0.06, shadowReach: 60, none: 128}; // none: the byte that stands for no lean
+const POLE = 1e-6,
+  NONE = BOUNCE.none;
+export function bounce(sampleKm, tile, f, z, x, y, sun, radius, cube, highest) {
+  const {side, headings} = BOUNCE,
+    out = new Uint8Array(side * side * 4),
+    every = N / (side - 1),
+    spacing = (2 * radius) / 2 ** z / N;
+  const p = {x: 0, y: 0, z: 0, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; }};
+  // Sunlight on the ground at a point, 0 to 1: the cosine of its slope to the sun, or 0 in a cast shadow.
+  // q: the point, km from the centre. d: its distance from the sample. dx..: the heading. sx..: across it.
+  function sunlight(qx, qy, qz, ground, d, dx, dy, dz, sx, sy, sz) {
+    const reach = radius + ground,
+      step = Math.max(spacing, d / 4);
+    const ahead = (sampleKm(qx + dx * step, qy + dy * step, qz + dz * step, d) - ground) / step,
+      aside = (sampleKm(qx + sx * step, qy + sy * step, qz + sz * step, d) - ground) / step;
+    const nx = qx / reach - dx * ahead - sx * aside,
+      ny = qy / reach - dy * ahead - sy * aside,
+      nz = qz / reach - dz * ahead - sz * aside;
+    const facing = (nx * sun.x + ny * sun.y + nz * sun.z) / Math.hypot(nx, ny, nz);
+    if (facing <= 0) return 0;
+    for (let t = step * 1.5; t <= BOUNCE.shadowReach; t *= 2) {
+      const a = qx + sun.x * t,
+        b = qy + sun.y * t,
+        c = qz + sun.z * t,
+        ray = Math.hypot(a, b, c) - radius;
+      if (ray > highest) break;
+      if (sampleKm(a, b, c, d + t) > ray) return 0;
+    }
+    return facing;
+  }
+  for (let j = 0; j < side; j++)
+    for (let i = 0; i < side; i++) {
+      cube(p, f, (2 * (x + (i * every) / N)) / 2 ** z - 1, (2 * (y + (j * every) / N)) / 2 ** z - 1);
+      const l = Math.hypot(p.x, p.y, p.z),
+        nx = p.x / l,
+        ny = p.y / l,
+        nz = p.z / l;
+      const at = 4 * (j * side + i);
+      out[at] = out[at + 1] = out[at + 2] = NONE;
+      // Deep in the night no ground within reach is lit.
+      if (nx * sun.x + ny * sun.y + nz * sun.z < BOUNCE.night) continue;
+      const r = radius + tile[(j * every + BORDER) * SIZE + i * every + BORDER] / 2000;
+      // East and north of the place. At a pole any pair will do, as long as every tile takes the same.
+      let ex = -ny,
+        ey = nx,
+        ez = 0;
+      const flat = Math.hypot(ex, ey);
+      if (flat < POLE) {
+        ex = 1;
+        ey = 0;
+      } else {
+        ex /= flat;
+        ey /= flat;
+      }
+      const mx = ny * ez - nz * ey,
+        my = nz * ex - nx * ez,
+        mz = nx * ey - ny * ex;
+      let level = 0,
+        tx = 0,
+        ty = 0,
+        tz = 0;
+      for (let h = 0; h < headings; h++) {
+        const angle = (h / headings) * 2 * Math.PI,
+          c = Math.cos(angle),
+          s = Math.sin(angle);
+        const dx = ex * c + mx * s,
+          dy = ey * c + my * s,
+          dz = ez * c + mz * s,
+          sx = ny * dz - nz * dy,
+          sy = nz * dx - nx * dz,
+          sz = nx * dy - ny * dx;
+        let top = null, // elevation of the highest ground so far
+          lean = 0;
+        for (let d = spacing; d <= BOUNCE.farthest; d *= 2) {
+          const a = nx * r + dx * d,
+            b = ny * r + dy * d,
+            cc = nz * r + dz * d,
+            far = Math.hypot(a, b, cc),
+            ground = sampleKm(a, b, cc, d),
+            k = (radius + ground) / far;
+          // Seen from the sample: how far the point lies above its level plane, and how far along the heading.
+          const elevation = Math.atan2(r * (k - 1), k * d);
+          // The nearest ground is the sample's own slope, which the shader knows.
+          if (top === null) top = elevation;
+          if (elevation <= top) continue;
+          const lit = sunlight(a * k, b * k, cc * k, ground, d, dx, dy, dz, sx, sy, sz);
+          if (lit > 0) {
+            const low = Math.max(top, 0),
+              high = Math.max(elevation, 0);
+            level += lit * (Math.sin(high) ** 2 - Math.sin(low) ** 2);
+            lean += lit * ((elevation - top) / 2 + (Math.sin(2 * elevation) - Math.sin(2 * top)) / 4);
+          }
+          top = elevation;
+        }
+        tx += lean * dx;
+        ty += lean * dy;
+        tz += lean * dz;
+      }
+      // Square roots keep the small values, which are most of them.
+      const pack = (t) => NONE + Math.round((NONE - 1) * Math.sign(t) * Math.sqrt(Math.min(1, (Math.abs(t) * 2) / headings)));
+      out[at] = pack(tx);
+      out[at + 1] = pack(ty);
+      out[at + 2] = pack(tz);
+      out[at + 3] = Math.round(255 * Math.sqrt(Math.min(1, level / headings)));
+    }
+  return out;
+}

@@ -1,13 +1,21 @@
-import {Mesh, PlaneGeometry, ShaderMaterial, Vector3} from 'three';
+import {Matrix3, Mesh, PlaneGeometry, ShaderMaterial, Vector3} from 'three';
+import {STAR_POINTS_GLSL} from '../../src/core/sky.js';
 import {EARTH_RADIUS} from './body.js';
 
-// Behind the Moon there is only the sun and Earth. In sunlight the stars are far too faint to see.
+// The library's star and Milky Way pictures. They are drawn, not measured: no real constellation is in them.
+export const STAR_PICTURES = {stars: new URL('../../assets/weather/stars.png', import.meta.url), galaxy: new URL('../../assets/weather/galaxy.png', import.meta.url)};
+
+// Behind the Moon there is the sun, Earth and the stars. The stars are on the same light scale as the ground (light.js):
+// in sunlight they stay far below what a screen can show, and they come out as the eye opens.
 const fragmentShader = `
 uniform vec3 sun,earth,earthX,earthY,earthZ;
 uniform float earthSize,sunSize,exposure,softbox;
 uniform vec3 above;
-uniform sampler2D earthMap;
+uniform sampler2D earthMap,tStars,tGalaxy;
+uniform mat3 toStars;
+uniform float starLight,galaxyLight;
 varying vec3 view;
+${STAR_POINTS_GLSL}
 void main(){
   vec3 ray=normalize(view);
   float away=acos(clamp(dot(ray,sun),-1.,1.));
@@ -15,6 +23,12 @@ void main(){
   float open=smoothstep(earthSize-sunSize,earthSize+sunSize,acos(clamp(dot(sun,earth),-1.,1.)));
   // Bright enough for the post pass to bloom and to throw its rays. A wide, soft source keeps the coarse rays free of dots.
   vec3 colour=vec3(1.,.97,.92)*(smoothstep(sunSize*1.15,sunSize*.85,away)*2.2+open*(2.1*exp(-away*24.)+.07*exp(-away*5.)));
+  if(starLight>0.){
+    // The star map is fixed among the stars. They do not twinkle: there is no air.
+    vec3 fixedRay=toStars*ray;
+    vec2 uv=vec2(atan(fixedRay.y,fixedRay.x)*.15915494+.5,asin(clamp(fixedRay.z,-1.,1.))*.31830989+.5);
+    colour+=starPoints(uv,starLight)+equirectSample(tGalaxy,uv)*galaxyLight;
+  }
   // Earth as a ball: where the ray meets it gives the place on the map.
   float c=dot(ray,earth),q=c*c-1.+earthSize*earthSize;
   float rim=sqrt(max(0.,1.-c*c))/earthSize;
@@ -36,9 +50,10 @@ void main(){
   gl_FragColor=vec4(colour,1.);
 }`;
 const SUN_RADIUS = 0.0047; // radians
-export function createSky(earthMap) {
+// pictures: {stars, galaxy} textures of STAR_PICTURES.
+export function createSky(earthMap, pictures) {
   const uniforms = Object.fromEntries(['sun', 'earth', 'earthX', 'earthY', 'earthZ'].map((k) => [k, {value: new Vector3()}]));
-  Object.assign(uniforms, {earthSize: {value: 0}, sunSize: {value: 0}, exposure: {value: 1}, softbox: {value: 0}, above: {value: new Vector3()}, earthMap: {value: earthMap}});
+  Object.assign(uniforms, {earthSize: {value: 0}, sunSize: {value: 0}, exposure: {value: 1}, softbox: {value: 0}, above: {value: new Vector3()}, earthMap: {value: earthMap}, tStars: {value: pictures.stars}, tGalaxy: {value: pictures.galaxy}, toStars: {value: new Matrix3()}, starLight: {value: 0}, galaxyLight: {value: 0}});
   const mesh = new Mesh(
     new PlaneGeometry(2, 2),
     new ShaderMaterial({
@@ -55,7 +70,12 @@ export function createSky(earthMap) {
   return {
     mesh,
     // enlarge: 1 is true size, more is a stand-in that reads better on a screen.
-    set(sky, exposure, enlarge, softbox = 0, up = sky.sun) {
+    // stars, galaxy: brightness of a full pixel of their pictures as drawn, exposure included. 0 leaves them out at no cost.
+    set(sky, exposure, enlarge, softbox = 0, up = sky.sun, stars = 0, galaxy = 0) {
+      const {x, y, z} = sky.axes;
+      uniforms.toStars.value.set(x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z);
+      uniforms.starLight.value = stars;
+      uniforms.galaxyLight.value = galaxy;
       uniforms.softbox.value = softbox;
       uniforms.above.value.copy(up).normalize();
       uniforms.sunSize.value = SUN_RADIUS * enlarge;

@@ -10,7 +10,7 @@ const SUN = {colour: 0xfff6ea, intensity: 3.1},
   BEAM = {colour: 0x8fe4ff, strength: 9, angle: 0.95, penumbra: 0.95, air: 1, at: [0, -0.9, 0], to: [0, -1, 0], least: 3},
   HEADLIGHTS = [-1, 1].map((side) => ({colour: 0xfff0d8, strength: 13, angle: 0.4, penumbra: 0.85, air: 0.12, at: [side * 2.4, -0.6, -3.6], to: [side * 0.2, -0.5, -1], least: 8})),
   SHADOW = {cascades: 1, resolution: 1024, distance: 110, reach: 60, every: [1]},
-  DUST_AIR = {density: 0.012, lowest: -1000, shade: 0.24, fall: 2.6, beam: 0.16, distance: 90, steps: 20, lightSteps: 8, scale: 0.4, sun: 0.25, anisotropy: 0.3},
+  DUST_AIR = {density: 0.012, lowest: -1000, fall: 2.6, beam: 0.16, distance: 90, steps: 20, lightSteps: 8, scale: 0.4, sun: 0.25, anisotropy: 0.3},
   GROUND_LIGHT = 0.12; // reflectance of the dust in flight
 
 // The light around the craft, from the library: sun shadows, a rig with the beam, and lit air where dust gives it something to light.
@@ -44,14 +44,15 @@ export function createCraftLight(renderer, scene, rig) {
   environment.ambient.sky.setScalar(0);
   return {
     environment,
-    // direction: towards the sun. lit: its open share. level: exposure of the lunar shader. floor: height of the ground, m from the craft.
-    update({direction, lit, level, floor, height, dust, thrust, attitude}) {
+    // direction: towards the sun. lit: its open share. level: exposure of the lunar shader. ambient: light without the sun, as a share
+    // of sunlight (light.js). floor: height of the ground, m from the craft.
+    update({direction, lit, level, ambient, floor, height, dust, thrust, attitude}) {
       const shine = lit * level;
       sun.position.copy(direction).multiplyScalar(50);
       sun.intensity = SUN.intensity * shine;
       environment.sun.direction.copy(direction);
       environment.sun.color.copy(sun.color).multiplyScalar(sun.intensity);
-      environment.light.copy(sun.color).multiplyScalar(GROUND_LIGHT * (DUST_AIR.shade * level + shine) * 2);
+      environment.light.copy(sun.color).multiplyScalar(GROUND_LIGHT * (ambient * level + shine) * 2);
       mount.quaternion.copy(attitude);
       mount.updateMatrixWorld();
       for (const {light, slant, strength, least} of lamps) {

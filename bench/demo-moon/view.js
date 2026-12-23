@@ -1,4 +1,4 @@
-import {CubeTexture, DepthTexture, FloatType, LinearFilter, LinearMipmapLinearFilter, MathUtils, NoColorSpace, PerspectiveCamera, RedFormat, RepeatWrapping, RGBAFormat, RGBFormat, Scene, Texture, UnsignedInt101111Type, Vector3, WebGLRenderTarget} from 'three';
+import {CubeTexture, DepthTexture, FloatType, LinearFilter, LinearMipmapLinearFilter, MathUtils, NoColorSpace, PerspectiveCamera, RedFormat, RepeatWrapping, RGBAFormat, RGBFormat, Scene, SRGBColorSpace, Texture, UnsignedInt101111Type, Vector3, WebGLRenderTarget} from 'three';
 import {cameraFrame} from '../demo-earth/navigation.js';
 import {createLightRig} from '../../src/lighting/rig.js';
 import {createReflectionProbe} from '../../src/lighting/reflection-probe.js';
@@ -8,7 +8,9 @@ import {MOON, moonSky} from './body.js';
 import {LAMPS} from './craft-light.js';
 import {createRelief, LAYERS, TILE_BYTES} from './relief.js';
 import {createFades} from './fades.js';
-import {createSky} from './sky.js';
+import {createSky, STAR_PICTURES} from './sky.js';
+import {createEye} from './eye.js';
+import {DAYLIGHT, EARTHLIGHT, earthOnGround, earthPhase, EYE, FAINTEST, fillShare, GALAXY, MODES, SOIL, starBrightness, STARLIGHT, wantedExposure} from './light.js';
 import {createUfo} from './ufo.js';
 import {ALBEDO_FACE, createSurface, TINT_FACE, TRIANGLES} from './surface.js';
 import {selector} from './tiles.js';
@@ -18,8 +20,10 @@ const CUBE_BYTES = 6 * 1.33 * (ALBEDO_FACE ** 2 + 4 * TINT_FACE ** 2);
 // Close to the ground one depth buffer cannot hold both the soil and the horizon: far tiles are drawn first, on their own.
 const SPLIT = {below: 0.3, at: 2};
 export const GPU_MB = (LAYERS * TILE_BYTES + CUBE_BYTES) / 2 ** 20;
-// The camera adapts to the light like an eye, but not fully: a full Moon still looks brighter than a crescent.
-const EYE = {target: 0.27, albedo: 0.12, adapt: 0.72, least: 0.16, seconds: 0.7};
+// Before the eye has measured the picture, the height of the sun gives the brightness of the ground.
+// least: the sun is taken no lower than this (sine). dark: the ground no darker than this share of the reference.
+// orbit: km above the ground between which that guess takes over again as the darkest the ground may be.
+const GUESS = {least: 0.16, dark: 0.12, orbit: [200, 1500]};
 
 // Flyby's film pass with settings for a world without air: hard contrast, little colour, a strong glow around the sun.
 export const MOON_LOOKS = {Moon: {...LOOKS.Original, contrast: 1.18, saturation: 0.95, vignette: 0.3, bloom: 0.34, threshold: 1.25, radius: 1.3, rayGain: 1.1}, ...LOOKS};
@@ -29,8 +33,6 @@ const LOW = {detail: 0.8, from: 0.3, to: 3};
 // the picture. Those below leave the first out and soften edges in the post pass.
 const RICH = 0.32;
 const SAMPLES = 4,
-  SHADOW_LIGHT = 0.28, // share of full sunlight that reaches a shadow. On the Moon it is a few thousandths
-  SOFTBOX = 0.5, // light of the sky in the reflections: a black sky would leave metal black
   PROBE = {resolution: 64, near: 0.0006, far: 400, cooldown: 2.5, moved: [0.03, 0.3], sunless: 0.001}, // moved: km, and share of the height
   BIG_SKY = 2.6; // stand-in size of Earth and sun
 async function bitmap(bytes, type) {
@@ -48,6 +50,12 @@ export async function createView(renderer, pack, makeWorker, ms) {
     cubeMap(pack, pack.directory.tint, 'image/webp', RGBAFormat),
     pack.read(pack.directory.earth).then((b) => bitmap(b, 'image/webp')),
   ]);
+  const [stars, galaxy] = await Promise.all(
+    [STAR_PICTURES.stars, STAR_PICTURES.galaxy].map(async (url) => {
+      const t = new Texture(await createImageBitmap(await (await fetch(url)).blob(), {premultiplyAlpha: 'none'}));
+      return Object.assign(t, {flipY: false, wrapS: RepeatWrapping, colorSpace: SRGBColorSpace, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true});
+    }),
+  );
   const [soil, rubble] = await Promise.all(
     ['soil', 'rubble'].map(async (name) => {
       const t = new Texture(await bitmap(await pack.read(pack.directory[name]), 'image/avif'));
@@ -66,8 +74,9 @@ export async function createView(renderer, pack, makeWorker, ms) {
     tiles = selector(),
     rig = createLightRig({capacity: LAMPS}),
     surface = createSurface(relief, {albedo, tint, soil, rubble}, rig.lights),
-    backdrop = createSky(earthMap),
-    options = {exposure: 1, autoExposure: true, earthshine: 1, shadows: 1, detail: 1, bigSky: true, look: 'Moon'};
+    backdrop = createSky(earthMap, {stars, galaxy}),
+    pupil = createEye(renderer),
+    options = {exposure: 1, autoExposure: true, earthshine: 1, shadows: 1, detail: 1, bigSky: true, look: 'Moon', mode: 'Readable', stars: true};
   const gl = renderer.getContext(),
     target = new WebGLRenderTarget(1, 1, {type: UnsignedInt101111Type, format: RGBFormat, depthTexture: new DepthTexture(1, 1, FloatType)}),
     post = createFlightPost(renderer),
@@ -77,21 +86,34 @@ export async function createView(renderer, pack, makeWorker, ms) {
     probedSun = new Vector3(),
     probeFades = createFades();
   let stale = true,
+    probedExposure = 1,
     wait = 0;
   scene.add(surface.mesh, backdrop.mesh);
   let exposure = null,
     ufo = null,
     drawn = [];
-  function meter(state, forward, dt) {
+  // How far the camera is from the ground, 0 to 1 at one Moon radius.
+  const far = (state) => Math.min(1, state.clearance / MOON.radius);
+  // Brightness of the ground on the light scale, from the height of the sun alone.
+  function guess(state, forward) {
     const height = state.up.dot(sky.sun),
       phase = (Math.acos(Math.max(-1, Math.min(1, -forward.dot(sky.sun)))) * 180) / Math.PI;
     // From far away the lit part of the disc sets the exposure, close by the ground below.
-    const high = Math.min(1, state.clearance / MOON.radius);
-    const sun = Math.max(EYE.least, height * (1 - high) + Math.max(height, 0.75) * high);
-    const level = relative(surface.uniforms.model.value, sun, Math.max(0.5, Math.cos(state.tilt)), Math.min(phase, 110));
-    const wanted = (EYE.target / EYE.albedo) * Math.pow(Math.max(0.12, level), -EYE.adapt);
-    exposure = exposure === null ? wanted : exposure + (wanted - exposure) * Math.min(1, dt / EYE.seconds);
-    return (options.autoExposure ? exposure : EYE.target / EYE.albedo) * options.exposure;
+    const high = far(state);
+    const sun = Math.max(GUESS.least, height * (1 - high) + Math.max(height, 0.75) * high);
+    return SOIL * Math.max(GUESS.dark, relative(surface.uniforms.model.value, sun, Math.max(0.5, Math.cos(state.tilt)), Math.min(phase, 110)));
+  }
+  // The exposure of this frame. The eye measures the picture; without it the guess stands.
+  function opening(state, forward, dt) {
+    if (!options.autoExposure) return DAYLIGHT * options.exposure;
+    const limits = MODES[options.mode].eye,
+      level = guess(state, forward);
+    // Near the ground the eye opens for what it sees. From orbit the lit part of the disc keeps it closed,
+    // or a crescent would burn out for the sake of the night beside it.
+    if (pupil) return pupil.open(dt, level, limits, level * MathUtils.smoothstep(state.clearance, ...GUESS.orbit)) * options.exposure;
+    const wanted = wantedExposure(level, limits);
+    exposure = exposure === null ? wanted : exposure + (wanted - exposure) * Math.min(1, dt / EYE.toBright);
+    return exposure * options.exposure;
   }
   const depthRange = (near, far) => {
     camera.near = near;
@@ -99,22 +121,25 @@ export async function createView(renderer, pack, makeWorker, ms) {
     camera.updateProjectionMatrix();
   };
   // What the craft mirrors: the real ground, sky and light around it, drawn into a small cube now and then.
-  function surroundings(e, dt) {
+  function surroundings(e, dt, softbox) {
     ufo.position(stand);
     const height = ufo.height / 1000;
     if (stand.distanceTo(probed) > Math.max(PROBE.moved[0], height * PROBE.moved[1]) || probedSun.dot(sky.sun) < 0.9999) stale = true;
+    // The picture of the surroundings holds the exposure it was taken with.
+    if (Math.abs(Math.log(e / probedExposure)) > EYE.probe) stale = true;
     wait = Math.max(0, wait - dt);
     if (!stale || wait > 0) return;
     stale = false;
     wait = PROBE.cooldown;
     probed.copy(stand);
     probedSun.copy(sky.sun);
+    probedExposure = e;
     const level = (surface.uniforms.groundLevel.value = stand.length() - MOON.radius - height),
       around = tiles.select(null, stand, PROBE.resolution / 2, 1, level);
     surface.update(around, stand, performance.now(), probeFades);
     surface.show(around);
     ufo.mark(surface.uniforms, stand);
-    backdrop.set(sky, e, PROBE.sunless, SOFTBOX, stand);
+    backdrop.set(sky, e, PROBE.sunless, softbox, stand);
     ufo.surround(probe.capture());
   }
   return {
@@ -125,6 +150,11 @@ export async function createView(renderer, pack, makeWorker, ms) {
     },
     uniforms: surface.uniforms,
     relief,
+    // After a lost context.
+    async reset() {
+      pupil?.reset();
+      await relief.reset();
+    },
     get sky() {
       return sky;
     },
@@ -149,21 +179,28 @@ export async function createView(renderer, pack, makeWorker, ms) {
       depthRange(near, far);
       camera.updateMatrixWorld();
       const level = (surface.uniforms.groundLevel.value = state.km - state.clearance);
-      const e = meter(state, frame.forward, dt);
+      const mode = MODES[options.mode],
+        e = opening(state, frame.forward, dt);
       surface.uniforms.sun.value.copy(sky.sun);
       surface.uniforms.earth.value.copy(sky.earth);
       surface.uniforms.exposure.value = e;
-      // Real earthshine is about 1/10,000 of sunlight. It is brightened here so that the night side can be read.
-      surface.uniforms.earthLight.value = 0.009 * options.earthshine * ((1 - sky.sun.dot(sky.earth)) / 2);
-      surface.uniforms.shadowLight.value = SHADOW_LIGHT * options.shadows;
+      const earthLift = mode.earth * options.earthshine;
+      surface.uniforms.earthLight.value = EARTHLIGHT * earthPhase(sky.sun.dot(sky.earth)) * earthLift;
+      surface.uniforms.shadowLight.value = mode.fill * options.shadows;
+      surface.uniforms.bounceLight.value = mode.bounce * options.shadows;
       if (ufo?.active) {
-        ufo.prepare(e, aspect, frame, rich);
-        surroundings(e, dt);
+        // What reaches the craft and its dust without the sun, as a share of sunlight.
+        const ambient = mode.fill * options.shadows * fillShare(state.up.dot(sky.sun)) + earthOnGround(sky, state.up) * earthLift;
+        ufo.prepare(e, aspect, frame, rich, ambient);
+        surroundings(e, dt, mode.softbox);
       }
       surface.uniforms.groundLevel.value = level;
       drawn = tiles.select(camera, eye, height / (2 * frame.half), options.detail * MathUtils.lerp(LOW.detail, 1, MathUtils.smoothstep(state.clearance, LOW.from, LOW.to)), level);
       surface.update(drawn, eye, now);
-      backdrop.set(sky, e, options.bigSky ? BIG_SKY : 1);
+      // Stars are drawn only once the eye is open enough to show them.
+      const starLight = options.stars ? starBrightness(mode, e) : 0,
+        seen = starLight > FAINTEST;
+      backdrop.set(sky, e, mode.bigSky && options.bigSky ? BIG_SKY : 1, 0, sky.sun, seen ? starLight : 0, seen ? (starLight * GALAXY) / STARLIGHT : 0);
       ufo?.mark(surface.uniforms, eye);
       if (target.samples !== (rich ? SAMPLES : 0)) {
         target.samples = rich ? SAMPLES : 0;
@@ -200,6 +237,7 @@ export async function createView(renderer, pack, makeWorker, ms) {
       const picture = {color: target.texture, depth: target.depthTexture},
         lit = ufo?.active && rich ? ufo.addAir(picture) : picture;
       renderer.autoClear = true;
+      if (pupil && options.autoExposure) pupil.measure(lit, e);
       Object.assign(post.settings, MOON_LOOKS[options.look]);
       post.draw(lit, camera, sky.sun, 0, share, 1, 0, !rich);
       return {tiles: drawn.length, triangles: drawn.length * TRIANGLES, resident: relief.resident, queue: relief.stats.queue};
@@ -211,10 +249,11 @@ export async function createView(renderer, pack, makeWorker, ms) {
       ufo?.dispose();
       relief.dispose();
       post.dispose();
+      pupil?.dispose();
       probe.dispose();
       target.depthTexture.dispose();
       target.dispose();
-      for (const t of [albedo, tint, earthMap, soil, rubble]) t.dispose();
+      for (const t of [albedo, tint, earthMap, soil, rubble, stars, galaxy]) t.dispose();
     },
   };
 }

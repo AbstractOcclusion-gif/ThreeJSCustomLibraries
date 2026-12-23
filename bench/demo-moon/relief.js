@@ -1,7 +1,7 @@
 import {createFades} from './fades.js';
 import {around} from './joins.js';
 import {DATA_LEVEL, keyOf, locate} from './tiles.js';
-import {HORIZON, N, SHADE, SLOPE_MIPS} from './relief-math.js';
+import {BOUNCE, HORIZON, N, SHADE, SLOPE_MIPS} from './relief-math.js';
 import {DataArrayTexture, IntType, RedIntegerFormat} from 'three';
 
 export const LAYERS = 150; // tiles kept on the GPU
@@ -9,9 +9,9 @@ const JOBS = 3, // tiles being prepared at once
   READY = 6, // prepared tiles that may wait for the GPU
   SUN_DRIFT = 0.02, // radians the sun may turn before shadows are traced again
   W = N + 1;
-export const TILE_BYTES = W * W * 2 + SHADE * SHADE + W * W * 4 * 1.33;
+export const TILE_BYTES = W * W * 2 + SHADE * SHADE + BOUNCE.side ** 2 * 4 + W * W * 4 * 1.33;
 
-// Decoded relief on the GPU: three texture arrays that share layer numbers (height, slope, horizon towards the sun).
+// Decoded relief on the GPU: four texture arrays that share layer numbers (height, slope, horizon towards the sun, light returned by the ground around).
 export function createRelief(renderer, pack, makeWorker) {
   const gl = renderer.getContext(),
     worker = makeWorker(),
@@ -22,7 +22,7 @@ export function createRelief(renderer, pack, makeWorker) {
     grouped = new Map(),
     fades = createFades(),
     ready = [];
-  const textures = {heights: new DataArrayTexture(), slopeMap: new DataArrayTexture(), horizonMap: new DataArrayTexture()};
+  const textures = {heights: new DataArrayTexture(), slopeMap: new DataArrayTexture(), horizonMap: new DataArrayTexture(), bounceMap: new DataArrayTexture()};
   textures.heights.format = RedIntegerFormat;
   textures.heights.type = IntType;
   const stats = {decoded: 0, uploads: 0, evicted: 0, queue: 0, decodeMs: 0, lights: 0};
@@ -73,6 +73,7 @@ export function createRelief(renderer, pack, makeWorker) {
     textures.heights.gpu = make(textures.heights, 1, gl.R16I, W, gl.NEAREST);
     textures.slopeMap.gpu = make(textures.slopeMap, SLOPE_MIPS, gl.RG16F, W, gl.LINEAR);
     textures.horizonMap.gpu = make(textures.horizonMap, 1, gl.R8, SHADE, gl.LINEAR);
+    textures.bounceMap.gpu = make(textures.bounceMap, 1, gl.RGBA8, BOUNCE.side, gl.LINEAR);
   }
   function put(texture, level, layer, width, format, type, data) {
     renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, texture.gpu);
@@ -81,12 +82,16 @@ export function createRelief(renderer, pack, makeWorker) {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, layer, width, width, 1, format, type, data);
   }
-  const putLight = (layer, light) => put(textures.horizonMap, 0, layer, SHADE, gl.RED, gl.UNSIGNED_BYTE, light);
+  // Both follow the sun: the shadows, and the light that sunlit ground sends into them.
+  const putLight = (layer, {light, bounce}) => {
+    put(textures.horizonMap, 0, layer, SHADE, gl.RED, gl.UNSIGNED_BYTE, light);
+    put(textures.bounceMap, 0, layer, BOUNCE.side, gl.RGBA, gl.UNSIGNED_BYTE, bounce);
+  };
   function upload(entry) {
     const {layer, data} = entry;
     put(textures.heights, 0, layer, W, gl.RED_INTEGER, gl.SHORT, data.heights);
     data.mips.forEach((m, i) => put(textures.slopeMap, i, layer, W >> i, gl.RG, gl.FLOAT, m));
-    putLight(layer, data.light);
+    putLight(layer, data);
     stats.uploads++;
   }
   // Oldest tile not used by the current picture. Whole faces stay for good.
@@ -160,7 +165,7 @@ export function createRelief(renderer, pack, makeWorker) {
         forget(result.missing);
         await Promise.all(around(...entry.at).map((next) => prepare(...next)));
       } else if (resident.get(entry.key) === entry) {
-        putLight(entry.layer, result.light);
+        putLight(entry.layer, result);
         entry.light = result.light;
         entry.stamp = result.stamp;
         stats.lights++;

@@ -3,6 +3,7 @@ import {WHALE_PLACE} from './whale-place.js';
 import {PLACES, latLon, whenSunAt, sunHeight} from './body.js';
 import {MODELS} from './reflectance.js';
 import {MOON_LOOKS} from './view.js';
+import {MODES} from './light.js';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 86400000,
@@ -59,6 +60,8 @@ export function createControls(canvas, flight, view, budget, signal, start, {cra
   for (const button of document.querySelectorAll('[data-date]')) on(button, 'click', () => setDate(Date.parse(button.dataset.date)));
   on($('exposure'), 'input', (e) => (view.options.exposure = e.target.valueAsNumber));
   on($('shadowLight'), 'input', (e) => (view.options.shadows = +e.target.value));
+  for (const name of Object.keys(MODES)) $('lightMode').add(new Option(name));
+  on($('lightMode'), 'change', (e) => (view.options.mode = e.target.value));
   for (const name of Object.keys(MOON_LOOKS)) $('look').add(new Option(name));
   on($('look'), 'change', (e) => (view.options.look = e.target.value));
   MODELS.forEach((name, i) => $('model').add(new Option(name, i)));
@@ -69,6 +72,7 @@ export function createControls(canvas, flight, view, budget, signal, start, {cra
   bind('colour', (v) => (view.uniforms.colourOn.value = v));
   bind('levels', (v) => (view.uniforms.levelsOn.value = v));
   bind('earthshine', (v) => (view.options.earthshine = +v));
+  bind('stars', (v) => (view.options.stars = v));
   bind('bigSky', (v) => (view.options.bigSky = v));
   bind('cap', (v) => budget.limit(v));
   on($('full'), 'click', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()));
