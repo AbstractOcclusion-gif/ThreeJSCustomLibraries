@@ -12,7 +12,8 @@ export function channelDepth(stream, core, basis, x, z) {
     if (!image) return 0;
     const i = Math.floor(u * waySize),
       j = Math.floor(v * waySize);
-    const edge = image.data[4 * (j * waySize + i) + 1] / 17 - 10;
+    const stride = image.width ?? waySize, pad = (stride - waySize) / 2;
+    const edge = image.data[4 * ((j + pad) * stride + i + pad) + 1] / 17 - 10;
     return edge < 0 ? Math.min(4, -edge * 0.41 + 0.14) : 0;
   }
   const page = core.at(x, z);

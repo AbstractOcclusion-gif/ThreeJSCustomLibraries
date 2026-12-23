@@ -113,6 +113,9 @@ export function demand(lat, lon, bearing, saver, lead = 560, look = 0, bank = 0)
         t.score =
           gap - 0.34 * ahead * Math.min(1.35, lead / side + 0.6) - 0.12 * forward(bearing + look) + 0.11 * d;
         t.under = i === 0 && j === 0;
+        // A departure near a regional corner needs cover on all four
+        // sides before fine relief. Do not request extra pages.
+        if (z === 12) t.nearJoin = !t.under && gap < .18;
         if (t.under) t.score = -1;
         candidates.push(t);
       }
@@ -121,7 +124,9 @@ export function demand(lat, lon, bearing, saver, lead = 560, look = 0, bank = 0)
     for (const [rank, t] of candidates.slice(0, cap).entries()) {
       const cost = {12: 0, 14: 1, 16: 2, 15: 7}[z] + rank * {12: 2.6, 14: 2, 16: 1.75, 15: 2.9}[z];
       if (z === 15) items.push({t, k: 'map', cost});
-      else items.push({t, k: 'dem', cost}, {t, k: 'rgb', cost: cost + (z === 12 ? 4 : 2.2)});
+      else if (t.nearJoin) {
+        items.push({t, k: 'dem', cost: 1.4 + rank * .04}, {t, k: 'rgb', cost: 2.3 + rank * .04});
+      } else items.push({t, k: 'dem', cost}, {t, k: 'rgb', cost: cost + (z === 12 ? 4 : 2.2)});
     }
   }
   return items.sort((a, b) => a.cost - b.cost);

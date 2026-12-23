@@ -1,48 +1,82 @@
 import {DataTexture, LinearFilter, LinearMipmapLinearFilter} from 'three';
-import {waySize} from './ways.js';
+import {waySize, wayBorder, wayAtlasSize} from './ways.js';
 import {id} from './grid.js';
 import {overlayKey} from './overlays.js';
 
-// One atlas per z14, borrowed by finer terrain. Rebuild only on an overlay
-// arrival/eviction and at most one per frame alongside the image upload budget.
+const half = waySize / 2;
+const inner = [5, 6, 9, 10];
+
+// One quarter of an IGN or OpenFreeMap tile, clipped to this atlas and
+// its four-texel border. The same source bytes meet at every mip level.
+function region(x, y, i) {
+  const dx = (i & 3) - 1, dy = (i >> 2) - 1;
+  const left = wayBorder + dx * half, top = wayBorder + dy * half;
+  return {
+    key: id(15, x * 2 + dx, y * 2 + dy),
+    world: overlayKey(x + (dx >> 1), y + (dy >> 1)),
+    x: Math.max(0, left), y: Math.max(0, top),
+    w: dx < 0 || dx > 1 ? wayBorder : half,
+    h: dy < 0 || dy > 1 ? wayBorder : half,
+    sx: Math.max(0, -left), sy: Math.max(0, -top),
+    quadrant: (dx & 1) + 2 * (dy & 1),
+    owner: 5 + Math.min(1, Math.max(0, dx)) + 4 * Math.min(1, Math.max(0, dy)),
+  };
+}
+
+function copyRegion(data, r, bytes) {
+  const world = bytes.length === waySize * waySize * 4;
+  const stride = world ? waySize : half;
+  const x = r.sx + (world ? half * (r.quadrant & 1) : 0);
+  const y = r.sy + (world ? half * (r.quadrant >> 1) : 0);
+  for (let j = 0; j < r.h; j++) {
+    const start = 4 * ((y + j) * stride + x);
+    data.set(bytes.subarray(start, start + r.w * 4), 4 * ((r.y + j) * wayAtlasSize + r.x));
+  }
+}
+
+// Never schedule a separate upload for the border. On a neighbour
+// change the owning texture refreshes within the usual one-upload limit.
 export function updateWays(pages, parent, canUpload) {
-  const view = parent.view;
-  const {x, y} = parent;
-  const keys = (view.roadKeys ??= Array.from({length: 4}, (_, i) => id(15, x * 2 + (i & 1), y * 2 + (i >> 1))));
-  const source = pages.get((view.worldKey ??= overlayKey(x, y)))?.map?.ways;
-  let changed = view.source !== source,
-    any = !!source;
-  const tiles = (view.quarters ??= Array(4));
-  for (let i = 0; i < 4; i++) {
-    const q = pages.get(keys[i])?.map?.ways;
-    if (q !== tiles[i]) changed = true;
-    if (q) any = true;
+  const {x, y, view} = parent;
+  const regions = (view.regions ??= Array.from({length: 16}, (_, i) => region(x, y, i)));
+  const next = (view.incomingWays ??= Array(16));
+  const current = (view.residentWays ??= Array(16));
+  let any = false, changed = false;
+  for (const i of inner) {
+    const r = regions[i];
+    next[i] = pages.get(r.key)?.map?.ways ?? pages.get(r.world)?.map?.ways;
+    if (next[i]) any = true;
+  }
+  if (!any && !view.ways) return false;
+  for (let i = 0; i < regions.length; i++) {
+    const r = regions[i];
+    if (r.owner !== i)
+      next[i] = next[r.owner] ? pages.get(r.key)?.map?.ways ?? pages.get(r.world)?.map?.ways : undefined;
+    if (next[i] !== current[i]) changed = true;
   }
   if (!changed || (any && !canUpload)) return false;
-  const n = waySize,
-    half = n / 2;
-  if (any && !view.ways) {
-    const tex = (view.ways = new DataTexture(new Uint8Array(n * n * 4), n, n));
+  const tiles = (view.quarters ??= Array(4));
+  for (let i = 0; i < 4; i++) tiles[i] = next[inner[i]];
+  if (!any) {
+    view.ways.dispose();
+    view.ways = null;
+    current.fill(undefined);
+    return false;
+  }
+  if (!view.ways) {
+    const tex = (view.ways = new DataTexture(new Uint8Array(wayAtlasSize ** 2 * 4), wayAtlasSize, wayAtlasSize));
     tex.magFilter = LinearFilter;
     tex.minFilter = LinearMipmapLinearFilter;
     tex.generateMipmaps = true;
   }
-  view.source = source;
-  const data = view.ways?.image.data;
-  if (source) data.set(source);
-  else if (data) data.fill(255);
-  for (let i = 0; i < 4; i++) {
-    const q = (tiles[i] = pages.get(keys[i])?.map?.ways);
-    if (q)
-      for (let j = 0; j < half; j++) {
-        data.set(q.subarray(j * half * 4, (j + 1) * half * 4), 4 * ((j + (i >> 1) * half) * n + (i & 1) * half));
-      }
+  const data = view.ways.image.data;
+  data.fill(255);
+  for (let i = 0; i < regions.length; i++) {
+    current[i] = next[i];
+    if (next[i]) copyRegion(data, regions[i], next[i]);
   }
-  if (!any) {
-    view.ways?.dispose();
-    view.ways = null;
-  } else view.ways.needsUpdate = true;
-  return any;
+  view.ways.needsUpdate = true;
+  return true;
 }
 
 // Only fade a boundary while the neighbouring quarter is absent or
@@ -55,17 +89,26 @@ export function stepWays(view, dt) {
 }
 export function joinWays(pages, parent) {
   const {x, y, view} = parent;
-  const keys = (view.adjacentWays ??= [
-    id(14, x - 1, y), id(14, x + 1, y), id(14, x, y - 1), id(14, x, y + 1),
-  ]);
+  // Cache the 4x4 neighbourhood of the four map quarters. A world
+  // overlay fills all four, IGN quarters can arrive independently.
+  const keys = (view.adjacentWays ??= Array.from({length: 16}, (_, k) => {
+    const dx = (k & 3) - 1, dy = (k >> 2) - 1;
+    return id(14, x + (dx >> 1), y + (dy >> 1));
+  }));
   const edges = (view.wayEdges ??= new Float32Array(16));
+  const corners = (view.wayCorners ??= new Float32Array(16));
+  const halo = (view.wayHalo ??= new Float32Array(16));
+  for (let k = 0; k < halo.length; k++) {
+    const dx = (k & 3) - 1, dy = (k >> 2) - 1;
+    const other = (dx >> 1) || (dy >> 1) ? pages.get(keys[k])?.view : view;
+    halo[k] = other?.wayFade?.[(dx & 1) + 2 * (dy & 1)] || 0;
+  }
   for (let i = 0; i < 4; i++) {
-    const row = i * 4;
+    const center = 5 + (i & 1) + 4 * (i >> 1);
     for (let j = 0; j < 4; j++) {
-      const bit = j < 2 ? 1 : 2;
-      const outside = !!(i & bit) === !!(j & 1);
-      const neighbor = outside ? pages.get(keys[j])?.view : view;
-      edges[row + j] = Math.min(view.wayFade[i], neighbor?.wayFade?.[i ^ bit] || 0);
+      const row = i * 4 + j, h = (j & 1) ? 1 : -1;
+      edges[row] = Math.min(view.wayFade[i], halo[center + (j < 2 ? h : 4 * h)]);
+      corners[row] = halo[center + h + (j < 2 ? -4 : 4)];
     }
   }
 }

@@ -1,3 +1,4 @@
+import {wayAtlasSize, wayBorder, waySize} from './ways.js';
 import {liveShelfGLSL} from '../coast/optics.js';
 import {corridorGLSL} from '../networks/surface.js';
 import {seaGLSL} from '../weather/sea.js';
@@ -55,9 +56,15 @@ bool underFrance(vec3 rel){
 const shared = `
 // Ease a tile out where the one next door cannot continue it.
 const float EASE=.12;
-float inside(vec2 q,vec4 open){
- vec4 w=mix(smoothstep(0.,EASE,vec4(q.x,1.-q.x,q.y,1.-q.y)),vec4(1.),open);
- return w.x*w.y*w.z*w.w;
+// A corner is shared by four pages. Blend towards the minimum readiness
+// of all four there, even when only the diagonal page is late.
+float coverageAt(vec2 q,float ready,vec4 sides,vec4 corners,float width){
+ vec2 side=step(vec2(.5),q);
+ vec2 pair=min(vec2(ready),mix(sides.xz,sides.yw,side));
+ float diag=mix(mix(corners.x,corners.y,side.x),mix(corners.z,corners.w,side.x),side.y);
+ vec2 w=smoothstep(vec2(0.),vec2(width),min(q,1.-q));
+ float both=min(diag,min(pair.x,pair.y));
+ return mix(mix(both,pair.y,w.x),mix(pair.x,ready,w.x),w.y);
 }
 varying vec3 relativePosition,world,norm,tone,parentTone;
 varying float bankMetres;
@@ -72,7 +79,7 @@ uniform vec2 shelfTile;
 attribute vec3 initialHeight; // of the parent tile, of its parent and of the globe
 uniform float morph;
 // How far the ground next door has risen to its own heights.
-uniform vec4 joined,parentJoined,grandJoined;
+uniform vec4 joined,parentJoined,grandJoined,corners,parentCorners,grandCorners;
 uniform vec2 parentCorner,grandCorner;
 uniform float parentMorph,grandMorph;
 uniform vec3 tileUp;
@@ -90,11 +97,12 @@ void main(){
  tone=toneAt(gains,uv);
  parentTone=toneAt(parentGains,uv);
  // The parent is itself eased toward the globe at its open edges.
- float parent=parentMorph*inside(parentCorner+uv*.25,parentJoined);
- float grand=grandMorph*inside(grandCorner+uv*.0625,grandJoined);
+ float parent=coverageAt(parentCorner+uv*.25,parentMorph,parentJoined,parentCorners,EASE);
+ float grand=coverageAt(grandCorner+uv*.0625,grandMorph,grandJoined,grandCorners,EASE);
  float under=mix(mix(initialHeight.z,initialHeight.y,grand),initialHeight.x,parent);
- float rise=(under-metres)*(1.-morph*inside(uv,joined));
- if(showBed)rise-=bedDrop*shelfTile.y*morph*inside(uv,joined);
+ float settled=coverageAt(uv,morph,joined,corners,EASE);
+ float rise=(under-metres)*(1.-settled);
+ if(showBed)rise-=bedDrop*shelfTile.y*settled;
  world=vec3(position.x,metres+rise,position.z);
  relativePosition=(modelMatrix*vec4(position,1.)).xyz+tileUp*(rise*.001);
  norm=normal;
@@ -129,14 +137,16 @@ export const fragment =
   `
 uniform float heightKm,cloudAmount,fade,hasParent,photoSize,parentSize,baseHeight;
 // West, east, north, south: how far the photograph next door has faded in.
-uniform vec4 edges,parentEdges;
+uniform vec4 edges,parentEdges,photoCorners,parentPhotoCorners;
 uniform sampler2D weather;
 uniform float localWet;
-uniform vec3 sun,vertical,localSun,offsetUV,tileUp;
+uniform vec3 sun,vertical,localSun,offsetUV;
 uniform vec2 puffSize,viewport;
 ${cellUniforms}
 uniform bool surveyGrid;
-uniform sampler2D gulf,puffImage,ortho,parentPhoto,globe;
+uniform sampler2D gulf,puffImage,ortho,parentPhoto,globe,regionPhoto;
+uniform vec4 regionCover,regionEdges,regionCorners;
+uniform vec3 regionGains[4];
 uniform vec4 atlasUV;
 ` +
   valleyHaze +
@@ -179,13 +189,12 @@ ${corridorGLSL}
 ${liveShelfGLSL}
 ${seaGLSL}
 uniform vec4 roadUV,wayFade;
-uniform mat4 wayEdges;
+uniform mat4 wayEdges,wayCorners;
 float mappedFade(vec2 uv){
  vec2 cell=min(floor(uv*2.),vec2(1.));
  int i=int(cell.x+cell.y*2.);
  vec2 q=uv*2.-cell;
- vec4 w=mix(wayEdges[i],vec4(wayFade[i]),smoothstep(0.,.26,vec4(q.x,1.-q.x,q.y,1.-q.y)));
- return min(min(w.x,w.y),min(w.z,w.w));
+ return coverageAt(q,wayFade[i],wayEdges[i],wayCorners[i],.32);
 }
 uniform vec2 seaWind;
 uniform float photoMetres;
@@ -229,14 +238,24 @@ ${cellClip}
    vec2 q=offsetUV.xy+tile*offsetUV.z;
    vec4 t=toned(parentPhoto,insetUV(q,parentSize),parentTone);
    c=t.rgb;
-   photo=hasParent*inside(q,parentEdges)*t.a;
+   photo=coverageAt(q,hasParent,parentEdges,parentPhotoCorners,EASE)*t.a;
  }
  if(photoSize>0.){
    vec4 t=toned(ortho,insetUV(tile,photoSize),tone);
-   float own=fade*inside(tile,edges)*t.a;
+   float own=coverageAt(tile,fade,edges,photoCorners,EASE)*t.a;
    float all=own+photo*(1.-own);
    c=mix(c,t.rgb,own/max(.0001,all));
    photo=all;
+ }
+ // Sample the already resident backdrop only in uncovered fragments.
+ if(regionCover.w>0. && photo<.9999){
+   vec2 q=regionCover.xy+tile*.0625;
+   vec2 f=offsetUV.xy+tile*.25;
+   vec3 tint=mix(mix(regionGains[0],regionGains[1],f.x),mix(regionGains[2],regionGains[3],f.x),f.y);
+   vec4 t=toned(regionPhoto,insetUV(q,regionCover.z),tint);
+   float layer=coverageAt(q,regionCover.w,regionEdges,regionCorners,EASE)*t.a*(1.-photo);
+   c=mix(c,t.rgb,layer/max(.0001,photo+layer));
+   photo+=layer;
  }
  vec3 raw=c;
  if(photo>0.&&detailStrength>0.){
@@ -251,10 +270,13 @@ ${cellClip}
  float ink=0.;
  if(roadUV.z>0. && d<4. && world.y>0.1){
    vec2 routeUV=roadUV.z==1.?tile:roadUV.xy+tile*roadUV.z;
-   vec2 local=routeUV*roadUV.w;
+   // Keep wave fronts, road aggregate and bank grain continuous through
+   // atlas boundaries and between a parent and its higher detail meshes.
+   vec2 local=shorePoint(relativePosition);
    float pixel=groundFootprint(local);
-   float grazing=1.-clamp(-dot(relativePosition,tileUp)/max(d,.0001),0.,1.);
-   c=sqrt(max(vec3(0.),paintWays(c*c,local,routeUV,pixel,mappedFade(routeUV)*(1.-smoothstep(1.7,4.,d)),
+   float grazing=1.-clamp(-dot(relativePosition,vertical)/max(d,.0001),0.,1.);
+   vec2 atlas=(routeUV*${waySize}.+${wayBorder}.)/${wayAtlasSize}.;
+   c=sqrt(max(vec3(0.),paintWays(c*c,local,atlas,pixel,mappedFade(routeUV)*(1.-smoothstep(1.7,4.,d)),
                   grazing*grazing*grazing,localWet,ink)));
  }
  float shade=1.;

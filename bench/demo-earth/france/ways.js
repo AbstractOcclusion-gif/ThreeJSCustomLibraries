@@ -3,6 +3,9 @@ import {waterPolygons} from './banks.js';
 // phase as scripts/earth/bake-fields.mjs. Never rasterise in the frame loop.
 const extent = 512;
 export const waySize = extent;
+// Four texels align the last sampled mip (LOD 2) with the adjacent atlas.
+export const wayBorder = 4;
+export const wayAtlasSize = waySize + 2 * wayBorder;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const widths = {
   motorway: 10,

@@ -9,8 +9,10 @@ import {vertexShader, fragmentShader} from '../inland/material.js';
 import {vertex, fragment, depthStart} from './material.js';
 import {NODES, createHarmony, setOf} from './harmony.js';
 import {xy, id, wrapX, ll, GRID, SIDE, RAD, at} from './grid.js';
-export function settledPhoto({fade,edges,photoSize}) {
+export function settledPhoto({fade,edges,photoSize,photoCorners}) {
   const {x,y,z,w} = edges.value;
+  const c = photoCorners?.value;
+  if (c && Math.min(c.x, c.y, c.z, c.w) < 1) return false;
   return photoSize.value > 0 && fade.value === 1 && x === 1 && y === 1 && z === 1 && w === 1;
 }
 const earth = 1000 * RADIUS;
@@ -140,9 +142,15 @@ function make(p, scene, common, fallback, ancestor, grand) {
     corridors: {value:null},
     wayFade: {value: new Float32Array(4)},
     wayEdges: {value: new Float32Array(16)},
+    wayCorners: {value: new Float32Array(16)},
     roadUV: {value: new T.Vector4((p.x%4)/4,(p.y%4)/4,0,p.z===16?p.span*4:p.span)},
     ortho: {value: null},
     parentPhoto: {value: null},
+    regionPhoto: {value: null},
+    regionCover: {value: new T.Vector4()},
+    regionEdges: {value: new T.Vector4()},
+    regionCorners: {value: new T.Vector4()},
+    regionGains: {value: Array.from({length: 4}, () => new T.Vector3(1, 1, 1))},
     offsetUV: {value: new T.Vector3()},
     photoSize: {value: 0},
     parentSize: {value: 1},
@@ -150,6 +158,11 @@ function make(p, scene, common, fallback, ancestor, grand) {
     fade: {value: 0},
     edges: {value: new T.Vector4()},
     joined: {value: new T.Vector4()},
+    corners: {value: new T.Vector4()},
+    parentCorners: {value: new T.Vector4()},
+    grandCorners: {value: new T.Vector4()},
+    photoCorners: {value: new T.Vector4()},
+    parentPhotoCorners: {value: new T.Vector4()},
     parentJoined: {value: new T.Vector4()},
     parentCorner: {value: new T.Vector2((p.x % 4) / 4, (p.y % 4) / 4)},
     parentMorph: {value: 0},
@@ -234,6 +247,7 @@ const SIDES = [
   [1, 0],
   [0, -1],
   [0, 1],
+  [-1, -1], [1, -1], [-1, 1], [1, 1],
 ];
 // The closest settled photograph above a tile, else the closest still arriving.
 function photographed(pages, p) {
@@ -430,6 +444,7 @@ export function liveView(scene, u, renderer, fallback) {
       if (map) {
         p.view.uniforms.wayFade.value = source.view.wayFade;
         p.view.uniforms.wayEdges.value = source.view.wayEdges;
+        p.view.uniforms.wayCorners.value = source.view.wayCorners;
       }
       p.view.uniforms.corridors.value=map??null;
       p.view.uniforms.roadUV.value.z=map && (roads||rivers) ? (p.z === 16 ? .25 : 1) : 0;
@@ -449,6 +464,8 @@ export function liveView(scene, u, renderer, fallback) {
       else if(geometry.userData.coastSeat!==parent?.view?.coastTag) seat(geometry,p,parent,grand,true);
       m.hasParent.value = 0;
       m.parentPhoto.value = null;
+      m.regionPhoto.value = null;
+      m.regionCover.value.w = 0;
       let above = null;
       if (parent?.view) {
         parent.view.uniforms.childrenMask.value |= 1 << ((p.x % 4) + 4 * (p.y % 4));
@@ -457,9 +474,26 @@ export function liveView(scene, u, renderer, fallback) {
           const scale = 2 ** (p.z - ancestor.z);
           m.parentPhoto.value = ancestor.texture;
           m.hasParent.value = ancestor.view.uniforms.fade.value;
-          m.parentEdges.value.copy(ancestor.view.uniforms.edges.value);
+          // Refer to the current frame even when the child precedes its
+          // ancestor in the demand list.
+          m.parentEdges.value = ancestor.view.uniforms.edges.value;
+          m.parentPhotoCorners.value = ancestor.view.uniforms.photoCorners.value;
           m.parentSize.value = ancestor.rgb.image.width;
           m.offsetUV.value.set((p.x % scale) / scale, (p.y % scale) / scale, 1 / scale);
+          // A z16 detail page and its z14 parent can fade out at the
+          // very same edge. Continue to the regional photo underneath,
+          // just as the z14 mesh on the other side of the join does.
+          if (p.z === 16 && ancestor === parent && grand?.texture) {
+            const base = grand.view.uniforms;
+            m.regionPhoto.value = grand.texture;
+            m.regionCover.value.set((p.x % 16) / 16, (p.y % 16) / 16, grand.rgb.image.width, base.fade.value);
+            m.regionEdges.value = base.edges.value;
+            m.regionCorners.value = base.photoCorners.value;
+            // Each z14 parent covers exactly one cell in the 5x5 gain grid.
+            const k = parent.x % 4 + NODES * (parent.y % 4);
+            for (let i = 0; i < 4; i++)
+              m.regionGains.value[i] = base.gains.value[k + (i & 1) + NODES * (i >> 1)];
+          }
           above = ancestor;
         }
       }
@@ -477,17 +511,20 @@ export function liveView(scene, u, renderer, fallback) {
     // How far the photograph and the ground across each side have arrived.
     for (const p of pages.values()) {
       if (!p.view?.land) continue;
-      SIDES.forEach(([dx, dy], i) => {
-        const next = pages.get(id(p.z, p.x + dx, p.y + dy))?.view,
-          present = next?.land && next.group.visible;
-        p.view.uniforms.edges.value.setComponent(i, present ? next.uniforms.fade.value : 0);
-        p.view.uniforms.joined.value.setComponent(i, present ? next.uniforms.morph.value : 0);
-      });
+      const keys = (p.view.neighbors ??= SIDES.map(([dx, dy]) => id(p.z, p.x + dx, p.y + dy)));
+      const m = p.view.uniforms;
+      for (let i = 0; i < keys.length; i++) {
+        const next = pages.get(keys[i])?.view;
+        const present = next?.land && next.group.visible;
+        (i < 4 ? m.edges : m.photoCorners).value.setComponent(i & 3, present ? next.uniforms.fade.value : 0);
+        (i < 4 ? m.joined : m.corners).value.setComponent(i & 3, present ? next.uniforms.morph.value : 0);
+      }
       const under = p.view.uniforms;
       if (under.hasParent.value > 0 && p.texture && !p.rgb.partial && settledPhoto(under)) {
         // The child's weight is exactly one everywhere, even at grazing angles.
         // Leave height morphs, neighbour joins and the ancestor texture intact.
         under.hasParent.value = 0;
+        under.regionCover.value.w = 0;
         stream.stats.parentSkips++;
       }
       for (const [name, step] of [
@@ -496,7 +533,10 @@ export function liveView(scene, u, renderer, fallback) {
       ]) {
         const above = pages.get(id(p.z - step, p.x >> step, p.y >> step))?.view;
         under[name + 'Morph'].value = above?.land ? above.uniforms.morph.value : 0;
-        if (above?.land) under[name + 'Joined'].value.copy(above.uniforms.joined.value);
+        if (above?.land) {
+          under[name + 'Joined'].value = above.uniforms.joined.value;
+          under[name + 'Corners'].value = above.uniforms.corners.value;
+        }
       }
     }
     frontages.update(nearest,s,forward,level);
