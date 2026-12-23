@@ -120,3 +120,7 @@ Boundaries simplified from [Natural Earth](https://www.naturalearthdata.com/) 1:
 [F-14 Tomcat Top Gun (Gear UP) Downloadable](https://sketchfab.com/3d-models/f-14-tomcat-top-gun-gear-up-downloadable-9d2d0c87539046aa8c2198fcc47cdcf8) by [dwsd](https://sketchfab.com/dwsd), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). User-supplied GLB, unchanged. The application aligns and scales the model and adds exhaust effects.
 
 International buildings and woodland polygons from [OpenFreeMap](https://openfreemap.org/) · © [OpenMapTiles](https://openmaptiles.org/) · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Approximate extrusions and synthetic crowns are generated in memory. Online service coverage varies.
+
+## E45 · Terrain colour match
+
+colour.gz holds colour gains only, about one per 1.7 km, and no imagery. Derived on 23 December 2026 from © IGN France BD ORTHO® via [Géoplateforme](https://data.geopf.fr/) under [Licence Ouverte 2.0](https://www.etalab.gouv.fr/wp-content/uploads/2018/11/open-licence.pdf), compared with [EOxCloudless](https://cloudless.eox.at/) by [EOX IT Services GmbH](https://eox.at/) (Contains modified Copernicus Sentinel data 2016). Rebuild it with scripts/earth/bake-colour.mjs.

@@ -1,4 +1,5 @@
 import {wrapX} from './grid.js';
+import {BAKE_ZOOM, bakedGain, hasBakedGain} from './colour-bake.js';
 
 // One colour across providers. IGN, PNOA and Sentinel photograph the same ground with
 // another exposure, white balance and season. Sentinel is the one source that covers
@@ -71,12 +72,19 @@ export function createHarmony() {
   // Decoded samples are immutable. Detect replacement at the same
   // coordinates as well as a load or eviction, without pinning bitmaps.
   const inputs = new Map(), changed = new Set();
-  let revision = 0;
+  let revision = 0,
+    bake = null;
+  // The bake already holds the gains over this photograph: nothing to solve for it.
+  const covered = (set, p) => {
+    if (!bake) return false;
+    const scale = 2 ** (BAKE_ZOOM - p.z);
+    return hasBakedGain(bake, set, Math.round((p.x + 0.5) * scale), Math.round((p.y + 0.5) * scale));
+  };
   function updateInputs(pages) {
     changed.clear();
     for (const [at, old] of inputs) {
       if (!pages.get(at)?.rgb?.low) {
-        changed.add(old.set);
+        if (!old.covered) changed.add(old.set);
         inputs.delete(at);
       }
     }
@@ -85,10 +93,11 @@ export function createHarmony() {
       if (!low) continue;
       const old = inputs.get(at);
       if (old?.low === low && old.origin === p.origins?.rgb) continue;
-      if (old) changed.add(old.set);
-      const set = setOf(p);
-      inputs.set(at, {low, set, origin: p.origins?.rgb});
-      changed.add(set);
+      if (old && !old.covered) changed.add(old.set);
+      const set = setOf(p),
+        known = covered(set, p);
+      inputs.set(at, {low, set, origin: p.origins?.rgb, covered: known});
+      if (!known) changed.add(set);
     }
     return changed.size > 0;
   }
@@ -111,7 +120,7 @@ export function createHarmony() {
       if (!low || !name) continue;
       if (p.z < 12 || name === REFERENCE || !reference.has(key(p.x >> (p.z - 10), p.y >> (p.z - 10)))) continue;
       const set = setOf(p);
-      if (!allSets && !changed.has(set)) continue;
+      if ((!allSets && !changed.has(set)) || covered(set, p)) continue;
       const cells = photos.get(set) ?? photos.set(set, new Map()).get(set),
         n = LOW[p.z];
       for (let j = 0; j < n; j++)
@@ -173,7 +182,10 @@ export function createHarmony() {
   }
 
   const counters = {solves:0, mosaics:0, writes:0, solveMs:0, skipped:0};
-  const get = (field,x,y) => field.nodes.get(key(wrapX(14,x),y))?.gain ?? field.mean;
+  const get = (name, field, x, y) => {
+    const column = wrapX(14, x);
+    return (bake && bakedGain(bake, name, column, y)) ?? field.nodes.get(key(column, y))?.gain ?? field.mean;
+  };
   return {
     tweaks, counters,
     get revision() {
@@ -181,6 +193,26 @@ export function createHarmony() {
     },
     revisionOf(name) {
       return fields.get(name)?.revision ?? 0;
+    },
+    // Gains solved ahead of time, see colour-bake.js. They stand wherever they exist and
+    // the solver fills the rest.
+    load(data) {
+      bake = data;
+      inputs.clear();
+      for (const [name, {mean}] of Object.entries(data.sets)) {
+        const field = fields.get(name) ?? fields.set(name, {mean: null, nodes: new Map()}).get(name);
+        field.mean ??= mean;
+        field.revision = ++revision;
+      }
+    },
+    // Every solved node as [column, row, gain], for scripts/earth/bake-colour.mjs.
+    snapshot() {
+      return Object.fromEntries(
+        [...fields].map(([name, field]) => [
+          name,
+          {mean: field.mean, nodes: [...field.nodes].map(([at, node]) => [at % 65536, Math.floor(at / 65536), node.aim])},
+        ]),
+      );
     },
     update(pages, dt) {
       if(!tweaks.on || tweaks.strength===0) {
@@ -221,8 +253,8 @@ export function createHarmony() {
           if(!active){to.set(1,1,1);continue}
           // Fetch each node once for all channels, including at the date line.
           const a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b;
-          const nw=get(field,a,b),ne=u&&get(field,a+1,b),
-            sw=v&&get(field,a,b+1),se=u&&v&&get(field,a+1,b+1);
+          const nw=get(name,field,a,b),ne=u&&get(name,field,a+1,b),
+            sw=v&&get(name,field,a,b+1),se=u&&v&&get(name,field,a+1,b+1);
           for(let c=0;c<3;c++){
             let g=nw[c]*(1-u)*(1-v);
             if(u)g+=ne[c]*u*(1-v);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Vector3} from 'three';
 import {detailWeights} from '../../bench/demo-earth/france/detail.js';
 import {LOW, NODES, createHarmony, lowColours} from '../../bench/demo-earth/france/harmony.js';
+import {bakedGain, packBake, unpackBake} from '../../bench/demo-earth/france/colour-bake.js';
 
 // Fields and woods, the same ground for every provider, in squared colour per z16 cell.
 const ground = (x, y) => {
@@ -227,4 +228,65 @@ test('moving an image between providers invalidates the old and new mosaics on t
   pages.delete(id);
   h.update(pages, 20);
   assert.equal(h.counters.mosaics, before + 3);
+});
+
+// A bake of what the solver reached, as scripts/earth/bake-colour.mjs stores it.
+const bakeOf = (h, names) => {
+  const fields = h.snapshot(),
+    nodes = names.flatMap((name) => fields[name].nodes),
+    x0 = Math.min(...nodes.map((n) => n[0])),
+    y0 = Math.min(...nodes.map((n) => n[1])),
+    w = Math.max(...nodes.map((n) => n[0])) - x0 + 1,
+    height = Math.max(...nodes.map((n) => n[1])) - y0 + 1;
+  const sets = Object.fromEntries(
+    names.map((name) => {
+      const grid = Array(w * height).fill(null);
+      for (const [x, y, aim] of fields[name].nodes) grid[(y - y0) * w + x - x0] = aim;
+      return [name, {mean: fields[name].mean, grid}];
+    }),
+  );
+  return unpackBake(packBake({x0, y0, w, h: height, sets}).buffer);
+};
+const STEP = 1.8 / 254; // one byte of a baked gain
+
+test('a bake keeps every gain to within one byte and leaves the gaps empty', () => {
+  const sets = {'IGN far': {mean: [1, 1.1, 0.9], grid: [[0.55, 1, 2.16], null, [1.234, 0.777, 1.5], null]}};
+  const bake = unpackBake(packBake({x0: 8300, y0: 6000, w: 2, h: 2, sets}).buffer);
+  assert.deepEqual(bake.sets['IGN far'].mean, [1, 1.1, 0.9]);
+  bakedGain(bake, 'IGN far', 8300, 6000).forEach((g, c) => assert.ok(Math.abs(g - [0.55, 1, 2.16][c]) <= STEP / 2));
+  bakedGain(bake, 'IGN far', 8300, 6001).forEach((g, c) => assert.ok(Math.abs(g - [1.234, 0.777, 1.5][c]) <= STEP / 2));
+  for (const [x, y] of [[8301, 6000], [8301, 6001], [8299, 6000], [8300, 6002]])
+    assert.equal(bakedGain(bake, 'IGN far', x, y), null);
+  assert.equal(bakedGain(bake, 'PNOA far', 8300, 6000), null);
+  assert.throws(() => packBake({x0: 0, y0: 0, w: 1, h: 1, sets: {a: {mean: [1, 1, 1], grid: [[3, 1, 1]]}}}), /outside the baked range/);
+});
+
+test('baked ground shows its final colour at once and is never solved again', () => {
+  const pages = new Map(scene),
+    solved = run(pages),
+    bake = bakeOf(solved, ['IGN far']);
+  const h = createHarmony();
+  h.tweaks.strength = 1;
+  h.load(bake);
+  h.update(pages, 0); // first frame, no time to ease
+  const p = pages.get(`12/${X + 1}/${Y}`);
+  gains(h, 'IGN', p).forEach((g, k) => {
+    const live = gains(solved, 'IGN', p)[k];
+    g.forEach((v, c) => assert.ok(Math.abs(v - live[c]) < STEP, `node ${k} channel ${c}: ${v} against ${live[c]}`));
+  });
+  // Spain is not in the bake: one solve for its mosaic, and none when French pages change.
+  assert.equal(h.counters.solves, 1);
+  const more = new Map([...pages, page(14, 4 * X + 1, 4 * Y + 1, 'IGN')]);
+  // The finer French page lies on baked ground, although its own set was never baked.
+  h.load(bakeOf(run(more), ['IGN far', 'IGN near']));
+  h.update(more, 0.25);
+  const before = h.counters.solves;
+  more.delete(`12/${X + 2}/${Y}`);
+  more.set(...page(14, 4 * X + 2, 4 * Y + 1, 'IGN'));
+  h.update(more, 0.25);
+  assert.equal(h.counters.solves, before);
+  // A Spanish arrival still reaches the solver.
+  more.set(...page(14, 4 * X + 1, 4 * (Y + 2) + 1, 'PNOA'));
+  h.update(more, 0.25);
+  assert.equal(h.counters.solves, before + 1);
 });

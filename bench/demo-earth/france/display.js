@@ -10,6 +10,8 @@ import {townShape, crowns} from '../inland/display.js';
 import {vertexShader, fragmentShader} from '../inland/material.js';
 import {vertex, fragment, depthStart} from './material.js';
 import {NODES, createHarmony, setOf} from './harmony.js';
+import {unpackBake} from './colour-bake.js';
+import {loadPacked} from '../../demo-flyby/coast.js';
 import {xy, id, wrapX, ll, GRID, SIDE, RAD, at} from './grid.js';
 export function settledPhoto({fade,edges,photoSize,photoCorners}) {
   const {x,y,z,w} = edges.value;
@@ -284,6 +286,11 @@ export function liveView(scene, u, renderer, fallback, camera) {
     weatherMode: u.valleyMode,
   };
   const harmony = createHarmony(),frontages=makeFrontages(),rain=rainHistory();
+  // France arrives with its colours already matched. Elsewhere, and until this file
+  // has loaded, the solver works from the photographs as before.
+  loadPacked(new URL('../maps/colour.gz', import.meta.url))
+    .then((data) => harmony.load(unpackBake(data)))
+    .catch((error) => console.warn('Baked terrain colours are unavailable, matching live instead.', error));
   function draw(s, w, h, grid, dt,forward,level) {
     u.franceBits.value = u.midBits.value = u.farBits.value = 0;
     const stream = s.plane?.stream;
