@@ -1,6 +1,7 @@
 import {surveyFrontages} from '../inland/frontages.js';
 import * as T from 'three';
-import {land, crowns, townShape} from '../inland/display.js';
+import {pageVisibility} from '../france/visibility.js';
+import {land, crowns, townShape, setCell} from '../inland/display.js';
 import {vertexShader, fragmentShader} from '../inland/material.js';
 import {key} from './format.js';
 import {RADIUS} from '../navigation.js';
@@ -8,7 +9,8 @@ import {RADIUS} from '../navigation.js';
 const enabled = (id) => document.getElementById(id).checked;
 // One fixed frame for the whole river. The shader removes the spherical sag
 // before projection so a metre of elevation stays a metre at the western end.
-export function valleyView(scene, core, u) {
+export function valleyView(scene, core, u, camera) {
+  const visibility = pageVisibility(camera), bounds = new T.Box3();
   const group = new T.Group();
   scene.add(group);
   group.matrixAutoUpdate = false;
@@ -116,6 +118,13 @@ export function valleyView(scene, core, u) {
       u.coreEast.value.copy(core.u).multiplyScalar(1 / RADIUS);
       u.coreSouth.value.copy(core.v).multiplyScalar(1 / RADIUS);
       if (!group.visible) return;
+      visibility.begin();
+      const frustum = visibility.page(group.matrix);
+      // The vertex shader blends packed local heights and the parent raster.
+      // Bound both, including the seven-metre skirt and spherical sag.
+      const {x: scale, y: offset} = u.packHeight.value;
+      const bottom = Math.min(0, offset, offset + 65535 * scale) - 8;
+      const top = Math.max(2048, offset, offset + 65535 * scale) + 1;
       u.coreOn.value = 2;
       const local = (out, v) => out.set(core.east.dot(v), core.up.dot(v), core.south.dot(v));
       local(shared.localSun.value, sky.sun).normalize();
@@ -163,18 +172,22 @@ export function valleyView(scene, core, u) {
         );
         uniforms.pageFade.value = p.fade;
         const nums = [0, 0, 0, 0];
+        const sag = ((Math.abs(a + 250) + 250) ** 2 + (Math.abs(b + 250) + 250) ** 2) / 12742000;
         for (let j = 0; j < 2; j++)
           for (let i = 0; i < 2; i++) {
+            const left = a + 250 * i, north = b + 250 * j;
+            bounds.min.set(left - 1, bottom - sag, north - 1);
+            bounds.max.set(left + 251, top, north + 251);
+            if (!frustum.intersectsBox(bounds)) continue;
             const d = Math.hypot(dx + 250 * i - 125, dz + 250 * j - 125, dy);
             const k = d < (low ? 210 : 286) ? 3 : d < (low ? 390 : 530) ? 2 : d < (low ? 655 : 810) ? 1 : 0;
-            soils[k].geometry.attributes.cell.setXY(nums[k]++, i * 128, j * 128);
+            setCell(soils[k].geometry, nums[k]++, i * 128, j * 128);
             cells[k]++;
           }
         for (let k = 0; k < 4; k++) {
           const g = soils[k].geometry;
           soils[k].visible = nums[k] > 0;
           g.instanceCount = nums[k];
-          g.attributes.cell.needsUpdate = true;
         }
         if (houses) {
           houses.visible = townOn && Math.hypot(dx, dz) < 1480;
@@ -186,9 +199,9 @@ export function valleyView(scene, core, u) {
           }
         }
         if (wires) {
-          wires.visible = townOn;
           wires.material.uniforms.wireOpacity.value =
             0.58 * p.fade * (1 - T.MathUtils.smoothstep(Math.hypot(dx, dz), 600, 1100));
+          wires.visible = townOn && wires.material.uniforms.wireOpacity.value > 0;
         }
         const n = [0, 0],
           r = p.trees;

@@ -21,11 +21,13 @@ export const detailGLSL = `
 ${anchorGLSL}
 uniform vec4 detailBands[3];
 uniform float detailStrength;
+// Skip the contrast sample as well when all detail bands have faded out.
+float detailWeight(float footprint,float metres){
+ return metres<=${NEEDED[2][0]} ? 0. : 1.-smoothstep(5.,14.,footprint);
+}
 // c: the photograph. n: the normal, bent by the same relief.
-vec3 groundDetail(vec3 c,vec2 p,float footprint,float metres,float share,inout vec3 n){
- if(detailStrength<=0.||metres<=0.||share<=0.)return c;
- float near=1.-smoothstep(5.,14.,footprint);
- if(near<=0.)return c;
+vec3 groundDetail(vec3 c,vec2 p,float footprint,float metres,float share,float near,inout vec3 n){
+ if(share<=0.)return c;
  // Dark green is canopy, light green is grass or crops. Grey is mostly built and stays clean.
  float luma=dot(c,vec3(.27,.6,.13));
  float green=smoothstep(.0,.07,c.g-max(c.r*.98,c.b));

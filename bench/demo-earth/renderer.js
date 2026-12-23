@@ -171,8 +171,8 @@ export async function makeView(renderer, shore) {
   quad.renderOrder = 10;
   scene.add(quad);
   const terrain = await terrainView(scene, uniforms, shore.survey);
-  const {draw: live, harmony, rain, dispose: disposeLive} = liveView(scene, uniforms, renderer, terrain.ground);
-  const inland = inlandView(scene, shore.survey, uniforms, renderer);
+  const {draw: live, harmony, rain, dispose: disposeLive} = liveView(scene, uniforms, renderer, terrain.ground, terrain.camera);
+  const inland = inlandView(scene, shore.survey, uniforms, renderer, terrain.camera);
   return {
     terrain,
     sky,

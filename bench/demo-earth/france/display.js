@@ -1,3 +1,4 @@
+import {pageVisibility, selectTerrain, selectTrees, terrainBounds, townBounds} from './visibility.js';
 import {backdrop} from './backdrop.js';
 import {updateShelf} from '../coast/tile.js';
 import {updateWays, stepWays, joinWays, residentWays} from './way-texture.js';
@@ -52,6 +53,7 @@ function seat(g, p, ancestor, grand, coastOnly=false) {
     else initialHeight.setXYZ(k, under(ancestor, 4), under(grand, 16), globe);
   }
   initialHeight.needsUpdate = true;
+  terrainBounds(g, cells(p.z));
   g.userData.seat = seatOf(ancestor, grand);
   g.userData.coastSeat = ancestor?.view?.coastTag;
 }
@@ -121,7 +123,7 @@ function make(p, scene, common, fallback, ancestor, grand) {
   group.matrixAutoUpdate = false;
   group.matrix.makeBasis(east, up, south).scale(new T.Vector3(0.001, 0.001, 0.001));
   scene.add(group);
-  const local = (v) => new T.Vector3(east.dot(v), up.dot(v), south.dot(v));
+  const local = (v, out = new T.Vector3()) => out.set(east.dot(v), up.dot(v), south.dot(v));
   const uniforms = {
     ...common,
     localEye: {value: new T.Vector3()},
@@ -195,14 +197,20 @@ function make(p, scene, common, fallback, ancestor, grand) {
     return m;
   }
   const view = {up, group, uniforms, local};
-  if (p.dem) view.land = mesh(surface(p, fallback, ancestor, grand));
+  if (p.dem) {
+    view.land = mesh(surface(p, fallback, ancestor, grand));
+    // The local visibility test includes the moving parent and survey skirt.
+    view.land.frustumCulled = false;
+  }
   if (p.map) {
     const {town, trees, lights} = p.map;
-    if (town.length) view.town = mesh(townShape(town), {HOUSES: 1});
+    if (town.length) {
+      view.town = mesh(townShape(town), {HOUSES: 1});
+      townBounds(view.town.geometry);
+    }
     if (trees.length) {
       const g = crowns(trees, 0);
-      g.attributes.tree.data.array.set(trees);
-      g.instanceCount = trees.length / 6;
+      g.instanceCount = 0;
       view.trees = mesh(g, {TREES: 1});
       view.trees.frustumCulled = false;
     }
@@ -260,7 +268,8 @@ function photographed(pages, p) {
   }
   return arriving;
 }
-export function liveView(scene, u, renderer, fallback) {
+export function liveView(scene, u, renderer, fallback, camera) {
+  const visibility = pageVisibility(camera), delta = new T.Vector3();
   const shared = {
     ...u,
     viewport: {value: new T.Vector2()},
@@ -315,6 +324,9 @@ export function liveView(scene, u, renderer, fallback) {
       crowns = 0,
       bytes = 0;
     const pages = stream.pages;
+    const treesOn = document.getElementById('homeTrees').checked;
+    const buildingsOn = document.getElementById('homeTown').checked;
+    visibility.begin();
     shared.routeTime.value+=dt;
     shared.waterClarity.value=Number(document.getElementById('worldClarity').value)/100;
     shared.showBed.value=document.getElementById('worldBed').checked && u.seaLook.value.w>.5;
@@ -343,13 +355,13 @@ export function liveView(scene, u, renderer, fallback) {
       }
       const view = p.view;
       const {group, uniforms: m, up} = view;
-      const delta = up.clone().multiplyScalar(RADIUS).sub(eye);
+      delta.copy(up).multiplyScalar(RADIUS).sub(eye);
       group.matrix.setPosition(delta);
       group.matrixWorldNeedsUpdate = true;
       group.visible = true;
-      m.localEye.value.copy(view.local(delta)).multiplyScalar(-1000);
+      view.local(delta, m.localEye.value).multiplyScalar(-1000);
       m.localWet.value=rain.sample(p.page,shower,dt);
-      m.localSun.value.copy(view.local(u.sun.value));
+      view.local(u.sun.value, m.localSun.value);
       m.morph.value = Math.min(1, m.morph.value + dt * 2);
       m.grandMask.value = 0;
       if (p.z <= 12) {
@@ -377,7 +389,11 @@ export function liveView(scene, u, renderer, fallback) {
         a.push(stream.stats.uploadMs);
       }
       if (view.land && p.shelf) {
-        if(updateShelf(p,dt,!upload,renderer,stream.stats)){upload=true;view.coastTag=p.shelfTag;}
+        if (updateShelf(p, dt, !upload, renderer, stream.stats)) {
+          upload = true;
+          view.coastTag = p.shelfTag;
+          terrainBounds(view.land.geometry, cells(p.z));
+        }
         m.mappedOcean.value=!!p.ocean;
         if(view.shelf){
           activeShelves++;
@@ -394,7 +410,7 @@ export function liveView(scene, u, renderer, fallback) {
           !!pages.get(id(14, p.x >> shift, p.y >> shift))?.dem &&
           !!pages.get(id(12, p.x >> (shift + 2), p.y >> (shift + 2)))?.dem;
         if (!shift && group.visible) osm = true;
-        const on = document.getElementById('homeTown').checked;
+        const on = buildingsOn;
         if (view.town) {
           view.town.visible = on;
           if (on) town += p.map.count;
@@ -405,8 +421,10 @@ export function liveView(scene, u, renderer, fallback) {
         }
         if (view.lamps) view.lamps.visible = on && m.localSun.value.y < 0.08;
         if (view.trees) {
-          view.trees.visible = document.getElementById('homeTrees').checked;
-          if (view.trees.visible) crowns += p.map.trees.length / 6;
+          const count = treesOn && group.visible
+            ? selectTrees(view.trees.geometry, p.map.trees, visibility.page(group.matrix)) : 0;
+          view.trees.visible = count > 0;
+          crowns += count;
         }
       }
       if (!view.bytes) {
@@ -511,6 +529,12 @@ export function liveView(scene, u, renderer, fallback) {
     // How far the photograph and the ground across each side have arrived.
     for (const p of pages.values()) {
       if (!p.view?.land) continue;
+      // Coverage and physics use group visibility, independent of the camera.
+      // Only remove geometry from the two render passes.
+      if (p.view.group.visible) {
+        const {land, group, uniforms} = p.view;
+        land.visible = selectTerrain(land.geometry, cells(p.z), visibility.page(group.matrix), uniforms.childrenMask.value);
+      }
       const keys = (p.view.neighbors ??= SIDES.map(([dx, dy]) => id(p.z, p.x + dx, p.y + dy)));
       const m = p.view.uniforms;
       for (let i = 0; i < keys.length; i++) {

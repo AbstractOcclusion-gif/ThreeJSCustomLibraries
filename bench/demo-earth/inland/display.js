@@ -4,6 +4,15 @@ import * as T from 'three';
 import {RADIUS} from '../navigation.js';
 import {vertexShader, fragmentShader} from './material.js';
 
+// Attribute uploads can be skipped when a camera move keeps the same cells.
+// Only the count changes when the visible tail shrinks.
+export function setCell(g, at, x, z) {
+  const {cell} = g.attributes;
+  if (cell.getX(at) === x && cell.getY(at) === z) return;
+  cell.setXY(at, x, z);
+  cell.needsUpdate = true;
+}
+
 export function land(res) {
   const g = new T.InstancedBufferGeometry(),
     pos = [],
@@ -209,12 +218,12 @@ function assemble(scene, core, data, shared, renderer) {
           if (outside(a - x, -vertical, b - z, 208)) continue;
           const d = Math.hypot(a - x, b - z, vertical);
           const k = d < (low ? 214 : 280) ? 3 : d < (low ? 428 : 555) ? 2 : d < (low ? 745 : 920) ? 1 : 0;
-          soils[k].geometry.attributes.cell.setXY(cells[k]++, i * 128, j * 128);
+          setCell(soils[k].geometry, cells[k]++, i * 128, j * 128);
         }
       for (let k = 0; k < 4; k++) {
         const g = soils[k].geometry;
         g.instanceCount = cells[k];
-        g.attributes.cell.needsUpdate = true;
+        soils[k].visible = cells[k] > 0;
       }
       if (attr('homeTrees') && agl < 1750) {
         for (let i = 0; i < records.length; i += 6) {
@@ -254,7 +263,7 @@ function assemble(scene, core, data, shared, renderer) {
   };
 }
 
-export function inlandView(scene, survey, uniforms, renderer) {
+export function inlandView(scene, survey, uniforms, renderer, camera) {
   let current = null;
   return {
     releaseStale() {
@@ -269,7 +278,7 @@ export function inlandView(scene, survey, uniforms, renderer) {
       uniforms.coreOn.value = uniforms.corePhoto.value = 0;
       if (core && !current)
         current = core.horizon
-          ? valleyView(scene, core, uniforms)
+          ? valleyView(scene, core, uniforms, camera)
           : assemble(scene, core, survey.site, uniforms, renderer);
       current?.draw(...args);
     },

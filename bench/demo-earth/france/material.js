@@ -266,13 +266,14 @@ ${cellClip}
  vec2 groundMetres=1000.*vec2(dot(relativePosition,fogAxis),dot(relativePosition,fogSouth));
  float pixel=groundFootprint(groundMetres);
  vec3 raw=c;
- if(photo>0.&&detailStrength>0.){
+ float detailMix=detailWeight(pixel,photoMetres);
+ if(photo>0.&&detailStrength>0.&&detailMix>0.){
    // The photograph against a blurred copy of itself, as in InvestorsJourney: what stands out
    // is a road, a track or a roof, and the detail leaves it alone.
    vec3 blurred=photoSize>0.?textureLod(ortho,insetUV(tile,photoSize),3.5).rgb*tone
      :textureLod(parentPhoto,insetUV(offsetUV.xy+tile*offsetUV.z,parentSize),3.5).rgb*parentTone;
    float standsOut=smoothstep(.012,.05,dot(raw-blurred,vec3(.27,.6,.13)));
-   c=groundDetail(c,groundMetres,pixel,photoMetres,1.-standsOut,n);
+   c=groundDetail(c,groundMetres,pixel,photoMetres,1.-standsOut,detailMix,n);
  }
  c=clamp((c-vec3(.053,.065,.09))*1.19+vec3(.029,.039,.017),.037,.98);
  float ink=0.;
