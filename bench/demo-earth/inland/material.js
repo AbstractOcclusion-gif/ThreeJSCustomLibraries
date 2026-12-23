@@ -289,7 +289,7 @@ vec3 localColor(){
  }
 
  rgb=valleyAir(rgb,air,dist,dot(vertical,sun));
- if(puffSize.x>0.&&(fly17||heightKm>.62||world.y>620.)&&cloudAmount>0.){
+ if(!cloudsAfter&&puffSize.x>0.&&(fly17||heightKm>.62||world.y>620.)&&cloudAmount>0.){
  vec2 uv=gl_FragCoord.xy/puffSize;
  vec4 local17=vec4(0.,0.,0.,1.),puff;
  if(fly17)layers17(uv,surfaceCode(dist,heightKm),puff,local17);

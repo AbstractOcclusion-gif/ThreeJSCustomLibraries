@@ -323,6 +323,7 @@ export function puffPass(uniforms, shore) {
   const occlusion = occlusionPass(),
     surfaceDepth = {value: null};
   const clipWeather = (uniforms.clipWeather = {value: false});
+  const cloudsAfter = (uniforms.cloudsAfter = {value: false});
   const unified22 = (uniforms.unified22 = {value: false});
   const nearField = (uniforms.nearField = {value: false});
   const bridge = flybyBridge(uniforms, shore, vertexShader);
@@ -399,7 +400,9 @@ export function puffPass(uniforms, shore) {
   Object.assign(uniforms, {puffSize: size, puffImage: {value: buffer.texture}});
   return {
     bridge,
-    draw(renderer, s, w, h, level, world, worldCamera, dt = 0) {
+    // With after, flight clouds wait for the finished ground: call the function returned
+    // with one that measures the distances to it.
+    draw(renderer, s, w, h, level, world, worldCamera, dt = 0, after = false) {
       const choice = document.getElementById('cloud22')?.value;
       const request = choice === 'hybrid';
       const unified = (unified22.value =
@@ -416,7 +419,7 @@ export function puffPass(uniforms, shore) {
       steady.value = detailed.value || (unified && choice === 'steady');
       const near = (nearField.value = steady.value || (unified && choice === 'near'));
       s.cloudPass = null;
-      clipWeather.value = false;
+      clipWeather.value = cloudsAfter.value = false;
       size.value.set(0, 0);
       s.cloudHistory = 0;
       renderCell.value = shaftsOn.value = projected.value = false;
@@ -490,10 +493,8 @@ export function puffPass(uniforms, shore) {
             : [25, 26, 28, 30, 32, 36, 41][level];
       const round = hybrid ? Math.round : Math.ceil;
       buffer.setSize(Math.max(1, round(w * scale)), Math.max(1, round(h * scale)));
-      if (clipping) {
-        surfaceDepth.value = occlusion.draw(renderer, world, worldCamera, buffer.width, buffer.height);
-        clipWeather.value = true;
-      }
+      clipWeather.value = clipping;
+      cloudsAfter.value = after && hybrid && clipping;
       s.cloudPass = {
         model: hybrid
           ? 'E24'
@@ -622,34 +623,39 @@ export function puffPass(uniforms, shore) {
           sequence.value = (sequence.value + 1) % 64;
       } else sequence.value = frames && !valley && !unified ? (sequence.value + 1) % 256 : 0;
       history.value = prior.texture;
-      const target = renderer.getRenderTarget();
-      try {
-        renderer.setRenderTarget(extra ? extra.begin(buffer.width, buffer.height) : buffer);
-        renderer.render(scene, camera);
-        extra?.finish(renderer, camera, buffer, prior);
-        uniforms.puffImage.value = hybrid
-          ? bridge.draw(
-              renderer,
-              clipping ? surfaceDepth.value : null,
-              buffer,
-              frames > 0,
-              s,
-              buffer.textures[1],
-            )
-          : buffer.texture;
-      } finally {
-        renderer.setRenderTarget(target);
-      }
-      if (valley) {
-        previousEye.copy(eye);
-        oldForward.value.copy(uniforms.forward.value);
-        oldRight.value.copy(uniforms.right.value);
-        oldTop.value.copy(uniforms.topDir.value);
-        oldLens.value.copy(uniforms.lens.value);
-        s.cloudHistory = historyWeight.value;
-      }
-      [prior, buffer] = [buffer, prior];
       size.value.set(w, h);
+      const march = (measure) => {
+        if (clipping) surfaceDepth.value = measure(renderer, buffer.width, buffer.height);
+        const target = renderer.getRenderTarget();
+        try {
+          renderer.setRenderTarget(extra ? extra.begin(buffer.width, buffer.height) : buffer);
+          renderer.render(scene, camera);
+          extra?.finish(renderer, camera, buffer, prior);
+          uniforms.puffImage.value = hybrid
+            ? bridge.draw(
+                renderer,
+                clipping ? surfaceDepth.value : null,
+                buffer,
+                frames > 0,
+                s,
+                buffer.textures[1],
+              )
+            : buffer.texture;
+        } finally {
+          renderer.setRenderTarget(target);
+        }
+        if (valley) {
+          previousEye.copy(eye);
+          oldForward.value.copy(uniforms.forward.value);
+          oldRight.value.copy(uniforms.right.value);
+          oldTop.value.copy(uniforms.topDir.value);
+          oldLens.value.copy(uniforms.lens.value);
+          s.cloudHistory = historyWeight.value;
+        }
+        [prior, buffer] = [buffer, prior];
+      };
+      if (cloudsAfter.value) return march;
+      march(() => occlusion.draw(renderer, world, worldCamera, buffer.width, buffer.height));
     },
     resetContext() {
       pose = '';

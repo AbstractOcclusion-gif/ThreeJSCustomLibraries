@@ -35,6 +35,7 @@ export function createEarthPost(renderer, u, pass, light = AIR_TWEAKS) {
     for (const key in values) u[key].value = values[key];
   };
   return {
+    target,
     settings: pass.settings,
     enabled: true,
     active: false,
@@ -57,7 +58,7 @@ export function createEarthPost(renderer, u, pass, light = AIR_TWEAKS) {
       target.setSize(width, height);
       renderer.setRenderTarget(target);
     },
-    end(camera, state, share) {
+    end(camera, state, share, color = target.texture) {
       if (!this.active) return;
       const mu = state.up.dot(u.sun.value),
         night = (1 - smoothstep(mu, -0.19, 0.03)) * (1 - smoothstep(state.km, ...LAMPS_KM)),
@@ -66,7 +67,7 @@ export function createEarthPost(renderer, u, pass, light = AIR_TWEAKS) {
       // Eyes adapt to the dark as they do at Collioure.
       renderer.toneMappingExposure = 1 + 0.43 * night;
       pass.draw(
-        {color: target.texture, depth: target.depthTexture},
+        {color, depth: target.depthTexture},
         camera,
         u.sun.value,
         0,

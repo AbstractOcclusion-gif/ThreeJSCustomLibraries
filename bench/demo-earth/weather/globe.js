@@ -8,6 +8,52 @@ import {cubeSampling} from './sampling.js';
 import {cloudLightGLSL} from './cloud-light.js';
 import {weatherGLSL7} from './decks.js';
 
+// The clouds and the lit air over one finished pixel. p and nativeLayer are the far and near
+// clouds of layers17, visible the share of the far ones that counts here.
+export const cloudLayersGLSL = `
+// Composite the closest puff layer after air scattering, on both sides
+// of the horizon. Ground haze must not cut across a foreground tower.
+float nearFraction(){
+ if(unified22)return 1.-smoothstep(18.,31.,heightKm);
+ return clipWeather?1.:1.-smoothstep(stormBand.y,iceBand.y,heightKm);}
+float rimKm(){
+ if(!clipWeather||!fly17||puffSize.x<1.)return 1.e5;
+ ivec2 size=textureSize(puffImage,0);
+ size.x/=3;
+ ivec2 at=ivec2(gl_FragCoord.xy/puffSize*vec2(size));
+ float code=1.;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)
+   code=min(code,texelFetch(puffImage,clamp(at+ivec2(x,y),ivec2(0),size-1),0).a);
+ return (exp2(code*11.32)-1.)/10.;
+}
+vec3 cloudLayers(vec3 color,vec3 ray,float surfaceKm,vec4 p,vec4 nativeLayer,float visible){
+ float mu=dot(vertical,sun);
+ float sunlit=smoothstep(-.13,.3,mu);
+ vec3 beam=toSun(3.,mu)*pow(max(.0,mu+.035),.57);
+ float radiance=p.r/max(.001,p.g);
+ vec3 tint=vec3(.009,.014,.025)+sunlit*vec3(.035,.075,.132)+beam*radiance*vec3(1.25,1.34,1.47);
+ tint=cloudTint(tint,radiance);
+ if(clipWeather){
+   tint=cloudAir(tint,ray,surfaceKm,mu);
+   tint=mix(tint,vec3(.39,.55,.75)*sunlit,.42*smoothstep(20.,155.,surfaceKm)*smoothstep(4.,15.,heightKm));
+ }
+ color=mix(color,tint,nearFraction()*p.g*visible*(1.-.91*inspectSea));
+ float air=0.;
+ vec3 shaftBeam=toSun(1.6,mu)*vec3(1.,.9,.74);
+ if(shaftsOn){
+   // The far cloud stands somewhere inside this stretch of air.
+   air=sunAir(ray,min(surfaceKm,${AIR.reachKm}))*mix(1.,.5,p.g*visible)*(1.-inspectSea);
+   color=litAir(color,ray,mu,air,p.b,shaftBeam);
+ }
+ if(fly17){
+   color=compose17(color,nativeLayer,1.-.91*inspectSea);
+   // Keep some of the air between the eye and the near cloud.
+   if(shaftsOn)color=litAir(color,ray,mu,air*.3*(1.-nativeLayer.a)*${localWeight},p.b,shaftBeam);
+ }
+ return color;
+}
+`;
+
 export const cubeWeather =
   weatherGLSL7 +
   `
@@ -117,23 +163,10 @@ vec3 overhead(vec3 color,vec3 origin,vec3 ray){
  }
  return color;
 }
-// Composite the closest puff layer after air scattering, on both sides
-// of the horizon. Ground haze must not cut across a foreground tower.
-float nearFraction(){
- if(unified22)return 1.-smoothstep(18.,31.,heightKm);
- return clipWeather?1.:1.-smoothstep(stormBand.y,iceBand.y,heightKm);}
 ${airGLSL}
-float rimKm(){
- if(!clipWeather||!fly17||puffSize.x<1.)return 1.e5;
- ivec2 size=textureSize(puffImage,0);
- size.x/=3;
- ivec2 at=ivec2(gl_FragCoord.xy/puffSize*vec2(size));
- float code=1.;
- for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)
-   code=min(code,texelFetch(puffImage,clamp(at+ivec2(x,y),ivec2(0),size-1),0).a);
- return (exp2(code*11.32)-1.)/10.;
-}
+${cloudLayersGLSL}
 vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
+ if(cloudsAfter)return color;
  if(renderCell){
    vec4 storm=puffAt();
    float f=(1.-smoothstep(142.,205.,heightKm))*(1.-smoothstep(130.,205.,radius*length(vertical-site)));
@@ -144,33 +177,10 @@ vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
  if(fly17)layers17(gl_FragCoord.xy/puffSize,surfaceCode(surfaceKm,heightKm),p,nativeLayer);
  else p=clipWeather?resolveWeather(puffImage,gl_FragCoord.xy/puffSize,surfaceKm,heightKm):puffAt();
  if(!fly17&&p.g<.001&&!shaftsOn)return color;
- float mu=dot(vertical,sun);
- float sunlit=smoothstep(-.13,.3,mu);
- vec3 beam=toSun(3.,mu)*pow(max(.0,mu+.035),.57);
- float radiance=p.r/max(.001,p.g);
- vec3 tint=vec3(.009,.014,.025)+sunlit*vec3(.035,.075,.132)+beam*radiance*vec3(1.25,1.34,1.47);
- tint=cloudTint(tint,radiance);
  bool valleyDepth=!clipWeather&&homeCover>=0.&&heightKm<lowBand.y;
  float visible=valleyDepth?inFront(p,surfaceKm):p.a;
  if(unified22&&clipWeather)visible=farDeck(ray,vertical,heightKm)*hazedDeck(ray,vertical,heightKm);
- if(clipWeather){
-   tint=cloudAir(tint,ray,surfaceKm,mu);
-   tint=mix(tint,vec3(.39,.55,.75)*sunlit,.42*smoothstep(20.,155.,surfaceKm)*smoothstep(4.,15.,heightKm));
- }
- color=mix(color,tint,nearFraction()*p.g*visible*(1.-.91*inspectSea));
- float air=0.;
- vec3 shaftBeam=toSun(1.6,mu)*vec3(1.,.9,.74);
- if(shaftsOn){
-   // The far cloud stands somewhere inside this stretch of air.
-   air=sunAir(ray,min(surfaceKm,${AIR.reachKm}))*mix(1.,.5,p.g*visible)*(1.-inspectSea);
-   color=litAir(color,ray,mu,air,p.b,shaftBeam);
- }
- if(fly17){
-   color=compose17(color,nativeLayer,1.-.91*inspectSea);
-   // Keep some of the air between the eye and the near cloud.
-   if(shaftsOn)color=litAir(color,ray,mu,air*.3*(1.-nativeLayer.a)*${localWeight},p.b,shaftBeam);
- }
- return color;
+ return cloudLayers(color,ray,surfaceKm,p,nativeLayer,visible);
 }
 ${receiverGLSL}
 vec3 weatherLight(vec3 result,vec3 direct,vec3 n,vec3 ray,float cosine,float day,float mu,vec3 lights,float elevation){

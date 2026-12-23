@@ -1,11 +1,15 @@
 import {Color, NearestFilter, ShaderMaterial, WebGLRenderTarget} from 'three';
 
-// Match the cloud sample centres. Encode radial distance in two UNORM8
-// channels so a 2 m near plane doesn't sacrifice precision at long range.
-const output = `
- float d=floor(min(1.,log2(1.+length(relativePosition))/8.)*65535.+.5);
- gl_FragColor=vec4(floor(d/256.),mod(d,256.),0.,255.)/255.;
-}`;
+// Encode radial distance in two UNORM8 channels so a 2 m near plane doesn't
+// sacrifice precision at long range.
+export const packKmGLSL = `
+vec4 packKm(float km){
+ float d=floor(min(1.,log2(1.+km)/8.)*65535.+.5);
+ return vec4(floor(d/256.),mod(d,256.),0.,255.)/255.;
+}
+`;
+// Match the cloud sample centres.
+const output = ' gl_FragColor=packKm(length(relativePosition));}';
 export function occlusionPass() {
   const target = new WebGLRenderTarget(1, 1, {minFilter: NearestFilter, magFilter: NearestFilter});
   const cache = new Map(),
@@ -19,7 +23,7 @@ export function occlusionPass() {
       uniforms: source.uniforms,
       side: source.side,
       toneMapped: false,
-      fragmentShader: (source.userData.depthStart || 'varying vec3 relativePosition; void main(){') + output,
+      fragmentShader: packKmGLSL + (source.userData.depthStart || 'varying vec3 relativePosition; void main(){') + output,
     });
     function release() {
       source.removeEventListener('dispose', release);

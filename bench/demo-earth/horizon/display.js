@@ -201,6 +201,8 @@ export function valleyView(scene, core, u, camera) {
         if (wires) {
           wires.material.uniforms.wireOpacity.value =
             0.58 * p.fade * (1 - T.MathUtils.smoothstep(Math.hypot(dx, dz), 600, 1100));
+          // A pass over the finished frame finds the wires by their depth.
+          wires.material.depthWrite = u.cloudsAfter.value;
           wires.visible = townOn && wires.material.uniforms.wireOpacity.value > 0;
         }
         const n = [0, 0],

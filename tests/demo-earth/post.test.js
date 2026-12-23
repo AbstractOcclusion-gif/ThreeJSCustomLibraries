@@ -27,6 +27,15 @@ test('materials stay neutral under the shared pass and carry the look without it
   post.end({}, state, 0.4);
   assert.equal(drawn.length, 1);
   assert.equal(renderer.toneMappingExposure, 1);
+  // Clouds laid over the ground take its place, and the depth stays the ground's.
+  const clouded = {};
+  bound = null;
+  post.begin(64, 32, true);
+  post.end({}, state, 0.4, clouded);
+  assert.equal(drawn[1][0].color, clouded);
+  assert.equal(drawn[1][0].depth, post.target.depthTexture);
+  drawn.pop();
+  bound = post.target;
   // Already drawing into the band that joins Collioure, or switched off.
   post.begin(64, 32, true);
   post.end({}, state, 0.4);

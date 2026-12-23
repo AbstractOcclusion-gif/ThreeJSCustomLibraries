@@ -6,6 +6,7 @@ import {valley} from './inland/tour.js';
 import {reliefTexture} from './terrain/normal.js';
 import {puffPass} from './weather/puffs.js';
 import {createHeightFog} from './weather/height-fog.js';
+import {createCloudsAfter} from './weather/clouds-after.js';
 import {createSea} from './weather/sea.js';
 import {createCloudLight} from './weather/cloud-light.js';
 import {createDetail} from './france/detail.js';
@@ -141,6 +142,8 @@ export async function makeView(renderer, shore) {
   Object.assign(nearClouds.uniforms, fog.uniforms, {fogField: {value: fog.near}});
   const sky = createSkyState(shore.atlas, shore.weather.states, shore.weather);
   const light = {...AIR_TWEAKS};
+  const after = createCloudsAfter(uniforms),
+    order = {after: false};
   const post = createEarthPost(renderer, uniforms, shore.post, light);
   const gusts = flightProbe(
     {...uniforms, tower: shore.volume.uniforms.tower, eddy: shore.volume.uniforms.eddy},
@@ -194,12 +197,14 @@ export async function makeView(renderer, shore) {
     },
     detail,
     light,
+    order,
     cloudLight,
     air,
     post,
     resetContext() {
       gusts.dispose();
       puffs.resetContext();
+      after.dispose();
       post.release();
       terrain.resetContext();
       shore.survey.resetContext();
@@ -309,9 +314,12 @@ export async function makeView(renderer, shore) {
         state.postRays = post.enabled && !testing && renderer.getRenderTarget() === null;
         air.update();
         cloudLight.update(state, dt);
-        state.cloudMeter?.begin();
+        const wait = order.after && state.postRays;
+        let march = null;
+        // The meter takes one reading a frame. Leave it to the march.
+        if (!wait) state.cloudMeter?.begin();
         try {
-          puffs.draw(renderer, state, width, height, level, scene, terrain.camera, dt);
+          march = puffs.draw(renderer, state, width, height, level, scene, terrain.camera, dt, wait);
         } finally {
           state.cloudMeter?.end();
         }
@@ -344,7 +352,18 @@ export async function makeView(renderer, shore) {
           stats.rain = approaching ? T.MathUtils.smoothstep(seconds, 10, 38) : u.skyRain.value;
         post.begin(width, height, !testing);
         renderer.render(scene, terrain.camera);
-        post.end(terrain.camera, state, shore.volume.budget.tier.share);
+        let clouded;
+        if (march) {
+          state.cloudMeter?.begin();
+          try {
+            after.read(post.target, terrain.camera);
+            march(after.range);
+            clouded = after.compose(renderer, width, height);
+          } finally {
+            state.cloudMeter?.end();
+          }
+        }
+        post.end(terrain.camera, state, shore.volume.budget.tier.share, clouded);
       }
       return {resident, stats};
     },
@@ -354,6 +373,7 @@ export async function makeView(renderer, shore) {
       inland.dispose();
       gusts.dispose();
       puffs.dispose();
+      after.dispose();
       fog.dispose();
       post.dispose();
       stream.dispose();

@@ -15,9 +15,9 @@ const REFRESH_MS = 300;
 const labels = () => Object.fromEntries([...$('homeSky').options].map((o) => [o.text, o.value]));
 
 export function weatherPanel(state, view, signal, ui) {
-  const {sky, fog, sea, harmony, season, detail, light, cloudLight, air: model, atlas, post, banks} = view;
+  const {sky, fog, sea, harmony, season, detail, light, order, cloudLight, air: model, atlas, post, banks} = view;
   const ab = $('groundAB');
-  state.groundRun = () => ({match: {...harmony.tweaks}, detail: {...detail.tweaks}, waves: sea.tweaks.on});
+  state.groundRun = () => ({match: {...harmony.tweaks}, detail: {...detail.tweaks}, waves: sea.tweaks.on, cloudsAfter: order.after});
   state.groundCounters = harmony.counters;
   ab.onchange = () => {
     if (!ab.value) return;
@@ -138,6 +138,7 @@ export function weatherPanel(state, view, signal, ui) {
         fx.controllers.forEach((c) => c.updateDisplay());
       });
     fx.add(post, 'enabled').name('Bloom and rays pass');
+    fx.add(order, 'after').name('Clouds after the ground');
     fx.add(looks, 'toneMap', Object.keys(TONE_MAPS)).name('Tone mapping');
     for (const [key, name, min, max, step] of [
       ['exposure', 'Exposure', 0.2, 2.5, 0.01],
@@ -188,6 +189,7 @@ export function weatherPanel(state, view, signal, ui) {
     cloudLight: cloudLight.tweaks,
     air: model.tweaks,
     post: post.settings,
+    order,
     rules: RULES,
   });
   $('weatherLabOpen').onclick = () => {

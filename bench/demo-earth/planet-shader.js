@@ -247,7 +247,7 @@ vec3 renderPlanet(vec2 uv) {
   }
   // Below the horizon this sphere only shows before the terrain arrives, or
   // through a crack in it. A crack belongs to the clouds in front of its rim.
-  float reach=ground?min(t1,rimKm()):1.e5;
+  float reach=ground?(cloudsAfter?t1:min(t1,rimKm())):1.e5;
   return foreground(outColor,d,reach);
 }`;
 export const fragmentShader = planet + gradeShader('renderPlanet(vUv)', '');

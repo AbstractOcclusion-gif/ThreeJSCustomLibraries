@@ -375,7 +375,7 @@ ${cellClip}
  }
  if(d>2.)rgb=mix(rgb,scatter(vertical*(radius+heightKm),dir,0.,d,true,rgb),smoothstep(2.,9.,d));
  rgb=mix(rgb,valleyAir(rgb,air,d,mu),1.-smoothstep(6.,14.,heightKm));
- if(puffSize.x>0.&&cloudAmount>0.&&(fly17||heightKm>.62||world.y>620.)){
+ if(!cloudsAfter&&puffSize.x>0.&&cloudAmount>0.&&(fly17||heightKm>.62||world.y>620.)){
  vec2 uv=gl_FragCoord.xy/puffSize;
  vec4 local17=vec4(0.,0.,0.,1.),puff;
  if(fly17)layers17(uv,surfaceCode(d,heightKm),puff,local17);

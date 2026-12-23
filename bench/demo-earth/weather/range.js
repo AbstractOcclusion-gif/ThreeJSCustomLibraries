@@ -16,6 +16,8 @@ float inFront(vec4 samples,float surfaceKm){
 // transparent pixels. Never interpolate a ridge and the sky before testing.
 export const resolveGLSL = `
 uniform bool clipWeather;
+// The clouds are laid over the finished ground, see clouds-after.js.
+uniform bool cloudsAfter;
 // Past the end of the visible cloud volume, terrain and sky have the
 // same optical path. Do not manufacture an edge at the geometric horizon.
 float surfaceCode(float km,float eye){
