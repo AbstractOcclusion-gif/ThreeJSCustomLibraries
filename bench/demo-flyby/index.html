@@ -167,6 +167,7 @@
           A moving shower crosses the harbour every 64 seconds. Pause and tap the slider centre to inspect the
           lightning. Open the map to track the shower.
         </p>
+        <label>Wet surfaces and puddles<input type="checkbox" id="wet" checked /></label>
         <label>Rain impacts and drips<input type="checkbox" id="contacts" checked /></label>
         <label>Lightning flashes<input type="checkbox" id="strikes" checked /></label>
         <p>Presets restore automatic cover and seas. Storm can produce lightning flashes.</p>
@@ -356,8 +357,12 @@
         <div><strong id="passStage">Approaching</strong><span id="passLocal"></span></div>
         <input aria-label="Shower time in seconds" id="passTime" type="range" min="0" step="0.1" />
       </div>
-      <button id="facadeView" aria-pressed="false" title="Pause for a close-up of the harbour façade">Façade</button>
-      <button id="roofsView" aria-pressed="false" title="Pause beside the tiled rooftops">Roofs</button>
+      <div id="viewStrip">
+        <button id="facadeView" aria-pressed="false" title="Pause for a close-up of the harbour façade">Façade</button>
+        <button id="roofsView" aria-pressed="false" title="Pause beside the tiled rooftops">Roofs</button>
+        <button id="padView" aria-pressed="false">Pad</button>
+        <button id="bayView" aria-pressed="false">Bay</button>
+      </div>
     </div>
     <div class="hud" id="plot" hidden>
       <canvas id="scope" width="92" height="92"></canvas><span>N ↑ · 1 km rings</span>
@@ -386,7 +391,7 @@
     </div>
     <footer class="hud">
       <div><b>AIRSPEED</b><strong id="speed">—</strong> <small>km/h</small></div>
-      <button id="play">Fly</button>
+      <button id="watch" hidden>Watch</button><button id="play">Fly</button>
       <div><b>ALTITUDE</b><strong id="alt">1460</strong> <small>m</small></div>
     </footer>
     <div id="msg" class="hud"></div>

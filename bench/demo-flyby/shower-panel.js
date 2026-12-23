@@ -1,3 +1,4 @@
+import {moisture} from './wetness.js';
 import {clipRain, rainContacts} from './rain-contact.js';
 import {Vector4} from 'three';
 import {harbourLightning} from './harbour-lightning.js';
@@ -74,7 +75,8 @@ export function createHarbourWeather(foreground) {
                 : pass < 0
                   ? 'Approaching'
                   : 'Clearing';
-    $('passStage').textContent = stage;
+    $('passStage').textContent =
+      stage === 'Clearing' && local.wet > 0.04 ? 'Drying ' + Math.round(local.wet * 100) + '%' : stage;
     $('passLocal').textContent = Math.round(local.rain * 100) + '% rain · ' + Math.round(local.wind) + ' m/s';
   }
   return {
@@ -136,9 +138,10 @@ export function createHarbourWeather(foreground) {
       clock.value = field.time;
       field.sample(p, local);
       const active = enabled && enhanced;
-      effects.value.set(active ? 1 : 0, active && $('contacts').checked ? 1 : 0, 0, 0);
+      effects.value.set(active ? 1 : 0, active && $('contacts').checked ? 1 : 0, active && $('wet').checked ? 1 : 0, 0);
       // Never write the local sample into the preset. The base weather adapter
       // remembers wet air for 90 s, even after pausing or switching to Before.
+      local.wet = effects.value.z ? moisture(field.cell, field.time, p.x, p.z) : 0;
       local.showerRain = local.rain * (1 - weather.snow);
       local.rain = Math.max(weather.rain, local.showerRain);
       local.snow = weather.snow;

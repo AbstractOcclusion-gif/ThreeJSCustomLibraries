@@ -4,6 +4,8 @@ import * as T from 'three';
 import {harbourLightning, stroke, strikePoint, strikes} from '../../bench/demo-flyby/harbour-lightning.js';
 import {createShower} from '../../bench/demo-flyby/shower.js';
 import {sites} from '../../bench/demo-flyby/buildings.js';
+import {contactHeight, rainContacts} from '../../bench/demo-flyby/rain-contact.js';
+import {moisture} from '../../bench/demo-flyby/wetness.js';
 const scenery = {ground: () => 7, buildings: {surface: () => ({y: 12})}};
 const anchor = sites[0];
 test('All harbour strikes terminate at a surface within the cell', () => {
@@ -46,7 +48,6 @@ test('A paused strike is stable, thunder waits for sound travel and toggling can
   storm.dispose();
   assert.equal(scene.children.length, 0);
 });
-import {contactHeight, rainContacts} from '../../bench/demo-flyby/rain-contact.js';
 test('Contact splashes land on raised pads and leave offshore rings to the ocean shader', () => {
   const surface = {ground: () => -2, buildings: {surface: () => null}};
   assert.equal(contactHeight(surface, 0, 0), null);
@@ -68,4 +69,19 @@ test('Contact splashes land on raised pads and leave offshore rings to the ocean
   assert.equal(mesh.visible, false);
   drops.dispose();
   assert.equal(scene.children.length, 0);
+});
+test('Wet surfaces retain a location-specific history across cuts, seeks and the loop', () => {
+  const field = createShower(anchor);
+  function wet(time, x = anchor.x, z = anchor.z) {
+    field.place(time);
+    return moisture(field.cell, time, x, z);
+  }
+  assert.equal(wet(8), 0);
+  assert.equal(wet(32), 1);
+  assert.equal(wet(32, anchor.x + 1000, anchor.z - 1000), 0);
+  assert.ok(wet(50) > 0.7 && wet(50) < 0.74);
+  assert.equal(field.sample({...anchor, y: 0}, {}).rain, 0);
+  assert.equal(wet(50, anchor.x + 430, anchor.z + 190), 1);
+  assert.ok(Math.abs(wet(0) - wet(64)) < 1e-8);
+  assert.equal(wet(32), 1);
 });
