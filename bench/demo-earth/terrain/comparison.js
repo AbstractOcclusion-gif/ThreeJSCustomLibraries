@@ -40,7 +40,7 @@ export function comparison(state, ui, terrain, budget, signal) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {type: 'application/json'}));
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'Earth-E43.2-results.json';
+    a.download = 'Earth-E43.3-results.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
@@ -125,7 +125,7 @@ export function comparison(state, ui, terrain, budget, signal) {
         test.summary[name] = summarize(test.log[name]);
         if (test.index === 1) {
           report = {
-            version: 'E43.2',
+            version: 'E43.3',
             route: 'E02',
             order: test.order,
             resolution: test.resolution,
