@@ -5,7 +5,17 @@ import {BANK_GLSL} from '../../../src/water/ocean/bank.js';
 export const freshwaterGLSL = BANK_GLSL + `
 vec3 freshWater(vec3 bed,vec2 p,float depthM,float t,float pixel,float fresnel,float current){
  float fine=1.-smoothstep(.85,5.,pixel);
- vec3 water=bankWater(bed,p,depthM,t,pixel,fresnel,current);
+ vec3 water;
+ if(current<.01 && depthM>4.){
+   // Broad wind lanes survive minification. Fade the small wavelets
+   // before their wavelength falls below the ground pixel footprint.
+   float wind=bankNoise(p*vec2(.036,.105)+t*vec2(.06,.029))-.5;
+   float crest=sin(p.x*.51+p.y*1.25+wind*5.+t*1.38);
+   float ripple=crest*(1.-smoothstep(.48,2.,pixel));
+   float sky=clamp(.035+.31*fresnel+.034*wind+.016*ripple,0.,.65);
+   water=mix(vec3(.009,.058,.068),vec3(.31,.47,.56),sky);
+   water+=vec3(.042,.065,.07)*smoothstep(.69,1.,ripple)*smoothstep(-.17,.37,wind);
+ }else water=bankWater(bed,p,depthM,t,pixel,fresnel,current);
  if(depthM<4. && fine>.001){
    vec3 wash=bankWash(p,depthM,t,mix(.27,.46,current),pixel);
    water+=vec3(.18,.24,.25)*wash.y*fine*(1.-smoothstep(2.,4.,depthM));

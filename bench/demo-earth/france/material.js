@@ -178,7 +178,15 @@ ${corridorGLSL}
 #define LIVE_SHELF
 ${liveShelfGLSL}
 ${seaGLSL}
-uniform vec4 roadUV;
+uniform vec4 roadUV,wayFade;
+uniform mat4 wayEdges;
+float mappedFade(vec2 uv){
+ vec2 cell=min(floor(uv*2.),vec2(1.));
+ int i=int(cell.x+cell.y*2.);
+ vec2 q=uv*2.-cell;
+ vec4 w=mix(wayEdges[i],vec4(wayFade[i]),smoothstep(0.,.26,vec4(q.x,1.-q.x,q.y,1.-q.y)));
+ return min(min(w.x,w.y),min(w.z,w.w));
+}
 uniform vec2 seaWind;
 uniform float photoMetres;
 uniform bool mappedOcean;
@@ -246,7 +254,7 @@ ${cellClip}
    vec2 local=routeUV*roadUV.w;
    float pixel=groundFootprint(local);
    float grazing=1.-clamp(-dot(relativePosition,tileUp)/max(d,.0001),0.,1.);
-   c=sqrt(max(vec3(0.),paintWays(c*c,local,routeUV,pixel,1.-smoothstep(1.7,4.,d),
+   c=sqrt(max(vec3(0.),paintWays(c*c,local,routeUV,pixel,mappedFade(routeUV)*(1.-smoothstep(1.7,4.,d)),
                   grazing*grazing*grazing,localWet,ink)));
  }
  float shade=1.;

@@ -1,6 +1,6 @@
 import {backdrop} from './backdrop.js';
 import {updateShelf} from '../coast/tile.js';
-import {updateWays} from './way-texture.js';
+import {updateWays, stepWays, joinWays} from './way-texture.js';
 import {makeFrontages,rainHistory} from './finish.js';
 import * as T from 'three';
 import {direction, eastAt, northAt, RADIUS} from '../navigation.js';
@@ -138,6 +138,8 @@ function make(p, scene, common, fallback, ancestor, grand) {
     mappedOcean: {value:false},
     shelfTile: {value:new T.Vector2(1/p.span,0)},
     corridors: {value:null},
+    wayFade: {value: new Float32Array(4)},
+    wayEdges: {value: new Float32Array(16)},
     roadUV: {value: new T.Vector4((p.x%4)/4,(p.y%4)/4,0,p.z===16?p.span*4:p.span)},
     ortho: {value: null},
     parentPhoto: {value: null},
@@ -413,7 +415,11 @@ export function liveView(scene, u, renderer, fallback) {
     for(const p of pages.values()){
       if(p.z!==14 || !p.view?.land)continue;
       if(updateWays(pages,p,!wayUpload && !upload))wayUpload=true;
+      stepWays(p.view, dt);
       if(p.view.ways)bytes+=p.view.ways.image.data.byteLength*4/3;
+    }
+    for (const p of pages.values()) {
+      if (p.z === 14 && p.view?.ways) joinWays(pages, p);
     }
     // Recompute coverage from drawable cells only. A late image inherits parent colour.
     for (const p of pages.values()) {
@@ -421,6 +427,10 @@ export function liveView(scene, u, renderer, fallback) {
       const parent = pages.get(id(p.z - 2, p.x >> 2, p.y >> 2));
       const source=p.z===16?parent:p.z===14?p:null;
       const map=source?.view?.ways;
+      if (map) {
+        p.view.uniforms.wayFade.value = source.view.wayFade;
+        p.view.uniforms.wayEdges.value = source.view.wayEdges;
+      }
       p.view.uniforms.corridors.value=map??null;
       p.view.uniforms.roadUV.value.z=map && (roads||rivers) ? (p.z === 16 ? .25 : 1) : 0;
       const root = p.z > 12 ? pages.get(id(12, p.x >> (p.z - 12), p.y >> (p.z - 12))) : null;

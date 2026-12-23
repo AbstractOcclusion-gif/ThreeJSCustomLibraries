@@ -62,3 +62,24 @@ test('Dense streets leave room for hydrography in the same worker atlas', () => 
   const i = 4 * (256 * 512 + 250);
   assert.ok(mask[i] < 170 && mask[i + 1] < 170);
 });
+
+import {joinWays, stepWays} from '../../bench/demo-earth/france/way-texture.js';
+
+test('Annecy overlay fades into unloaded quarters and joins across parent atlases', () => {
+  const page = {x: 8472, y: 5836, view: {quarters: [true, true]}};
+  const west = {x: 8471, y: 5836, view: {source: true}};
+  const pages = new Map([['14/8472/5836', page], ['14/8471/5836', west]]);
+  stepWays(page.view, 1);
+  joinWays(pages, page);
+  assert.deepEqual([...page.view.wayEdges.slice(0, 4)], [0, 1, 0, 0]);
+  stepWays(west.view, .125);
+  joinWays(pages, page);
+  joinWays(pages, west);
+  assert.equal(page.view.wayEdges[0], .25);
+  assert.equal(west.view.wayEdges[5], .25);
+  page.view.quarters[1] = null;
+  stepWays(page.view, .5);
+  joinWays(pages, page);
+  assert.equal(page.view.wayEdges[1], 0);
+  assert.equal(page.view.wayFade[1], 0);
+});
