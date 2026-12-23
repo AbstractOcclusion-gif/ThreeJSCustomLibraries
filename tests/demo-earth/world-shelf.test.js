@@ -175,3 +175,39 @@ test('Both terrain engines and streamed coast use the bank shader within WebGL2 
     assert.ok(shader.includes('=bankWash('));
   }
 });
+
+test('A shelf in flight cannot publish a stale diagonal or poison the return cache', () => {
+  for (const [x, y] of [[16383, 6000], [15073, 9830], [8192, 20]]) {
+    for (const change of ['evict', 'replace', 'revise', 'arrive']) {
+      const make = (dx, dy, h) => {
+        const t = tile(14, x + dx, y + dy);
+        return {...t, page: t.key, retrieved: {dem: 1},
+          dem: {min: h, max: h, h: new Float32Array(size).fill(h), valid: new Uint8Array(size).fill(1)}};
+      };
+      const a = make(0, 0, 0), b = make(1, 1, 2), land = make(-1, 0, 4);
+      const old = (a.shelf = {near: 8});
+      const pages = new Map([[a.key, a], [land.key, land]]);
+      if (change !== 'arrive') pages.set(b.key, b);
+      let job;
+      const s = {pages, jobs: new Map(), serial: 0, stats: {}, worker: {postMessage: m => (job = m)}};
+      const shelves = new Shelves();
+      shelves.changed(pages, a, 'dem');
+      shelves.run(s);
+      if (change === 'evict') pages.delete(b.key);
+      if (change === 'replace') pages.set(b.key, make(1, 1, 3));
+      if (change === 'revise') b.maskRevision = 1;
+      if (change === 'arrive') pages.set(b.key, b);
+      s.jobs.get(job.ticket).resolve({near: 9});
+      assert.equal(a.shelf, old, change);
+      assert.equal(shelves.cache.size, 0);
+      const first = job.ticket;
+      shelves.run(s);
+      assert.ok(job.ticket > first);
+      assert.equal(!!job.t.masks[8], change !== 'evict');
+      const fresh = buildShelf(job.t);
+      s.jobs.get(job.ticket).resolve(fresh);
+      assert.equal(a.shelf, fresh);
+      assert.equal(shelves.cache.size, 1);
+    }
+  }
+});

@@ -132,9 +132,16 @@ export class Shelves {
         soundings: p.dem.soundings,
         pixels: p.rgb?.shelfPixels,
       };
-      const revision = p.maskRevision;
+      // A bake depends on all nine masks, including missing diagonals.
+      // Keep the last good shelf while the new neighbourhood settles.
+      const revisions = rows.map((q) => q?.maskRevision);
       this.post(stream, 'shelf', payload, (value) => {
-        if (pages.get(key) !== p || revision !== p.maskRevision) return;
+        if (pages.get(key) !== p) return;
+        const current = neighbourhood(pages, p);
+        if (current.some((q, i) => q !== rows[i] || q?.maskRevision !== revisions[i])) {
+          this.dirty.add(key);
+          return;
+        }
         if (!value.near && !p.dem.soundings && !p.shelf && !p.ocean) return;
         p.shelf = value;
         p.shelfTag = tag;
