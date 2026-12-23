@@ -5,6 +5,7 @@ import {farDeckGLSL, rangeGLSL, resolveGLSL} from './range.js';
 import {projectedLight, receiverGLSL} from './transmission.js';
 import {weatherVariation} from './variation.js';
 import {cubeSampling} from './sampling.js';
+import {cloudLightGLSL} from './cloud-light.js';
 import {weatherGLSL7} from './decks.js';
 
 export const cubeWeather =
@@ -29,6 +30,7 @@ uniform sampler2D puffImage;
 ${cubeSampling}
 ${weatherVariation}
 ${layers17}
+${cloudLightGLSL}
 vec4 puffAt(){
  if(puffSize.x<1.)return vec4(0.);
  vec2 uv=gl_FragCoord.xy/puffSize;
@@ -147,6 +149,7 @@ vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
  vec3 beam=toSun(3.,mu)*pow(max(.0,mu+.035),.57);
  float radiance=p.r/max(.001,p.g);
  vec3 tint=vec3(.009,.014,.025)+sunlit*vec3(.035,.075,.132)+beam*radiance*vec3(1.25,1.34,1.47);
+ tint=cloudTint(tint,radiance);
  bool valleyDepth=!clipWeather&&homeCover>=0.&&heightKm<lowBand.y;
  float visible=valleyDepth?inFront(p,surfaceKm):p.a;
  if(unified22&&clipWeather)visible=farDeck(ray,vertical,heightKm)*hazedDeck(ray,vertical,heightKm);

@@ -26,6 +26,7 @@ import {weatherGLSL} from '../flight/weather-field.js';
 import {RADIUS} from '../navigation.js';
 import {cubeSampling} from './sampling.js';
 import {localSunGLSL} from './formations.js';
+import {cloudLightGLSL} from './cloud-light.js';
 
 // R is integrated radiance, G extinction, B the sunlit share of the air and A the
 // transition weight. The upper decks remain in the full-size planet pass.
@@ -57,6 +58,7 @@ ${metadata22}
 ${metadata23}
 uniform bool useGrid22,fly17;
 ${localSunGLSL}
+${cloudLightGLSL}
 ${shaftGLSL}
 ${cellShader}
 float hash(vec2 p){

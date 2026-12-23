@@ -4,6 +4,7 @@ import {APERIODIC_GLSL} from '../../../src/water/ocean/aperiodic.js';
 import {RADIUS} from '../navigation.js';
 import {anchor, anchorGLSL} from './anchor.js';
 import {FOG_LAYER} from './height-fog.js';
+import {seaSkyGLSL} from './sky-light.js';
 
 // The open sea for the globe and the streamed tiles. Waves are Flyby 17's slope
 // texture, filtered with distance: slopes too fine to see turn into roughness, so
@@ -55,19 +56,7 @@ export const mirrorGLSL = `
 #define WATER_MIRROR
 uniform vec4 seaLook; // waves, glitter, foam, on
 uniform float seaCover;
-// Radiance of the sky in one direction. The same haze as in valleyAir.
-vec3 seaSky(vec3 r,float height,float mu){
- float day=smoothstep(-.093,.27,mu);
- float dusk=smoothstep(-.12,.025,mu)*(1.-smoothstep(.025,.31,mu));
- vec3 horizon=mix(vec3(.0026,.0048,.012),vec3(.41,.56,.74),day);
- float toward=max(0.,dot(r,sun));
- horizon+=dusk*vec3(.62,.24,.055)*pow(toward,5.);
- vec3 clear=mix(horizon,horizon*vec3(.26,.46,.84),smoothstep(0.,.55,height));
- vec3 grey=mix(vec3(.002,.003,.006),vec3(.40,.45,.52),day);
- clear=mix(clear,grey,.8*seaCover);
- return clear*mix(1.,.5,skyGloom);
-}
-// Bruneton: the mean Fresnel term of a rough surface.
+${seaSkyGLSL}// Bruneton: the mean Fresnel term of a rough surface.
 float roughFresnel(float nv,float sigma){
  return .02+.98*pow(1.-min(1.,nv),5.*exp(-2.69*sigma))/(1.+22.7*pow(sigma,1.5));
 }

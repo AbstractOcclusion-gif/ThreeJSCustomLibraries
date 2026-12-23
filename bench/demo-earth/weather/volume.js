@@ -1,6 +1,7 @@
 import {localWeight} from './flyby-field.js';
 import {setup23, stride23, interior23} from './near-flight.js';
 import {GRID_SUN} from './transmission.js';
+import {farSunGLSL} from './cloud-light.js';
 
 // Tiers follow flightBudget. Distances are slant range in km, including
 // the clear part of the ray above or below the shell.
@@ -82,6 +83,7 @@ export const march22 = `
  float solarHeight=dot(vertical,sun);
  float halo=pow(toward,8.);
  float silver=.56*pow(toward,19.);
+ vec3 lobes=cloudPhase(dot(ray,sun));
  for(int i=0;i<64;i++){
    if(i>=samples||cursor>=end||trans<.012)break;
    // Recover the original phase after an empty interval. Do not
@@ -173,8 +175,8 @@ export const march22 = `
    }
    float textureLight=clamp(1.-.26*noise.x-.18*noise.y,.56,1.52);
    float shade=.038+.26*cell.g+.105*h;
-   shade+=(.89+1.04*halo)*beam*(.46+.76*beam)*textureLight*(.79+.21*mass);
-   shade+=silver*beam*(1.-mass);
+   float plain=(.89+1.04*halo)*beam*(.46+.76*beam)*textureLight*(.79+.21*mass)+silver*beam*(1.-mass);
+   shade+=mix(plain,${farSunGLSL},cloudLook.w);
    float interior=smoothstep(.04,.17,noise.w)*(1.-smoothstep(.18,1.85,t));
    float diffuse=.43+.28*h+.16*cell.g+.10*dot(ray,sun)+dot(noise.xyz,vec3(.14,.115,.085));
    shade=mix(shade,diffuse,.93*interior);

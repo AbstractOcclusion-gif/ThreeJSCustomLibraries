@@ -20,6 +20,7 @@ import {eastAt, northAt} from '../navigation.js';
 import {BOTTOM} from '../storm/field.js';
 import {flybyFrame, localCut} from './flyby-field.js';
 import {convergence} from './near-flight.js';
+import {cloudLightUniforms} from './cloud-light.js';
 import {chartPoint, chartVector} from './formations.js';
 
 // Native Flyby reads hardware perspective depth. Convert the Earth occluder's
@@ -147,6 +148,7 @@ export function flybyBridge(u, shore, vertexShader) {
     uniforms: {
       ...native?.uniforms,
       ...common,
+      ...cloudLightUniforms(u),
       weatherCube: u.weatherCube,
       formation: u.formation,
       formationFrame: u.formationFrame,

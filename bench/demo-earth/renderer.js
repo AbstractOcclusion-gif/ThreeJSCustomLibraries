@@ -7,6 +7,7 @@ import {reliefTexture} from './terrain/normal.js';
 import {puffPass} from './weather/puffs.js';
 import {createHeightFog} from './weather/height-fog.js';
 import {createSea} from './weather/sea.js';
+import {createCloudLight} from './weather/cloud-light.js';
 import {createDetail} from './france/detail.js';
 import {createSkyState, FRONT} from './weather/sky-state.js';
 import {createEarthPost} from './post.js';
@@ -127,6 +128,7 @@ export async function makeView(renderer, shore) {
     landDetail: {value: 1},
   });
   const stream = approach(renderer, {...uniforms});
+  const cloudLight = createCloudLight(uniforms, shore.atlas);
   const puffs = puffPass(uniforms, shore);
   const {volume: nearClouds, frame: nearFrame, sun: nearSun} = puffs.bridge;
   const fog = createHeightFog(uniforms, nearFrame, (up) => liveGround(up) ?? terrain.ground(up));
@@ -191,6 +193,7 @@ export async function makeView(renderer, shore) {
     },
     detail,
     light,
+    cloudLight,
     post,
     resetContext() {
       gusts.dispose();
@@ -302,6 +305,7 @@ export async function makeView(renderer, shore) {
         live(state, width, height, grid, dt,frame.forward,level);
         // Flyby gathers its sun rays in the post pass. The cloud pass only stands in for them.
         state.postRays = post.enabled && !testing && renderer.getRenderTarget() === null;
+        cloudLight.update(state, dt);
         state.cloudMeter?.begin();
         try {
           puffs.draw(renderer, state, width, height, level, scene, terrain.camera, dt);
@@ -321,6 +325,7 @@ export async function makeView(renderer, shore) {
           storm: sky.storm,
           rain: sky.weights.rainy,
         });
+        cloudLight.tintFog(fog.uniforms);
         u.airMedium.value.set(light.density, light.baseKm, light.scaleKm, light.anisotropy);
         u.airSun.value.set(T.MathUtils.lerp(light.day, light.dusk, dusk.value), light.shade, dusk.value, light.forward);
         stats.depthWeather = u.clipWeather.value;

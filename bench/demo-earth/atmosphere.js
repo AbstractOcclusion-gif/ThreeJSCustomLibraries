@@ -80,3 +80,18 @@ vec3 scatter(vec3 origin,vec3 ray,float start,float end,bool ground,vec3 surface
   if(!ground && bLimb>0.)c+=vec3(.024,.185,.44)*daylight*bLimb;
   return c;
 }`;
+
+// The share of sunlight left at a height in km, read back from the table for the lights
+// that are the same all over the screen. mu: sine of the sun's elevation there.
+export function sunThrough(out, map, km, mu) {
+  const {data, width, height} = map.image,
+    x = Math.max(0, Math.min(width - 1, ((mu + 0.25) / 1.25) * (width - 1))),
+    y = Math.max(0, Math.min(height - 1, Math.sqrt(Math.max(0, km) / HEIGHT) * (height - 1))),
+    i = Math.min(width - 2, Math.floor(x)),
+    j = Math.min(height - 2, Math.floor(y)),
+    u = x - i,
+    v = y - j;
+  const at = (a, b, c) => data[4 * ((j + b) * width + i + a) + c] / 255;
+  const channel = (c) => (at(0, 0, c) * (1 - u) + at(1, 0, c) * u) * (1 - v) + (at(0, 1, c) * (1 - u) + at(1, 1, c) * u) * v;
+  return out.set(channel(0), channel(1), channel(2));
+}

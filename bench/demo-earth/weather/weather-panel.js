@@ -15,7 +15,7 @@ const REFRESH_MS = 300;
 const labels = () => Object.fromEntries([...$('homeSky').options].map((o) => [o.text, o.value]));
 
 export function weatherPanel(state, view, signal, ui) {
-  const {sky, fog, sea, harmony, detail, light, atlas, post, banks} = view;
+  const {sky, fog, sea, harmony, detail, light, cloudLight, atlas, post, banks} = view;
   const ab = $('groundAB');
   state.groundRun = () => ({match: {...harmony.tweaks}, detail: {...detail.tweaks}, waves: sea.tweaks.on});
   state.groundCounters = harmony.counters;
@@ -105,6 +105,14 @@ export function weatherPanel(state, view, signal, ui) {
     air.add(light, 'lowSunRays', 0, 1.5, 0.05).name('Rays at low sun');
     air.add(light, 'shade', 0, 1, 0.01).name('Shadow depth');
 
+    const clouds = gui.addFolder('Cloud light');
+    clouds.add(cloudLight.tweaks, 'on').name('Several light lobes');
+    clouds.add(cloudLight.tweaks, 'edges', 0, 2, 0.05).name('Silver edges ×');
+    clouds.add(cloudLight.tweaks, 'back', 0, 2, 0.05).name('Sun behind you ×');
+    clouds.add(cloudLight.tweaks, 'sky', 0, 2, 0.05).name('Light of the sky ×');
+    clouds.add(cloudLight.tweaks, 'ground', 0, 3, 0.05).name('Light from the ground ×');
+    clouds.add(cloudLight.tweaks, 'warm', 0, 2, 0.05).name('Warmth at low sun ×');
+
     const ocean = gui.addFolder('Ocean');
     ocean.add(sea.tweaks, 'on').name('Waves and reflections');
     ocean.add(sea.tweaks, 'waves', 0, 2, 0.05).name('Wave steepness ×');
@@ -173,6 +181,7 @@ export function weatherPanel(state, view, signal, ui) {
     sea: sea.tweaks,
     ground: {harmony: harmony.tweaks, detail: detail.tweaks},
     light,
+    cloudLight: cloudLight.tweaks,
     post: post.settings,
     rules: RULES,
   });

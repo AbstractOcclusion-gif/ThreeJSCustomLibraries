@@ -65,6 +65,7 @@ export async function makeFlight(renderer, budget, signal) {
     sky: planet.sky,
     fog: planet.fog,
     light: planet.light,
+    cloudLight: planet.cloudLight,
     sea: planet.sea,
     harmony: planet.harmony,
     detail: planet.detail,

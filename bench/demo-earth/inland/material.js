@@ -3,6 +3,7 @@ import {fogTapGLSL} from '../weather/height-fog.js';
 import {AIR, airGLSL} from '../weather/sun-columns.js';
 import {localWeight} from '../weather/flyby-field.js';
 import {layers17} from '../weather/flyby-compose.js';
+import {cloudLightGLSL} from '../weather/cloud-light.js';
 import {districtGLSL} from '../horizon/lights.js';
 import {rangeGLSL, resolveGLSL} from '../weather/range.js';
 import {valleyHaze} from './mist.js';
@@ -141,6 +142,7 @@ ${valleyHaze}
 ${rangeGLSL}
 ${resolveGLSL}
 ${layers17}
+${cloudLightGLSL}
 uniform bool shaftsOn;
 ${airGLSL}
 ${profileGLSL}
@@ -294,6 +296,7 @@ vec3 localColor(){
  else puff=clipWeather?resolveWeather(puffImage,uv,dist,heightKm):texture2D(puffImage,uv);
  float light=puff.r/max(.001,puff.g);
  vec3 clouds=vec3(.012,.017,.024)+daylight*(vec3(.04,.081,.14)+warm*light*1.36);
+ if(clipWeather)clouds=cloudTint(clouds,light);
  float front=clipWeather?1.:valleyMode>0.&&heightKm<lowBand.y?inFront(puff,dist):puff.a;
  if(puff.g*front>.001)rgb=mix(rgb,cloudAir(clouds,relativePosition/dist,dist,dot(vertical,sun)),puff.g*front);
  float air17=shaftsOn?sunAir(relativePosition/dist,min(dist,${AIR.reachKm}))*mix(1.,.5,puff.g*front):0.;

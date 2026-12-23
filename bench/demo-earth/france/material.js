@@ -9,6 +9,7 @@ import {fogTapGLSL} from '../weather/height-fog.js';
 import {AIR, airGLSL} from '../weather/sun-columns.js';
 import {localWeight} from '../weather/flyby-field.js';
 import {layers17} from '../weather/flyby-compose.js';
+import {cloudLightGLSL} from '../weather/cloud-light.js';
 import {regionalGLSL} from '../planet-shader.js';
 import {surveyGLSL} from '../survey/shader.js';
 import {scattering} from '../atmosphere.js';
@@ -165,6 +166,7 @@ uniform vec4 atlasUV;
   rangeGLSL +
   resolveGLSL +
   layers17 +
+  cloudLightGLSL +
   'uniform highp sampler2DArray weatherCube;' +
   fogTapGLSL +
   'uniform bool shaftsOn;' +
@@ -385,6 +387,7 @@ ${cellClip}
      float sunlit=smoothstep(-.13,.3,mu);
      vec3 beam=toSun(3.,mu)*pow(max(.0,mu+.035),.57);
      cloud=vec3(.009,.014,.025)+sunlit*vec3(.035,.075,.132)+beam*(puff.r/max(.001,puff.g))*vec3(1.25,1.34,1.47);
+     cloud=cloudTint(cloud,puff.r/max(.001,puff.g));
      cloud=mix(cloud,vec3(.39,.55,.75)*sunlit,.42*smoothstep(20.,155.,d)*smoothstep(4.,15.,heightKm));
    }
    rgb=mix(rgb,cloudAir(cloud,dir,d,mu),front*puff.g);
