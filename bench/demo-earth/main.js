@@ -25,7 +25,7 @@ import './weather/overlay.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E42.3 could not start. ' + error.message;
+  loading.textContent = 'E43.0 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -56,7 +56,7 @@ async function start() {
   state.sky = view.sky;
   state.formations.choose(document.getElementById('formation').value, state.up);
   const flow = instruments(view.atlas, signal),
-    lab29 = weatherPanel(state, view, signal);
+    lab29 = weatherPanel(state, view, signal, ui);
   const record = recorder(signal);
   const lab = comparison(state, ui, view.terrain, budget, signal);
   const meter = (state.cloudMeter = cloudMeter(renderer, state, signal));
@@ -212,6 +212,12 @@ async function start() {
     meter.tick(now, budget);
     if (probe) {
       probe.flight = state.plane;
+      probe.weather = {
+        valid: view.atlas.clock.validUtcMs, generation: view.atlas.clock.generation,
+        source: view.sky.source, rain: view.sky.rain, base: view.sky.base,
+        amount: view.sky.amount, snowy: view.sky.weights.snowy, blending: view.sky.restoring,
+        drift: view.atlas.uniforms.cellPhase.value.toArray(),
+      };
       let blank = null;
       if (probe.read) {
         const gl = renderer.getContext(),

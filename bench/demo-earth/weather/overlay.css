@@ -52,3 +52,26 @@
     max-width: 62px;
   }
 }
+#weatherTime {
+  padding: 8px 0;
+  font-size: 11px;
+}
+#replayActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 6px;
+}
+#replayActions button {
+  min-height: 42px;
+  padding: 5px;
+  font-size: 13px;
+}
+#restoreWeather:enabled {
+  background: #99eaf2;
+  color: #091729;
+}
+#replayStatus {
+  color: #ffdb9a;
+  margin: 4px 0 8px;
+  font-size: 12px;
+}

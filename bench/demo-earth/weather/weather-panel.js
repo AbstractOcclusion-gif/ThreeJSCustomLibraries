@@ -1,3 +1,4 @@
+import {replayPanel} from './replay-panel.js';
 import GUI from 'lil-gui';
 import {APPEARANCE_FIELDS} from '../../../src/weather/three/settings.js';
 import {BANKS} from '../../demo-flyby/fog.js';
@@ -13,7 +14,7 @@ const REFRESH_MS = 300;
 // The menu of the Weather pane owns the names, so both always agree.
 const labels = () => Object.fromEntries([...$('homeSky').options].map((o) => [o.text, o.value]));
 
-export function weatherPanel(state, view, signal) {
+export function weatherPanel(state, view, signal, ui) {
   const {sky, fog, sea, harmony, detail, light, atlas, post, banks} = view;
   const ab = $('groundAB');
   state.groundRun = () => ({match: {...harmony.tweaks}, detail: {...detail.tweaks}, waves: sea.tweaks.on});
@@ -30,7 +31,13 @@ export function weatherPanel(state, view, signal) {
   let gui = null,
     source = null,
     next = 0;
+  const replay = replayPanel(state,view,ui,signal,()=>{
+    pick.weather = menu.value = sky.source;
+    gui?.controllersRecursive().forEach(c => c.updateDisplay());
+    next = 0;
+  });
   function choose(name) {
+    replay.cancel();
     state.homeTime = 0;
     sky.choose(name);
     menu.value = name;
@@ -45,6 +52,8 @@ export function weatherPanel(state, view, signal) {
     top.add(sky.tweaks, 'manual').name('Set cloud amount');
     top.add(sky.tweaks, 'cover', 0, 100, 1).name('Cloud amount · %');
     top.add(sky.tweaks, 'rain', 0, 2, 0.05).name('Rain ×');
+    top.add(sky.tweaks, 'rainLock').name('Lock rain intensity');
+    top.add(sky.tweaks, 'rainValue', 0, 1, 0.01).name('Rain intensity');
     top.add(sky.tweaks, 'gloom', 0, 1.5, 0.05).name('Dark clouds ×');
     top.add(sky.tweaks, 'realBase').name('Real cloud base');
     top.add(sky.tweaks, 'base', 200, 3000, 10).name('Or base at · m');
@@ -186,7 +195,9 @@ export function weatherPanel(state, view, signal) {
     const visible = gui && !gui._hidden;
     if (now < next || (!visible && $('weatherPane').hidden)) return;
     next = now + REFRESH_MS;
-    const time = atlas.clock.describe();
+    const time = atlas.clock.describe() + (sky.restoring ? ' · blending' : '') +
+      (sky.source === JUNE ? '' : ' · preset') + (sky.tweaks.rainLock ? ' · rain locked' : '');
+    $('saveWeather').disabled = sky.restoring;
     $('weatherTime').textContent = time;
     if (!visible) return;
     if (pick.weather !== sky.source) {

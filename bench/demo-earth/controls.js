@@ -690,7 +690,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
     $('stats').textContent =
-      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E42.3') +
+      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E43.0') +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =
@@ -745,6 +745,16 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     touch,
     update,
     hud,
+    restoreWeatherTime(r) {
+      hold(r.sunUtcMs);
+      state.weatherUTC = utc;
+      $('duration').value = r.daySeconds;
+      $('run').checked = r.advance;
+      $('fastWind').checked = r.fastWind;
+      $('clouds').checked = r.clouds;
+      $('storm').checked = state.storm = false;
+      r.layers.forEach((on,i) => layer(i,Boolean(on)));
+    },
     cancel() {
       manual();
       show();
