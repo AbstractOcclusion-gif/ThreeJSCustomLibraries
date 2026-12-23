@@ -1,4 +1,4 @@
-import {BANK_GLSL} from '../../../src/water/ocean/bank.js';
+import {freshwaterGLSL} from '../networks/freshwater.js';
 import {fogTapGLSL} from '../weather/height-fog.js';
 import {AIR, airGLSL} from '../weather/sun-columns.js';
 import {localWeight} from '../weather/flyby-field.js';
@@ -145,7 +145,7 @@ uniform bool shaftsOn;
 ${airGLSL}
 ${profileGLSL}
 ${projectedLight}
-${BANK_GLSL}
+${freshwaterGLSL}
 float noise2(vec2 a){return fract(sin(dot(a,vec2(41.3,287.3)))*1452.24);}
 float contour(float x,float edge){return smoothstep(edge-.025,edge+.025,x);}
 vec3 localColor(){
@@ -180,7 +180,8 @@ vec3 localColor(){
  float closeRoad=1.-smoothstep(.23,1.4,dist);
  float border=4.*masks.g*(1.-masks.g);
  float aggregate=bankGrain(floor(world.xz*1.6))-.5;
- vec3 paving=vec3(.315,.319,.325)+.12*c+closeRoad*(vec3(.13,.11,.08)*border+.035*aggregate);
+ vec3 paving=vec3(.315,.319,.325)+.12*c;
+ paving=sqrt(max(vec3(0.),roadSurface(paving*paving,aggregate+.5,border,closeRoad,0.)));
  c=mix(c,paving,min(1.,line*(1.+.42*closeRoad)));
  if(localSun.y>.06){
  // Project the measured canopy and reconstructed eaves towards the current Sun.
@@ -216,9 +217,7 @@ vec3 localColor(){
                  texture2D(groundMask,maskUV+side.yx).r+texture2D(groundMask,maskUV-side.yx).r);
  float into=(masks.r-.5)*metre+fill*fill*4.8;
  vec3 bed=mix(c*c,vec3(.22,.189,.11),.47);
- vec3 water=bankWater(bed,world.xz,into,time,dist*1.35,f,.74);
- vec3 wash=bankWash(world.xz,into,time,.48,dist*1.35);
- water=sqrt(max(vec3(.0),water+wash.y*vec3(.21,.26,.25)));
+ vec3 water=sqrt(max(vec3(.0),freshWater(bed,world.xz,into,time,dist*1.35,f,.74)));
  c=mix(c,water,wet);
  n=mix(n,wn,wet);
  glint=wet*pow(max(dot(reflect(-localSun,wn),v),0.),110.);

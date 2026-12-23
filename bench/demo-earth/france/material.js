@@ -132,7 +132,7 @@ uniform float heightKm,cloudAmount,fade,hasParent,photoSize,parentSize,baseHeigh
 uniform vec4 edges,parentEdges;
 uniform sampler2D weather;
 uniform float localWet;
-uniform vec3 sun,vertical,localSun,offsetUV;
+uniform vec3 sun,vertical,localSun,offsetUV,tileUp;
 uniform vec2 puffSize,viewport;
 ${cellUniforms}
 uniform bool surveyGrid;
@@ -245,7 +245,9 @@ ${cellClip}
    vec2 routeUV=roadUV.z==1.?tile:roadUV.xy+tile*roadUV.z;
    vec2 local=routeUV*roadUV.w;
    float pixel=groundFootprint(local);
-   c=sqrt(max(vec3(0.),paintWays(c*c,local,routeUV,pixel,1.-smoothstep(1.7,4.,d),ink)));
+   float grazing=1.-clamp(-dot(relativePosition,tileUp)/max(d,.0001),0.,1.);
+   c=sqrt(max(vec3(0.),paintWays(c*c,local,routeUV,pixel,1.-smoothstep(1.7,4.,d),
+                  grazing*grazing*grazing,localWet,ink)));
  }
  float shade=1.;
  if(projected&&castShadows&&cloudAmount>0.){

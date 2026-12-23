@@ -38,13 +38,15 @@ export async function collioureNetworks(survey) {
     uniforms.visibleNetworks.value.set(+options[0].checked, +options[1].checked, +options[2].checked);
   // The valley and coast panels control the same two layers in every view.
   const bindings = [
+    ['worldRoads', options[0]],
+    ['worldRivers', options[1]],
     ['routes', options[0]],
     ['homeWater', options[1]],
   ].map(([key, primary]) => {
     const alias = document.getElementById(key);
     const change = () => {
       primary.checked = alias.checked;
-      sync();
+      apply();
     };
     alias.addEventListener('change', change);
     return {primary, alias, change};

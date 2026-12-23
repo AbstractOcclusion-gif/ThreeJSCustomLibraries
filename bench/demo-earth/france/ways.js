@@ -17,14 +17,18 @@ const widths = {
   unclassified: 4,
   living_street: 4,
 };
+const schematic = (p) => /^(true|oui|1)$/i.test(p.fictif);
 function width(p, osm, river) {
   if (osm) {
     if (p.brunnel || Number(p.layer) || p.tunnel || p.bridge || p.indoor) return 0;
-    if (river) return {river: 13, canal: 9, stream: 3.5}[p.class] || 0;
+    if (river) {
+      const w = {river: 13, canal: 9, stream: 3.5}[p.class];
+      return w && !Number(p.intermittent) ? clamp(Number(p.width) || w, 2, 36) : 0;
+    }
     const w = widths[String(p.class).replace(/_link$/, '')];
     return w ? clamp(Number(p.width) || w, 2.4, 16) : 0;
   }
-  if (Number(p.position_par_rapport_au_sol) || p.fictif === true || /^(true|oui|1)$/i.test(p.fictif))
+  if (Number(p.position_par_rapport_au_sol) || (!river && schematic(p)))
     return 0;
   if (river) {
     if (!/^(Ecoulement naturel|Canal|Retenue)$/i.test(p.nature) || p.persistance !== 'Permanent') return 0;
@@ -36,12 +40,16 @@ function width(p, osm, river) {
 export function rasterWays(layers, span, osm = false) {
   const n = osm ? extent : extent / 2,
     step = span / n;
-  const banks = waterPolygons(osm ? layers.water : layers.surface_hydrographique, n, step);
+  // IGN carries the current through wide river polygons on schematic
+  // centre lines. These are direction hints, never evidence of new water.
+  const flowing = !osm && layers.surface_hydrographique ? new Uint8Array(n * n) : null;
+  const banks = waterPolygons(osm ? layers.water : layers.surface_hydrographique, n, step, flowing);
+  let hints;
   let data,
     budget = 400000,
     segments = 0,
     painted = false;
-  function segment(a, b, scale, half, channel, run) {
+  function segment(a, b, scale, half, channel, run, hint) {
     const x0 = a.x * scale,
       y0 = a.y * scale,
       dx = (b.x - a.x) * scale,
@@ -77,8 +85,13 @@ export function rasterWays(layers, span, osm = false) {
           const d = Math.sqrt((x - dx * t) ** 2 + (y - dy * t) ** 2) * step - half;
           const k = 4 * (j * n + i),
             value = clamp(Math.round(17 * (d + 10)), 0, 255);
+          if (hint && (!flowing[k / 4] || d >= 0)) continue;
           if (value >= data[k + channel]) continue;
-          data[k + channel] = value;
+          if (hint) {
+            hints ??= new Uint8Array(n * n);
+            if (hints[k / 4] >= 170 - value) continue;
+            hints[k / 4] = 170 - value;
+          } else data[k + channel] = value;
           painted = true;
           if (!channel && half >= 3.1 && d < 0) {
             // Reserve BA on the road interior for centre dashes. A water
@@ -96,22 +109,32 @@ export function rasterWays(layers, span, osm = false) {
     }
     return len * step;
   }
+  // Reserve part of the original budget for water even on dense road tiles.
+  const waterReserve = (osm ? layers.waterway : layers.troncon_hydrographique) ? 90000 : 0;
+  budget -= waterReserve;
   for (const [layer, channel] of [
     [osm ? layers.transportation : layers.troncon_de_route, 0],
     [osm ? layers.waterway : layers.troncon_hydrographique, 1],
   ]) {
+    if (channel) {
+      budget += waterReserve;
+      segments = 0;
+    }
     if (!layer) continue;
-    for (let i = 0; i < Math.min(4096, layer.length) && budget > 0 && segments < 6000; i++) {
+    const limit = waterReserve ? (channel ? 1800 : 4200) : 6000;
+    for (let i = 0; i < Math.min(4096, layer.length) && budget > 0 && segments < limit; i++) {
       const f = layer.feature(i),
         p = f.properties;
       if (f.type !== 2 || !(f.extent > 0)) continue;
+      const hint = channel && !osm && schematic(p);
+      if (hint && !flowing) continue;
       const w = width(p, osm, channel);
       if (!w) continue;
       for (const path of f.loadGeometry()) {
         if (channel && p.sens_de_l_ecoulement === 'Sens inverse') path.reverse();
         let run = 0;
-        for (let j = 1; j < path.length && budget > 0 && segments++ < 6000; j++)
-          run += segment(path[j - 1], path[j], n / f.extent, w / 2, channel, run);
+        for (let j = 1; j < path.length && budget > 0 && segments++ < limit; j++)
+          run += segment(path[j - 1], path[j], n / f.extent, w / 2, channel, run, hint);
       }
     }
   }
@@ -125,7 +148,7 @@ export function rasterWays(layers, span, osm = false) {
         k = 4 * i;
       if (metres <= -5) continue;
       // Preserve current phase on a mapped river within a water polygon.
-      const channel = data[k + 1] < 170;
+      const channel = data[k + 1] < 170 || hints?.[i];
       data[k + 1] = Math.min(data[k + 1], clamp(Math.round(17 * (10 - metres)), 0, 255));
       if (!channel) data[k + 2] = data[k + 3] = 128;
     }

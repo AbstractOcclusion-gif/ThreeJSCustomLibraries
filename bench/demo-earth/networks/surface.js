@@ -1,9 +1,9 @@
-import {BANK_GLSL} from '../../../src/water/ocean/bank.js';
+import {freshwaterGLSL} from './freshwater.js';
 // Linear-light material shared by the two planetary paths and the Flyby clipmap.
 // R/G are signed edge distances. BA carries phase along the channel, at
 // different amplitude for perennial streams and seasonal beds.
 export const corridorGLSL = `
-${BANK_GLSL}
+${freshwaterGLSL}
 uniform sampler2D corridors;
 uniform vec3 visibleNetworks;
 uniform float routeTime;
@@ -18,7 +18,7 @@ float channelNoise(vec2 q){
  return mix(mix(terrainHash(a),terrainHash(a+vec2(1.,0.)),b.x),
             mix(terrainHash(a+vec2(0.,1.)),terrainHash(a+1.),b.x),b.y);
 }
-vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,out float ink){
+vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel,float wetness,out float ink){
  ink=0.;
  fade*=1.-smoothstep(8.,34.,footprint);
  if(fade<.001)return base;
@@ -36,11 +36,11 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,out float ink
  road+=vec3(.32,.31,.27)*stripe*(1.-smoothstep(.25,1.3,footprint));
  #ifdef STREAMED_MARKINGS
  if(mask.g>.99){
-   float dash=smoothstep(.43,.69,mask.a)*smoothstep(.5,.91,mask.b);
-   road+=vec3(.23,.215,.17)*dash*(1.-smoothstep(.45,2.,footprint));
+   float dash=smoothstep(.49,.71,mask.a)*smoothstep(.51,.81,mask.b);
+   road+=vec3(.23,.215,.17)*dash*(1.-smoothstep(.6,2.7,footprint));
  }
  #endif
- road+=.012*(grain-.5);
+ road=roadSurface(road,grain,smoothstep(-.85,.32,edge.x),1.-smoothstep(.65,4.,footprint),wetness);
  // Subtle aggregate, wheel wear and a gravel shoulder on each verified edge.
  road+=vec3(.039,.032,.018)*smoothstep(-.52,.42,edge.x);
  road+=.017*(1.-smoothstep(.15,.55,abs(edge.x+1.24)))*(1.-smoothstep(.6,2.,footprint));
@@ -51,30 +51,32 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,out float ink
    // An unphased water polygon is still water. Seasonal streams retain
    // the small non-zero amplitude encoded by the TerraSketch baker.
    float lake=1.-smoothstep(.035,.14,length(signal));
-   float permanent=max(lake,smoothstep(.33,.56,length(signal)));
-   float wet=max(permanent,visibleNetworks.z);
-   float phase=atan(signal.y,signal.x+.00001);
-   // Periodic flow coordinates avoid a jump when the stored phase wraps.
-   float along=phase*3.-routeTime*.74;
-   vec2 flow=vec2(cos(along),sin(along));
-   float ripples=channelNoise(p*.68+flow*.78)+.43*channelNoise(p*2.7+flow*1.3);
-   float depth=smoothstep(-.55,3.7,-edge.y+ripples*.8);
-   vec3 stream=mix(vec3(.044,.145,.122),vec3(.01,.052,.061),depth);
-   stream+=vec3(.056,.095,.105)*smoothstep(.8,1.39,ripples)*(1.-smoothstep(1.,6.,footprint));
-   stream=mix(stream,vec3(.16,.135,.089),.78*smoothstep(-.55,.44,edge.y+.42*(ripples-.62)));
-   vec3 bed=vec3(.27,.22,.146)*(.78+.36*grain);
-   float swirl=channelNoise(p*.21+flow*.37);
-   float gravel=channelNoise(p*.93+flow*.028);
-   vec3 stones=mix(vec3(.11,.095,.075),vec3(.42,.345,.216),gravel*gravel);
-   float runout=smoothstep(-.65,4.,-edge.y+swirl-.5);
-   float crestLine=sin(phase*8.-routeTime*2.35+swirl*6.+ripples);
-   float riffle=smoothstep(.72,1.,crestLine)*smoothstep(.5,.82,swirl);
-   stream=mix(stones*vec3(.55,.93,.91),stream,.38+.62*runout);
-   stream+=vec3(.14,.20,.21)*riffle*(1.-smoothstep(1.,5.,footprint))*(.92-.6*runout);
-   vec3 bank=bankWater(stones,p,-edge.y,routeTime,footprint,.14,1.-lake);
-   vec3 wash=bankWash(p,-edge.y,routeTime,.31,footprint);
-   stream=mix(stream,bank,.21+.79*lake);
-   stream+=vec3(.19,.24,.25)*wash.y*(1.-smoothstep(.6,4.,footprint));
+   #ifdef STREAMED_MARKINGS
+   // Interpolation between a still bank and a moving channel attenuates
+   // the phase. It must not turn permanent water into a dry stripe.
+   float wet=1.;
+   #else
+   float wet=max(max(lake,smoothstep(.33,.56,length(signal))),visibleNetworks.z);
+   #endif
+   float fine=1.-smoothstep(.9,5.,footprint);
+   float gravel=grain;
+   if(fine>.001 && edge.y>-5.)gravel=mix(grain,channelNoise(p*.93),.76);
+   vec3 bed=mix(vec3(.115,.096,.073),vec3(.42,.345,.216),gravel*gravel);
+   vec3 stream=freshWater(bed,p,-edge.y,routeTime,footprint,fresnel,1.-lake);
+   if(lake<.999 && fine>.001){
+     // Phase advances along the mapped line. Wrap with whole cycles so
+     // foam moves downstream without jumping at the atan discontinuity.
+     float phase=atan(signal.y,signal.x+.00001);
+     float along=phase*3.-routeTime*.74;
+     vec2 flow=vec2(cos(along),sin(along));
+     float eddy=channelNoise(p*.21+flow*.37);
+     float chop=channelNoise(p*.68+flow*.78);
+     float crest=sin(phase*8.-routeTime*2.35+eddy*6.+chop);
+     float riffle=smoothstep(.64,1.,crest)*smoothstep(.43,.82,eddy);
+     float shallows=1.-smoothstep(1.,6.,-edge.y);
+     stream+=fine*(1.-lake)*(vec3(.19,.235,.234)*riffle*(.32+.68*shallows)
+                            +vec3(.036,.065,.057)*(chop-.5));
+   }
    result=mix(result,mix(bed,stream,wet),river);
  }
  ink=fade*max(asphalt,river);
@@ -85,5 +87,5 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,out float ink
 export const networkGLSL = corridorGLSL + `
 vec3 surveySurface(vec3 base,vec2 p,vec2 uv,float footprint){
  float ink;
- return paintWays(base,p,uv,footprint,detailWeight(uv),ink);
+ return paintWays(base,p,uv,footprint,detailWeight(uv),.14,0.,ink);
 }`;

@@ -2,7 +2,8 @@ import {download} from './storage.js';
 import {quantile} from './stream.js';
 const summary = (a) => [0.5, 0.95, 0.99].map((q) => Math.round(quantile(a, q) * 10) / 10);
 export function measure(f, state, seconds, trace) {
-  const frames = [],
+  const builds = [],
+    frames = [],
     windows = [],
     path = [],
     tiers = {},
@@ -39,6 +40,7 @@ export function measure(f, state, seconds, trace) {
     if (dt <= 0) return;
     previous = now;
     frames.push(dt);
+    if (s.viewMs > 0) builds.push(s.viewMs);
     peakFades = Math.max(peakFades, s.fades || 0);
     peakPages = Math.max(peakPages, f.stream.pages?.size || 0);
     uploadBytes += s.uploadBytes || 0;
@@ -72,7 +74,7 @@ export function measure(f, state, seconds, trace) {
       mb = (s.bytes - bytes) / 1e6,
       distance = (f.distance - km) / 1000;
     f.result = {
-      version: 35,
+      version: 42,
       cloudPass: state.cloudPass,
       extendedTerrain: !!f.options.horizon && !f.options.saver,
       outerTiles: s.outer || 0,
@@ -82,7 +84,7 @@ export function measure(f, state, seconds, trace) {
       imageryPct: imagery / (10 * elapsed),
       detailPct: detail / (10 * elapsed),
       targetKmh: f.aim * 3.6,
-      release: 'E40.1 World Shores',
+      release: 'E42 Inland Waters',
       ground: {
         settings,
         endSettings: state.groundRun?.(),
@@ -90,6 +92,7 @@ export function measure(f, state, seconds, trace) {
         peakPages,
         uploadBytes,
         uploadMs,
+        tileBuildMsP50P95P99: summary(builds),
         meanTerrainCPU: drawMs / frames.length,
         stalls,
         gpuMs: null,
@@ -172,5 +175,5 @@ export function measure(f, state, seconds, trace) {
 }
 export function report(f) {
   if (!f?.result) throw Error('Finish a timed flight test first');
-  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E40.1-results.json');
+  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E42-results.json');
 }

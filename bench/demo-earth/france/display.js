@@ -1,3 +1,4 @@
+import {backdrop} from './backdrop.js';
 import {updateShelf} from '../coast/tile.js';
 import {updateWays} from './way-texture.js';
 import {makeFrontages,rainHistory} from './finish.js';
@@ -35,12 +36,12 @@ export function drawnHeight({z, dem, view}, u, v) {
 }
 const seatOf = (parent, grand) => (parent?.dem ? 1 : 0) + (grand?.dem ? 2 : 0);
 // Heights of the ground this tile replaces: its open edges rest on them.
-function seat(g, p, fallback, ancestor, grand, coastOnly=false) {
+function seat(g, p, ancestor, grand, coastOnly=false) {
   const {uv, initialHeight} = g.attributes;
   for (let k = 0; k < uv.count; k++) {
     const u = uv.getX(k),
       v = uv.getY(k);
-    const globe = coastOnly ? initialHeight.getZ(k) : fallback(direction(...ll(p.x + u, p.y + v, p.z)));
+    const globe = initialHeight.getZ(k);
     const under = (page, n) => {
       const h = page?.dem ? drawnHeight(page, ((p.x % n) + u) / n, ((p.y % n) + v) / n) : NaN;
       return Number.isFinite(h) ? h : globe;
@@ -52,8 +53,9 @@ function seat(g, p, fallback, ancestor, grand, coastOnly=false) {
   g.userData.seat = seatOf(ancestor, grand);
   g.userData.coastSeat = ancestor?.view?.coastTag;
 }
-function surface(p, fallback, ancestor) {
+function surface(p, fallback, ancestor, grand) {
   const n = cells(p.z);
+  const base = backdrop(p, n, fallback);
   const g = new T.PlaneGeometry(1, 1, n + 2, n + 2);
   const {position, normal, uv} = g.attributes;
   const metres = new T.BufferAttribute(new Float32Array(position.count), 1);
@@ -83,6 +85,7 @@ function surface(p, fallback, ancestor) {
         iy = Math.round(v * GRID),
         a = iy * SIDE + ix;
       const edge = i < 0 || j < 0 || i > n || j > n;
+      initial.setZ(k, base[v * n * (n + 1) + u * n]);
       const height = valid[a] ? h[a] : fallback(direction(lat, p.lon + ((u - 0.5) * dl) / RAD));
       shore.setX(k,height<=0?512:-512);
       const r = earth + height - (edge ? (p.z <= 12 ? 1300 : p.z === 14 ? 110 : 48) : 0);
@@ -105,10 +108,10 @@ function surface(p, fallback, ancestor) {
         );
     }
   }
-  seat(g, p, fallback, ancestor);
+  seat(g, p, ancestor, grand);
   return g;
 }
-function make(p, scene, common, fallback, ancestor) {
+function make(p, scene, common, fallback, ancestor, grand) {
   const up = direction(p.lat, p.lon),
     east = eastAt(up),
     south = northAt(up).negate();
@@ -177,7 +180,7 @@ function make(p, scene, common, fallback, ancestor) {
     return m;
   }
   const view = {up, group, uniforms, local};
-  if (p.dem) view.land = mesh(surface(p, fallback, ancestor));
+  if (p.dem) view.land = mesh(surface(p, fallback, ancestor, grand));
   if (p.map) {
     const {town, trees, lights} = p.map;
     if (town.length) view.town = mesh(townShape(town), {HOUSES: 1});
@@ -261,6 +264,7 @@ export function liveView(scene, u, renderer, fallback) {
     if(!stream){frontages.reset();return}
     const shower=(s.sky?.rain||0)*(1-(s.sky?.weights?.snowy||0));
     let nearest=null,best=Infinity;
+    stream.stats.viewMs = 0;
     if (s.plane.orbit > 0.1) {
       for (const p of stream.pages.values()) if (p.view) p.view.group.visible = false;
       return;
@@ -307,9 +311,21 @@ export function liveView(scene, u, renderer, fallback) {
     stream.stats.uploadBytes = 0;
     stream.stats.uploadMs = 0;
     harmony.update(pages, dt);
+    // A descent can expose a backlog accumulated in orbit. Service one
+    // pending view in demand order, keeping the coarser cover until ready.
+    let built = 0;
     for (const p of pages.values()) {
       if (!p.dem && !p.map) continue;
-      const view = (p.view ??= make(p, scene, shared, fallback, pages.get(id(p.z - 2, p.x >> 2, p.y >> 2))));
+      if (!p.view) {
+        if (built) continue;
+        const start = performance.now();
+        p.view = make(p, scene, shared, fallback,
+          pages.get(id(p.z - 2, p.x >> 2, p.y >> 2)),
+          pages.get(id(p.z - 4, p.x >> 4, p.y >> 4)));
+        built++;
+        stream.stats.viewMs = performance.now() - start;
+      }
+      const view = p.view;
       const {group, uniforms: m, up} = view;
       const delta = up.clone().multiplyScalar(RADIUS).sub(eye);
       group.matrix.setPosition(delta);
@@ -419,8 +435,8 @@ export function liveView(scene, u, renderer, fallback) {
       const m = p.view.uniforms;
       const grand = pages.get(id(p.z - 4, p.x >> 4, p.y >> 4)),
         {geometry} = p.view.land;
-      if (geometry.userData.seat !== seatOf(parent, grand)) seat(geometry, p, fallback, parent, grand);
-      else if(geometry.userData.coastSeat!==parent?.view?.coastTag) seat(geometry,p,fallback,parent,grand,true);
+      if (geometry.userData.seat !== seatOf(parent, grand)) seat(geometry, p, parent, grand);
+      else if(geometry.userData.coastSeat!==parent?.view?.coastTag) seat(geometry,p,parent,grand,true);
       m.hasParent.value = 0;
       m.parentPhoto.value = null;
       let above = null;

@@ -109,6 +109,8 @@ export function features(bytes, t, dem, osm = false) {
     }
     count++;
   }
+  const ways = rasterWays(tile.layers, t.span, osm);
+  const side = ways ? Math.sqrt(ways.length / 4) : 0;
   const veg = layers.zone_de_vegetation;
   let seed = ((t.x * 73856093) ^ (t.y * 19349663)) >>> 0;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -135,6 +137,9 @@ export function features(bytes, t, dem, osm = false) {
         rings.slice(1).some((q) => inside(x * f.extent, y * f.extent, q))
       )
         continue;
+      // Do not seed tree trunks in the road shoulder or the river bed.
+      const k = 4 * (Math.floor(y * side) * side + Math.floor(x * side));
+      if (ways && Math.min(ways[k], ways[k + 1]) < 187) continue;
       const g = height(x, y);
       if (Number.isFinite(g))
         trees.push(
@@ -149,7 +154,7 @@ export function features(bytes, t, dem, osm = false) {
   }
   return {
     ocean:osm && dem.min<=SEA_NOISE ? oceanMask(tile.layers.water,OCEAN_SIDE) : null,
-    ways:rasterWays(tile.layers,t.span,osm),
+    ways,
     records,ceiling,outline:new Float32Array(outline),lots:new Float32Array(lots),styles:new Uint8Array(styles),
     town: new Float32Array(town),
     trees: new Float32Array(trees),
