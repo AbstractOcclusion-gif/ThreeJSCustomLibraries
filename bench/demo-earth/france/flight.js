@@ -53,33 +53,39 @@ export function envelope(stream, lat, lon, radius) {
       d = Math.floor((y + r) * s);
     let complete = true,
       high = -Infinity;
-    for (let j = b; j <= d; j++)
-      for (let i = a; i <= c;) {
-        const px = Math.floor(i / n),
-          py = Math.floor(j / n),
-          p = stream.pages.get(id(z, px, py));
-        const end = Math.min(c, (px + 1) * n - 1);
+    // The predictive scan tests 26 or more footprints in one frame.
+    // Resolve each contributing page once, then walk contiguous rows.
+    for (let py = Math.floor(b / n); py <= Math.floor(d / n); py++) {
+      const top = Math.max(b, py * n), bottom = Math.min(d, (py + 1) * n - 1);
+      for (let px = Math.floor(a / n); px <= Math.floor(c / n); px++) {
+        const p = stream.pages.get(id(z, px, py));
+        const start = Math.max(a, px * n), end = Math.min(c, (px + 1) * n - 1);
         if (z === 15) {
-          if (p?.map)
-            for (let k = i; k <= end; k++) roof = Math.max(roof, p.map.box[(j % 32) * 32 + ((k + 32) % 32)]);
-          const parent = stream.opts?.overlays ? stream.pages.get(overlayKey(px >> 1, py >> 1))?.map : null;
-          if (parent)
-            for (let k = i; k <= end; k++)
-              roof = Math.max(roof, parent.box[((j >> 1) % 32) * 32 + (((k >> 1) + 32) % 32)]);
+          const local = p?.map?.box;
+          const parent = stream.opts?.overlays ? stream.pages.get(overlayKey(px >> 1, py >> 1))?.map?.box : null;
+          if (!local && !parent) continue;
+          for (let j = top; j <= bottom; j++) {
+            for (let i = start; i <= end; i++) {
+              if (local) roof = Math.max(roof, local[(j & 31) * 32 + (i & 31)]);
+              if (parent) roof = Math.max(roof, parent[((j >> 1) & 31) * 32 + ((i >> 1) & 31)]);
+            }
+          }
         } else if (!p?.dem) complete = false;
         else {
           const {valid, h} = p.dem;
-          for (let k = i; k <= end; k++) {
-            const q = (j % n) * SIDE + ((k + n) % n);
-            if (!valid[q] || !valid[q + 1] || !valid[q + SIDE] || !valid[q + SIDE + 1]) {
-              complete = false;
-              continue;
+          for (let j = top; j <= bottom; j++) {
+            const row = (j - py * n) * SIDE - px * n;
+            for (let q = row + start; q <= row + end; q++) {
+              if (!valid[q] || !valid[q + 1] || !valid[q + SIDE] || !valid[q + SIDE + 1]) {
+                complete = false;
+                continue;
+              }
+              high = Math.max(high, h[q], h[q + 1], h[q + SIDE], h[q + SIDE + 1]);
             }
-            high = Math.max(high, h[q], h[q + 1], h[q + SIDE], h[q + SIDE + 1]);
           }
         }
-        i = end + 1;
       }
+    }
     if (z !== 15) {
       best = Math.max(best, high);
       if (complete) known = true;

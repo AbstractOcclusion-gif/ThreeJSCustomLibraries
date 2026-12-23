@@ -76,11 +76,16 @@ export function createHarmony() {
     const reference = new Map(),
       photos = new Map();
     for (const p of pages.values()) {
+      if (p.z === 10 && p.rgb?.low && providerOf(p) === REFERENCE) reference.set(key(p.x, p.y), p.rgb.low);
+    }
+    // With no reference, retain the previous gains. A local-only pack
+    // should not rebuild thousands of unused cell sums on each arrival.
+    if (!reference.size) return;
+    for (const p of pages.values()) {
       const low = p.rgb?.low,
         name = providerOf(p);
       if (!low || !name) continue;
-      if (p.z === 10 && name === REFERENCE) reference.set(key(p.x, p.y), low);
-      if (p.z < 12 || name === REFERENCE) continue;
+      if (p.z < 12 || name === REFERENCE || !reference.has(key(p.x >> (p.z - 10), p.y >> (p.z - 10)))) continue;
       const set = setOf(p),
         cells = photos.get(set) ?? photos.set(set, new Map()).get(set),
         n = LOW[p.z];
