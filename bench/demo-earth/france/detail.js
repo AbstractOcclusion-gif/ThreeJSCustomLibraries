@@ -22,8 +22,8 @@ ${anchorGLSL}
 uniform vec4 detailBands[3];
 uniform float detailStrength;
 // c: the photograph. n: the normal, bent by the same relief.
-vec3 groundDetail(vec3 c,vec3 rel,float metres,inout vec3 n){
- if(detailStrength<=0.||metres<=0.)return c;
+vec3 groundDetail(vec3 c,vec3 rel,float metres,float share,inout vec3 n){
+ if(detailStrength<=0.||metres<=0.||share<=0.)return c;
  vec2 p=1000.*vec2(dot(rel,fogAxis),dot(rel,fogSouth));
  float footprint=groundFootprint(p);
  float near=1.-smoothstep(5.,14.,footprint);
@@ -47,7 +47,7 @@ vec3 groundDetail(vec3 c,vec3 rel,float metres,inout vec3 n){
    relief+=need[i]*mix(t.b+.6*t.a,crown,canopy);
    bend+=need[i]*t.ba;
  }
- amount*=detailStrength*near;
+ amount*=detailStrength*near*share;
  n=normalize(n+vec3(bend.x,0.,bend.y)*.8*amount);
  return c*clamp(1.+.75*amount*relief,.55,1.5);
 }

@@ -25,26 +25,37 @@ export function region(y, x) {
   }
   return 'World';
 }
+const CORNERS = [
+  [0, 0],
+  [1, 0],
+  [0, 1],
+  [1, 1],
+];
+// Natural Earth cuts across bays and islets by a few kilometres. A tile this close to a
+// country may still have its photograph, and raster.js drops what turns out to be empty.
+const NEAR = 0.04; // degrees of latitude
 const memo = new Map();
+// name: whose photographs to ask for. whole: the tile lies inside that country.
 export function coverage(t) {
   if (memo.has(t.key)) return memo.get(t.key);
+  const corners = CORNERS.map(([x, y]) => region(...ll(t.x + x, t.y + y, t.z)));
   let name = region(t.lat, t.lon);
-  if (t.z <= 14 && name !== 'World') {
-    for (const [x, y] of [
-      [0, 0],
-      [1, 0],
-      [0, 1],
-      [1, 1],
-    ]) {
-      if (region(...ll(t.x + x, t.y + y, t.z)) !== name) {
-        name = 'World';
-        break;
-      }
+  const whole = name !== 'World' && corners.every((n) => n === name);
+  if (!whole && (t.z <= 14 || name === 'World')) {
+    const wide = NEAR / Math.cos((t.lat * Math.PI) / 180),
+      found = new Set([name, ...corners]);
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      found.add(region(t.lat + NEAR * Math.sin(a), t.lon + wide * Math.cos(a)));
     }
+    found.delete('World');
+    // A large tile across the French and Spanish border keeps the source that has both sides.
+    name = found.size === 1 ? [...found][0] : 'World';
   }
+  const result = {name, whole};
   if (memo.size >= 512) memo.clear();
-  memo.set(t.key, name);
-  return name;
+  memo.set(t.key, result);
+  return result;
 }
 export const label = {
   dem: 'IGN',
@@ -57,10 +68,11 @@ export const label = {
   inherit: 'Regional',
 };
 export function sources(t, k) {
-  const name = coverage(t);
+  const {name, whole} = coverage(t);
   if (k === 'map') return name === 'Fr' ? ['map'] : [];
   if (t.z === 16) {
-    if (name === 'Fr') return [k];
+    // The national elevation stops at the shore. Beside it, refine the regional one.
+    if (name === 'Fr') return [k === 'dem' && !whole && region(t.lat, t.lon) !== 'Fr' ? 'inherit' : k];
     if (name === 'Sp') return [k === 'dem' ? 'inherit' : 'pnoa'];
     return [];
   }

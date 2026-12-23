@@ -1,12 +1,45 @@
-import {terrain} from './world.js';
+import {coverage, terrain} from './world.js';
 import {LOW, lowColours} from './harmony.js';
 
 const CHECK = 16, // pixels along the side for the validity test
-  TAPS = 4; // pixels along the side of a cell
+  TAPS = 4, // pixels along the side of a cell
+  BLOCK = 8, // JPEG blocks: a gap in the coverage is flat white over whole ones, snow is not
+  FLAT = 252,
+  RINGING = 236, // of the blocks beside a gap
+  MOSTLY = 0.97,
+  // A large tile has no other photograph under its gaps, so it accepts few of them.
+  GAPS = 0.04;
+
+// The photograph with its gaps cut out, so that the regional one shows through.
+export function cutGaps(pixels, side) {
+  const blocks = Math.ceil(side / BLOCK),
+    empty = new Uint8Array(blocks * blocks).fill(1),
+    lowest = (i) => Math.min(pixels[i], pixels[i + 1], pixels[i + 2]);
+  for (let y = 0; y < side; y++)
+    for (let x = 0; x < side; x++)
+      if (lowest(4 * (y * side + x)) < FLAT)
+        empty[Math.floor(y / BLOCK) * blocks + Math.floor(x / BLOCK)] = 0;
+  let cut = 0;
+  for (let y = 0; y < side; y++)
+    for (let x = 0; x < side; x++) {
+      const bx = Math.floor(x / BLOCK),
+        by = Math.floor(y / BLOCK),
+        i = 4 * (y * side + x);
+      let gap = empty[by * blocks + bx];
+      if (!gap && lowest(i) >= RINGING)
+        for (let b = Math.max(0, by - 1); b <= Math.min(blocks - 1, by + 1); b++)
+          for (let a = Math.max(0, bx - 1); a <= Math.min(blocks - 1, bx + 1); a++)
+            gap |= empty[b * blocks + a];
+      if (!gap) continue;
+      pixels.fill(0, i, i + 4);
+      cut++;
+    }
+  return cut / (side * side);
+}
 
 export async function decodeRaster(t, kind, bytes) {
   const height = kind === 'terrarium';
-  const image = await createImageBitmap(new Blob([bytes], {type: height ? 'image/png' : 'image/jpeg'}), {
+  let image = await createImageBitmap(new Blob([bytes], {type: height ? 'image/png' : 'image/jpeg'}), {
     colorSpaceConversion: 'none',
   });
   let keep = false;
@@ -23,7 +56,21 @@ export async function decodeRaster(t, kind, bytes) {
       if (Math.min(pix[i], pix[i + 1], pix[i + 2]) > 250 || Math.max(pix[i], pix[i + 1], pix[i + 2]) < 5)
         empty++;
     }
-    if (empty === n * n || (kind !== 'eox' && empty > n * n * 0.04)) throw Error('Empty image');
+    // Inside a country white is snow. Elsewhere it may be the end of the coverage.
+    if (empty === n * n || (kind !== 'eox' && empty > n * n * MOSTLY)) throw Error('Empty image');
+    if (kind !== 'eox' && empty && !coverage(t).whole) {
+      const canvas = new OffscreenCanvas(width, width),
+        full = canvas.getContext('2d');
+      full.drawImage(image, 0, 0);
+      const data = full.getImageData(0, 0, width, width),
+        gaps = cutGaps(data.data, width);
+      if (gaps > (t.z === 16 ? MOSTLY : GAPS)) throw Error('Empty image');
+      if (gaps) {
+        full.putImageData(data, 0, 0);
+        image.close();
+        image = canvas.transferToImageBitmap();
+      }
+    }
     const cells = LOW[t.z];
     let low = null;
     if (cells) {

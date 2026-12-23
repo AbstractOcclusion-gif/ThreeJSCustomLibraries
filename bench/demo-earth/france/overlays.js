@@ -19,7 +19,7 @@ export async function overlayURL(t, signal) {
 export const overlayKey = (x, y) => 'osm/' + id(14, x, y);
 export function overlayRows(rows, enabled) {
   if (!enabled) return [];
-  const selected = rows.filter(({t, k}) => t.z === 14 && k === 'dem' && coverage(t) !== 'Fr').slice(0, 3);
+  const selected = rows.filter(({t, k}) => t.z === 14 && k === 'dem' && coverage(t).name !== 'Fr').slice(0, 3);
   return selected.map(({t}, i) => ({
     t,
     k: 'map',

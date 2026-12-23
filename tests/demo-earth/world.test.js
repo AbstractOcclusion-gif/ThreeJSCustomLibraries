@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {Journey} from '../../bench/demo-earth/france/flight.js';
 import {itinerary, crossing, explorers} from '../../bench/demo-earth/france/routes.js';
-import {region, sources, url, terrain, inherit} from '../../bench/demo-earth/france/world.js';
+import {coverage, region, sources, url, terrain, inherit} from '../../bench/demo-earth/france/world.js';
+import {cutGaps} from '../../bench/demo-earth/france/raster.js';
 import {at, demand, heights, tile, xy, SIDE} from '../../bench/demo-earth/france/grid.js';
 import {validate} from '../../bench/demo-earth/france/source.js';
 import {keyFor} from '../../bench/demo-earth/france/storage.js';
@@ -81,4 +82,34 @@ test('The date line wraps to valid tile columns on both sides', () => {
     const x = rows.filter((r) => r.t.z === 12).map((r) => r.t.x);
     assert.ok(x.includes(0) && x.includes(4095));
   }
+});
+
+test('Coasts and mountain borders ask for the national photograph, open sea and the interior abroad do not', () => {
+  // The port of Brest lies outside the simplified coastline.
+  assert.equal(region(48.38, -4.46), 'World');
+  for (const z of [12, 14, 16]) assert.equal(sources(cell(48.38, -4.46, z), 'rgb')[0], 'rgb', 'z' + z);
+  assert.deepEqual(sources(cell(48.38, -4.46, 16), 'dem'), ['inherit']);
+  assert.deepEqual(sources(cell(45.8326, 6.8652, 14), 'rgb'), ['rgb', 'eox']);
+  assert.equal(coverage(cell(43.4696, 2.58165, 14)).whole, true);
+  assert.equal(coverage(cell(48.38, -4.46, 14)).whole, false);
+  assert.deepEqual(sources(cell(47.5, -7, 14), 'rgb'), ['eox']);
+  assert.deepEqual(sources(cell(45.07, 7.69, 14), 'rgb'), ['eox']);
+  assert.deepEqual(sources(cell(42.4351, 3.12, 12), 'rgb'), ['eox']);
+});
+test('Gaps are cut out of a photograph, snow and roofs stay', () => {
+  const side = 64,
+    pixels = new Uint8ClampedArray(4 * side * side).fill(255);
+  const put = (x, y, v) => pixels.fill(v, 4 * (y * side + x), 4 * (y * side + x) + 3);
+  for (let y = 0; y < side; y++) for (let x = 0; x < 32; x++) put(x, y, 90);
+  // JPEG ringing beside the gap, a white roof, and sunlit snow with a little texture.
+  for (let y = 0; y < side; y++) put(32, y, 240);
+  for (let y = 10; y < 14; y++) for (let x = 10; x < 14; x++) put(x, y, 255);
+  for (let y = 40; y < side; y++) for (let x = 0; x < 24; x++) put(x, y, (x + y) % 5 ? 255 : 247);
+  assert.equal(cutGaps(pixels, side), 0.5);
+  const alpha = (x, y) => pixels[4 * (y * side + x) + 3];
+  assert.equal(alpha(40, 5), 0);
+  assert.equal(alpha(32, 5), 0);
+  assert.equal(alpha(31, 5), 255);
+  assert.equal(alpha(11, 11), 255);
+  assert.equal(alpha(4, 50), 255);
 });

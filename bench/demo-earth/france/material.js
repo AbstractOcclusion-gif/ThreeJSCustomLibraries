@@ -152,6 +152,13 @@ const float radius=6371.;
 float sunInAir(vec3 p,float h){return 1.;}
 ` +
   `
+// A photograph moved to the common colour. White is snow, surf or paint, and stays white.
+vec4 toned(sampler2D photo,vec2 q,vec3 tone){
+ vec4 t=texture2D(photo,q);
+ vec3 c=t.rgb/max(t.a,.004);
+ float white=smoothstep(.66,.9,min(c.r,min(c.g,c.b)));
+ return vec4(c*mix(tone,vec3(1.),white),t.a);
+}
 vec2 insetUV(vec2 q,float size){return size==256.?q:(q*(size-2.)+1.)/size;}
 uniform sampler2D continent,pyr;
 uniform vec4 ready;
@@ -162,6 +169,11 @@ ${detailGLSL}
 uniform vec2 seaWind;
 uniform float photoMetres;
 float chartOcean(vec2 uv){return 1.-smoothstep(.18,.75,texture2D(weather,uv).g);}
+// Certain only where the coarse map shows no land for tens of kilometres around.
+float offshore(vec2 uv){
+ const vec2 far=vec2(2.5,2.5)/vec2(4096.,2048.);
+ return min(min(chartOcean(uv+far),chartOcean(uv-far)),min(chartOcean(uv+far*vec2(1.,-1.)),chartOcean(uv+far*vec2(-1.,1.))));
+}
 // Light the borrowed globe colour exactly as the globe beside this tile.
 vec3 globeSurface(vec2 uv,float d,float mu,float cosine,float shade,out float ocean,out vec3 c){
  c=texture2D(globe,uv).rgb;
@@ -193,17 +205,26 @@ ${cellClip}
  float photo=0.;
  if(hasParent>0.){
    vec2 q=offsetUV.xy+tile*offsetUV.z;
-   c=texture2D(parentPhoto,insetUV(q,parentSize)).rgb*parentTone;
-   photo=hasParent*inside(q,parentEdges);
+   vec4 t=toned(parentPhoto,insetUV(q,parentSize),parentTone);
+   c=t.rgb;
+   photo=hasParent*inside(q,parentEdges)*t.a;
  }
  if(photoSize>0.){
-   float own=fade*inside(tile,edges);
+   vec4 t=toned(ortho,insetUV(tile,photoSize),tone);
+   float own=fade*inside(tile,edges)*t.a;
    float all=own+photo*(1.-own);
-   c=mix(c,texture2D(ortho,insetUV(tile,photoSize)).rgb*tone,own/max(.0001,all));
+   c=mix(c,t.rgb,own/max(.0001,all));
    photo=all;
  }
  vec3 raw=c;
- if(photo>0.)c=groundDetail(c,relativePosition,photoMetres,n);
+ if(photo>0.){
+   // The photograph against a blurred copy of itself, as in InvestorsJourney: what stands out
+   // is a road, a track or a roof, and the detail leaves it alone.
+   vec3 blurred=photoSize>0.?textureLod(ortho,insetUV(tile,photoSize),3.5).rgb*tone
+     :textureLod(parentPhoto,insetUV(offsetUV.xy+tile*offsetUV.z,parentSize),3.5).rgb*parentTone;
+   float standsOut=smoothstep(.012,.05,dot(raw-blurred,vec3(.27,.6,.13)));
+   c=groundDetail(c,relativePosition,photoMetres,1.-standsOut,n);
+ }
  c=clamp((c-vec3(.053,.065,.09))*1.19+vec3(.029,.039,.017),.037,.98);
  float shade=1.;
  if(projected&&castShadows&&cloudAmount>0.){
@@ -225,8 +246,8 @@ ${cellClip}
  if(seaLook.w>.5&&(low||ocean>.01)){
    // Sea level, flat, and blue rather than bright: beaches, surf and quays stay photographs.
    float level=(1.-smoothstep(.4,2.2,world.y))*smoothstep(.97,.995,n.y);
-   float blue=smoothstep(-.03,.045,raw.b-raw.r)*(1.-smoothstep(.5,.72,dot(raw,vec3(.3,.5,.2))));
-   float wet=level*max(blue,smoothstep(.93,1.,ocean));
+   float blue=smoothstep(.05,.17,(raw.b-raw.r)/max(.06,raw.b))*(1.-smoothstep(.5,.72,dot(raw,vec3(.3,.5,.2))));
+   float wet=level*max(blue,ocean>.93?smoothstep(.93,1.,offshore(globeUV)):0.);
    wet=mix(ocean,wet,photo);
    if(wet>.004){
      vec3 up=normalize(vertical*(radius+heightKm)+relativePosition);
