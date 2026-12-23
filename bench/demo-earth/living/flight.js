@@ -200,7 +200,7 @@ export async function livingFlight({
   $('baySave').onclick = () =>
     download(
       new Blob([JSON.stringify(result, null, 2)], {type: 'application/json'}),
-      'E43.0-flight-timing.json',
+      'E43.0a-flight-timing.json',
     );
   function sample(now) {
     if (!record) return;
