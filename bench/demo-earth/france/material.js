@@ -114,18 +114,21 @@ uniform int childrenMask,grandMask;
 uniform vec2 grandOrigin;
 `;
 // Keep a hair of the parent under each open edge of a child as well.
-const cellClip = ` vec2 lap=vec2(.02,-.02),cellAt=tile*4.;
+const cellClip = `
+ if(childrenMask!=0){
+ vec2 lap=vec2(.02,-.02),cellAt=tile*4.;
  bool hidden=true;
  for(int k=0;k<4;k++){
    ivec2 ij=ivec2(clamp(floor(cellAt+vec2(k<2?lap.x:lap.y,k%2==0?lap.x:lap.y)),vec2(0.),vec2(3.)));
    if((childrenMask&(1<<(ij.x+4*ij.y)))==0)hidden=false;
+ }
+ if(hidden)discard;
  }
  if(grandMask!=0){
    ivec2 g=ivec2(floor(tile*16.+grandOrigin));
    if(all(greaterThanEqual(g,ivec2(0)))&&all(lessThan(g,ivec2(3)))&&
       (grandMask&(1<<(g.x+3*g.y)))!=0)discard;
  }
- if(hidden)discard;
 `;
 export const depthStart =
   shared +
@@ -183,11 +186,6 @@ uniform vec4 ready;
 ${surveyGLSL('continent')}
 ${regionalGLSL}
 ${detailGLSL}
-#define STREAMED_MARKINGS
-${corridorGLSL}
-#define LIVE_SHELF
-${liveShelfGLSL}
-${seaGLSL}
 uniform vec4 roadUV,wayFade;
 uniform mat4 wayEdges,wayCorners;
 float mappedFade(vec2 uv){
@@ -196,6 +194,12 @@ float mappedFade(vec2 uv){
  vec2 q=uv*2.-cell;
  return coverageAt(q,wayFade[i],wayEdges[i],wayCorners[i],.32);
 }
+vec2 corridorUV(vec2 uv){return (uv*${waySize}.+${wayBorder}.)/${wayAtlasSize}.;}
+#define STREAMED_MARKINGS
+${corridorGLSL}
+#define LIVE_SHELF
+${liveShelfGLSL}
+${seaGLSL}
 uniform vec2 seaWind;
 uniform float photoMetres;
 uniform bool mappedOcean;
@@ -275,8 +279,7 @@ ${cellClip}
    vec2 local=shorePoint(relativePosition);
    float pixel=groundFootprint(local);
    float grazing=1.-clamp(-dot(relativePosition,vertical)/max(d,.0001),0.,1.);
-   vec2 atlas=(routeUV*${waySize}.+${wayBorder}.)/${wayAtlasSize}.;
-   c=sqrt(max(vec3(0.),paintWays(c*c,local,atlas,pixel,mappedFade(routeUV)*(1.-smoothstep(1.7,4.,d)),
+   c=sqrt(max(vec3(0.),paintWays(c*c,local,routeUV,pixel,(1.-smoothstep(1.7,4.,d)),
                   grazing*grazing*grazing,localWet,ink)));
  }
  float shade=1.;

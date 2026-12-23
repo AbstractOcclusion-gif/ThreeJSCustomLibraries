@@ -2,6 +2,7 @@ import {waterPolygons} from './banks.js';
 // North-first. Use the same signed distances in metres and downstream
 // phase as scripts/earth/bake-fields.mjs. Never rasterise in the frame loop.
 const extent = 512;
+const PAINT_WIDTH_M = 5, MARKED_WIDTH_M = 6.2;
 export const waySize = extent;
 // Four texels align the last sampled mip (LOD 2) with the adjacent atlas.
 export const wayBorder = 4;
@@ -115,14 +116,19 @@ export function rasterWays(layers, span, osm = false) {
             data[k + 2] = trail === FOOT ? 0 : trail === TRACK ? 52 : 128;
             data[k + 3] = 128;
           }
-          if (!channel && !trail && half >= 3.1 && d < 0) {
+          if (!channel && !trail && half * 2 >= MARKED_WIDTH_M && d < 0) {
             // Reserve BA on the road interior for centre dashes. A water
             // channel drawn later owns the phase at any crossing.
             const along = run + t * len * step;
             data[k + 2] = 128 + Math.round(127 * clamp(1 - (d + half) / (step * 0.84), 0, 1));
             data[k + 3] = Math.round(127 + 126 * Math.cos((along * Math.PI) / 6));
           }
-          if (channel) {
+          if (channel && !hint && half * 2 <= PAINT_WIDTH_M) {
+            // Reserve BA = 0,0 for static lines, including their filter halo.
+            // A real phase centred on (128,128) has B+A >= 77. Still water
+            // stays at (128,128). R and G keep their original contact distances.
+            data[k + 2] = data[k + 3] = 0;
+          } else if (channel) {
             const angle = ((run + t * len * step) * Math.PI) / 24;
             data[k + 2] = 128 + Math.round(126 * Math.cos(angle));
             data[k + 3] = 128 + Math.round(126 * Math.sin(angle));
@@ -184,7 +190,9 @@ export function rasterWays(layers, span, osm = false) {
       // Preserve current phase on a mapped river within a water polygon.
       const channel = data[k + 1] < 170 || hints?.[i];
       data[k + 1] = Math.min(data[k + 1], clamp(Math.round(17 * (10 - metres)), 0, 255));
-      if (!channel) data[k + 2] = data[k + 3] = 128;
+      // A narrow feeder must not turn a reservoir into a painted stripe.
+      const paint = data[k + 2] === 0 && data[k + 3] === 0;
+      if (!channel || (paint && metres > 0)) data[k + 2] = data[k + 3] = 128;
     }
   }
   return painted || banks ? data : null;

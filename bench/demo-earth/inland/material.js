@@ -175,14 +175,10 @@ vec3 localColor(){
  n=normalize(mix(vec3(grad.x*landDetail,1.,grad.y*landDetail),slope,shoulder));
  // Roads remain photoreal at distance. Only reinforce verified open road pixels.
  float line=showWays?masks.g*(1.-masks.b)*mix(.65,.26,smoothstep(.3,1.9,dist))*(1.-shoulder):0.;
- // Respect the surveyed road mask and its building exclusion. A narrow
- // light shoulder and darker aggregate follow both sides of each bend.
- float closeRoad=1.-smoothstep(.23,1.4,dist);
- float border=4.*masks.g*(1.-masks.g);
- float aggregate=bankGrain(floor(world.xz*1.6))-.5;
- vec3 paving=vec3(.315,.319,.325)+.12*c;
- paving=sqrt(max(vec3(0.),roadSurface(paving*paving,aggregate+.5,border,closeRoad,0.)));
- c=mix(c,paving,min(1.,line*(1.+.42*closeRoad)));
+ if(line>.001){
+   vec3 tint=vec3(.315,.319,.325)+.12*c;
+   c=mix(c,sqrt(roadPaint(c*c,tint*tint,0.)),line);
+ }
  if(localSun.y>.06){
  // Project the measured canopy and reconstructed eaves towards the current Sun.
  #ifdef HORIZON
@@ -202,9 +198,6 @@ vec3 localColor(){
  float micro=sin(world.x*3.1)*cos(world.z*2.35)+sin(world.z*5.+world.x*4.);
  c*=1.+micro*.027*(1.-smoothstep(.06,.27,dist));
  if(useWater&&masks.r>.4){
- float wave=sin(world.x*1.8+time*2.6+sin(world.z*1.66))*cos(world.z*2.8+time*1.35);
- vec3 wn=normalize(vec3(.09*wave,1.,.068*sin(world.x+time)));
- float f=pow(1.-clamp(dot(v,wn),0.,1.),3.);
  float wet=smoothstep(.4,.8,masks.r)*(1.-shoulder);
  float metre=1.953125;
  #ifdef HORIZON
@@ -216,11 +209,20 @@ vec3 localColor(){
  float fill=.25*(texture2D(groundMask,maskUV+side).r+texture2D(groundMask,maskUV-side).r+
                  texture2D(groundMask,maskUV+side.yx).r+texture2D(groundMask,maskUV-side.yx).r);
  float into=(masks.r-.5)*metre+fill*fill*4.8;
+ // Older surveys supply fractional masks instead of line widths. Use
+ // the existing four bank samples as a local width estimate.
+ if(fill<=.6){
+   c=mix(c,sqrt(streamPaint(c*c,into)),wet);
+ }else{
+ float wave=sin(world.x*1.8+time*2.6+sin(world.z*1.66))*cos(world.z*2.8+time*1.35);
+ vec3 wn=normalize(vec3(.09*wave,1.,.068*sin(world.x+time)));
+ float f=pow(1.-clamp(dot(v,wn),0.,1.),3.);
  vec3 bed=mix(c*c,vec3(.22,.189,.11),.47);
  vec3 water=sqrt(max(vec3(.0),freshWater(bed,world.xz,into,time,dist*1.35,f,.74)));
  c=mix(c,water,wet);
  n=mix(n,wn,wet);
  glint=wet*pow(max(dot(reflect(-localSun,wn),v),0.),110.);
+ }
  }
  #endif
  #ifdef HOUSES

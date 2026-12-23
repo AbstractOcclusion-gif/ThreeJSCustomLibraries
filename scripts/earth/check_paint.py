@@ -1,0 +1,103 @@
+"""Render real worker masks at two flow times. Run from the repository root."""
+import json
+import os
+import subprocess
+
+from playwright.sync_api import sync_playwright
+
+
+# Use the shipped classifier and fragment functions. The atlas is a single
+# fully loaded quarter, with all lighting and atmosphere held constant.
+fixture = """
+import {rasterWays} from './bench/demo-earth/france/ways.js';
+import {corridorGLSL} from './bench/demo-earth/networks/surface.js';
+const lines = (...rows) => ({
+  length:rows.length,
+  feature(i){
+    const [y,properties]=rows[i];
+    return {properties, type:2, extent:256, loadGeometry:()=>[[{x:0,y},{x:256,y}]]};
+  }
+});
+const permanent = {nature:'Ecoulement naturel',persistance:'Permanent'};
+const map = rasterWays({
+  troncon_de_route:lines([32,{nature:'Sentier'}],[64,{nature:'Chemin'}],[96,{largeur_de_chaussee:4}]),
+  troncon_hydrographique:lines([128,permanent],[160,{...permanent,classe_de_largeur:'Entre 5 et 15 m'}])
+},256*3.5);
+console.log(JSON.stringify({glsl:corridorGLSL,bytes:Buffer.from(map).toString('base64')}));
+"""
+
+render = """({glsl,bytes})=>{
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=512;
+  const gl=canvas.getContext('webgl2');
+  const program=gl.createProgram();
+  function attach(type,source){
+    const shader=gl.createShader(type);
+    gl.shaderSource(shader,'#version 300 es\\n'+source);
+    gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program,shader);
+  }
+  attach(gl.VERTEX_SHADER,`
+    void main(){
+      vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+      gl_Position=vec4(p,0.,1.);
+    }`);
+  attach(gl.FRAGMENT_SHADER,`
+    precision highp float;
+    #define STREAMED_MARKINGS
+    vec2 corridorUV(vec2 uv){return uv;}
+    float mappedFade(vec2 uv){return 1.;}
+    ${glsl}
+    out vec4 colour;
+    void main(){
+      float ink;
+      vec2 uv=gl_FragCoord.xy/512.;
+      vec3 rgb=paintWays(vec3(.12,.21,.08),uv*896.,uv,.5,1.,.14,0.,ink);
+      colour=vec4(rgb,1.);
+    }`);
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,256,0,gl.RGBA,gl.UNSIGNED_BYTE,
+                Uint8Array.from(atob(bytes),c=>c.charCodeAt(0)));
+  for(const param of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])
+    gl.texParameteri(gl.TEXTURE_2D,param,gl.LINEAR);
+  function draw(t,roads,water) {
+    gl.uniform1f(gl.getUniformLocation(program,'routeTime'),t);
+    gl.uniform3f(gl.getUniformLocation(program,'visibleNetworks'),roads,water,0);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    const pixels=new Uint8Array(512*512*4);
+    gl.readPixels(0,0,512,512,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL paint test failed');
+    return new Uint32Array(pixels.buffer);
+  }
+  const both=draw(0,1,1),later=draw(7,1,1),roads=draw(0,1,0),water=draw(0,0,1);
+  return [32,64,96,128,160].map(y=>{
+    let changed=0,road=0,river=0;
+    for(let i=512*(2*y-8);i<512*(2*y+8);i++){
+      changed+=both[i]!==later[i];
+      road+=both[i]!==water[i];
+      river+=both[i]!==roads[i];
+    }
+    return {changed,road,river,centre:both[512*2*y+256]};
+  });
+}"""
+
+data = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', fixture]))
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),
+                                 args=['--enable-unsafe-swiftshader', '--use-angle=swiftshader'])
+    try:
+        page = browser.new_page()
+        page.context.set_offline(True)
+        rows = page.evaluate(render, data)
+        print(rows)
+        assert all(r['changed'] == 0 for r in rows[:4])
+        assert all(r['road'] > 0 and not r['river'] for r in rows[:3])
+        assert len({r['centre'] for r in rows[:3]}) == 3
+        assert all(r['river'] > 0 and not r['road'] for r in rows[3:])
+        assert rows[4]['changed'] > 0
+    finally:
+        browser.close()

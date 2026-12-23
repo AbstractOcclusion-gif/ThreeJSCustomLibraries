@@ -22,9 +22,12 @@ vec3 freshWater(vec3 bed,vec2 p,float depthM,float t,float pixel,float fresnel,f
  }
  return water;
 }
-vec3 roadSurface(vec3 pavement,float grain,float fringe,float closeUp,float wetness){
- vec3 grit=vec3(.16,.132,.096)*(.82+.36*grain);
- vec3 paved=pavement+.014*(grain-.5)*closeUp;
- return mix(paved,grit,fringe*.49*closeUp)*mix(1.,.76,wetness);
+// A tint on the existing ground texture. No clock, wave, glint or noise.
+vec3 streamPaint(vec3 ground,float depthM){
+ return mix(ground,mix(vec3(.095,.145,.125),vec3(.024,.094,.092),
+                        smoothstep(-.4,1.8,depthM)),.86);
+}
+vec3 roadPaint(vec3 ground,vec3 pigment,float wetness){
+ return mix(ground,pigment*(1.-.24*wetness),.85);
 }
 `;
