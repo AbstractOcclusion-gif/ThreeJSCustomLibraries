@@ -37,6 +37,7 @@ const $ = id => document.getElementById(id);
 const renderer = benchRenderer(), canvas = renderer.domElement, scene = new Scene(), camera = new PerspectiveCamera(VIEW.fov, 1, VIEW.orbitNear, VIEW.far);
 const budget = flightBudget(), post = createFlightPost(renderer), noSun = new Vector3(0, 1, 0);
 Object.assign(post.settings, LOOK);
+post.antialias = true;   // thin steel everywhere: edges smoothed on the finished frame, at every quality step
 const target = new WebGLRenderTarget(1, 1, {type: HalfFloatType, depthTexture: new DepthTexture(1, 1, FloatType)});
 const orbit = new OrbitControls(camera, canvas);
 Object.assign(orbit, {enableDamping: true, enablePan: false, minDistance: VIEW.least, maxDistance: VIEW.most, autoRotate: true, autoRotateSpeed: .3});
