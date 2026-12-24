@@ -876,6 +876,10 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if ($('targetName').textContent !== label) $('targetName').textContent = label;
     const iso = new Date(utc).toISOString();
     showAlmanac(state, chart, utc);
+    if (state.year) {
+      const status=state.year.profile || 'Simulated';
+      if ($('yearStatus').textContent!==status) $('yearStatus').textContent=status;
+    }
     $('utc').textContent = state.year ? state.year.date : iso.slice(11, 16) + ' UTC';
     $('time').textContent = iso.slice(11, 19);
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
@@ -883,7 +887,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     $('stats').textContent =
       (state.year ? (state.year.pin
         ? coord(state.year.pin.lat,'NS')+' '+coord(state.year.pin.lon,'EW')
-        : 'TAP OR DRAG EARTH') : $('freeze22').checked ? (state.marine57 && $('run').checked ? 'TIME-LAPSE' : 'FROZEN') : state.cloudPass?.model || 'E57.4') +
+        : 'TAP OR DRAG EARTH') : $('freeze22').checked ? (state.marine57 && $('run').checked ? 'TIME-LAPSE' : 'FROZEN') : state.cloudPass?.model || 'E57.5') +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =

@@ -123,7 +123,7 @@ export function makeFormations(size, seed = 77) {
 export const formationGLSL = `
 uniform vec4 formation;
 uniform vec4 formationFrame;
-uniform bool meteo,livingCells;
+uniform bool meteo,livingCells,annualShapes;
 // Patterns turned in fixed steps. A continuous angle would swing distant
 // streets around the anchor whenever the wind changes.
 const float HEADINGS=8.;
@@ -172,8 +172,16 @@ vec2 formationAt(vec2 p){
  if(formation==vec4(0.))return vec2(0.,1.);
  p-=vec2(${ANCHOR.join(",")});
  vec2 q=vec2(dot(p,formationFrame.xy),dot(p,vec2(-formationFrame.y,formationFrame.x)))/${FORMATION_SPAN_KM}.;
+ float bias=0.;
+ if(annualShapes){
+   // A second period bends the 120 km tile and varies the density
+   // between successive repeats of the small flight cache.
+   vec3 warp=textureLod(weatherCube,vec3(mat2(.8,.6,-.6,.8)*q*.383,${FORMATION_LAYER}.),0.).rgb;
+   q+=.052*(warp.gb-.5);
+   bias=.24*(warp.b-.5);
+ }
  vec3 t=textureLod(weatherCube,vec3(q,${FORMATION_LAYER}.),0.).rgb;
- return vec2(${CONTRAST}*dot(t.rg-.5,formation.xy)+formationFrame.z,1.+formation.z*(1.-t.b)+formation.w);
+ return vec2(${CONTRAST}*dot(t.rg-.5,formation.xy)+formationFrame.z+bias,1.+formation.z*(1.-t.b)+formation.w);
 }
 `;
 
@@ -276,6 +284,7 @@ export function createFormations(data, size, wind) {
     formation: { value: new Vector4(...FORMATIONS.scattered) },
     formationFrame: { value: new Vector4(1, 0, 0, 1) },
   };
+  uniforms.annualShapes = {value:false};
   uniforms.meteo = {value: false};
   const axis = uniforms.formationFrame.value,
     weights = uniforms.formation.value;

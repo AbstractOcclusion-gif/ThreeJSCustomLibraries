@@ -1,3 +1,4 @@
+import {HEIGHT} from './fluid.js';
 import {direction} from '../navigation.js';
 import {MIDNIGHT, WEATHER_DAYS} from './source-time.js';
 
@@ -25,10 +26,12 @@ export function yearPair(out, first, day) {
 
 // One westward circuit, with a daylight observation on every date. Skip
 // the nights so a short film never flashes between daylight and darkness.
-export function yearShot(day,pin=null) {
+export function yearShot(day,pin=null,solarOffset=null) {
   const d = wrapDay(day), phase = d/DAYS;
   const lon = pin?.lon ?? -360*phase, lat = pin?.lat ?? 11+30*Math.cos(2*Math.PI*phase);
-  const utc = START + (Math.floor(d)+((.5-lon/360)%1))*DAY;
+  const utc = START + (solarOffset==null
+    ? Math.floor(d)+((.5-lon/360)%1)
+    : d+solarOffset-lon/360)*DAY;
   return {lat,lon,utc};
 }
 
@@ -90,6 +93,7 @@ export function yearColumn(data, pair, n, out = []) {
 
 export const yearGLSL = `
 uniform vec4 yearTime;
+uniform float yearBlend;
 vec2 yearUV(vec3 n){
  return vec2(atan(n.y,n.x+1.e-8)*.159154943+.5,asin(clamp(n.z,-1.,1.))*.318309886+.5);
 }
@@ -102,6 +106,7 @@ vec3 seasonSample(vec2 uv,float row){
 // travelling wave, then mix tropical easterlies and midlatitude westerlies.
 // This is an authored film, independent of the archive replay clock.
 vec3 yearCloud(vec3 n){
+ if(heightKm<=205.)return nearCover.xyz;
  vec2 uv=yearUV(n);
  float y=yearTime.w, a=6.2831853*(uv.x-10.*y);
  float belt=smoothstep(.15,.55,abs(n.z));
@@ -116,6 +121,10 @@ vec3 yearCloud(vec3 n){
  cloud.yz=mix(cloud.yz,cirrus.yz,vec2(.27,.75));
  // Restore some of the contrast lost in the temporal and spatial blends.
  cloud=mix(anchor,cloud,.86*pole);
- return clamp(vec3(.44,.31,.32)+(cloud-vec3(.44,.31,.32))*vec3(1.38,1.31,1.27),0.,1.);
+ cloud=clamp(vec3(.44,.31,.32)+(cloud-vec3(.44,.31,.32))*vec3(1.38,1.31,1.27),0.,1.);
+ vec4 f=textureLod(localCover,vec2(uv.x,(.5+uv.y*${HEIGHT-1}.)/${HEIGHT}.),0.);
+ vec2 air=mix(f.rg,f.ba,yearBlend);
+ return clamp(cloud*vec3(.51,.72,1.)+air.x*vec3(.82,.32,0.)+
+   (air.y-.5)*vec3(.32,.25,.22)-vec3(.08,.03,0.),0.,1.);
 }
 `;

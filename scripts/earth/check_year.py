@@ -42,6 +42,11 @@ def check(page, target):
       yearSpeed.value=730;
       await sample('slow');
       yearPause.click();await sample('paused');
+      yearSpeed.value=21900;yearSpeed.dispatchEvent(new Event('change'));
+      await sample('noon');
+      yearScrub.value=.75;yearScrub.dispatchEvent(new Event('input'));
+      await sample('dusk');
+      yearSpeed.value=365;yearSpeed.dispatchEvent(new Event('change'));
       yearExit.click();await sample('return');
       clock.click();document.querySelector('[data-route="yearStart"]').click();
       await sample('clock');
@@ -50,7 +55,8 @@ def check(page, target):
     }""")
     for row in rows:
         print(row)
-    start,jan,dec,wrap,slow,paused,back,clock,atlantic=rows
+    start,jan,dec,wrap,slow,paused,noon,dusk,back,clock,atlantic=rows
+    assert 6*3600000 <= dusk[2]-noon[2] < 6.1*3600000
     assert start[1] is None and start[5] and not jan[5]
     assert jan[1]==0 and dec[1]==364 and jan[1:]==wrap[1:]
     assert slow[1]==.5 and paused[1:]==slow[1:]

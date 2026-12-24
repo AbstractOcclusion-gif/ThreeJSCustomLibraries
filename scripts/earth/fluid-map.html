@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wind &amp; cloud water · Earth E57.5</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#06131f;color:#eef6fa;font:14px system-ui,sans-serif}
+main{width:min(1120px,96vw,calc(200svh - 440px));min-width:min(96vw,650px);margin:2.5vh auto}
+header,footer,nav,section{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer{justify-content:space-between}h1{font-size:clamp(20px,3vw,32px);font-weight:550;letter-spacing:-.7px;margin:3px 0 0}
+small{font-size:10px;font-weight:650;letter-spacing:1.75px;color:#8bded4}
+button,select{border:1px solid #406074;background:#10293b;color:inherit;padding:10px 12px;border-radius:10px;min-height:42px;font:600 14px system-ui;cursor:pointer}
+button[aria-pressed=true],#play{background:#96e6d9;border-color:transparent;color:#0c2434}#play{min-width:72px}
+figure{margin:16px 0;position:relative;border-radius:16px;overflow:hidden;background:#0b2941;outline:1px solid #436375}
+img{position:absolute;width:100%;height:100%;opacity:.59;filter:grayscale(.85) contrast(.82);mix-blend-mode:luminosity}
+canvas{display:block;width:100%;position:relative}
+time{font-variant-numeric:tabular-nums;font-weight:600;min-width:110px}
+input{flex:1;min-width:80px;accent-color:#96e6d9}
+footer{color:#baceda;font-size:13px;margin:14px 0}b{color:#ffcb88}em{font-style:normal;color:#99f2e7}
+details{color:#91acbd;max-width:780px;font-size:12px;line-height:1.6}summary{cursor:pointer}a{color:inherit}
+@media(max-width:600px){main{margin:14px auto}nav,section{gap:6px}input{order:6;flex:0 0 100%;height:28px}figure{margin:10px 0}footer{gap:6px}}
+</style>
+<main>
+<header><div><small>EARTH &nbsp; / &nbsp; E57.5 &nbsp; + &nbsp; WEATHER LAB</small>
+<h1>Wind &amp; cloud water</h1></div>
+<nav><button id="wind" aria-pressed="true">Wind</button>
+<button id="pressure" aria-pressed="true">Pressure</button>
+<select id="field" aria-label="Simulation layer"><option>Cloud water</option><option>Lift</option><option>Wind only</option></select></nav></header>
+<figure><img alt="" src="data:image/jpeg;base64,MAP_IMAGE"><canvas width="1280" height="640" aria-label="Animated wind and cloud map, north up"></canvas></figure>
+<section><button id="play">Pause</button><time></time>
+<input type="range" aria-label="Day of year" min="0" max="364.99" step=".01" value="0">
+<select id="speed" aria-label="Speed"><option value=".125">8 s/day</option><option value=".5">2 s/day</option><option value="1" selected>1 day/s</option><option value="2">2 days/s</option></select></section>
+<footer><span><b>L &nbsp; Low</b> &nbsp; · &nbsp; <em>H &nbsp; High</em> &nbsp; · &nbsp; Dashed equator</span><span id="note">Brighter white means more simulated cloud water.</span></footer>
+<details><summary>How to read the map &amp; credits</summary>
+<p>Follow the bright ends of the wind trails. Watch the east side of a moving low on either side of the equator. Flow includes the background wind, so a moving vortex can look like a hook. Switch to Wind only to isolate the currents.</p>
+<p>The 160 × 80 simulation transports wind, vapour and condensate. Pressure tracks are scripted. This view shows the cloud signal before Earth blends it with seasonal cover and draws three-dimensional detail. Lift is a relative indicator of rising, moist air. Hours show elapsed simulation time within the day. This is a game model.</p>
+<p>Contains modified Copernicus Climate Change Service information (2020 and 2024). Hersbach et al., <a href="https://doi.org/10.24381/cds.adbb2d47">ERA5 single levels</a> and <a href="https://doi.org/10.24381/cds.bd0915c6">pressure levels</a> via ARCO-ERA5, sampled and converted to seasonal moisture proxies. Neither the European Commission nor ECMWF is responsible for use of these data. Earth imagery by <a href="https://www.solarsystemscope.com/textures/">Solar System Scope</a>, resized by Three.js and tinted for this map. Data and imagery under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></details>
+</main>
+<script>/* BUNDLE */</script>
+<!-- THREE_LICENSE -->
+</html>

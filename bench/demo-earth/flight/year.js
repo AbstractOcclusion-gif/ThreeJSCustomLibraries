@@ -51,7 +51,7 @@ export function yearCamera() {
     }
   }
   function place(state) {
-    const shot=yearShot(y.day,y.pin);
+    const shot=yearShot(y.day,y.pin,y.solarOffset);
     const camera=cameras[y.view] ?? cameras.orbit;
     positionView(state,[shot.lat,shot.lon,camera.km,y.tilt,y.heading]);
     return shot;
@@ -76,9 +76,17 @@ export function yearTour(state, start, exit) {
     state.year.select(b.dataset.view);
     mark();
   };
+  speed.onchange=()=>{
+    const y=state.year;
+    if (!y) return;
+    if (Number(speed.value)>=60*DAYS) y.solarOffset ??= .5-(y.day%1);
+    else y.solarOffset=null;
+    state.restartClouds=true;
+  };
   $('yearStart').onclick=() => {
     start();
     state.year=yearCamera();
+    speed.onchange();
     document.body.classList.add('annual');
     bar.hidden=false;
     mark();
@@ -133,7 +141,9 @@ export function yearTour(state, start, exit) {
       }
       const shot=y.place(state);
       if (!scrub.matches(':active')) scrub.value=y.day;
-      const date=label.format(shot.utc);
+      const local=new Date(shot.utc+shot.lon*240000);
+      const time=y.solarOffset==null?'':' · '+local.toISOString().slice(11,16);
+      const date=label.format(y.solarOffset==null?shot.utc:local)+time;
       if (y.date!==date) {
         y.date=date;
         $('yearDate').textContent=date;

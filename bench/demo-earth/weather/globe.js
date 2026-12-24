@@ -113,9 +113,9 @@ vec4 cloudDetail(vec3 n,float pole,float lod,vec2 velocity,float cover){
    // The wider year texture covers fewer texels per screen pixel.
    // Keep filtering at the limb where the pixel footprint grows rapidly.
    levels.y=filterWeight*clamp(span-5.25,0.,5.5);
-   // The fine layer circles independently of the observer's westward pass.
-   float angle=6.2831853*yearTime.w*8.;
-   p=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*p;
+   // Deform the finer grain with the moving column, without spinning
+   // the entire chart in one direction in both hemispheres.
+   p+=vec2(140.,-95.)*(cover-.5);
  }
  // A slow, non-commensurate warp breaks up repetition of the two
  // orbital textures. It fades away before the near-field handoff.
@@ -141,7 +141,7 @@ vec4 cloudDetail(vec3 n,float pole,float lod,vec2 velocity,float cover){
    b=mix(b,bb,f);
  }else mixNoise=bankGrain(p,levels,a,b);
  // Whole-disc pixels have no resolved regional silhouettes or relief.
- if(grouped&&lod>=6.7)return vec4(mixNoise,.42,0.,0.);
+ if((yearTime.x>0.&&heightKm>205.)||(grouped&&lod>=6.7))return vec4(mixNoise,.42,0.,0.);
  readRegime(n);
  vec4 region=regionalCells(p);
  if(grouped){

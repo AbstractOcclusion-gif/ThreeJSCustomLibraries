@@ -152,6 +152,7 @@ export function flybyBridge(u, shore, vertexShader) {
       weatherCube: u.weatherCube,
       formation: u.formation,
       formationFrame: u.formationFrame,
+      annualShapes: u.annualShapes,
       meteo: u.meteo,
       livingCells: u.livingCells,
       dusk: uniform(0),
@@ -255,7 +256,7 @@ export function flybyBridge(u, shore, vertexShader) {
       common.cut.value = localCut(amount);
       common.elapsed.value = time;
       common.uCloudBottom.value = BOTTOM + 1000 * u.cloudLift.value;
-      if (s.year) volume.uniforms.front.value.setScalar(0);
+      if (s.year) volume.uniforms.front.value.set(s.year.gloom,0,0,0);
       else if (s.sky) volume.uniforms.front.value.copy(s.sky.front);
       // Above the hybrid limit only the solar pass needs these uniforms.
       if (!enabled) return;

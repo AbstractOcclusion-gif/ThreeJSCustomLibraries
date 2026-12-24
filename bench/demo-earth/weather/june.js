@@ -1,3 +1,4 @@
+import {yearFlow,combineColumn,cloudProfile} from './year-flow.js';
 import {packYear, yearPair, yearColumn, YEAR_LAYERS} from './year.js';
 import {atlanticTime, atlanticCover, bakeAtlantic, FRAMES, siteDrift} from './atlantic.js';
 import {BANK_LAYER, makeBanks} from './banks.js';
@@ -215,13 +216,15 @@ export async function makeJune({prepare = false} = {}) {
   let hour = 9,
     slots = bracket(hour);
   const atlantic = new Vector3(), yearTime = new Vector4(0,0,0,0);
-  let seasonsReady = false, parked;
+  let fluid, parked;
+  const annualCover=p=>combineColumn(yearColumn(data,yearTime,p),fluid.sample(p));
   const resolve = (p, k, base) => atlanticCover(data, atlantic, p, k, base);
   const localFlow = new Vector3();
   const uniforms = {
     atlanticTime: {value: atlantic},
     siteFlow: {value: localFlow},
     yearTime: {value: yearTime},
+    yearBlend: {value: 0},
     smoothOrbit: {value: true},
     livingCells: {value: false},
     followColumn: {value: false},
@@ -268,21 +271,26 @@ export async function makeJune({prepare = false} = {}) {
     uniforms.smoothOrbit.value = s.smoothOrbit !== false;
     const year = !testing && s.year;
     if (year) {
-      if (!seasonsReady) {
+      if (!fluid) {
         packYear(data.subarray(firstSeason*SLAB),original,calendar,lookup);
-        seasonsReady = true;
+        fluid=yearFlow(data,firstSeason);
         texture.needsUpdate = true;
       }
       yearPair(yearTime,firstSeason,year.day);
       // Read the same seasonal strips at the selected point. Keep the
       // actual archive and its playback state parked during the film.
-      parked ??= {drift:drift.clone(), lift:uniforms.cloudLift.value};
-      year.cover=yearColumn(data,yearTime,s.up,year.cover);
+      parked ??= {drift:drift.clone(), lift:uniforms.cloudLift.value,
+        meteo:uniforms.meteo.value, shape:uniforms.formation.value.clone(),
+        frame:uniforms.formationFrame.value.clone()};
+      uniforms.yearBlend.value=fluid.update(year.day);
+      const air=fluid.sample(s.up);
+      year.cover=combineColumn(yearColumn(data,yearTime,s.up,year.cover),air);
       local.set(...year.cover,0);
-      uniforms.cloudLift.value=0;
+      uniforms.annualShapes.value=true;
+      cloudProfile(year,air[1],uniforms);
       // The detail moves at a watchable pace independently of display FPS.
       // Derive it from the scrubber, so pause and seeks are repeatable.
-      year.seconds=(year.elapsed ?? year.day)*30;
+      year.seconds=(year.elapsed ?? year.day)*180;
       breeze.set(14,3,28,-5);
       drift.copy(breeze).multiplyScalar(year.seconds*.001);
       localFlow.set(0,0,0);
@@ -295,6 +303,10 @@ export async function makeJune({prepare = false} = {}) {
     if (parked) {
       drift.copy(parked.drift);
       uniforms.cloudLift.value=parked.lift;
+      uniforms.meteo.value=parked.meteo;
+      uniforms.formation.value.copy(parked.shape);
+      uniforms.formationFrame.value.copy(parked.frame);
+      uniforms.annualShapes.value=false;
       parked=null;
     }
     yearTime.set(0,0,0,0);
@@ -378,6 +390,7 @@ export async function makeJune({prepare = false} = {}) {
       texture.needsUpdate = true;
     },
     atBay,
+    get yearMap(){return fluid?.texture;},
     formations,
     update,
     vector,
@@ -402,10 +415,11 @@ export async function makeJune({prepare = false} = {}) {
     },
     pressure: (p) => 900 + read(p, 3, 0) / 1.5,
     tracedLow: (p, wind = vector(p, 1)) => resolve(p, 0, tracedCover(data, p, slots, wind)),
-    coverage: (p) => yearTime.x>0 ? yearColumn(data,yearTime,p) : [0, 1, 2].map((k) => resolve(p, k, uniforms.traceSky.value
+    coverage: (p) => yearTime.x>0 ? annualCover(p) : [0, 1, 2].map((k) => resolve(p, k, uniforms.traceSky.value
       ? tracedCover(data, p, slots, vector(p, k + 1), k)
       : read(p, 0, k) / 255)),
     dispose() {
+      fluid?.dispose();
       texture.dispose();
     },
   };

@@ -562,7 +562,9 @@ export function puffPass(uniforms, shore) {
       const revision = [
         unified,
         s.cloudReplay,
-        ...(uniforms.formation?.value ?? []),
+        // A smoothly changing annual profile should not reject every
+        // frame. Large steps are still covered by the time and wind gates.
+        ...(s.year ? [s.year.profile] : uniforms.formation?.value ?? []),
         uniforms.meteo?.value,
         pipeline,
         steady.value,

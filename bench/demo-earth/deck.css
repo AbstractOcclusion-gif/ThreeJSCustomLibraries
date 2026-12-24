@@ -279,8 +279,9 @@ body.annual :is(#dash,#marker,.touch-controls,#homeInfo,#inset) {display:none!im
   border-radius:18px;
   pointer-events:auto;
 }
-#yearBar small {display:block;font:10px system-ui;letter-spacing:1px;color:#9bead6}
-#yearBar strong {display:block;font:600 16px system-ui}
+#yearBar>div:first-child {min-width:106px}
+#yearBar small {display:block;text-transform:uppercase;white-space:nowrap;font:10px system-ui;letter-spacing:1px;color:#9bead6}
+#yearBar strong {display:block;white-space:nowrap;font-variant-numeric:tabular-nums;font:600 16px system-ui}
 #yearBar input {flex:1;min-width:40px;width:auto;accent-color:#9bead6}
 #yearBar button,#yearBar select {width:auto;min-height:40px;padding:0 12px;color:#edf9ff;background:#18384b;border:1px solid #537386;border-radius:12px;font:600 13px system-ui}
 #yearBar #yearPause {background:#9bead6;color:#102334;min-width:70px}
@@ -292,7 +293,13 @@ body.annual :is(#dash,#marker,.touch-controls,#homeInfo,#inset) {display:none!im
   #yearBar button,#yearBar select {padding:0 7px}
   #yearBar small{letter-spacing:0}
 }
-@media(max-width:675px){
+@media(max-width:390px){
+  #yearBar>div:first-child {min-width:94px}
+  #yearBar strong{font-size:13px}
+  #yearBar #yearPause{min-width:52px}
+  #yearBar button,#yearBar select{padding:0 4px;font-size:12px}
+}
+@media(max-width:740px){
   #yearViews {order:6;flex:1 0 100%;justify-content:center}
   #yearViews button{flex:1}
   #yearBar:not([hidden]){flex-wrap:wrap;justify-content:space-between;gap:6px;padding:9px}

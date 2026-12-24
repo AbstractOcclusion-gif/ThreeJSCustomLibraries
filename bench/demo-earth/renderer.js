@@ -241,7 +241,10 @@ export async function makeView(renderer, shore) {
       u.landDetail.value = document.getElementById('relief').checked ? 1 : 0;
       u.inspectSea.value = +(!testing && state.flow === 4 && state.km >= 10);
       u.zoneLines.value = +(!testing && !!state.zones);
-      u.localCover.value = shore.field.columns;
+      // The year uses fixed camera heights. Only orbit can borrow the
+      // local density sampler, which the two near cameras still need.
+      u.localCover.value = state.year && state.km>205 && shore.atlas.yearMap
+        ? shore.atlas.yearMap : shore.field.columns;
       u.grouped.value = document.getElementById('banks').checked;
       if (state.restartClouds) {
         u.clockSeconds.value = state.replayOffset || 0;
@@ -288,11 +291,11 @@ export async function makeView(renderer, shore) {
           : 0;
       const seconds = state.homeTime ?? 0;
       u.valleyMode.value = mode;
-      u.skyRain.value = clouds && !testing && !state.year ? sky.rain : 0;
-      u.skyGloom.value = testing || state.year ? 0 : Math.min(1, sky.front.x);
+      u.skyRain.value = clouds && !testing ? (state.year?.rain ?? sky.rain) : 0;
+      u.skyGloom.value = testing ? 0 : (state.year?.gloom ?? Math.min(1, sky.front.x));
       // The menu can still force an arrangement of its own.
       const {formations} = shore.atlas;
-      if (document.getElementById('formation').value === 'weather' && formations.name !== sky.formation)
+      if (!state.year && document.getElementById('formation').value === 'weather' && formations.name !== sky.formation)
         formations.choose(sky.formation, state.up);
       u.valleyTime.value = seconds;
       u.homeCover.value = state.year
