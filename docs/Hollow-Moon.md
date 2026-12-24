@@ -2,7 +2,7 @@
 
 First world of the [conspiracy universe](Conspiracy-universe.md). Fiction, and it says so. The real Moon is solid.
 
-**Status:** 24 December 2026. Batch 1, the core, is built and waits for its tablet test. **Bert** = asked for or validated by him. **Proposed** = Claude's call, open to change.
+**Status:** 24 December 2026. Batch 1, the core, is validated by Bert. Batch 2, the void, is built and waits for its tablet test. **Bert** = asked for or validated by him. **Proposed** = Claude's call, open to change.
 
 ## The idea
 
@@ -17,7 +17,7 @@ It was not made by people, so it should never feel like a base. Keep the feeling
 | Rock | 5 km | The real relief, unchanged | Vasin and Shcherbakov, 1970 |
 | Armour | 30 km | Black metal. Meteorites stop here | Same |
 | Skeleton | On the inner face | Spherical metal truss | **Bert** |
-| Towers | 12, about 120 km tall | Tesla-like, hanging from the hull and pointing at the core | **Bert** (type), proposed (number, size) |
+| Towers | 12, about 350 km tall | Tesla-like, hanging from the hull and pointing at the core | **Bert** (type), proposed (number, size) |
 | Void | 1,372 km | Nothing but strings, arcs and light | **Bert** (hollow) |
 | Strings | 12 bundles | Hold the core and carry the signals | **Bert** |
 | Core | 330 km radius | Spinning ultradense liquid metal | **Bert** (type), proposed (size, the usual estimate for the real core) |
@@ -156,16 +156,16 @@ Moon code goes in a new folder `bench/demo-moon/inside/`. A button in **Places**
 | Frame budget | `demo-flyby/performance.js` |
 | Hum | `src/sound` |
 
-**Changed in batch 2:** `ufo.js`. It flies on a sphere with a speed that follows its height, which suits the void with the core as ground. Its sideways motion and chase camera assume the radius of the surface, though. Near the core that would be five times too large, so the radius becomes an input. Its upper limit becomes the hull.
+**Batch 2 as built** (`bench/demo-core`, one page for the core and the void)
 
-**Written new, because the kit has no equivalent**
+- **Skeleton** (`layout.js`, `steel.js`): 30 main ribs along the edges of an icosahedron, a finer net on its faces, 12 lattice towers and a still cage round the rings. 6,732 beams in one draw. A beam thinner than a pixel stays one pixel wide and grows fainter, so nothing shimmers.
+- **Strings** (`strings.js`): 84, in 12 bundles, from the foot of each tower to the cage. Tap one: it swings, a note of light runs down in 1.3 s, a ring and spikes rise where it lands. They vibrate in the vertex shader, because `src/cable` simulates ropes of at most 24 links.
+- **Towers** (`towers.js`): copper heads that throw long arcs at the cage. No tower, rib or string stands before a crater; a test checks it.
+- **Tycho's beam** (`beam.js`): `volumetric.js` marches 10 km at most, so this is a lit shaft of its own.
+- **Reflections:** the far structure is one still picture, drawn again when the light changes. The rings and arcs are drawn live over it.
+- **UFO** (`craft.js`): the Moon's hover pilot. Up is away from the core. Speed follows the distance to the nearest thing, from 3 to 62 km/s, and it slides along what it touches. `demo-moon/ufo.js` keeps its lunar dust, whale and lamps; only the loading of the model moved to `craft-model.js`, which both use.
 
-- **Skeleton and towers:** `steel-shapes.js` stops at 30 m radius and `transmission-tower.js` is a destructible structure in metres. Instanced beams instead: real beams near the eye, thin lines far away.
-- **Strings:** `src/cable` simulates ropes of at most 24 links. These are 1,372 km long, so they vibrate in the vertex shader.
-- **Liquid metal and plasma:** see above.
-- **Tycho's beam:** `volumetric.js` marches 10 km at most. A simple cone in the shader instead.
-
-While inside, the ground tiles, sky and dust are not drawn, so the whole frame is free for the void.
+The button in **Places** of the Moon demo moves to batch 3, where Linné opens the way in. Until then the page is a file of its own, under 1 MB. The hum moves there too, with the bell.
 
 **Done when** (batch 1: the first line and a core that looks heavy, liquid and alive)
 

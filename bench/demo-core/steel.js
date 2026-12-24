@@ -1,0 +1,127 @@
+// The metal of the Moon: thousands of beams in one draw, and the inner face of the hull with its crater holes.
+import {BackSide, Color, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, SphereGeometry, Vector3, Vector4} from 'three';
+import {CRATERS, HULL} from './layout.js';
+
+const BEAM_SIDES = 6;
+const LEAST_PIXELS = .75;   // half width of the thinnest line drawn: a thinner beam stays that wide and grows fainter
+const LIGHT_GLSL = /* glsl */`
+uniform vec3 uCoreLight, uSunLight, uHaze, uFaint, uTycho;
+uniform float uTime;
+float cell(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+// Seams between plates, one size inside another. Each size leaves before it is finer than a pixel.
+float seams(vec2 at) {
+  float dark = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 wide = fwidth(at), line = smoothstep(wide * 0.5 + 0.03, wide * 1.5 + 0.05, 0.5 - abs(fract(at) - 0.5));
+    dark = max(dark, (1.0 - line.x * line.y) * (1.0 - smoothstep(0.08, 0.35, max(wide.x, wide.y))));
+    at = at * 9.0 + 0.37;
+  }
+  return dark;
+}
+// Light from the core at the origin, a little of Tycho's beam on what is near it, and the thin glow of the void.
+vec3 lit(vec3 p, vec3 n, vec3 base) {
+  float r = length(p), facing = dot(n, -p / r);
+  vec3 light = uFaint * (0.65 + 0.35 * n.y) + uCoreLight * (max(facing, 0.0) * 0.85 + 0.15) * 9.0 / (4.0 + r * r);
+  float along = max(dot(p, uTycho), 0.0);
+  light += uSunLight * exp(-length(p - uTycho * along) * 1.6) * 0.5;
+  return base * light;
+}
+vec3 hazed(vec3 color, vec3 p) { return mix(uHaze, color, exp(-distance(p, cameraPosition) * 0.11)); }`;
+
+export function createSteelLight() {
+  return {
+    uCoreLight: {value: new Color()}, uSunLight: {value: new Color()}, uHaze: {value: new Color()}, uFaint: {value: new Color(0x2c3038)},
+    uTycho: {value: CRATERS.tycho.direction}, uTime: {value: 0},
+  };
+}
+// beams: createBeams(). light: createSteelLight(), shared. pixel: {value}, the size of a pixel at a distance of 1.
+export function createBeamMesh(beams, light, pixel) {
+  const geometry = new InstancedBufferGeometry(), corners = [], index = [];
+  for (let i = 0; i <= BEAM_SIDES; i++) for (const end of [0, 1]) corners.push(Math.cos(i / BEAM_SIDES * Math.PI * 2), Math.sin(i / BEAM_SIDES * Math.PI * 2), end);
+  for (let i = 0; i < BEAM_SIDES; i++) { const v = i * 2; index.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); }
+  geometry.setAttribute('position', new Float32BufferAttribute(corners, 3));
+  geometry.setIndex(index);
+  const column = (size, read) => new InstancedBufferAttribute(new Float32Array(beams.flatMap(read)), size);
+  geometry.setAttribute('from', column(4, ({a, radius}) => [a.x, a.y, a.z, radius]));
+  geometry.setAttribute('to', column(4, ({b, kind}) => [b.x, b.y, b.z, kind]));
+  geometry.instanceCount = beams.length;
+  const material = new ShaderMaterial({
+    uniforms: {...light, uPixel: pixel}, side: DoubleSide,
+    vertexShader: /* glsl */`
+      attribute vec4 from, to;
+      uniform float uPixel;
+      varying vec3 vAt, vNormal;
+      varying vec2 vPlate;
+      varying float vCover, vKind, vSeed;
+      void main() {
+        vec3 axis = normalize(to.xyz - from.xyz), side = normalize(cross(axis, abs(axis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+        vNormal = side * position.x + cross(axis, side) * position.y;
+        vec3 middle = mix(from.xyz, to.xyz, position.z);
+        float least = ${LEAST_PIXELS.toFixed(2)} * uPixel * max(-(viewMatrix * vec4(middle, 1.0)).z, 0.0), wide = max(from.w, least);
+        vCover = from.w / wide;
+        vAt = middle + vNormal * wide;
+        // Plates are measured in beam widths, so a thick chord and a thin brace look made by the same hands.
+        vPlate = vec2(distance(from.xyz, to.xyz) * position.z / from.w * 0.25, atan(position.y, position.x) * 0.95493);
+        vKind = to.w;
+        vSeed = from.x * 7.0 + from.y * 13.0 + to.z * 5.0;
+        gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
+      }`,
+    fragmentShader: /* glsl */`
+      ${LIGHT_GLSL}
+      varying vec3 vAt, vNormal;
+      varying vec2 vPlate;
+      varying float vCover, vKind, vSeed;
+      void main() {
+        vec3 base = vKind < 0.5 ? vec3(0.56, 0.55, 0.55) : vKind < 1.5 ? vec3(0.34, 0.36, 0.40) : vKind < 2.5 ? vec3(0.42, 0.38, 0.35) : vec3(0.55, 0.50, 0.46);
+        base *= (1.0 - 0.7 * seams(vPlate)) * (0.85 + 0.3 * cell(vec3(floor(vPlate), vSeed)));
+        vec3 color = lit(vAt, normalize(vNormal), base);
+        // One small lamp every so many plates of a chord, where nobody can say what it is for.
+        vec2 plate = floor(vPlate), at = abs(fract(vPlate) - 0.5);
+        float lamp = step(vKind, 0.5) * step(0.86, cell(vec3(plate, vSeed + 3.0))) * (1.0 - smoothstep(0.05, 0.12, max(at.x, at.y)));
+        color += lamp * mix(vec3(1.0, 0.55, 0.2), vec3(0.3, 0.8, 1.0), step(0.5, fract(vSeed))) * (0.9 + 0.6 * sin(uTime * 0.7 + vSeed + plate.x));
+        gl_FragColor = vec4(mix(uHaze, hazed(color, vAt), vCover), 1.0);
+      }`,
+  });
+  const mesh = new Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+// The armour from inside, nearly black, with the four holes. open: {value: vec4} light in Tycho, Linne, Shackleton, Tsiolkovskiy.
+export function createHull(light) {
+  const holes = ['tycho', 'linne', 'shackleton', 'tsiolkovskiy'].map(name => CRATERS[name]);
+  const open = {value: new Vector4()};
+  const material = new ShaderMaterial({
+    side: BackSide,
+    uniforms: {...light, uHoles: {value: holes.map(({direction, radius}) => new Vector4(...direction, radius))}, uOpen: open},
+    vertexShader: /* glsl */`
+      varying vec3 vAt;
+      void main() { vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */`
+      ${LIGHT_GLSL}
+      uniform vec4 uHoles[4], uOpen;
+      varying vec3 vAt;
+      void main() {
+        vec3 up = normalize(vAt), size = abs(up);
+        // Plates of uneven length in broken rows, laid by the main direction so that they do not pinch at the poles.
+        vec2 face = size.x > size.y && size.x > size.z ? up.yz / size.x : size.y > size.z ? up.zx / size.y : up.xy / size.z;
+        vec2 plate = face * vec2(5.0, 9.0);
+        float row = floor(plate.y);
+        plate.x = plate.x * (0.6 + 0.8 * cell(vec3(row, 3.0, 1.0))) + 7.0 * cell(vec3(row, 1.0, 5.0));
+        vec3 color = lit(vAt, -up, vec3(0.050, 0.050, 0.056) * (1.0 - 0.5 * seams(plate)) * (0.5 + 0.9 * cell(vec3(floor(plate), size.x > size.y ? 1.0 : 2.0))));
+        vec3 glow = vec3(0.0);
+        for (int i = 0; i < 4; i++) {
+          float off = distance(vAt, uHoles[i].xyz * ${HULL.toFixed(4)}) / uHoles[i].w, wide = fwidth(off);
+          float shaft = 1.0 - smoothstep(1.0 - wide, 1.0 + wide, off), rim = exp(-pow((off - 1.12) / 0.07, 2.0));
+          color *= 1.0 - shaft;
+          color += rim * vec3(0.10, 0.12, 0.16);
+          // Rings going down the shaft, with a light in each.
+          float rings = smoothstep(0.75, 1.0, sin(off * 26.0)) * shaft * 0.35;
+          vec3 tone = i == 0 ? vec3(1.0, 0.94, 0.82) : i == 3 ? vec3(1.0, 0.35, 0.08) : vec3(0.25, 0.7, 1.0);
+          glow += tone * (rings * (i == 0 ? uOpen.x : 0.5) + shaft * uOpen[i] * (i == 0 ? 6.0 : 0.7) * (1.0 - 0.6 * off));
+        }
+        gl_FragColor = vec4(hazed(color, vAt) + glow, 1.0);
+      }`,
+  });
+  const mesh = new Mesh(new SphereGeometry(HULL, 96, 64), material);
+  return {mesh, open: open.value};
+}

@@ -1,12 +1,12 @@
 import {MathUtils, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3} from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {nav} from '../demo-earth/navigation.js';
-import {makeHoverPilot, prepareVehicle, sources} from '../demo-flyby/fleet.js';
+import {makeHoverPilot} from '../demo-flyby/fleet.js';
 import {MOON} from './body.js';
 import {createCraftLight} from './craft-light.js';
+import {loadCraft} from './craft-model.js';
 import {createLunarDust, DUST_LAYER} from './dust.js';
 import {HIGHEST} from './flight.js';
-import {finishHull, standInHull} from './hull.js';
+import {finishHull} from './hull.js';
 import {createWhale} from './whale.js';
 
 const TRIM_GLOW = 3.2;
@@ -20,18 +20,6 @@ const FOLLOW = [200, 1200]; // m: below the first the craft follows the ground, 
 const CHASE = {distance: 21, near: 13, far: 120, pitch: 0.24, least: -0.05, most: 1.35, aim: 0.13, recentre: 1.1, follow: 5, clear: 1.4};
 const ARRIVAL = {height: 60, gain: 0.03}; // m: where the craft comes to a stop on its own after boarding
 
-async function loadCraft() {
-  if (sources.ufo)
-    try {
-      const response = await fetch(sources.ufo);
-      // The development server answers a missing file with a page.
-      if (response.ok && !response.headers.get('content-type')?.includes('html'))
-        return {craft: prepareVehicle('ufo', await new GLTFLoader().parseAsync(await response.arrayBuffer(), '')), original: true};
-    } catch (error) {
-      console.warn('UFO model: ' + error.message);
-    }
-  return {craft: prepareVehicle('ufo', standInHull()), original: false};
-}
 export async function createUfo(renderer, flight, relief, rig) {
   const {craft, original} = await loadCraft();
   // The craft's own space: metres, y up, -z ahead at heading 0, its centre at the origin.

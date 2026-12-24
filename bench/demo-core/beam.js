@@ -1,0 +1,44 @@
+// Tycho's light: a shaft from the crater to the core, made visible by what little floats in the void.
+import {AdditiveBlending, Color, CylinderGeometry, DoubleSide, Mesh, ShaderMaterial, Vector3} from 'three';
+import {createNoiseVolume} from '../../src/core/volume-noise.js';
+import {CRATERS, HULL} from './layout.js';
+
+const END = {radius: .62, at: .7};   // it opens on its way and ends inside the metal
+export function createTychoBeam() {
+  const {direction, radius} = CRATERS.tycho, length = HULL - END.at, noise = createNoiseVolume({size: 32, period: 4, octaves: 3, seed: 41});
+  const strength = {value: 1}, time = {value: 0};
+  const material = new ShaderMaterial({
+    uniforms: {uNoise: {value: noise}, uStrength: strength, uTime: time, uColor: {value: new Color(0xffe2b4)}, uAxis: {value: direction}},
+    transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide,
+    vertexShader: /* glsl */`
+      varying vec3 vAt, vNormal;
+      varying float vDown;
+      void main() {
+        vec4 at = modelMatrix * vec4(position, 1.0);
+        vAt = at.xyz; vNormal = mat3(modelMatrix) * normal; vDown = uv.y;
+        gl_Position = projectionMatrix * viewMatrix * at;
+      }`,
+    fragmentShader: /* glsl */`
+      precision highp sampler3D;
+      uniform sampler3D uNoise;
+      uniform vec3 uColor, uAxis;
+      uniform float uStrength, uTime;
+      varying vec3 vAt, vNormal;
+      varying float vDown;
+      void main() {
+        // Soft where the ray only grazes the shaft. Looking along it, there is no side left to see.
+        vec3 view = normalize(cameraPosition - vAt), n = normalize(vNormal);
+        float across = abs(dot(n, normalize(view - uAxis * dot(view, uAxis))));
+        float dust = texture(uNoise, vAt * 0.35 - uAxis * uTime * 0.006).r * texture(uNoise, vAt * 1.1 + uTime * 0.004).r;
+        gl_FragColor = vec4(uColor * uStrength * across * across * across * (0.10 + 0.55 * dust) * mix(0.45, 1.0, vDown), 1.0);
+      }`,
+  });
+  const mesh = new Mesh(new CylinderGeometry(radius * .8, END.radius, length, 48, 1, true), material);
+  mesh.position.copy(direction).multiplyScalar(END.at + length / 2);
+  mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), direction);
+  return {
+    mesh,
+    update(dt, share) { time.value += dt; strength.value = share; },
+    dispose() { mesh.geometry.dispose(); material.dispose(); noise.dispose(); },
+  };
+}

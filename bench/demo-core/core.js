@@ -14,12 +14,15 @@ const COIL = {count: 24, radius: .035, height: .12, color: 0xb36a3a, glow: 0xff8
 const LIGHT = {color: 0xa9c2ff, intensity: 6, flash: 14, fade: 5, distance: 9};          // of the plasma, on the rings
 const ARCS = {capacity: 20, perSecond: [2, 11], seconds: [.25, .6], spread: .35, ring: .5, tap: 1.4};
 const POLES = {strength: .92, breath: .14, rate: .5};       // the field stands strongest at the poles: spikes that breathe
-const NORTH = 0, SOUTH = 1, FINGER = 2;                     // the magnets of the metal
+const NORTH = 0, SOUTH = 1, FINGER = 2, NOTE = 3;           // the magnets of the metal
+const NOTE_SECONDS = 2.2;                                   // spikes stand where a note arrives for this long
 const MIRROR = {size: 128, near: 1.02, far: 40, every: 2};  // picture of the rings and arcs, drawn again every so many frames
 const POWER = {light: [.35, 1.15], spin: [.4, 1.3]};        // of the plasma and the rings, from the end of the night to full sunlight
 
 const up = new Vector3(0, 1, 0);
-export function createCore({renderer, scene}) {
+// backdrop: {texture, show(on)}: a still cube picture of what stands far round the core, and a way to hide the real
+// thing while the near things are drawn over that picture.
+export function createCore({renderer, scene, backdrop = null}) {
   const group = new Group(), metal = createLiquidMetal({room: .8}), plasma = createPlasma(), arcs = createPlasmaArcs({capacity: ARCS.capacity});
   const ringMaterial = new MeshStandardMaterial({color: RING.color, metalness: RING.metalness, roughness: RING.roughness, flatShading: true});
   const coilMaterial = new MeshStandardMaterial({color: COIL.color, metalness: .4, roughness: .4, emissive: new Color(COIL.glow), emissiveIntensity: .12});
@@ -47,8 +50,8 @@ export function createCore({renderer, scene}) {
   const eye = new CubeCamera(MIRROR.near, MIRROR.far, picture);
   metal.setMirror(picture.texture, RINGS[0].radius);
 
-  const from = new Vector3(), to = new Vector3(), finger = new Vector3(0, 0, 1);
-  let time = 0, wait = 0, flash = 0, frame = 0;
+  const from = new Vector3(), to = new Vector3(), finger = new Vector3(0, 0, 1), noteAt = new Vector3(0, 1, 0);
+  let time = 0, wait = 0, flash = 0, frame = 0, note = 0;
   const options = {power: .8, spikes: true, mirror: true};
   const headOf = (ring, index, out) => ring.ring.localToWorld(out.copy(ring.heads[index]));
   function strike(strength, seconds) {
@@ -78,6 +81,13 @@ export function createCore({renderer, scene}) {
       to.copy(point).normalize();
       strike(ARCS.tap, ARCS.seconds[1]);
     },
+    // A note comes down a string: a ring runs out and spikes stand up where it lands.
+    note(direction, strength) {
+      metal.ripple(direction, strength);
+      metal.setMagnet(NOTE, noteAt.copy(direction), 1);
+      plasma.flash(1);
+      note = NOTE_SECONDS;
+    },
     hold(point) {
       if (point) finger.copy(point);
       metal.setMagnet(FINGER, finger, point ? 1 : 0);
@@ -97,6 +107,7 @@ export function createCore({renderer, scene}) {
         strikeAnywhere();
       }
       flash *= Math.exp(-LIGHT.fade * dt);
+      if (note > 0 && (note -= dt) <= 0) metal.setMagnet(NOTE, noteAt, 0);
       light.intensity = LIGHT.intensity * MathUtils.lerp(...POWER.light, power) + LIGHT.flash * flash;
       metal.update(dt);
       plasma.update(dt, camera);
@@ -105,11 +116,13 @@ export function createCore({renderer, scene}) {
     // Before the picture: what the metal mirrors, seen from its centre.
     reflect() {
       if (!options.mirror || frame++ % MIRROR.every) return;
-      const shown = plasma.mesh.visible;
+      const shown = plasma.mesh.visible, behind = scene.background;
+      if (backdrop) { backdrop.show(false); scene.background = backdrop.texture; }
       metal.mesh.visible = plasma.mesh.visible = false;
       eye.update(renderer, scene);
       metal.mesh.visible = true;
       plasma.mesh.visible = shown;
+      if (backdrop) { backdrop.show(true); scene.background = behind; }
     },
     dispose() {
       metal.dispose();
