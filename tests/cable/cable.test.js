@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from 'cannon-es';
 import * as THREE from 'three';
-import {createCable, createThreeCableView, CABLE_PRESETS} from '../../src/cable/index.js';
+import {applyCableFinish, createCable, createSocketGeometry, createThreeCableView, CABLE_FINISHES, CABLE_PRESETS} from '../../src/cable/index.js';
 
 test('cable builds links between fixed anchors, steps, cuts into sections and disposes cleanly', () => {
  const world = new C.World({gravity: new C.Vec3(0, -9.82, 0)});
@@ -54,4 +54,29 @@ test('a cable is reeled in and paid out: its links share the new length and its 
  cable.breakAt(3);
  assert.throws(() => cable.setLength(3.5), /cut/);
  cable.dispose();
+});
+
+test('the strands run on unbroken along a cable, and its sockets stay when it is at rest', () => {
+ const world = new C.World({gravity: new C.Vec3(0, -9.82, 0)}), scene = new THREE.Scene();
+ const cable = createCable({world, preset: 'suspension', endpoints: [{kind: 'fixed', position: [-4, 3, 0]}, {kind: 'fixed', position: [4, 3, 0]}], length: 8.4, breakStrength: 1e6});
+ const view = createThreeCableView({scene, cable, sockets: true}), [tube, sockets] = view.roots, uv = tube.geometry.getAttribute('uv'), {index, drawRange} = tube.geometry;
+ view.update();
+ assert.equal(sockets.count, 2);
+ let longest = 0;
+ for (let i = 0; i < drawRange.count; i += 3) {
+  const turns = [0, 1, 2].map(k => uv.getX(index.getX(i + k)));
+  assert.ok(Math.max(...turns) - Math.min(...turns) < .2, 'no triangle spans the seam');
+  longest = Math.max(longest, uv.getY(index.getX(i)));
+ }
+ assert.ok(Math.abs(longest - 8.4) < .4, `metres along: ${longest}`);
+ view.dispose(); cable.dispose();
+ assert.equal(scene.children.length, 0);
+});
+
+test('every preset names a finish that exists or none, and a wrong finish is refused', () => {
+ for (const {finish} of Object.values(CABLE_PRESETS)) assert.ok(finish === undefined || finish in CABLE_FINISHES);
+ const material = new THREE.MeshStandardMaterial();
+ assert.throws(() => applyCableFinish(material, {radius: .1, finish: 'silk'}), /silk/);
+ assert.throws(() => applyCableFinish(material, {radius: 0}), /radius/);
+ assert.throws(() => createSocketGeometry(0), /radius/);
 });

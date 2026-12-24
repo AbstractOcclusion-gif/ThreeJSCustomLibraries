@@ -2,9 +2,9 @@ import * as C from 'cannon-es';
 
 const UTILITY_CABLE = Object.freeze({massPerMetre: 1.5, radius: 0.025, damping: 0.1, color: 0x303b47});
 export const CABLE_PRESETS = Object.freeze({
-  rope: Object.freeze({massPerMetre: 1, radius: 0.035, damping: 0.14, color: 0xb79869}),
+  rope: Object.freeze({massPerMetre: 1, radius: 0.035, damping: 0.14, color: 0xb79869, finish: 'rope'}),
   utility: UTILITY_CABLE,
-  transmission: Object.freeze({...UTILITY_CABLE, color: 0xaab6bf, metalness: 0.45, roughness: 0.45}),
+  transmission: Object.freeze({...UTILITY_CABLE, color: 0xaab6bf, metalness: 0.45, roughness: 0.45, finish: 'conductor'}),
   suspension: Object.freeze({
     massPerMetre: 35,
     radius: 0.105,
@@ -12,16 +12,17 @@ export const CABLE_PRESETS = Object.freeze({
     color: 0x617689,
     metalness: 0.45,
     roughness: 0.45,
+    finish: 'wire',
   }),
-  support: Object.freeze({massPerMetre: 3, radius: 0.045, damping: 0.08, color: 0x8e9ca8}),
+  support: Object.freeze({massPerMetre: 3, radius: 0.045, damping: 0.08, color: 0x8e9ca8, metalness: 0.45, roughness: 0.45, finish: 'wire'}),
   // A thin pull cord (blinds, a light switch): light, well damped, a few millimetres across. Use with a short minSpan
   // and a fixed step of 1/240 s: links this thin hold together under a sideways tug only at that step.
-  cord: Object.freeze({massPerMetre: 0.08, radius: 0.004, damping: 0.5, color: 0xcfc4ad}),
+  cord: Object.freeze({massPerMetre: 0.08, radius: 0.004, damping: 0.5, color: 0xcfc4ad, finish: 'rope'}),
 });
 export const CABLE_BUDGET = Object.freeze({
   segments: 24,
   subdivisions: 96,
-  radialSides: 6,
+  radialSides: 12,
   cullDistance: 60,
   disposeDistance: 120,
 });

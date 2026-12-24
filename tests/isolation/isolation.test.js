@@ -27,7 +27,7 @@ const LIBRARY_ALLOWED = {
 // bench chrome (bench/ui-demo.js) mounts on every page. Built on by design: boundaries->trees, fire->particle flames,
 // pond->waterfall spray, terrain->surface, vegetation->leaved trees.
 const PAGES = {
-  boundaries: ['boundaries', 'trees'], cable: ['cable'], camera: ['camera'], destruction: ['destruction'], trusses: ['destruction'],
+  boundaries: ['boundaries', 'trees'], cable: ['cable'], camera: ['camera'], destruction: ['destruction'],
   fire: ['fire', 'particles'], flocking: ['flocking'], ocean: ['water'], particles: ['particles'],
   'particles-webgpu': ['particles'],   // the WebGPU puffs experiment next to today's sprites
   pond: ['water', 'particles'], terrain: ['terrain', 'surface'], ui: ['ui'], vegetation: ['vegetation', 'trees'],
@@ -43,7 +43,7 @@ const PAGES = {
   character: ['character', 'camera'], vehicle: ['vehicle', 'camera'],
 };
 const EVERY_PAGE = ['core', 'stage', 'ui'];
-const MIXED_PAGES = ['demo-ocean', 'demo-all', 'demo-world', 'demo-craters', 'demo-blast', 'outdoor', 'demo-drive', 'demo-traversal', 'tomb', 'demo-meadow', 'demo-flyby', 'demo-earth', 'demo-moon', 'demo-core', 'world-creator'];
+const MIXED_PAGES = ['demo-ocean', 'demo-all', 'demo-world', 'demo-craters', 'demo-blast', 'outdoor', 'demo-drive', 'demo-traversal', 'tomb', 'demo-meadow', 'demo-flyby', 'demo-earth', 'demo-moon', 'demo-core', 'trusses', 'world-creator'];
 
 const posix = file => file.split(path.sep).join('/');
 function jsFiles(dir) {

@@ -491,7 +491,9 @@ structure definition in metres, so the simulation, its drivers and its views tak
 modules (box girder, bridge girder, pierced plate girder, tower section, light girder), `straightPath`, `archPath`,
 `ringPath` and `towerPath` the usual paths. `createTrussGeometry(definition, {detail})` draws the real steel: riveted
 chords, paired angles, gussets, sleeves at the splices, pierced plates. `createThreeTrussView({system, scene})` puts that
-steel on a running simulation. Bench: `bench/trusses/`.
+steel on a running simulation. `applySteelFinish(material, {rust, wear, dirt, paint})` paints and weathers it, on any standard
+material, and returns its live settings. Bench: `bench/trusses/`, a mixed page: the steel under the kit's weather, shadows, lamps,
+lit air and post, with cables hung inside and a trip through it.
 
 Run `npm run build:catalogue` to validate exports and regenerate the manifest after authoring changes.
 
@@ -518,6 +520,11 @@ material owns its shader and takes the `lighting` hook; the canopy sun-visibilit
 defines. Hedges are the bush profile placed along a run.
 
 ### Boundaries, cable, camera
+
+**Cable finish.** A cable is wound, not smooth: its preset's `finish` (`wire`, `conductor`, `rope`) draws strands, wires, grooves
+and dirt on the tube, and `createThreeCableView({cable, scene, sockets: true})` closes its ends with cast sockets.
+`applyCableFinish(material, {radius, finish})` does the same on any mesh whose uv is (turns round the cable, metres along it).
+Both finishes are built on core's `addSurfaceFinish(material, {key, uniforms, declarations, code})`.
 
 `createBoundaries({scene, assets, lighting, sampleGround})` turns validated runs (`layout.js`) into scene objects: `hedge` is
 leaved bushes by default (`LeavedTrees`, bush profile, `hedgeOptions`), `fence`/`wall` repeat a `{model, length}` module
