@@ -29,6 +29,7 @@ const SPARKS = {capacity: 900, strike: 34, snap: 60, land: 9, note: 90, speed: .
 const METAL_DETAIL = [96, 64];                              // facets of the metal ball: it carries rings, no spikes
 const MIRROR = {size: 64, near: 1.02, far: 40, faces: 6};   // picture of the rings and arcs: small, the metal blurs it. One of its faces is drawn again each frame
 const POWER = {light: [.35, 1.15], spin: [.4, 1.3]};        // of the plasma and the rings, from the end of the night to full sunlight
+const VEIL = {sharpness: 13};                               // threads of the plasma, softer than the kit's own: a veil, with less grain
 
 const up = new Vector3(0, 1, 0);
 // backdrop: {texture, show(on)}: a still cube picture of what stands far round the core, and a way to hide the real
@@ -36,7 +37,7 @@ const up = new Vector3(0, 1, 0);
 // light: createSteelLight().
 // The core is the lamp of the Moon: `lamp`, a point light whose colour and strength are set by whoever holds the core.
 export function createCore({renderer, scene, light: steelLight, backdrop = null}) {
-  const group = new Group(), metal = createLiquidMetal({room: .8, detail: METAL_DETAIL}), plasma = createPlasma(), arcs = createPlasmaArcs({capacity: ARCS.capacity, width: ARCS.width, jaggedness: ARCS.jaggedness}), crawlers = createPlasmaArcs({capacity: CRAWL.capacity, width: CRAWL.width, jaggedness: CRAWL.jaggedness, glow: 1.5}), sparks = createPlasmaSparks({capacity: SPARKS.capacity, floor: 1});
+  const group = new Group(), metal = createLiquidMetal({room: .8, detail: METAL_DETAIL}), plasma = createPlasma(VEIL), arcs = createPlasmaArcs({capacity: ARCS.capacity, width: ARCS.width, jaggedness: ARCS.jaggedness}), crawlers = createPlasmaArcs({capacity: CRAWL.capacity, width: CRAWL.width, jaggedness: CRAWL.jaggedness, glow: 1.5}), sparks = createPlasmaSparks({capacity: SPARKS.capacity, floor: 1});
   const ringMaterial = createNearSteelMaterial(steelLight, {base: new Color(RING.paint), finish: RING.finish});
   const hoopMaterial = new MeshStandardMaterial({color: new Color(RING.paint).multiplyScalar(RING.cover), metalness: 0, roughness: RING.roughness, flatShading: true});
   const coilMaterial = createPowerMaterial(steelLight);
