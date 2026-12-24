@@ -1,3 +1,4 @@
+import {surveyCrowns} from '../inland/crown-buffer.js';
 import {surveyFrontages} from '../inland/frontages.js';
 import * as T from 'three';
 import {pageVisibility} from '../france/visibility.js';
@@ -96,7 +97,7 @@ export function valleyView(scene, core, u, camera) {
       wires?.material.dispose();
       p.remove = p.view = null;
     };
-    return {soils, houses, trees, wires, uniforms, meshes};
+    return {soils, houses, trees: trees.map(surveyCrowns), wires, uniforms, meshes};
   }
   return {
     core,
@@ -148,6 +149,7 @@ export function valleyView(scene, core, u, camera) {
         town = 0;
       const limit = low ? 940 : 1250;
       const cone = Math.sin(Math.atan(frame.half * Math.hypot(1, width / height)));
+      const coneCos = Math.sqrt(1 - cone * cone);
       const opacity = (a, b) => core.pages.get(key(a, b))?.fade ?? 0;
       for (const p of core.pages.values()) {
         const a = p.x * 500,
@@ -205,37 +207,28 @@ export function valleyView(scene, core, u, camera) {
           wires.material.depthWrite = u.cloudsAfter.value;
           wires.visible = townOn && wires.material.uniforms.wireOpacity.value > 0;
         }
-        const n = [0, 0],
-          r = p.trees;
+        if (!trees.length) continue;
+        const r = p.trees;
         if (treesOn && Math.hypot(dx, dz) < limit + 360) {
           for (let i = 0; i < r.length; i += 6) {
             const tx = r[i] / 32 + a,
               tz = r[i + 2] / 32 + b,
               ty = r[i + 1] / 32;
-            const distance = Math.hypot(tx - x, tz - z, ty - alt);
+            // Cheap rejection outside the draw radius. Keep E52's exact
+            // hypot at the fade and LOD boundaries.
+            const rx = tx - x, rz = tz - z, ry = ty - alt;
+            if (rx * rx + rz * rz + ry * ry > (limit + 1) ** 2) continue;
+            const distance = Math.hypot(rx, rz, ry);
             if (
               distance > limit ||
-              forward.x * (tx - x) + forward.z * (tz - z) + forward.y * (ty - alt) <
-                distance * Math.sqrt(1 - cone * cone) - 55
+              forward.x * rx + forward.z * rz + forward.y * ry < distance * coneCos - 55
             )
               continue;
-            const k = +(distance < (low ? 153 : 245)),
-              t = trees[k].geometry.attributes.tree.data.array,
-              at = n[k]++ * 6;
-            t[at] = tx;
-            t[at + 1] = ty;
-            t[at + 2] = tz;
-            t[at + 3] = (r[i + 3] / 32) * T.MathUtils.smoothstep(limit - distance, 0, 230);
-            t[at + 4] = r[i + 4] / 32;
-            t[at + 5] = r[i + 5] / 32;
-            count++;
+            const k = +(distance < (low ? 153 : 245));
+            trees[k].append(r, i, tx, ty, tz, T.MathUtils.smoothstep(limit - distance, 0, 230));
           }
         }
-        trees.forEach((m, k) => {
-          m.visible = n[k] > 0;
-          m.geometry.instanceCount = n[k];
-          if (n[k]) m.geometry.attributes.tree.data.needsUpdate = true;
-        });
+        count += trees[0].finish() + trees[1].finish();
       }
       finish.update(nearest, nearest?.view?.houses, s, forward, level);
       Object.assign(s.surveyStats, {cells, crowns: count, town, coreMs: performance.now() - start});

@@ -1,3 +1,4 @@
+import {surveyCrowns} from './crown-buffer.js';
 import {surveyFrontages} from './frontages.js';
 import {valleyView} from '../horizon/display.js';
 import * as T from 'three';
@@ -123,6 +124,7 @@ function assemble(scene, core, data, shared, renderer) {
   const houses = add(townShape(data.town), 'HOUSES');
   const finish = surveyFrontages(group, u, false);
   const trees = [0, 1].map((n) => add(crowns(data.trees, n), 'TREES'));
+  const buffers = trees.map(surveyCrowns);
   const wires = new T.LineSegments(
     new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(data.cables, 3)),
     new T.ShaderMaterial({
@@ -194,8 +196,7 @@ function assemble(scene, core, data, shared, renderer) {
       wires.visible = houses.visible && s.km < 1.6;
       const low = level <= 1;
       const agl = alt - core.level(x, z);
-      const cells = [0, 0, 0, 0],
-        counts = [0, 0];
+      const cells = [0, 0, 0, 0];
       local(eyeRight, frame.right);
       local(eyeTop, frame.top);
       const fy = frame.half,
@@ -232,21 +233,15 @@ function assemble(scene, core, data, shared, renderer) {
             dy = records[i + 1] / 32 - alt;
           const d = dx * dx + dz * dz + dy * dy;
           if (d > (low ? 1150 : 1680) ** 2 || outside(dx, dy, dz, 38)) continue;
-          const k = +(d < (low ? 165 : 252) ** 2),
-            t = trees[k].geometry.attributes.tree.data.array;
-          const at = counts[k]++ * 6;
-          for (let j = 0; j < 6; j++) t[at + j] = records[i + j] / 32;
-          t[at + 3] *= T.MathUtils.smoothstep((low ? 1150 : 1680) - Math.sqrt(d), 0, 240);
+          const k = +(d < (low ? 165 : 252) ** 2);
+          const fade = T.MathUtils.smoothstep((low ? 1150 : 1680) - Math.sqrt(d), 0, 240);
+          buffers[k].append(records, i, records[i] / 32, records[i + 1] / 32, records[i + 2] / 32, fade);
         }
       }
-      for (let k = 0; k < 2; k++) {
-        const g = trees[k].geometry;
-        g.instanceCount = counts[k];
-        g.attributes.tree.data.needsUpdate = true;
-      }
+      const count = buffers[0].finish() + buffers[1].finish();
       Object.assign(s.surveyStats, {
         town: houses.visible ? core.meta.buildings : 0,
-        crowns: counts[0] + counts[1],
+        crowns: count,
         cells,
         coreMs: performance.now() - start,
         readySince: built,

@@ -10,7 +10,8 @@ import {direction, eastAt, northAt, RADIUS} from '../navigation.js';
 import {townShape, crowns} from '../inland/display.js';
 import {vertexShader, fragmentShader} from '../inland/material.js';
 import {vertex, fragment, depthStart} from './material.js';
-import {NODES, createHarmony, setOf} from './harmony.js';
+import {photoTones} from './photo-tone.js';
+import {NODES, createHarmony} from './harmony.js';
 import {unpackBake} from './colour-bake.js';
 import {SEASON_ZOOM, createSeason} from './season.js';
 import {loadPacked} from '../../demo-flyby/coast.js';
@@ -300,6 +301,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
     weatherMode: u.valleyMode,
   };
   const harmony = createHarmony(),season = createSeason(),frontages=makeFrontages(),rain=rainHistory();
+  const tones = photoTones(harmony, season);
   // France arrives with its colours already matched. Elsewhere, and until this file
   // has loaded, the solver works from the photographs as before.
   loadPacked(new URL('../maps/colour.gz', import.meta.url))
@@ -316,6 +318,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
     const shower=(s.sky?.rain||0)*(1-(s.sky?.weights?.snowy||0));
     let nearest=null,best=Infinity;
     stream.stats.viewMs = 0;
+    stream.stats.treePages = stream.stats.treeTests = stream.stats.treeMarkedBytes = 0;
     if (s.plane.orbit > 0.1) {
       for (const p of stream.pages.values()) if (p.view) p.view.group.visible = false;
       return;
@@ -415,6 +418,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
         stream.stats.uploadMs = performance.now() - t;
         a.push(stream.stats.uploadMs);
       }
+      if (view.land) tones.update(p, seasonRevision);
       if (view.land && p.shelf) {
         if (updateShelf(p, dt, !upload, renderer, stream.stats)) {
           upload = true;
@@ -459,7 +463,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
         if (view.lamps) view.lamps.visible = on && m.localSun.value.y < 0.08;
         if (view.trees) {
           const count = treesOn && group.visible
-            ? selectTrees(view.trees.geometry, p.map.trees, visibility.page(group.matrix)) : 0;
+            ? selectTrees(view.trees.geometry, p.map.trees, visibility.page(group.matrix), stream.stats) : 0;
           view.trees.visible = count > 0;
           crowns += count;
         }
@@ -533,6 +537,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
         const ancestor = photographed(pages, p);
         if (ancestor) {
           const scale = 2 ** (p.z - ancestor.z);
+          tones.borrow(p, ancestor, scale);
           m.parentPhoto.value = ancestor.texture;
           m.hasParent.value = ancestor.view.uniforms.fade.value;
           // Refer to the current frame even when the child precedes its
@@ -557,18 +562,6 @@ export function liveView(scene, u, renderer, fallback, camera) {
           }
           above = ancestor;
         }
-      }
-      const own = p.texture ? setOf(p) : '',
-        borrowed = above ? setOf(above) : '',
-        ownRevision = harmony.revisionOf(own),
-        parentRevision = harmony.revisionOf(borrowed),
-        tag = [own, borrowed, ownRevision, parentRevision, harmony.tweaks.on, harmony.tweaks.strength, seasonRevision].join();
-      if (p.view.toned !== tag) {
-        p.view.toned = tag;
-        const matched = harmony.write(m.gains.value, own, p),
-          parentMatched = harmony.write(m.parentGains.value, borrowed, p);
-        m.gains.needsUpdate = season.apply(m.gains.value, p) || matched;
-        p.view.parentMatched = season.apply(m.parentGains.value, p) || parentMatched;
       }
       const shown = p.texture ? p : above;
       const metres = shown ? shown.span / shown.rgb.image.width : 0;

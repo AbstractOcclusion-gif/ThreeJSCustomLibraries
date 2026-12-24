@@ -10,6 +10,7 @@ export function measure(f, state, seconds, trace) {
     engines = new Set(),
     modes = new Set();
   const lighting = {cloudFrames: 0, gridRefreshes: 0, reducedCloudMs: 0};
+  const vegetation = {pages: 0, sphereTests: 0, markedBytes: 0, peakCrowns: 0};
   const initial = {...state.groundCounters},
     settings = state.groundRun?.();
   let peakFades = 0,
@@ -41,6 +42,10 @@ export function measure(f, state, seconds, trace) {
     if (dt <= 0) return;
     previous = now;
     frames.push(dt);
+    vegetation.pages += s.treePages || 0;
+    vegetation.sphereTests += s.treeTests || 0;
+    vegetation.markedBytes += s.treeMarkedBytes || 0;
+    vegetation.peakCrowns = Math.max(vegetation.peakCrowns, s.crowns || 0);
     if (state.cloudPass) {
       lighting.cloudFrames++;
       if (state.cloudPass.lightRefresh) lighting.gridRefreshes++;
@@ -83,6 +88,7 @@ export function measure(f, state, seconds, trace) {
       version: 42,
       cloudPass: state.cloudPass,
       lighting,
+      vegetation,
       extendedTerrain: !!f.options.horizon && !f.options.saver,
       outerTiles: s.outer || 0,
       terrainClouds: document.getElementById('depth21').checked,
@@ -91,7 +97,7 @@ export function measure(f, state, seconds, trace) {
       imageryPct: imagery / (10 * elapsed),
       detailPct: detail / (10 * elapsed),
       targetKmh: f.aim * 3.6,
-      release: 'E52.0 Valley Flight',
+      release: 'E53.0 Valley Flight',
       ground: {
         settings,
         endSettings: state.groundRun?.(),
@@ -182,5 +188,5 @@ export function measure(f, state, seconds, trace) {
 }
 export function report(f) {
   if (!f?.result) throw Error('Finish a timed flight test first');
-  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E52.0-results.json');
+  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E53.0-results.json');
 }

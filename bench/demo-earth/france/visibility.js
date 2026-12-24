@@ -1,3 +1,4 @@
+import {markCrowns} from '../inland/crown-buffer.js';
 import {Box3, DynamicDrawUsage, Frustum, Matrix4, Sphere} from 'three';
 
 // Both cloud depth and colour see the same camera. Work in each page's
@@ -27,14 +28,55 @@ export function townBounds(geometry) {
 // A crown's vertex displacement includes the taper, lobes and wind sway
 // from inland/material.js. Keep an extra metre for camera and float error.
 const tree = new Sphere();
-export function selectTrees(g, records, frustum) {
+function crownAt(records, i) {
+  const height = records[i + 3], radius = records[i + 4];
+  tree.center.set(records[i], records[i + 1] + .65 * height, records[i + 2]);
+  tree.radius = Math.max(.38 * height, 1.5 * radius) + 1;
+}
+
+// Points belong to one immutable decoded page. Bound the exact test spheres,
+// not the terrain tile, since crowns and wind can extend across its edges.
+function crownPage(records) {
+  const box = new Box3();
+  for (let i = 0; i < records.length; i += 6) {
+    crownAt(records, i);
+    const {x, y, z} = tree.center, r = tree.radius;
+    box.min.min(tree.center.set(x - r, y - r, z - r));
+    box.max.max(tree.center.set(x + r, y + r, z + r));
+  }
+  return {records, box: box.expandByScalar(.001), complete: false};
+}
+
+// -1 outside, 0 crosses a plane, 1 fully inside. Only a crossing page
+// needs the original per-crown selection. Keep the original draw order.
+function classify(box, planes) {
+  const {min, max} = box;
+  let inside = 1;
+  for (const plane of planes) {
+    const {x, y, z} = plane.normal;
+    const px = x >= 0 ? max.x : min.x, py = y >= 0 ? max.y : min.y, pz = z >= 0 ? max.z : min.z;
+    if (x * px + y * py + z * pz + plane.constant < 0) return -1;
+    if (inside && x * (x >= 0 ? min.x : max.x) + y * (y >= 0 ? min.y : max.y) +
+        z * (z >= 0 ? min.z : max.z) + plane.constant < 0) inside = 0;
+  }
+  return inside;
+}
+
+export function selectTrees(g, records, frustum, stats) {
   const batch = g.attributes.tree.data, target = batch.array;
+  const page = g.userData.crownPage?.records === records ? g.userData.crownPage :
+    (g.userData.crownPage = crownPage(records));
+  const result = classify(page.box, frustum.planes);
+  if (stats) stats.treePages++;
+  if (result < 0) return (g.instanceCount = 0);
+  if (result > 0 && page.complete) return (g.instanceCount = records.length / 6);
+  if (stats && !result) stats.treeTests += records.length / 6;
   let count = 0, first = target.length, end = 0;
   for (let i = 0; i < records.length; i += 6) {
-    const height = records[i + 3], radius = records[i + 4];
-    tree.center.set(records[i], records[i + 1] + .65 * height, records[i + 2]);
-    tree.radius = Math.max(.38 * height, 1.5 * radius) + 1;
-    if (!frustum.intersectsSphere(tree)) continue;
+    if (!result) {
+      crownAt(records, i);
+      if (!frustum.intersectsSphere(tree)) continue;
+    }
     const at = count++ * 6;
     for (let k = 0; k < 6; k++) {
       if (target[at + k] === records[i + k]) continue;
@@ -45,18 +87,9 @@ export function selectTrees(g, records, frustum) {
     }
   }
   g.instanceCount = count;
-  if (end) {
-    // An invisible batch may spend several frames waiting for an upload.
-    // Preserve all pending edits, coalesced into a single bounded range.
-    const pending = batch.updateRanges[0];
-    if (pending) {
-      first = Math.min(first, pending.start);
-      end = Math.max(end, pending.start + pending.count);
-    }
-    batch.clearUpdateRanges();
-    batch.addUpdateRange(first, end - first);
-    batch.needsUpdate = true;
-  }
+  page.complete = count * 6 === records.length;
+  const bytes = markCrowns(batch, first, end);
+  if (stats) stats.treeMarkedBytes += bytes;
   return count;
 }
 
