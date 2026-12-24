@@ -35,6 +35,8 @@ const PLACES = {
 };
 const $ = id => document.getElementById(id);
 const renderer = benchRenderer(), canvas = renderer.domElement, scene = new Scene(), camera = new PerspectiveCamera(VIEW.fov, 1, VIEW.orbitNear, VIEW.far);
+// The stylesheet keeps the canvas on the window, turned or not: the renderer sizes only its picture (resize()).
+canvas.style.width = canvas.style.height = '';
 const budget = flightBudget(), post = createFlightPost(renderer), noSun = new Vector3(0, 1, 0);
 Object.assign(post.settings, LOOK);
 post.antialias = true;   // thin steel everywhere: edges smoothed on the finished frame, at every quality step

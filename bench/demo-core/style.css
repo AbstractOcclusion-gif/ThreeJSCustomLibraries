@@ -4,3 +4,10 @@
 @media(min-width:701px){aside{bottom:auto;top:118px;max-height:calc(100vh - 142px)}}
 @media(max-width:700px){#flight{top:64px;left:16px}}
 body.flying.touch aside,body.flying.touch header a,body.flying.touch .lil-gui{display:none}
+/* A screen on its side that is not tall (a tablet or phone in landscape): the panels take less of it. */
+@media(min-width:701px) and (max-height:720px){
+header{top:12px;left:16px;right:16px}h1{font-size:20px;margin:2px 0}header small{font-size:8px}header a{padding:6px 10px}
+aside{top:62px;left:10px;width:min(240px,28vw);padding:10px 12px;max-height:calc(100vh - 72px)}.intro{display:none}#places{margin:8px 0}
+#flight{top:62px;left:calc(min(240px,28vw) + 22px)}
+.lil-gui.autoPlace{top:52px;right:10px;max-height:calc(100vh - 62px)}
+}
