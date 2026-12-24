@@ -62,7 +62,19 @@ vec3 paintTerrain(){
   float t=length(relativePosition);
   vec3 ray=relativePosition/t;
   vec3 eye=vertical*(radius+heightKm);
-  vec3 n=normalize(eye+relativePosition);
+  // The straight edges of a terrain patch are chords. At orbital LOD
+  // an ocean triangle can end kilometres below sea level. Clamp the air
+  // path to the near sphere intersection, preserving all higher terrain.
+  if(heightKm>16.){
+    float b=dot(eye,ray);
+    vec3 nearest=eye-ray*b;
+    float disc=radius*radius-dot(nearest,nearest);
+    if(b<0.&&disc>0.){
+      float sea=heightKm*(2.*radius+heightKm)/(-b+sqrt(disc));
+      t=mix(t,min(t,sea),smoothstep(16.,80.,heightKm));
+    }
+  }
+  vec3 n=normalize(eye+ray*t);
 
   vec3 geo=normalize(surfaceNormal);
   if(packMix>0.&&dot(n,packUp)>.9998){

@@ -28,11 +28,13 @@ const N = 193,
   SLAB = N * N * 4;
 const {floor, abs, max, min} = Math;
 export const coriolis = (sinLat) => 2 * 7.292115e-5 * sinLat;
-export function bracket(h) {
+export function bracket(h, loop = false) {
   const hour = max(0, min(h, 24));
   let i = 0;
   while (i < 4 && hour > HOURS[i + 1]) i++;
-  return [i, i + 1, (hour - HOURS[i]) / (HOURS[i + 1] - HOURS[i])];
+  // The sixth archived sample belongs to the following day. When
+  // repeating this day, trace the final span toward its own 00 instead.
+  return [i, loop && i === 4 ? 0 : i + 1, (hour - HOURS[i]) / (HOURS[i + 1] - HOURS[i])];
 }
 // Inverse of terrain/projection.cube. Each face includes both edge nodes.
 export function faceUV({x, y, z}) {
@@ -93,7 +95,7 @@ export function tracedCover(data, p, slots, [east, north], channel = 0) {
   const [a, b, t] = slots;
   const read = (point, slot) => lookup(data, point, slot, 0, channel) / 255;
   if (t === 0 || t === 1) return read(p, t ? b : a);
-  const seconds = (HOURS[b] - HOURS[a]) * 3600;
+  const seconds = ((b === 0 ? 24 : HOURS[b]) - HOURS[a]) * 3600;
   const horizontal = Math.max(0.00001, Math.hypot(p.x, p.y));
   const ex = -p.y / horizontal, ey = p.x / horizontal;
   const dx = ex * east - p.z * ey * north;
@@ -216,6 +218,7 @@ export async function makeJune({prepare = false} = {}) {
   const uniforms = {
     atlanticTime: {value: atlantic},
     siteFlow: {value: localFlow},
+    smoothOrbit: {value: true},
     livingCells: {value: false},
     followColumn: {value: false},
     skyBeams: {value: false},
@@ -260,7 +263,8 @@ export async function makeJune({prepare = false} = {}) {
   function update(utc, dt, s, clouds, testing, sun) {
     uniforms.traceSky.value = Boolean(s.trace57 && !s.storm && !s.flybyPass);
     hour = clock.sample(utc);
-    slots = bracket(hour);
+    uniforms.smoothOrbit.value = s.smoothOrbit !== false;
+    slots = bracket(hour, !clock.replaying && !clock.following);
     const changed = clock.day !== day;
     const active = s.atlanticEnabled && clock.day === MIDNIGHT && !s.storm && !s.flybyPass && !testing;
     atlanticTime(atlantic, SEA_LAYER + 1, hour, active);

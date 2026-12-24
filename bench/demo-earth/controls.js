@@ -328,6 +328,8 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
       state.cloudReplay = (state.cloudReplay || 0) + 1;
     };
   }
+  state.smoothOrbit = $('smoothOrbit').checked;
+  $('smoothOrbit').onchange = () => { state.smoothOrbit = $('smoothOrbit').checked; };
   state.atlanticEnabled = $('atlanticEnabled').checked;
   $('atlanticEnabled').onchange = () => {
     state.atlanticEnabled = $('atlanticEnabled').checked;
@@ -837,7 +839,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
     $('stats').textContent =
-      ($('freeze22').checked ? (state.marine57 && $('run').checked ? 'TIME-LAPSE' : 'FROZEN') : state.cloudPass?.model || 'E57.2') +
+      ($('freeze22').checked ? (state.marine57 && $('run').checked ? 'TIME-LAPSE' : 'FROZEN') : state.cloudPass?.model || 'E57.3') +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =

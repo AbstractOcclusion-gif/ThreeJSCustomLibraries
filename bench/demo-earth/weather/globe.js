@@ -84,13 +84,21 @@ vec4 puffAt(){
 // mip-filtered version of the same column texture used in the flight.
 uniform vec3 orbitMotion;
 uniform vec4 orbitOrigins;
-float bankGrain(vec2 p,out vec4 a,out vec4 b){
- a=fieldNoise(p/2320.);
- b=fieldNoise(mat2(.6,-.8,.8,.6)*p/397.+(grouped?.29:.068)*a.rg);
+// The globe can put tens of kilometres in a pixel. Filter each octave
+// before applying the cloud threshold, leaving the nearby volumes alone.
+uniform bool smoothOrbit;
+float bankGrain(vec2 p,vec2 levels,out vec4 a,out vec4 b){
+ a=textureLod(weatherCube,vec3(p/2320.,72.),levels.x);
+ vec2 q=mat2(.6,-.8,.8,.6)*p/397.+(grouped?.29:.068)*a.rg;
+ b=textureLod(weatherCube,vec3(q,72.),levels.y);
  return dot(a.rgb,vec3(.27,.19,.12))+dot(b.rgb,vec3(.26,.26,.23))-.66;
 }
 vec4 cloudDetail(vec3 n,float pole,float lod,vec2 velocity,float cover){
  vec2 p=plane(n,pole);
+ float filterWeight=smoothOrbit?smoothstep(205.,850.,heightKm):0.;
+ // lod = log2(km per pixel * 6). Include the chart scale and the warp.
+ float span=lod+log2(2./(1.+pole*n.z));
+ vec2 levels=filterWeight*clamp(vec2(span-5.8,span-3.1),0.,4.5);
  if(grouped)p-=windAt(n,velocity,pole)*clockSeconds*.001;
  if(!grouped&&pole<0.)p=mat2(.8,.6,-.6,.8)*p+vec2(389.,671.);
  vec4 a,b;
@@ -100,14 +108,14 @@ vec4 cloudDetail(vec3 n,float pole,float lod,vec2 velocity,float cover){
    // Keep the frame history and Flyby integration on their own clocks.
    vec2 flow=windAt(n,velocity,pole)*.001;
    vec4 aa,bb;
-   float left=bankGrain(p+orbitOrigins.xy-flow*orbitMotion.x,a,b);
-   float right=bankGrain(p+orbitOrigins.zw-flow*orbitMotion.y,aa,bb);
+   float left=bankGrain(p+orbitOrigins.xy-flow*orbitMotion.x,levels,a,b);
+   float right=bankGrain(p+orbitOrigins.zw-flow*orbitMotion.y,levels,aa,bb);
    float f=orbitMotion.z;
    // Retain the variance of the two partly independent grain fields.
    mixNoise=mix(left,right,f)*inversesqrt(1.-1.55*f*(1.-f));
    a=mix(a,aa,f);
    b=mix(b,bb,f);
- }else mixNoise=bankGrain(p,a,b);
+ }else mixNoise=bankGrain(p,levels,a,b);
  // Whole-disc pixels have no resolved regional silhouettes or relief.
  if(grouped&&lod>=6.7)return vec4(mixNoise,.42,0.,0.);
  readRegime(n);
@@ -287,7 +295,8 @@ vec3 weatherLight(vec3 result,vec3 direct,vec3 n,vec3 ray,float cosine,float day
   float local=localWeight*(1.-smoothstep(19.,50.,r))*(1.-smoothstep(22.,59.,heightKm));
   vec3 projection=smoothstep(vec3(lowBand.x,midBand.x,iceBand.x),vec3(lowBand.y,midBand.y,iceBand.y),vec3(heightKm));
   float footprint=radius*max(length(dFdx(cn)),length(dFdy(cn)));
-  float lod=clamp(log2(max(.01,footprint)*6.),0.,7.);
+  float lod=clamp(log2(max(.01,footprint)*6.),0.,smoothOrbit?10.:7.);
+  if(smoothOrbit)lod+=.95*smoothstep(205.,1800.,heightKm);
   vec3 lowCentre=grouped?skyColumn(n,ray,b,min(heightKm,columnKm.x)):cn;
   vec4 cells=worldDetail(lowCentre,lod,speed,amounts.x);
   float detail=cells.x;
@@ -295,11 +304,13 @@ vec3 weatherLight(vec3 result,vec3 direct,vec3 n,vec3 ray,float cosine,float day
   variation+=vec3(.65,.38,.17)*(cells.y-.42);
   vec2 chartUV;
   variation*=1.-.65*atlanticWeight(lowCentre,chartUV)*smoothstep(4.,6.8,lod);
+  float wide=smoothOrbit?smoothstep(205.,850.,heightKm)*smoothstep(4.,7.,lod):0.;
+  variation*=1.-.13*wide;
   vec3 c=amounts+variation*sqrt(max(vec3(0.),amounts));
   vec3 density=smoothstep(vec3(.225,.245,.14),vec3(.91,.97,.99),c);
 
   if(grouped){
-    density.x=mix(cells.w,density.x,smoothstep(3.8,6.7,lod));
+    density.x=mix(cells.w,density.x,smoothstep(3.8,6.7-.4*wide,lod));
     // Estimate a sun-facing normal from the projected height in kilometres.
     // Neighbouring pixel differences need no new texture accesses.
     vec3 surface=lowCentre*(radius+2.55*cells.z);
