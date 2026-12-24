@@ -98,8 +98,9 @@ export async function createUfo(renderer, flight, relief, rig) {
     get lit() {
       return lit;
     },
-    // stop: height above ground, m, at which the craft levels out unless the pilot takes over.
-    enter(stop = ARRIVAL.height) {
+    // stop: height above ground, m, at which the craft levels out unless the pilot takes over; 0: it stays where it is.
+    // velocity: the speed it comes with, m/s in the Moon's axes; none: it starts from rest.
+    enter(stop = ARRIVAL.height, velocity) {
       active = true;
       arriving = stop;
       base.up.copy(flight.up);
@@ -111,6 +112,7 @@ export async function createUfo(renderer, flight, relief, rig) {
       sim.q.identity();
       sim.pos.setScalar(0);
       pilot.reset(sim);
+      if (velocity) sim.vel.set(velocity.dot(base.east), velocity.dot(base.up), -velocity.dot(base.north));
       Object.assign(chase, {yaw: 0, pitch: CHASE.pitch, heading: 0});
       travelled.setScalar(0);
       dust.clear();
@@ -183,8 +185,15 @@ export async function createUfo(renderer, flight, relief, rig) {
           u.blobs.value[i].set(offsetKm.x, offsetKm.y, offsetKm.z, radius);
         });
     },
-    // Where the probe of the surroundings stands, and when it has gone too far to be trusted.
+    // Where the craft is, km from the Moon's centre: the probe of the surroundings stands there.
     position: (out) => out.copy(base.up).multiplyScalar(MOON.radius + base.km),
+    // Its speed, m/s, in the Moon's axes.
+    velocity: (out) => out.copy(base.east).multiplyScalar(sim.vel.x).addScaledVector(base.up, sim.vel.y).addScaledVector(base.north, -sim.vel.z),
+    // Which way it faces, in the Moon's axes.
+    forward(out) {
+      back.set(0, 0, -1).applyQuaternion(sim.q);
+      return out.copy(base.east).multiplyScalar(back.x).addScaledVector(base.up, back.y).addScaledVector(base.north, -back.z);
+    },
     surround(texture) {
       light.surround(texture, frame.makeBasis(base.east, base.up, back.copy(base.north).negate()));
     },

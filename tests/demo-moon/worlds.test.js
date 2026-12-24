@@ -36,6 +36,18 @@ test('a second ask during a switch, or for the world on show, does nothing', asy
   assert.deepEqual(log.slice(3), ['shut', 'leave', 'open']);
   assert.equal(worlds.inside, false);
 });
+test('a craft in the shaft changes world under a veil of its own length', async () => {
+  const {veil, worlds} = page(), trip = worlds.enter(7);
+  assert.equal(veil.style.transitionDuration, '7ms');
+  await soon();
+  worlds.drawn();
+  await trip;
+  const back = worlds.leave();
+  assert.equal(veil.style.transitionDuration, '1ms');
+  await soon();
+  worlds.drawn();
+  await back;
+});
 test('a world that fails to come on show lifts the veil and says so', async () => {
   const veil = {style: {}, shut: false, classList: {toggle: (name, on) => { veil.shut = on; }, remove: () => { veil.shut = false; }}};
   const worlds = createWorlds({veil, fade: 1, enter: () => { throw Error('no shader'); }, leave: () => {}});

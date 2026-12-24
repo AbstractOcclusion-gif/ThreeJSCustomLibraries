@@ -1,9 +1,11 @@
 // Tycho's hole, from outside (docs/Hollow-Moon.md): an opening in the crater's flat floor with a steel collar round it,
-// and the wall of the shaft down to the inner face of the hull, shut there by a plate until the way in is built.
+// and the wall of the shaft down to the inner face of the hull, shut there by a plate. A craft that sinks into it
+// passes to the inside of the Moon on its way down (demo-core/shaft.js, the same shaft from inside).
 // Kilometres. The ground itself stands aside in its own vertex shader (surface.js); a cap that only writes depth
 // covers the mouth, so the hole is a clean circle from any distance, whatever the size of the ground's mesh there.
 import {CircleGeometry, DoubleSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, Quaternion, ShaderMaterial, Vector2, Vector3} from 'three';
-import {CRATERS, HULL, UNIT_KM} from '../demo-core/layout.js';
+import {CRATERS, HULL, SHAFT_KM, UNIT_KM} from '../demo-core/layout.js';
+import {PLATED_GLSL, PLATES} from '../demo-core/shaft.js';
 import {MOON} from './body.js';
 import {fillShare} from './light.js';
 import {relative} from './reflectance.js';
@@ -13,11 +15,13 @@ import {CELLS} from './tiles.js';
 const outside = ({x, y, z}) => new Vector3(x, -z, y);
 export const HOLE = Object.freeze({
   axis: outside(CRATERS.tycho.direction),   // from the Moon's centre through the middle of the hole
-  radius: 15,            // km: the opening. Tycho's floor is flat from 8 to 20 km from its middle
-  floor: -3.3,           // km from the mean sphere: that flat floor, within 150 m (read from the relief)
+  radius: SHAFT_KM.radius,   // km: the opening. Tycho's floor is flat from 8 to 20 km from its middle
+  floor: SHAFT_KM.floor,     // km from the mean sphere: that flat floor
   bottom: HULL * UNIT_KM - MOON.radius,   // km from the mean sphere: the inner face of the hull, where the shaft ends
-  switch: 2.5,           // km under the floor from where the mouth's rim hides all ground: as deep as a surface pilot goes
-  ramp: 1.5,             // km from the wall over which that pilot's floor rises back to the real one
+  switch: SHAFT_KM.switch,   // km under the floor: a craft that sinks deeper passes to the inside of the Moon
+  back: SHAFT_KM.back,       // km higher than that: where a craft from inside comes back to the surface
+  sink: 1,               // km under the switch: the floor a surface pilot reads, so that it is still sinking fast there
+  ramp: 1.5,             // km from the wall over which that floor rises back to the real one
 });
 // The ring round the opening: it stands proud of the floor and its skirt goes into the ground, over the ground's edge.
 const COLLAR = {width: 1.5, lip: .15, skirt: .5};
@@ -29,7 +33,6 @@ const UNDER = 3;          // km under the plate: where the ground of the opening
 const KEPT_CELLS = 3.2;
 // The steel, on the ground's light scale (light.js): share of the light each part returns.
 const STEEL = {wall: [.085, .09, .1], collar: [.15, .155, .165], plate: [.07, .075, .085]};
-const PLATES = {round: 48, ring: 2.2, petals: 12, seam: .006, tones: .3, groove: .6};   // plates round the shaft; km between two rings; of the shut plate; half width of a seam, share of a plate; how far plates differ; how dark a seam is
 const SKY_REACH = 12;     // km down the shaft over which the light of the open sky dies out
 const SUN_WIDTH = .0047;  // radians: the sun's radius, as the ground's shader has it
 const LAMBERT = relative(2, 1, 1, 0);   // a matt face under a sun overhead, on the scale of reflectance.js
@@ -62,7 +65,7 @@ export function createHole(uniforms, lampsGLSL) {
       uniform mat3 craftFrame;
       varying vec3 vAt, vNormal, vGround, vFacing;
       ${lampsGLSL}
-      float cell(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      ${PLATED_GLSL}
       // The share of a far light that comes down the mouth to a place in the shaft: 1 while its ray leaves by the opening.
       float through(vec3 light, float under) {
         if (light.y <= 0.0) return 0.0;
@@ -76,12 +79,7 @@ export function createHole(uniforms, lampsGLSL) {
         bool plate = vAt.y < ${f(deep)} + 0.01, wall = !plate && r < ${f(radius)} + 0.01;
         vec2 at = plate ? vec2(turn * ${f(PLATES.petals)}, r / ${f(PLATES.ring)}) : vec2(turn * ${f(PLATES.round)}, wall ? vAt.y / ${f(PLATES.ring)} : (r - ${f(radius)}) / ${f(COLLAR.width)} * 0.999);
         vec3 base = plate ? ${glsl(STEEL.plate)} : wall ? ${glsl(STEEL.wall)} : ${glsl(STEEL.collar)};
-        // The turn jumps by one where it comes round: its slope is taken where it does not.
-        vec2 wide = vec2(min(fwidth(at.x), fwidth(fract(at.x + 0.5))), fwidth(at.y)), edge = 0.5 - abs(fract(at) - 0.5);
-        vec2 line = 1.0 - smoothstep(vec2(${f(PLATES.seam)}), ${f(PLATES.seam)} + 1.5 * wide, edge);
-        // Seams leave before they are finer than a pixel.
-        float seam = max(line.x, line.y) * (1.0 - smoothstep(0.15, 0.5, max(wide.x, wide.y)));
-        base *= (1.0 - ${f(PLATES.tones)} * (cell(floor(at)) - 0.5)) * (1.0 - ${f(PLATES.groove)} * seam);
+        base *= plated(at);
         float lit = max(dot(n, sunLocal), 0.0) * ${f(LAMBERT)} * open, glow = earthLight * max(dot(n, earthLocal), 0.0), sky = 1.0;
         if (plate || wall) {
           float under = ${f(lip)} - vAt.y;
@@ -137,13 +135,18 @@ export function createHole(uniforms, lampsGLSL) {
 const fromAxis = up => (up.dot(HOLE.axis) > 0 ? MOON.radius * Math.sqrt(Math.max(0, 1 - up.dot(HOLE.axis) ** 2)) : Infinity);
 // No soil in the opening or on its collar: nothing there for a craft to stir.
 export const onSteel = up => fromAxis(up) < HOLE.radius + COLLAR.width;
-// The ground as a surface pilot reads it, km from the mean sphere. In the opening it is a floor HOLE.switch under the real
-// one, which rises back to it at the wall: a pilot that follows the ground sinks into the mouth and takes the wall for a
-// slope. Over the collar it is the collar. real(up): the ground of the relief.
+// km under the crater's floor, for a craft in the opening; -Infinity elsewhere. at: km from the Moon's centre.
+export function sunk(at) {
+  const along = at.dot(HOLE.axis);
+  return along > 0 && at.lengthSq() - along * along < HOLE.radius ** 2 ? MOON.radius + HOLE.floor - at.length() : -Infinity;
+}
+// The ground as a surface pilot reads it, km from the mean sphere. In the opening it is a floor deep under the real
+// one, which rises back to it at the wall: a pilot that follows the ground sinks into the mouth, past HOLE.switch, and
+// takes the wall for a slope. Over the collar it is the collar. real(up): the ground of the relief.
 export function pilotGround(up, real) {
   const r = fromAxis(up);
   if (r >= HOLE.radius + COLLAR.width) return real(up);
   if (r >= HOLE.radius) return Math.max(real(up), HOLE.floor + COLLAR.lip);
   const back = Math.min(1, Math.max(0, (r - (HOLE.radius - HOLE.ramp)) / HOLE.ramp));
-  return HOLE.floor - HOLE.switch * (1 - back * back * (3 - 2 * back));
+  return HOLE.floor - (HOLE.switch + HOLE.sink) * (1 - back * back * (3 - 2 * back));
 }

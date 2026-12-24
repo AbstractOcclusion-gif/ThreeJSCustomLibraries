@@ -53,25 +53,27 @@ vec3 matte(vec3 p, vec3 n, vec3 base) {
 vec3 lit(vec3 p, vec3 n, vec3 base) { return matte(p, n, base) * ringReach(p); }
 // What a glossy face mirrors: the core, a ball at the origin with its glow round it, and behind it the rest of the Moon
 // from the still picture taken at its centre. rough: 0 to 1. n and the way to the eye in the axes of the Moon.
-vec3 mirrored(vec3 p, vec3 n, float rough) {
+// shaded: whether the lamp's shadow can fall here.
+vec3 mirrored(vec3 p, vec3 n, float rough, bool shaded) {
   vec3 ray = reflect(normalize(p - cameraPosition), n);
   float ahead = dot(-p, ray), off = length(p + ray * max(ahead, 0.0)), wide = 0.35 + 5.0 * rough * rough;
   float ball = (1.0 - smoothstep(1.15 - 0.3 * rough, 1.15 + wide, off)) * step(0.0, ahead);
   // The lamp's shadow hides its mirror image too. Block 0 of the atlas is the lamp's, the only one; one tap, as the
   // matte light has taken its own.
-  if (ball > 0.0) ball *= lightShadowRead(0, p, n, 0).r;
+  if (shaded && ball > 0.0) ball *= lightShadowRead(0, p, n, 0).r;
   // The picture was taken from the centre: aim at the place on the hull that the ray meets.
   float b = dot(p, ray), reach = sqrt(max(b * b - dot(p, p) + ${(HULL * HULL).toFixed(4)}, 0.0)) - b;
   vec3 room = textureLod(uRoom, p + ray * reach, rough * ${ROOM_MIPS.toFixed(1)}).rgb;
   return uCoreLight * ball / (1.0 + 3.0 * rough * rough) + room * (1.0 - ball);
 }
 // A finished face. Paint, glaze and rust take the light and mirror a little; bare metal only mirrors, in its own colour.
-// base: its colour; metal, rough: 0 to 1.
-vec3 finished(vec3 p, vec3 n, vec3 base, float metal, float rough) {
+// base: its colour; metal, rough: 0 to 1. shaded: as for mirrored().
+vec3 finished(vec3 p, vec3 n, vec3 base, float metal, float rough, bool shaded) {
   vec3 gloss = mix(vec3(DIELECTRIC), base, metal);
   gloss += (max(vec3(1.0 - rough), gloss) - gloss) * pow(1.0 - max(dot(n, normalize(cameraPosition - p)), 0.0), 5.0);
-  return (matte(p, n, base * (1.0 - metal)) + mirrored(p, n, rough) * gloss) * ringReach(p);
+  return (matte(p, n, base * (1.0 - metal)) + mirrored(p, n, rough, shaded) * gloss) * ringReach(p);
 }
+vec3 finished(vec3 p, vec3 n, vec3 base, float metal, float rough) { return finished(p, n, base, metal, rough, true); }
 vec3 hazed(vec3 color, vec3 p) { return mix(uHaze, color, exp(-distance(p, cameraPosition) * 0.11)); }`;
 
 // rig: a light rig of the lighting library that holds LAMPS lights, SHADOWS of them with a shadow. uCoreLight: what a
@@ -179,7 +181,8 @@ const PLATES = {
   // worn bare: they mirror in their own colour and take no light. Rust is matte.
   scale: [.36, .36, .37], metal: .4, bare: [.56, .57, .58], rust: [.15, .085, .05], rough: [.34, .9],
 };
-// open: {value: vec4} light in Tycho, Linne, Shackleton, Tsiolkovskiy.
+// open: {value: vec4} light in Linne, Shackleton, Tsiolkovskiy (y, z, w; Tycho, x, is a real opening now).
+// Throws pixels away in that opening: the hull is the farthest thing, so little is drawn behind it in vain.
 export function createHull(light) {
   const holes = ['tycho', 'linne', 'shackleton', 'tsiolkovskiy'].map(name => CRATERS[name]);
   const open = {value: new Vector4()};
@@ -237,12 +240,14 @@ export function createHull(light) {
         for (int i = 0; i < 4; i++) {
           float off = distance(vAt, uHoles[i].xyz * ${HULL.toFixed(4)}) / uHoles[i].w, wide = fwidth(off);
           float shaft = 1.0 - smoothstep(1.0 - wide, 1.0 + wide, off), rim = exp(-pow((off - 1.12) / 0.07, 2.0));
+          // Tycho is a real opening: its shaft stands in it (shaft.js).
+          if (i == 0) { if (off < 1.0) discard; color += rim * vec3(0.10, 0.12, 0.16); continue; }
           color *= 1.0 - shaft;
           color += rim * vec3(0.10, 0.12, 0.16);
           // Rings going down the shaft, with a light in each.
           float rings = smoothstep(0.75, 1.0, sin(off * 26.0)) * shaft * 0.35;
-          vec3 tone = i == 0 ? vec3(1.0, 0.94, 0.82) : i == 3 ? vec3(1.0, 0.35, 0.08) : vec3(0.25, 0.7, 1.0);
-          glow += tone * (rings * (i == 0 ? uOpen.x : 0.5) + shaft * uOpen[i] * (i == 0 ? 6.0 : 0.7) * (1.0 - 0.6 * off));
+          vec3 tone = i == 3 ? vec3(1.0, 0.35, 0.08) : vec3(0.25, 0.7, 1.0);
+          glow += tone * (rings * 0.5 + shaft * uOpen[i] * 0.7 * (1.0 - 0.6 * off));
         }
         gl_FragColor = vec4(hazed(color, vAt) + glow, 1.0);
       }`,

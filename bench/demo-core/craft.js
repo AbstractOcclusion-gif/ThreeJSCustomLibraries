@@ -5,17 +5,18 @@ import {createReflectionProbe} from '../../src/lighting/reflection-probe.js';
 import {makeHoverPilot} from '../demo-flyby/fleet.js';
 import {loadCraft} from '../demo-moon/craft-model.js';
 import {finishHull} from '../demo-moon/hull.js';
-import {CRADLE, pullAt, UNIT_KM} from './layout.js';
+import {CLEARANCE_KM, CRADLE, pullAt, UNIT_KM} from './layout.js';
 
 const METRE = 1 / (UNIT_KM * 1000);
-const PACE = {share: .8, least: 3000, most: 62000, climb: .8};     // speed (m/s) per metre of free space, and its bounds
-const GAP = {least: 420 * METRE, hold: 1.18};                      // units: kept from any beam; and from the metal, from the centre
+const PACE = {share: .8, least: 3000, most: 62000, climb: .8};     // speed (m/s) per metre of free space, and its bounds; climb: share of it up and down
+const GAP = {least: CLEARANCE_KM / UNIT_KM, hold: 1.18};                      // units: kept from any beam; and from the metal, from the centre
 const CHASE = {distance: 23, near: 13, far: 140, pitch: .45, start: 1.08, least: -1.2, most: 1.35, aim: .13, recentre: 1.1, follow: 5};
 const PROBE = {resolution: 64, near: 1e-4, far: 12, cooldown: 2.5};
 const LIGHT = {core: 0x9fbcff, strength: [2.5, 6], sky: 0x9fb0cc, ground: 0xa9c0ff, faint: 2.6};
 const {clamp, damp, lerp} = MathUtils;
 
-export async function createVoidCraft({renderer, scene: around, nearest}) {
+// paceAt(position): the pace of a place that has its own (as PACE), or null: a shaft is flown slower than the void.
+export async function createVoidCraft({renderer, scene: around, nearest, paceAt = () => null}) {
   const {craft} = await loadCraft();
   const scene = new Scene(), camera = new PerspectiveCamera(), key = new DirectionalLight(LIGHT.core);
   finishHull(craft.model);
@@ -59,7 +60,15 @@ export async function createVoidCraft({renderer, scene: around, nearest}) {
     get gap() { return gap * UNIT_KM; },           // km to the nearest thing
     get height() { return (position.length() - 1) * UNIT_KM; },   // km above the metal
     get pull() { return pullAt(position.length()); },
-    enter(at, towards, view) {
+    // Which way it faces, in the axes of the void.
+    forward(out) { away.set(0, 0, -1).applyQuaternion(sim.q); return out.copy(east).multiplyScalar(away.x).addScaledVector(up, away.y).addScaledVector(south, away.z); },
+    // Its speed, m/s, in the same axes.
+    velocity: out => out.copy(east).multiplyScalar(sim.vel.x).addScaledVector(up, sim.vel.y).addScaledVector(south, sim.vel.z),
+    // Its shaders, made ready before its first picture, off the page's thread where the browser can. The caller has set
+    // the picture it will be drawn into.
+    compile() { scene.environment = probe.texture; return renderer.compileAsync(scene, camera); },
+    // velocity: the speed it comes with, m/s in the axes of the void; none: it starts from rest.
+    enter(at, towards, view, velocity) {
       position.copy(at);
       level();
       // Face along `towards`, as far as it is level.
@@ -67,6 +76,7 @@ export async function createVoidCraft({renderer, scene: around, nearest}) {
       if (away.lengthSq() > 1e-9) { south.copy(away).normalize().negate(); east.crossVectors(up, south); }
       sim.q.identity();
       pilot.reset(sim);
+      if (velocity) sim.vel.set(velocity.dot(east), velocity.dot(up), velocity.dot(south));
       Object.assign(chase, {yaw: 0, pitch: CHASE.start, distance: CHASE.distance, heading: 0});   // looking down at the core
       gap = nearest(position, wall);
       place(view, 0, false);
@@ -76,10 +86,10 @@ export async function createVoidCraft({renderer, scene: around, nearest}) {
     zoom(change) { chase.distance = clamp(chase.distance * Math.exp(change), CHASE.near, CHASE.far); },
     advance(dt, {x, y, lift}, view) {
       if (!dt) return;
-      const pace = clamp(gap / METRE * PACE.share, PACE.least, PACE.most);
+      const {share, least, most, climb} = paceAt(position) ?? PACE, pace = clamp(gap / METRE * share, least, most);
       Object.assign(input, {roll: x, pitch: y, power: .5 + .5 * lift});
       handling.speed = pace;
-      handling.climb = pace * PACE.climb;
+      handling.climb = pace * climb;
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
       before.copy(position);

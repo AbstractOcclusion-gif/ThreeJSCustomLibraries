@@ -15,6 +15,9 @@ const TRIP = {base: 2.6, far: 3.4, arch: 0.8, level: 0.85};
 // descent for the shared corner fades. A failed read cannot trap the pilot.
 const ARRIVAL = {free: 0.30, descent: 0.68, maxDelay: 15};
 
+// The compass heading of a direction at a place: 0 to the north, a quarter turn to the east. up: unit vector.
+export const headingOf = (up, way) => Math.atan2(way.dot(eastAt(up)), way.dot(northAt(up)));
+
 // Earth's pole-safe navigation, with heights measured from the ground below and trips between places.
 export function createFlight(ground, coverage = () => 1) {
   const state = nav(),
@@ -75,7 +78,7 @@ export function createFlight(ground, coverage = () => 1) {
     view.north.copy(from.north);
     view.east.copy(from.east);
     view.move(0, Math.min(AHEAD.most, (Math.tan(Math.min(tilt, AHEAD.tilt)) * km) / MOON.radius));
-    return {up: view.up, km: AHEAD.km, tilt: AHEAD.tilt, heading: Math.atan2(view.north.dot(eastAt(view.up)), view.north.dot(northAt(view.up)))};
+    return {up: view.up, km: AHEAD.km, tilt: AHEAD.tilt, heading: headingOf(view.up, view.north)};
   }
   return Object.assign(state, {
     put,

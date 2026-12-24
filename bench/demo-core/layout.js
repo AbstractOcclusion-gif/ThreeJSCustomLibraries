@@ -13,9 +13,22 @@ export function moonDirection(lat, lon) {
   const {x, y, z} = direction(lat, lon);
   return new Vector3(x, z, -y);
 }
-// The holes, with their radius on the inner face. Tycho is open to the light, the others are still shut or dark.
+// The same place in the two worlds of the Moon page. Outside (bench/demo-moon): kilometres, z to the north pole.
+// Inside: units, y to the north pole. A quarter turn about x and a scale, nothing mirrored. turn...: a direction or
+// a speed, which keeps its length; to...: a place.
+export const turnInside = (way, out) => out.set(way.x, way.z, -way.y);
+export const turnOutside = (way, out) => out.set(way.x, -way.z, way.y);
+export const toInside = (km, out) => turnInside(km, out).multiplyScalar(1 / UNIT_KM);
+export const toOutside = (units, out) => turnOutside(units, out).multiplyScalar(UNIT_KM);
+// Tycho's shaft, in km: its radius, the crater's flat floor from the mean sphere (read from the relief, within 150 m),
+// and how far under that floor the mouth's rim hides all ground, where a craft going down passes from one world to the
+// other. One going up passes `back` higher, so that none ever flickers between the two.
+export const SHAFT_KM = Object.freeze({radius: 15, floor: -3.3, switch: 2.5, back: .4});
+export const CLEARANCE_KM = .42;   // a craft inside keeps this far from every wall and beam
+export const MOUTH = (MOON_KM + SHAFT_KM.floor) / UNIT_KM;   // units from the centre: where the shaft opens on the surface
+// The holes, with their radius on the inner face. Tycho is the foot of a real shaft (shaft.js), the others are still shut or dark.
 export const CRATERS = Object.freeze({
-  tycho: {direction: moonDirection(-43.3, -11.4), radius: .15},
+  tycho: {direction: moonDirection(-43.3, -11.4), radius: SHAFT_KM.radius / UNIT_KM},
   linne: {direction: moonDirection(27.7, 11.8), radius: .02},
   shackleton: {direction: moonDirection(-89.7, 129), radius: .055},
   tsiolkovskiy: {direction: moonDirection(-20.4, 129.1), radius: .11},
@@ -49,11 +62,13 @@ export function createStrands() {
   });
 }
 // How far a point is from the nearest beam, string, hull or metal, for a pilot. nearest(p, out) also gives that place.
-export function createNearest(rods) {
+// opening(p, out): where the hull is open, how far the point is from what stands there instead, and that place; null
+// where the hull is whole.
+export function createNearest(rods, opening = null) {
   const data = new Float64Array(rods.flatMap(({a, b, radius}) => [...a, ...b.clone().sub(a), radius])), SIZE = 7;
   return (p, out) => {
-    const r = p.length();
-    let gap = HULL - r, from = -1, along = 0;
+    const r = p.length(), open = opening ? opening(p, out) : null;
+    let gap = open ?? HULL - r, from = open === null ? -1 : -3, along = 0;
     if (r - 1 < gap) { gap = r - 1; from = -2; }
     for (let i = 0; i < data.length; i += SIZE) {
       const x = p.x - data[i], y = p.y - data[i + 1], z = p.z - data[i + 2], dx = data[i + 3], dy = data[i + 4], dz = data[i + 5];
@@ -63,7 +78,7 @@ export function createNearest(rods) {
     }
     if (from === -1) out.copy(p).setLength(HULL);
     else if (from === -2) out.copy(p).setLength(1);
-    else out.set(data[from] + data[from + 3] * along, data[from + 1] + data[from + 4] * along, data[from + 2] + data[from + 5] * along);
+    else if (from >= 0) out.set(data[from] + data[from + 3] * along, data[from + 1] + data[from + 4] * along, data[from + 2] + data[from + 5] * along);
     return gap;
   };
 }

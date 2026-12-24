@@ -6,6 +6,7 @@ import {createTychoBeam} from './beam.js';
 import {createCore} from './core.js';
 import {ANCHORS, createNearest, createStrands, HULL} from './layout.js';
 import {createNearModules, createNearSteelMaterial, createSocketSteel} from './near-steel.js';
+import {createShaft} from './shaft.js';
 import {createBeams, createSkeleton, METRE} from './skeleton.js';
 import {createBeamMesh, createHull, createSteelLight, LAMPS, PAINT, RINGS, SHADOWS, SMOOTH_SHADOW} from './steel.js';
 import {createStrings} from './strings.js';
@@ -70,7 +71,7 @@ export function createVoid({renderer, scene}) {
   const core = createCore({renderer, scene, light, backdrop: {texture: picture.texture, show: on => { for (const part of structure) part.visible = on; }}});
   if (core.axes.length !== RINGS) throw new RangeError(`The steel takes the shadow of ${RINGS} rings, the core turns ${core.axes.length}`);
   light.uRings.value = core.axes;
-  const hull = createHull(light);
+  const hull = createHull(light), shaft = createShaft(light);
   // One lamp for everything: the kit's rig gives it to the steel shaders, Three to its own materials.
   const lamp = core.lamp, bounce = new HemisphereLight();
   rig.add(lamp, {shadow: true, keep: true});
@@ -81,7 +82,7 @@ export function createVoid({renderer, scene}) {
   for (const arc of [...core.pools, ...towers.lights]) rig.add(arc, {air: 0});
   // Drawn with the core, so that the metal mirrors them as they move.
   core.group.add(towers.arcs.mesh);
-  const structure = [steel.mesh, ...Object.values(near).flatMap(({meshes}) => meshes), hull.mesh, strings.mesh, strings.current.mesh, towers.group, towers.streamers.mesh, beam.mesh];
+  const structure = [steel.mesh, ...Object.values(near).flatMap(({meshes}) => meshes), hull.mesh, shaft.group, strings.mesh, strings.current.mesh, towers.group, towers.streamers.mesh, beam.mesh];
   const flickering = [towers.group, towers.streamers.mesh, strings.current.mesh];
   group.add(...structure, bounce);
   scene.add(group);
@@ -90,12 +91,12 @@ export function createVoid({renderer, scene}) {
   rig.update();
   rig.renderShadows(scene);
   const haze = GLOW.haze.map(value => new Color(value));
-  const nearest = createNearest([...beams, ...strands]);
+  const nearest = createNearest([...beams, ...strands], shaft.opening);
   const ahead = new Vector3(), falling = new Vector3();
   const focus = new Vector3();
   let pictured = -1, frame = 0, arcLights = ARC_LIGHTS.auto;
   return {
-    core, strings, towers, beam, near, options: core.options,
+    core, strings, towers, beam, near, shaft, options: core.options,
     nearest,
     counts: {beams: beams.length, strings: strands.length},
     pluck(bundle) { strings.pluck(bundle); },
@@ -127,6 +128,7 @@ export function createVoid({renderer, scene}) {
       strings.update(dt, power, bundle => core.note(ANCHORS[bundle], NOTE_RING));
       towers.update(dt, power, camera.position, point => { core.sparks.burst(point, falling.copy(point).normalize().negate(), {count: CAGE_SPARKS, speed: .35, spread: 1, seconds: 2.6}); });
       beam.update(dt, power);
+      shaft.update(dt, power);
       core.update(dt, camera);
     },
     reflect() {
@@ -158,7 +160,7 @@ export function createVoid({renderer, scene}) {
     dispose() {
       core.dispose();
       rig.dispose();
-      for (const part of [strings, towers, beam, picture, room, solid, ...Object.values(slim), ...Object.values(near)]) part.dispose();
+      for (const part of [strings, towers, beam, shaft, picture, room, solid, ...Object.values(slim), ...Object.values(near)]) part.dispose();
       for (const mesh of [steel.mesh, hull.mesh]) { mesh.geometry.dispose(); mesh.material.dispose(); mesh.customDepthMaterial?.dispose(); }
       group.removeFromParent();
     },
