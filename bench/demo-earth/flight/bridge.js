@@ -1,3 +1,4 @@
+import {seasonDay} from '../almanac.js';
 import * as T from 'three';
 import {makeShore} from './shore.js';
 import {makeView} from '../renderer.js';
@@ -43,6 +44,7 @@ export async function makeFlight(renderer, budget, signal) {
     generation = -1;
   let previous = 0,
     priorAltitude = 0;
+  let previousDate;
   return {
     living: shore.living,
     terrain: planet.terrain,
@@ -77,6 +79,13 @@ export async function makeFlight(renderer, budget, signal) {
     draw(s, basis, sky, utc, level, clouds, dt, grid, testing) {
       const mix = testing || shore.living.world ? 0 : shore.living.active ? 1 : weight(s);
       shore.atlas.update(utc, dt, s, clouds, testing, sky.sun);
+      const clock = shore.atlas.clock;
+      const date = Math.floor(clock.validUtcMs / 86400000);
+      if (date !== previousDate) {
+        if (previousDate !== undefined || clock.following || clock.replaying)
+          planet.season.tweaks.day = seasonDay(clock.validUtcMs);
+        previousDate = date;
+      }
       shore.field.step(
         !testing && clouds && s.storm && !!shore.atlas.atBay.layers.x,
         testing ? 0 : dt,

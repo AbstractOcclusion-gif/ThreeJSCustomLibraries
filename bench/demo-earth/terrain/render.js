@@ -89,6 +89,7 @@ vec3 paintTerrain(){
   if(inland>0.){
     vec2 root=q*packShape.z+vec2(0.,packBase);
     vec3 photo=packTap(root).rgb*.92;
+    if(datedWeather) photo=seasonalPaint(photo,seasonalSurface,smoothstep(.35,.8,dot(n,geo)));
     float shade=1.;
     if(projected&&castShadows&&cloudAmount>0.){
       float w;

@@ -24,7 +24,8 @@ export function skyAt(ms, up, km) {
   }
   const m = 356.047 + 0.9856002585 * d,
     w = 282.9404 + 4.70935e-5 * d;
-  const sun = earthFixed(orbit(m, 0.016709 - 1.151e-9 * d) + w, 0);
+  const solarLongitude = orbit(m, 0.016709 - 1.151e-9 * d) + w;
+  const sun = earthFixed(solarLongitude, 0);
   const node = 125.1228 - 0.0529538083 * d,
     peri = 318.0634 + 0.1643573223 * d;
   const a = 115.3654 + 13.0649929509 * d,
@@ -44,9 +45,13 @@ export function skyAt(ms, up, km) {
   const lat =
     Math.asin(sin(u) * sin(i)) / rad - 0.173 * sin(f - 2 * D) - 0.055 * sin(a - f - 2 * D) - 0.046 * sin(a + f - 2 * D);
   const distance = RADIUS * (60.27 - 3.3 * cos(a) - 0.58 * cos(a - 2 * D) - 0.46 * cos(2 * D));
-  const moon = earthFixed(lon, lat)
-    .multiplyScalar(distance)
+  const moon = earthFixed(lon, lat);
+  // Longitude preserves waxing versus waning. Use the geocentric phase for
+  // the calendar, then correct the visible disc for observer parallax.
+  const phase = ((lon - solarLongitude) % 360 + 360) % 360 / 360;
+  const illuminated = (1 - sun.dot(moon)) * .5;
+  moon.multiplyScalar(distance)
     .addScaledVector(up, -(RADIUS + km));
   const moonSize = 1737.4 / moon.length();
-  return {sun, moon: moon.normalize(), moonSize, sidereal: gmst * rad};
+  return {sun, moon: moon.normalize(), moonSize, phase, illuminated, eclipticNorth: earthFixed(0, 90), sidereal: gmst * rad};
 }

@@ -2,9 +2,10 @@ import {BANK_LAYER, makeBanks} from './banks.js';
 import {FORMATION_LAYER, createFormations, makeFormations} from './formations.js';
 import {fogLayer, FOG_LAYER} from './height-fog.js';
 import {SEA_LAYER, seaLayer} from './sea.js';
+import {loadCalendar} from './calendar.js';
 import {loadAir} from './air.js';
 import {skyAt} from '../sky.js';
-import {bakeRegimes, classify, coverForRain, groundFog, nameRegime} from './regime.js';
+import {RULES, bakeRegimes, classify, coverForRain, groundFog, nameRegime} from './regime.js';
 import {
   DataArrayTexture,
   RepeatWrapping,
@@ -17,7 +18,7 @@ import {loadPacked} from '../../demo-flyby/coast.js';
 import coast from '../maps/coast.json' with {type: 'json'};
 import {REGION_CENTER} from '../navigation.js';
 
-import {MIDNIGHT, sourceTime} from './source-time.js';
+import {MIDNIGHT, sourceTime, WEATHER_DAYS} from './source-time.js';
 export {MIDNIGHT};
 export const HOURS = [0, 6, 9, 12, 18, 24];
 const CLOCK_JUMP_HOURS = 0.15; // Reset cloud advection after a large UTC seek.
@@ -78,13 +79,16 @@ export function oceanAt(gulf, ocean, lon, lat, h) {
   return [ocean[y * 180 + x] * 0.001, ocean[86 * 180 + y * 180 + x] * 0.001];
 }
 
-export async function makeJune() {
-  const [raw, bay, global, air, spectrum] = await Promise.all([
+const defaultRules = JSON.stringify(RULES);
+export async function makeJune({prepare = false} = {}) {
+  const [raw, bay, global, juneAir, calendar, spectrum, cached] = await Promise.all([
     loadPacked(new URL('../maps/june.gz', import.meta.url)),
     loadPacked(new URL('../maps/lion.gz', import.meta.url)),
     loadPacked(new URL('../maps/current.gz', import.meta.url)),
     loadAir(),
+    loadCalendar(),
     fetch(new URL('../../demo-flyby/assets/spectrum.rgba', import.meta.url)).then((r) => r.arrayBuffer()),
+    prepare ? null : loadPacked(new URL('../maps/calendar-clouds.gz', import.meta.url)),
   ]);
   if (
     raw.byteLength !== BANK_LAYER * SLAB ||
@@ -95,8 +99,13 @@ export async function makeJune() {
   const data = new Uint8Array((SEA_LAYER + 1) * SLAB),
     gulf = new Int16Array(bay),
     ocean = new Int16Array(global);
-  data.set(new Uint8Array(raw));
-  for (let k = 0; k < 36 * SLAB; k += 4) data[k] = max(data[k], 255 * coverForRain((data[k + 3] / 75) ** 2));
+  const original = new Uint8Array(raw);
+  let air = juneAir, day = MIDNIGHT;
+  data.set(original);
+  function ensureCover() {
+    for (let k = 0; k < 36 * SLAB; k += 4) data[k] = max(data[k], 255 * coverForRain((data[k + 3] / 75) ** 2));
+  }
+  ensureCover();
   data.set(makeBanks(N), BANK_LAYER * SLAB);
   const patterns = makeFormations(N);
   data.set(patterns, FORMATION_LAYER * SLAB);
@@ -110,7 +119,8 @@ export async function makeJune() {
     (lookup(data, p, slot, group, channel + 1) - 128) / scale,
   ];
   const degrees = 180 / Math.PI;
-  const suns = HOURS.map((h) => skyAt(MIDNIGHT + h * 3600000, new Vector3(1, 0, 0), 0).sun);
+  const sunsAt = start => HOURS.map(h => skyAt(start + h * 3600000, new Vector3(1, 0, 0), 0).sun);
+  let suns = sunsAt(day);
   const conditions = (p, slot) => ({
     low: lookup(data, p, slot, 0, 0) / 255,
     rain: wet(p, slot),
@@ -124,7 +134,18 @@ export async function makeJune() {
     bakeRegimes(S, HOURS.length, conditions, (slot, face, i, j, bytes) =>
       data.set(bytes, (36 + 6 * slot + face) * SLAB + 4 * ((j + S) * N + i + S)),
     );
-  bake();
+  function selectRegimes() {
+    if (!cached || JSON.stringify(RULES) !== defaultRules) return bake();
+    const length = 36*S*S*4;
+    if (cached.byteLength !== length*(1+WEATHER_DAYS.length)) throw Error('Calendar cloud dimensions');
+    const rows = new Uint8Array(cached, (WEATHER_DAYS.indexOf(day)+1)*length, length);
+    let at = 0;
+    for (let layer = 36; layer < 72; layer++) for (let row = S; row < 2*S; row++) {
+      data.set(rows.subarray(at,at+4*S),layer*SLAB+4*(row*N+S));
+      at += 4*S;
+    }
+  }
+  selectRegimes();
   const texture = new DataArrayTexture(data, N, N, SEA_LAYER + 1);
   // The final five slices are periodic. Measured faces stay inside their edge texel centres.
   texture.wrapS = texture.wrapT = RepeatWrapping;
@@ -143,6 +164,8 @@ export async function makeJune() {
   let hour = 9,
     slots = bracket(hour);
   const uniforms = {
+    datedWeather: {value: false},
+    seasonalSurface: {value: new Vector3(0, 1, 1)},
     weatherCube: {value: texture},
     weatherTime: {value: stamp},
     nearCover: {value: local},
@@ -179,15 +202,38 @@ export async function makeJune() {
   function update(utc, dt, s, clouds, testing, sun) {
     hour = clock.sample(utc);
     slots = bracket(hour);
+    const changed = clock.day !== day;
+    const dated = clock.day !== MIDNIGHT;
+    if (changed) {
+      // Install all fields before any observer sees this frame. Keep the
+      // static noise, formations, sea and texture identity through a seek.
+      if (dated) air = calendar(clock.day, data);
+      else {
+        data.set(original);
+        air = juneAir;
+      }
+      day = clock.day;
+      suns = sunsAt(day);
+      ensureCover();
+      selectRegimes();
+      texture.needsUpdate = true;
+      uniforms.datedWeather.value = dated;
+      s.restartClouds = true;
+    }
     // Select the frame's UTC before the sky reads the archive, and use
     // its new cover for the bay in this same frame, even on a paused seek.
     const delta = atBay.hour === undefined ? 0 : hour - atBay.hour;
-    const jumped = abs(delta) > CLOCK_JUMP_HOURS;
+    const jumped = changed || abs(delta) > CLOCK_JUMP_HOURS;
     if (sun) s.sky?.update(s, dt, sun, jumped || (dt === 0 && delta !== 0));
     const [a, b, w] = slots;
-    const vals = coast[a].map((x, i) => x + (coast[b][i] - x) * w);
-    const mid = vector(REGION_CENTER, 2),
-      high = vector(REGION_CENTER, 3);
+    const vals = dated ? [0,1,2].map(c => read(REGION_CENTER, 0, c) / 255)
+      : coast[a].map((x, i) => x + (coast[b][i] - x) * w);
+    const ground = uniforms.seasonalSurface.value;
+    if (dated) ground.set(read(s.up,3,1) / 16, read(s.up,3,2) / 128, read(s.up,3,3) / 128);
+    else ground.set(0,1,1);
+    const windPoint = dated ? s.up : REGION_CENTER;
+    const mid = vector(windPoint, 2),
+      high = vector(windPoint, 3);
     const storm = Boolean(s.storm) && !testing;
     layers.set(...(clouds && !testing ? s.decks || [1, 1, 1] : [0, 0, 0]));
     const phase = hour * 3600;
@@ -198,7 +244,7 @@ export async function makeJune() {
     // hourly macro fields. A clock jump invalidates the advected detail.
     if (resumeDrift) drift.fromArray(resumeDrift);
     else if (jumped) drift.set(0, 0, 0, 0);
-    const step = resumeDrift ? 0 : Math.min(4, Math.max(dt, delta * 3600));
+    const step = resumeDrift || changed ? 0 : Math.min(4, Math.max(dt, delta * 3600));
     resumeDrift = null;
     drift.addScaledVector(breeze, step * 0.001);
     for (let k = 0; k < 4; k++) drift.setComponent(k, drift.getComponent(k) % 1024);
@@ -206,9 +252,9 @@ export async function makeJune() {
       hour,
       local,
       layers,
-      wind: vals.slice(4, 6),
+      wind: dated ? vector(REGION_CENTER, 0) : vals.slice(4, 6),
       current: oceanAt(gulf, ocean, 3.2, 42.52, hour),
-      pressure: vals[6] / 100,
+      pressure: dated ? 900 + read(REGION_CENTER, 3, 0)/1.5 : vals[6] / 100,
       high,
       mid,
     });
@@ -219,7 +265,7 @@ export async function makeJune() {
     restoreDrift(values) { resumeDrift = values; },
     // After a change of RULES.
     rebake() {
-      bake();
+      selectRegimes();
       texture.needsUpdate = true;
     },
     atBay,
@@ -241,7 +287,7 @@ export async function makeJune() {
             ? mix(x, to[key])
             : x;
       const regime = classify(c);
-      return {...c, ...regime, name: nameRegime({...c, ...regime, fog: groundFog(c)})};
+      return {...c, ...regime, snowWater: day === MIDNIGHT ? null : (read(p,3,1)/16)**2, name: nameRegime({...c, ...regime, fog: groundFog(c)})};
     },
     pressure: (p) => 900 + read(p, 3, 0) / 1.5,
     coverage: (p) => [0, 1, 2].map((k) => read(p, 0, k) / 255),

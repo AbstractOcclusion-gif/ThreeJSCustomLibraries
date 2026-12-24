@@ -75,3 +75,13 @@
   margin: 4px 0 8px;
   font-size: 12px;
 }
+#calendarDays {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+#calendarDays button { font-size: 11px; padding: 6px 3px; white-space: normal }
+#calendarDays button:last-child { grid-column: 1 / -1 }
+#calendarDays button.active { background: #99eaf2; color: #091729 }
+#almanac { padding: 10px 0; font-size: 12px; line-height: 1.55; font-variant-numeric: tabular-nums }
+#almanac strong { color: #9fe9ee }

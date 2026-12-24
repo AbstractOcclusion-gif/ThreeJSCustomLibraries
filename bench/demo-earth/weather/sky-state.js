@@ -1,3 +1,4 @@
+import {basePreset, mixtures} from './mixtures.js';
 import {MathUtils, Vector3, Vector4} from 'three';
 import {createWeatherSystem} from '../../../src/weather/index.js';
 import {COVER_BY_STATE} from '../../demo-flyby/weather-panel.js';
@@ -73,6 +74,7 @@ export function createSkyState(atlas, states, localWeather) {
     realBase: true,
     base: BOTTOM,
   };
+  const names = [...weather.names, ...Object.keys(mixtures).filter(key => weather.names.includes(mixtures[key].base))];
   const seen = new Vector3();
   let restoring = null,
     resume = false;
@@ -100,7 +102,7 @@ export function createSkyState(atlas, states, localWeather) {
   }
   const sky = {
     tweaks,
-    names: weather.names,
+    names,
     weights,
     front,
     dusk: 0,
@@ -112,14 +114,14 @@ export function createSkyState(atlas, states, localWeather) {
       return source;
     },
     get formation() {
-      return FORMATION_OF[source] ?? (source === JUNE ? 'weather' : 'scattered');
+      return mixtures[source]?.formation ?? FORMATION_OF[source] ?? (source === JUNE ? 'weather' : 'scattered');
     },
     snapshot() {
       // Shore warmup can leave a rainy controller behind even in clear
       // archived weather. Only an explicit preset owns local transitions.
       const planet = transitionOf(weather);
-      const local = weather.names.includes(source)
-        ? localWeather.target === source
+      const local = names.includes(source)
+        ? localWeather.target === basePreset(source)
           ? transitionOf(localWeather)
           : planet
         : null;
@@ -127,9 +129,9 @@ export function createSkyState(atlas, states, localWeather) {
     },
     checkSnapshot(data) {
       checkTransition(data.planet, states);
-      if (weather.names.includes(data.source)) {
+      if (names.includes(data.source)) {
         checkTransition(data.local, states);
-        if (data.source !== data.planet.target || data.source !== data.local.target)
+        if (basePreset(data.source) !== data.planet.target || basePreset(data.source) !== data.local.target)
           throw Error('Preset and transition disagree');
       } else if (data.local !== null) throw Error('Unexpected local preset');
     },
@@ -150,11 +152,12 @@ export function createSkyState(atlas, states, localWeather) {
       return !!restoring;
     },
     choose(next) {
-      if (next !== JUNE && next !== FRONT && !weather.names.includes(next)) throw Error('Unknown weather: ' + next);
+      if (next !== JUNE && next !== FRONT && !names.includes(next)) throw Error('Unknown weather: ' + next);
       restoring = null;
       const instant = source === JUNE || source === FRONT;
       source = next;
       fresh = true;
+      next = basePreset(next);
       if (COVER_BY_STATE[next] !== undefined) {
         weather.transitionTo(next, {seconds: instant ? 0 : SECONDS});
         localWeather.transitionTo(next, {seconds: SECONDS});
@@ -173,6 +176,12 @@ export function createSkyState(atlas, states, localWeather) {
         wait = READ_EVERY;
         here = atlas.explain(s.up);
         aim = juneWeights(here, sun.dot(s.up), eastAt(s.up).dot(sun) > 0);
+        // Keep heavy sub-freezing precipitation from reverting to liquid rain.
+        if (atlas.uniforms.datedWeather?.value && aim.stormy) {
+          const frozen = aim.stormy * snowShare(here.temperature);
+          aim.snowy += frozen;
+          aim.stormy -= frozen;
+        }
         if (atlas.uniforms.meteo.value) atlas.uniforms.formationFrame.value.w = tallest(s.up);
       }
       seen.copy(s.up);
@@ -181,11 +190,19 @@ export function createSkyState(atlas, states, localWeather) {
         base = s.storm || s.flybyPass ? BOTTOM : lerp(BOTTOM, tweaks.realBase ? real : tweaks.base, away);
       sky.base = jumped ? base : damp(sky.base, base, 1 / FOLLOW, dt);
 
-      if (COVER_BY_STATE[source] !== undefined) {
+      if (COVER_BY_STATE[basePreset(source)] !== undefined) {
         weather.update(dt);
         Object.assign(weights, weather.weightsByName);
         sky.amount = weather.names.reduce((sum, n) => sum + weights[n] * COVER_BY_STATE[n], 0) / 100;
         sky.rain = clamp(weather.rain, 0, 1);
+        const mix = mixtures[source];
+        if (mix) {
+          const share = weights[mix.base];
+          for (const n of weather.names)
+            weights[n] += share * ((mix.weights[n] ?? 0) - Number(n === mix.base));
+          sky.amount += share * (mix.cover - COVER_BY_STATE[mix.base]/100);
+          sky.rain = lerp(sky.rain, mix.wet, share);
+        }
       } else {
         for (const n in weights)
           weights[n] = fresh || clockJump || restoring ? (aim[n] ?? 0) : damp(weights[n], aim[n] ?? 0, 1 / FOLLOW, dt);

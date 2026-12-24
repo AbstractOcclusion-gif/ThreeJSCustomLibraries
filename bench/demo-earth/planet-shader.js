@@ -1,3 +1,4 @@
+import {seasonalGround} from './weather/ground.js';
 import {seaGLSL} from './weather/sea.js';
 import {districtGLSL} from './horizon/lights.js';
 import {valleyHaze} from './inland/mist.js';
@@ -37,6 +38,7 @@ void regions(inout vec3 albedo,inout float ocean,vec2 uv,float distanceKm){
 `;
 export const planet = `
 ${weatherGLSL}
+${seasonalGround}
 uniform sampler2D globe,nightMap,weather,skyStars,galaxy,luna,optics,continent,pyr,regionPhoto,bayPhoto;
 uniform vec3 sun,moon,vertical,right,topDir,forward,site,siteEast,siteNorth;
 uniform float coreOn,corePhoto,valleyWeight,franceAir;
@@ -154,6 +156,14 @@ vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
     swash*=shoreWeight*(1.-smoothstep(.45,1.4,distanceKm));
     albedo*=1.-.21*swash.z*(1.-ocean);
     ocean=max(ocean,swash.x);
+  }
+  if(datedWeather && ocean<.99){
+    vec3 loc=cubeUV(n);
+    vec2 st=(loc.xy*47.5+vec2(48.,144.))/193.;
+    vec3 a=textureLod(weatherCube,vec3(st,loc.z+36.+weatherTime.x*6.),0.).gba;
+    vec3 b=textureLod(weatherCube,vec3(st,loc.z+36.+weatherTime.y*6.),0.).gba;
+    vec3 climate=mix(a,b,weatherTime.z)*vec3(255./16.,255./128.,255./128.);
+    albedo=mix(albedo,seasonalPaint(albedo,climate,1.),1.-ocean);
   }
   // Reduce the daylight haze baked into the globe and leave the
   // near photographs untouched. Violet-blue scatter is integrated later.

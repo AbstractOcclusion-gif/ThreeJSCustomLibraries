@@ -26,7 +26,7 @@ import './weather/overlay.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E53.0 could not start. ' + error.message;
+  loading.textContent = 'E53.1 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -55,6 +55,7 @@ async function start() {
   atSite(bay,208,811,.03,1.35,0);
   state.formations = view.atlas.formations;
   state.sky = view.sky;
+  state.calendar = view.atlas.clock;
   state.formations.choose(document.getElementById('formation').value, state.up);
   const flow = instruments(view.atlas, signal),
     lab29 = weatherPanel(state, view, signal, ui);
@@ -130,11 +131,12 @@ async function start() {
     if(view.living.active){
       lastLive=0;
       const t=view.living.step(probe?.bayStep??dt);
-      const utc=view.living.utc;
+      const linked = state.calendar.following || view.sky.replaying;
+      const utc = linked ? ui.advanceUTC(t) : view.living.utc;
       const world=view.living.world;
-      // Practice keeps its existing authored weather until a replay is active.
-      bay.sky = view.sky.replaying ? view.sky : undefined;
-      bay.decks = view.sky.replaying ? state.decks : undefined;
+      // Practice keeps its existing authored weather until the calendar or a replay is active.
+      bay.sky = linked ? view.sky : undefined;
+      bay.decks = linked ? state.decks : undefined;
       if(world){
         const basis=view.living.liveCamera(t);
         if (!basis) return;
@@ -199,6 +201,7 @@ async function start() {
     if (probe) {
       probe.flight = state.plane;
       probe.weather = {
+        conditions: view.atlas.explain(state.up), phase: sky.phase, light: sky.illuminated, declination: sky.sun.z,
         valid: view.atlas.clock.validUtcMs, generation: view.atlas.clock.generation,
         source: view.sky.source, rain: view.sky.rain, base: view.sky.base,
         amount: view.sky.amount, snowy: view.sky.weights.snowy, blending: view.sky.restoring,

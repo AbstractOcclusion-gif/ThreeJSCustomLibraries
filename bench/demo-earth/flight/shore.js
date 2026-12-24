@@ -1,3 +1,4 @@
+import {basePreset, mixtures} from '../weather/mixtures.js';
 import {createHarbourWeather} from '../../demo-flyby/shower-panel.js';
 import {loadColours} from '../../demo-flyby/true-colours.js';
 import {livingFlight} from '../living/flight.js';
@@ -76,7 +77,7 @@ function lighting(system, volume, sky, dt) {
   day.settings.maxElevation = 90;
   day.settings.hour = 12 + ((sun.x > 0 ? -1 : 1) * radToDeg(Math.acos(clamp(elevation / 90, -1, 1)))) / 15;
   day.settings.noonAzimuth = radToDeg(Math.atan2(sun.z, sun.x)) - (day.settings.hour - 12) * 15;
-  day.settings.moonPhase = Math.acos(clamp(sun.dot(moon), -1, 1)) / (2 * Math.PI);
+  day.settings.moonPhase = sky.phase;
   // Let DayCycle compute the photometry, then flag continuous clock motion
   // for the sky adapter so that a changing Sun does not force six captures per frame.
   day.settings.auto = false;
@@ -84,6 +85,7 @@ function lighting(system, volume, sky, dt) {
   day.settings.auto = $('run').checked;
   Object.assign(day.sunDir, sun);
   Object.assign(day.moonDir, moon);
+  if (moon.y <= 0 || sky.illuminated < .01) day.moonLit = false;
   Object.assign(day.lightDir, day.moonLit ? moon : sun);
   updateFlightLight(day, volume);
   return sun;
@@ -172,8 +174,9 @@ export async function makeShore(renderer, budget, signal) {
     const flying = living.active;
     const low = (!flying||living.transit) && clouds && bay.layers.x > 0 && (field.active || bay.local.x > 0.02);
     surfaceLight(low && $('shadows').checked ? (field.cell?.body ?? 1) : 0);
-    const preset = weather.names.includes(s.sky?.source);
-    if (storm.set(low, s.sky?.replaying && preset && !field.active)) cold = true;
+    const preset = weather.names.includes(basePreset(s.sky?.source));
+    const mixture = mixtures[s.sky?.source];
+    if (storm.set(low, (s.sky?.replaying || atlas.clock.following) && preset && !field.active)) cold = true;
     const [east, north] = bay.wind;
     weather.windHeading = (Math.atan2(-north, east) * 180) / Math.PI;
     drift(bay.current, dt);
@@ -206,9 +209,17 @@ export async function makeShore(renderer, budget, signal) {
     camera.updateMatrixWorld();
     const strikes = $('strikes').checked;
     const event = storm.prepare(position, dt, strikes);
-    // The archive has no rain here. A chosen preset brings its own.
-    if (!field.active)
-      weather.setScales({wind: preset ? 1 : Math.hypot(east, north) / 1.5, rain: preset ? 1 : 0});
+    if (!field.active) {
+      const observed = !preset && atlas.uniforms.datedWeather.value && s.sky && clouds;
+      const snow = s.sky?.weights.snowy ?? 0;
+      if (observed) {
+        const name = snow > .25 ? 'snowy' : s.sky.rain > .08 ? 'rainy' :
+          bay.local.x > .8 ? 'overcast' : bay.local.x < .15 ? 'clear' : 'cloudy 2';
+        if (weather.target !== name) weather.transitionTo(name, {seconds: 1.2});
+      }
+      const wet = observed || mixture ? s.sky.rain / (weather.target === 'rainy' ? .65 : 1) : Number(preset);
+      weather.setScales({wind: preset ? 1 : Math.hypot(east, north) / 1.5, rain: wet});
+    }
     const sun = lighting(system, volume, sky, dt);
     banks.prepare(weather.weightsByName, system.day);
     view.update(dt);
@@ -252,7 +263,7 @@ export async function makeShore(renderer, budget, signal) {
       ['C', 'D', 'E'].includes(banks.active) && $('softEdges').checked,
     );
     if(flying) living.overlay(image?.depth);
-    else if (event.rain > 0.01) {
+    else if (event.rain > 0.01 || (clouds && (weather.rain > .01 || weather.snow > .01))) {
       renderer.autoClear = false;
       renderer.clearDepth();
       renderer.render(drops, camera);

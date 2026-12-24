@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<link rel="icon" href="data:,"><title>Earth to Space · E53.0</title>
+<link rel="icon" href="data:,"><title>Earth to Space · E53.1</title>
 </head><body>
 <header>
   <div class="brand"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="13"/><ellipse cx="21" cy="21" rx="22" ry="6" transform="rotate(-35 21 21)"/><circle cx="33" cy="8" r="2" fill="currentColor"/></svg>
-  <div><b>EARTH TO SPACE</b><small id="stats">E53.0 &nbsp; / &nbsp; INITIALIZING</small></div></div>
+  <div><b>EARTH TO SPACE</b><small id="stats">E53.1 &nbsp; / &nbsp; INITIALIZING</small></div></div>
   <div id="flightCompass" aria-label="Aircraft heading and nearest town">
     <div class="rose"><div id="compassTape" aria-hidden="true"></div></div>
     <div class="locality"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="2.8"/></svg><span id="placeName"></span><span id="placeDistance"></span></div>
@@ -156,7 +156,7 @@
 <div id="world20" hidden><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · © OpenMapTiles · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
 <div id="eox19" hidden><a href="https://cloudless.eox.at/" target="_blank" rel="noopener">EOxCloudless</a> by EOX IT Services GmbH<br>Modified Copernicus Sentinel data 2016</div>
 <dialog id="france">
-<header><div><small>E53.0 &nbsp; / &nbsp; FLIGHT LAB</small><h2>Fly World</h2></div><button id="close18" aria-label="Close">×</button></header>
+<header><div><small>E53.1 &nbsp; / &nbsp; FLIGHT LAB</small><h2>Fly World</h2></div><button id="close18" aria-label="Close">×</button></header>
 <div id="session18" hidden>
 <div class="commands"><button id="stage18">Chase ↗ Orbit</button><button id="circle18">Circle</button><button id="home18">Return to start</button><button id="engine18">Swap engine</button><button id="goto18">Fly to selection</button><button id="heading18">Set heading</button><button id="retry18">Retry</button><button id="fallback18">High fallback · 6,100 m</button></div>
 <div id="jetCommands" class="commands"><button id="cruise21">Jump to 16 km</button><button id="apply20">Apply speed</button><button id="test20">60 s speed test</button></div><output id="data18"></output>
@@ -243,7 +243,7 @@
 <aside id="panel" hidden>
   <div class="heading"><b id="name"></b><button id="close" aria-label="Close">×</button></div>
   <section id="weatherPane" hidden>
-    <label>Weather<select id="homeSky"><option value="june">June 2020 archive</option><option value="clear">Clear</option><option value="cloudy 1">Few</option><option value="cloudy 2">Cumulus</option><option value="cloudy 3">Broken</option><option value="overcast">Overcast</option><option value="foggy">Fog</option><option value="rainy">Rain</option><option value="stormy">Storm</option><option value="snowy">Snow</option><option value="front">Storm approach · Thoré</option></select></label>
+    <label>Weather<select id="homeSky"><option value="june">Weather archive</option><option value="clear">Clear</option><option value="cloudy 1">Few</option><option value="cloudy 2">Cumulus</option><option value="cloudy 3">Broken</option><option value="overcast">Overcast</option><option value="foggy">Fog</option><option value="rainy">Rain</option><option value="stormy">Storm</option><option value="snowy">Snow</option><option value="drizzle">Misty drizzle</option><option value="sunshower">Sun shower</option><option value="flurries">Snow flurries</option><option value="sleet">Rain and snow</option><option value="squall">Squall line</option><option value="front">Storm approach · Thoré</option></select></label>
     <div id="weatherTime"></div>
     <div id="replayActions">
       <button id="saveWeather">Save weather</button><button id="openWeather">Open replay</button>
@@ -265,10 +265,13 @@
     <div class="grid three" id="layers"><button id="lowDeck">Low</button><button id="midDeck">Middle</button><button id="highDeck">Ice</button></div>
     <p>Use Views for flights. Drag Earth to explore. Flow arrows show direction with exaggerated motion. Sea currents fade the clouds to reveal the coast. Cube edges are gold, subdivisions blue.</p>
     <p>Coriolis rotates a free parcel from the 10 m wind over six hours. Grey shows the starting direction. Reanalysis winds already include Earth’s rotation.</p>
-    <p>ERA5 cloud cover and 10 m wind · NOAA NCEP winds aloft · HYCOM sea surface at 09 UTC, every 3 h in the Gulf of Lion. The probe samples below the craft. Land and missing ocean samples show a dash.</p>
+    <p>ERA5 weather · NCEP upper winds in June 2020, ERA5 in 2024. HYCOM currents always use June 2020. Snow is a regional estimate. The probe samples below the craft. Land and missing ocean samples show a dash.</p>
   </section>
   <section id="timePane" hidden>
-    <p>The date controls the Sun, Moon and stars. June loops daily. A saved replay holds at either end of the archive.</p>
+    <p>Select an ERA5 day or set your own UTC. Other dates use the nearest seasonal record. June is from 2020, the other days from 2024.</p>
+    <div id="calendarDays"></div>
+    <div id="almanac"><strong id="dateInfo"></strong><div id="sunInfo"></div><div id="moonInfo"></div></div>
+    <div class="grid"><button id="tiltedOrbit">Tilted orbit</button><button id="trackMoon">View Moon ×14</button></div>
     <label>Date <input type="date" id="date" min="1900-01-01" max="2100-12-31"></label>
     <label for="hour">Hour · UTC <output id="time"></output></label>
     <input type="range" id="hour">
@@ -278,7 +281,7 @@
   </section>
   <section id="travelPane" hidden>
     <div class="grid"><button id="travelJet">F-14</button><button id="travelCessna">Cessna</button><button id="travelHelicopter" hidden>Helicopter</button></div>
-    <p>Pick a place, or tap the globe from space. Online tiles, so use Wi-Fi. Clouds and fog follow 21 June 2020.</p>
+    <p>Pick a place, or tap the globe from space. Online tiles, so use Wi-Fi. The clock shows which weather day is active.</p>
     <div id="zoneList"></div>
   </section>
   <section id="viewPane" hidden>
@@ -304,7 +307,7 @@
       <label>Flight diagnostics<input type="checkbox" id="homeDebug"></label>
       <p>© IGN · LiDAR HD, BD TOPO &amp; BD ORTHO · Licence Ouverte 2.0. Roof forms and trees reconstructed. Flight simulation only.</p>
     </details>
-    <small>E53.0 · FRANCE → CATALONIA</small>
+    <small>E53.1 · FRANCE → CATALONIA</small>
     <div class="grid">
       <button id="borderRun">Spain · 114 s</button><button id="portbou">Portbou</button>
       <button id="creus">Cap de Creus</button><button id="cadaques">Cadaqués</button>
@@ -488,7 +491,7 @@
     <label>Show destination<input type="checkbox" id="pin" checked></label>
     <p id="measure"></p><button id="clean">Hide controls</button>
     <p>Tap the screen to restore controls.</p>
-    <details><summary>Sources · E53.0</summary><p>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Copernicus WorldDEM-30 · DLR, Airbus, EU and ESA. OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors.</p><p>Modified Copernicus Climate Change Service information (2020) · ERA5 via ARCO · NOAA PSL NCEP/NCAR Reanalysis · HYCOM + NCODA GOFS 3.1. Cloud shapes and local effects are simulated.</p><p>Collioure · IGN BD TOPO, Licence Ouverte 2.0. World samples · OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors (ODbL), Mapzen terrain tiles. Full credits embedded in the HTML.</p><p>Earth by Solar System Scope, CC BY 4.0, resized and merged by Three.js. NASA Blue Marble Next Generation by Reto Stöckli. IGN aerial photography via TerraSketch, Licence Ouverte 2.0. Plane by osmosikum, CC BY 4.0, adapted in Flyby. Wind by SamsterBirdies and waves by ghosttropic, CC0. GEBCO 2026 Grid. NASA-AMMOS 3DTilesRendererJS core, Apache 2.0. Full credits in the HTML source. Simulated weather and approximate astronomy.</p></details>
+    <details><summary>Sources · E53.1</summary><p>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Copernicus WorldDEM-30 · DLR, Airbus, EU and ESA. OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors.</p><p>Modified Copernicus Climate Change Service information (2020) · ERA5 via ARCO · NOAA PSL NCEP/NCAR Reanalysis · HYCOM + NCODA GOFS 3.1. Cloud shapes and local effects are simulated.</p><p>Collioure · IGN BD TOPO, Licence Ouverte 2.0. World samples · OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors (ODbL), Mapzen terrain tiles. Full credits embedded in the HTML.</p><p>Earth by Solar System Scope, CC BY 4.0, resized and merged by Three.js. NASA Blue Marble Next Generation by Reto Stöckli. IGN aerial photography via TerraSketch, Licence Ouverte 2.0. Plane by osmosikum, CC BY 4.0, adapted in Flyby. Wind by SamsterBirdies and waves by ghosttropic, CC0. GEBCO 2026 Grid. NASA-AMMOS 3DTilesRendererJS core, Apache 2.0. Full credits in the HTML source. Simulated weather and approximate astronomy.</p></details>
   </section>
 </aside>
 <div id="loading">Preparing Earth, ocean and clouds…</div>
