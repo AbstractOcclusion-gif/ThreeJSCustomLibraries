@@ -42,7 +42,7 @@ async function start() {
   let ufo = null,
     stop, // height at which the UFO levels out, when a place asks for one
     boarding = false; // on the way to the spot where the UFO waits
-  const flight = createFlight(view.relief.ground, view.coverage),
+  const flight = createFlight(view.ground, view.coverage),
     // What the controls steer inside: the inside's own craft, whose chase view turns the other way.
     pilot = {get active() { return inside.flying; }, look: (x, y) => inside.look(-x, y), zoom: inside.zoom},
     worlds = createWorlds({veil: $('veil'), enter, leave}),

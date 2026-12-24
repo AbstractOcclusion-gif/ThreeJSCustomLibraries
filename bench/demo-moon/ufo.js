@@ -20,6 +20,7 @@ const FOLLOW = [200, 1200]; // m: below the first the craft follows the ground, 
 const CHASE = {distance: 21, near: 13, far: 120, pitch: 0.24, least: -0.05, most: 1.35, aim: 0.13, recentre: 1.1, follow: 5, clear: 1.4};
 const ARRIVAL = {height: 60, gain: 0.03}; // m: where the craft comes to a stop on its own after boarding
 
+// relief: the relief as the pilots read it (view.js): its `ground` is what they fly over, `soil(up)` whether dust lies there.
 export async function createUfo(renderer, flight, relief, rig) {
   const {craft, original} = await loadCraft();
   // The craft's own space: metres, y up, -z ahead at heading 0, its centre at the origin.
@@ -161,7 +162,7 @@ export async function createUfo(renderer, flight, relief, rig) {
       aimCamera(dt, !!(x || y));
       localSun.set(sun.dot(base.east), sun.dot(base.up), -sun.dot(base.north));
       lit = relief.sunlit(base.up, localSun.y);
-      dust.update(dt, {origin: travelled, floor, height: height - GAP, thrust: sim.rpm, resting: height < GAP + 0.05 && lift <= 0, drift: sim.vel});
+      dust.update(dt, {origin: travelled, floor, height: height - GAP, thrust: sim.rpm, resting: !relief.soil(base.up) || (height < GAP + 0.05 && lift <= 0), drift: sim.vel});
       whale.update(dt, base, base.km * 1000, sim.vel, dust.power);
     },
     // Uniforms of the ground shader: where the craft is, seen from the camera, in kilometres.

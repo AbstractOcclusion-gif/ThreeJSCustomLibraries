@@ -209,3 +209,11 @@ Study of 24 December 2026 *(Bert: all recommended)*. `bench/demo-moon` hosts bot
 - **Shared:** one renderer (the Moon page's), one `flightBudget`, one `createFlightPost` with FXAA for both worlds, the Moon page's controls. Inside, the UFO button flies the inside's craft and the *Inside* panel holds its controls.
 - **For the tablet:** inside, the status line tells what the inside cost: `built in` (creation, at page start), `first picture` (its shaders) and whether the browser offers parallel compile.
 - **Not yet:** the UFO model is still loaded once per world. The outside brightens its trim lights for its glow; sharing the model belongs with the real handover of batch 3.
+
+**Batch 2 as built: the hole at Tycho, outside** (`bench/demo-moon/hole.js`)
+
+- **Where and how wide:** on the axis the inside gives Tycho (`CRATERS.tycho`, one source for both worlds), 15 km in radius, in the flat floor that the relief shows from 8 to 20 km from the middle, 3.3 km under the mean sphere. The central peak is gone.
+- **The ground stands aside** (`surface.js`, vertex shader): vertices inside the rim move onto the rim, under the collar, and all but those next to it go down under the shaft's floor. No pixel is thrown away; heights, slopes, shadow and bounce maps are untouched.
+- **Steel:** a collar 1.5 km wide that stands 150 m proud of the floor, the wall of the shaft down to the inner face of the hull, 31.7 km below, and a shut plate there until the way in is built. It takes the ground's own sun, exposure, earthshine and fill, the crater's shadow on its floor (`relief.sunlit`) and the UFO's lamps. The sun reaches down the wall as far as its ray clears the mouth.
+- **A cap** that only writes depth covers the mouth, so the hole is a clean circle from orbit too, where the ground's mesh has cells of several kilometres.
+- **Pilots** (`pilotGround`): in the opening the ground they read is a floor 2.5 km under the real one, rising back to it over the last 1.5 km before the wall, so the UFO and the free camera sink into the mouth and take the wall for a slope. Over the collar it is the collar. No dust is raised on steel.

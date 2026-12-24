@@ -50,6 +50,8 @@ precision highp isampler2DArray;
 uniform isampler2DArray heights;
 uniform vec3 axisU[6],axisV[6];
 uniform float groundLevel;
+uniform vec3 holeAxis,holeAt;
+uniform vec4 holeRim;
 in vec4 place,flatCentre,own,parentData,timing,shares;
 in vec4 levels;
 out vec3 ground,normalUp;
@@ -89,6 +91,14 @@ void main(){
   if(blend<1.&&own!=parentData)h=mix(heightAt(parentData,tileUV),h,blend);
   normalUp=up0+rise;
   ground=place.xyz+rise*${MOON.radius}+normalUp*(h-position.z*flatCentre.w*${(2 * MOON.radius * SKIRT).toFixed(3)});
+  // A hole in the ground (hole.js). What lies inside its rim stands aside onto the rim, under the collar, and all of it
+  // but the vertices next to the rim goes down under the hole's own floor. Heights and maps are untouched.
+  vec3 unit=normalize(normalUp),aside=unit-holeAxis*dot(unit,holeAxis);
+  float off=length(aside)*${MOON.radius};
+  if(off<holeRim.x&&dot(unit,holeAxis)>0.){
+    vec3 way=off>1e-3?normalize(aside):normalize(cross(holeAxis,abs(holeAxis.z)<.9?vec3(0.,0.,1.):vec3(1.,0.,0.)));
+    ground=holeAt+way*holeRim.x+holeAxis*(holeRim.y-holeRim.z*step(off+holeRim.w*flatCentre.w,holeRim.x));
+  }
   ownUV=vec3(own.yz+tileUV*own.w,own.x);
   parentUV=vec3(parentData.yz+tileUV*parentData.w,parentData.x);
   tile=vec4(timing.zw,levels.x,float(face));
@@ -273,6 +283,10 @@ export function createSurface(relief, colours, lights) {
     inventedOn: {value: true},
     levelsOn: {value: false},
     groundLevel: {value: 0},
+    // No hole until one is made (hole.js): a rim of no width.
+    holeAxis: {value: new Vector3(0, 0, 1)},
+    holeAt: {value: new Vector3()},
+    holeRim: {value: new Vector4()},
     craft: {value: new Vector3()},
     craftSize: {value: 0},
     blobs: {value: Array.from({length: 8}, () => new Vector4())},
