@@ -4,7 +4,7 @@ import {Matrix4, Vector3} from 'three';
 import {createTrussAssembly, ringPath, straightPath, towerPath, TRUSS_MODULES, TRUSS_SECTIONS} from '../../src/destruction/truss-library.js';
 import {ANCHORS, CRADLE, EDGES, FACES, HULL, sideways, TOWER_LENGTH} from './layout.js';
 
-const METRE = .0582;                       // units: the girders of giants, 19 km of Moon for each metre of the library
+export const METRE = .0582;                       // units: the girders of giants, 19 km of Moon for each metre of the library
 const RIB = {outer: HULL - .1, modules: 8};
 const NET_STEPS = 8;                       // girders along the edge of a face
 const TOWER = {modules: 3, head: .206};    // head: share of the width of the foot

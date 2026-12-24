@@ -102,4 +102,4 @@ export {createThreeCableView} from './three/cable.js';
 export {createThreeCableRigView} from './three/cable-rigs.js';
 export {createDebrisFX} from './three/debris-fx.js';
 export {createTrussGeometry, createThreeTrussView} from './three/truss.js';
-export {applySteelFinish, STEEL_FINISH_FIELDS} from './three/steel-finish.js';
+export {applySteelFinish, steelFinish, STEEL_FINISH_FIELDS} from './three/steel-finish.js';

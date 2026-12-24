@@ -89,7 +89,8 @@ function fire(point) {
   }
   run.command({type: 'fire', target: point.toArray(), mass: state.mass, speed: state.speed, origin: camera.position.toArray()});
 }
-const unbindTap = bindSceneTap(renderer.domElement, event => {
+// Breaking a truss asks too much of a tablet: there it only stands.
+const unbindTap = touch ? () => {} : bindSceneTap(renderer.domElement, event => {
   const hit = aimRay(ray, event, renderer.domElement, camera).intersectObject(view?.mesh ?? still, false)[0];
   if (hit) return fire(hit.point);
   // Through a gap in the lattice: take the joint nearest to the finger.
@@ -114,8 +115,9 @@ $('travel').addEventListener('click', () => (director.selected === 'travel' ? le
 
 const gui = createBenchPanel('Trusses');
 rebuild();
-trussControls(gui, state, {rebuild, light, cables: () => { hang(); light.follow(run?.system.hubs ?? []); }, steel: look});
+trussControls(gui, state, {touch, rebuild, light, cables: () => { hang(); light.receive(); }, steel: look});
 if (touch) gui.close();
+else document.querySelector('.intro').textContent += ' Tap the steel to fire at it.';
 const aside = document.querySelector('aside'), weatherUI = mountWeatherControls(light.weather, aside), postUI = createCameraPostPanel({post: light.post, parent: aside});
 const unbindResize = bindResize(renderer, camera);
 let shown = 0, frames = 0;
@@ -136,7 +138,7 @@ function step(dt) {
       shots[i].position.fromArray(shot.body.position);
     });
   }
-  cables?.update(dt);
+  cables?.update(dt, light.weather.view.environment.wind);
   orbit.update();
   director.update(dt, {});
   if (director.selected === 'travel' && travel.done) leave();

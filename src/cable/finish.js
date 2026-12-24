@@ -13,7 +13,13 @@ export const CABLE_FINISHES = Object.freeze({
 export const CABLE_FINISH_LIMITS = Object.freeze({strands: [1, 64], lay: [1, 50], wires: [0, 32], wireLay: [0, 20], relief: [0, 1], grime: [0, 1]});
 
 // material: a standard material on a mesh whose uv is (turns round the cable, metres along it). radius: m.
-export function applyCableFinish(material, {radius, finish = 'wire'}) {
+export function applyCableFinish(material, options) {
+  const finish = cableFinish(options);
+  if (finish.wires) material.defines = {...material.defines, CABLE_WIRES: 1};
+  return addSurfaceFinish(material, finish);
+}
+// The finish itself, for addSurfaceFinish or a shader of its own (which defines CABLE_WIRES where `wires` is true).
+export function cableFinish({radius, finish = 'wire'}) {
   const look = typeof finish === 'string' ? CABLE_FINISHES[finish] : finish;
   if (!look) throw Error('Unknown cable finish: ' + finish);
   if (!(radius > 0)) throw Error('A cable finish needs the radius of the cable');
@@ -21,8 +27,8 @@ export function applyCableFinish(material, {radius, finish = 'wire'}) {
     if (!(look[name] >= min && look[name] <= max)) throw new RangeError(`Cable finish ${name} must be between ${min} and ${max}`);
   }
   const turns = 1 / (look.lay * 2 * radius);   // of the cable's strands, per metre
-  if (look.wires) material.defines = {...material.defines, CABLE_WIRES: 1};
-  return addSurfaceFinish(material, {
+  return {
+    wires: look.wires > 0,
     key: `cable${look.wires ? '-wires' : ''}`,
     uniforms: {
       uCableStrands: {value: look.strands}, uCableLay: {value: turns * look.strands}, uCableRelief: {value: look.relief}, uCableGrime: {value: look.grime},
@@ -59,5 +65,5 @@ uniform float uCableStrands, uCableLay, uCableRelief, uCableGrime, uCableWires, 
   if (uCableShine >= 0.0) roughnessFactor = mix(max(roughnessFactor, 0.6), uCableShine, crown * (1.0 - dirt));
   // Strands too fine to see still scatter the light.
   roughnessFactor = mix(max(roughnessFactor, 0.5), roughnessFactor, seen);`,
-  });
+  };
 }

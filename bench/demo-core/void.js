@@ -1,10 +1,10 @@
 // The inside of the hollow Moon round its core: hull, truss, towers, strings and Tycho's light, in one scene.
-import {Color, CubeCamera, Vector3, Group, HalfFloatType, LinearMipmapLinearFilter, MathUtils, WebGLCubeRenderTarget} from 'three';
+import {Color, CubeCamera, Matrix4, Quaternion, Vector3, Group, HalfFloatType, LinearMipmapLinearFilter, MathUtils, WebGLCubeRenderTarget} from 'three';
 import {createTychoBeam} from './beam.js';
 import {createCore} from './core.js';
 import {ANCHORS, createNearest, createStrands, HULL} from './layout.js';
-import {createNearModules, createNearSteelMaterial} from './near-steel.js';
-import {createBeams, createSkeleton} from './skeleton.js';
+import {createNearModules, createNearSteelMaterial, createSocketSteel} from './near-steel.js';
+import {createBeams, createSkeleton, METRE} from './skeleton.js';
 import {createBeamMesh, createHull, createSteelLight} from './steel.js';
 import {createStrings} from './strings.js';
 import {createTowers} from './towers.js';
@@ -19,8 +19,10 @@ const NEAR = {
   net: [{detail: 'joints', most: 5, range: .5}, {detail: 'plain', most: 44, range: 1.6}],
   cradle: [{detail: 'joints', most: 6, range: .6}, {detail: 'plain', most: 40, range: 2.2}],
 };
+const SOCKETS = [{most: 16, range: 1.3}];
+const AGED = {rust: .36, wear: .8, dirt: .5}, BRIGHTER = 1.75;             // paint, dirt and rust darken a module: its own colour makes up for it, to match its far lines
 const PAINT = {chord: 0x9b9894, lace: 0x7d7268, net: 0x646a76, cradle: 0x9a8d80, lamps: 1};
-const NEAR_SHARE = [.45, 1];                // of those ranges, at the lowest and at the best quality
+const NEAR_SHARE = [.55, 1];                // of those ranges, at the lowest and at the best quality
 const NEAR_EVERY = 4;                      // frames between two looks at which modules are near
 const NOTE_RING = 2.2, OPEN = {linne: 0, shackleton: .05, tsiolkovskiy: .5};
 
@@ -29,13 +31,19 @@ export function createVoid({renderer, scene}) {
   const skeleton = createSkeleton(), {beams, ranges} = createBeams(skeleton), strands = createStrands();
   const steel = createBeamMesh(beams, light, pixel), hull = createHull(light), strings = createStrings(strands, light, pixel);
   const towers = createTowers(light), beam = createTychoBeam();
-  const paint = name => new Color(PAINT[name]), fades = {net: {value: 1}, cradle: {value: 1}};
-  const solid = createNearSteelMaterial(light, {base: paint('chord'), lace: paint('lace'), lamps: PAINT.lamps});
-  const slim = Object.fromEntries(Object.entries(fades).map(([name, fade]) => [name, createNearSteelMaterial(light, {base: paint(name), fade})]));
+  const paint = name => new Color(PAINT[name]).multiplyScalar(BRIGHTER), fades = {net: {value: 1}, cradle: {value: 1}};
+  const solid = createNearSteelMaterial(light, {base: paint('chord'), lace: paint('lace'), lamps: PAINT.lamps, finish: AGED});
+  const slim = Object.fromEntries(Object.entries(fades).map(([name, fade]) => [name, createNearSteelMaterial(light, {base: paint(name), fade, finish: AGED})]));
   const near = Object.fromEntries(Object.entries(NEAR).map(([name, tiers]) => {
     const {first, count} = ranges[name];
     return [name, createNearModules({...skeleton[name], tiers, material: slim[name] ?? solid, onChange: slim[name] ? null : (index, shown) => steel.show(first + index * count, count, !shown)})];
   }));
+  // A socket at both ends of every string, its pin on the steel.
+  const ways = new Vector3(1, 0, 0), metres = new Vector3().setScalar(METRE);
+  near.sockets = createNearModules({
+    geometry: createSocketSteel(strands[0].radius / METRE), material: solid, tiers: SOCKETS,
+    matrices: strands.flatMap(({a, b}) => [[a, b], [b, a]].map(([end, other]) => new Matrix4().compose(end, new Quaternion().setFromUnitVectors(ways, end.clone().sub(other).normalize()), metres))),
+  });
   const structure = [steel.mesh, ...Object.values(near).flatMap(({meshes}) => meshes), hull.mesh, strings.mesh, towers.group, beam.mesh];
   group.add(...structure);
   scene.add(group);

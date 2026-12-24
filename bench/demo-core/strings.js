@@ -1,9 +1,13 @@
-// The strings that hold the core: thick cables that hum, with light running down them to the core. Plucked, a bundle
+// The strings that hold the core: wire ropes from the cable library that hum, with light running down them to the core. Plucked, a bundle
 // swings and sends a bright note down.
 import {Color, CylinderGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3} from 'three';
+import {cableFinish} from '../../src/cable/finish.js';
+import {FINISH_GLSL} from '../../src/core/surface-finish.js';
 import {ANCHORS} from './layout.js';
+import {METRE} from './skeleton.js';
+import {LIGHT_GLSL} from './steel.js';
 
-const SHAPE = {sides: 6, along: 40};
+const SHAPE = {sides: 10, along: 40};
 const NOTE = {seconds: 1.3, fade: .55, length: 9};   // s for a note to reach the core; 1/s the swing dies down; how short the note is
 const HUM = .004, SWING = .075;                       // units: how far a string moves at rest and when plucked
 export function createStrings(strands, light, pixel) {
@@ -18,14 +22,17 @@ export function createStrings(strands, light, pixel) {
   geometry.instanceCount = strands.length;
   const plucks = ANCHORS.map(() => 1e3);   // s since each bundle was plucked
   const power = {value: 1};
+  const rope = cableFinish({radius: strands[0].radius / METRE, finish: 'wire'});
   const material = new ShaderMaterial({
-    uniforms: {uCoreLight: light.uCoreLight, uHaze: light.uHaze, uTime: light.uTime, uPixel: pixel, uPower: power, uPluck: {value: plucks}, uWarm: {value: new Color(0xf0a94e)}, uCool: {value: new Color(0x6fd0f0)}},
+    defines: {CABLE_WIRES: 1},
+    uniforms: {...light, ...rope.uniforms, uPixel: pixel, uPower: power, uPluck: {value: plucks}, uWarm: {value: new Color(0xf0a94e)}, uCool: {value: new Color(0x6fd0f0)}},
     vertexShader: /* glsl */`
       attribute vec4 from, to;
       attribute float bundle;
       uniform float uPixel, uTime, uPluck[${ANCHORS.length}];
-      varying vec3 vAt, vNormal;
-      varying float vAlong, vCover, vSeed, vPluck, vCool, vTurn;
+      ${rope.vertexDeclarations}
+      varying vec3 vAt, vNormal, vViewPosition;
+      varying float vAlong, vCover, vSeed, vPluck, vCool;
       void main() {
         float t = position.y + 0.5, since = uPluck[int(bundle + 0.5)], seed = to.w;
         vec3 axis = normalize(to.xyz - from.xyz), side = normalize(cross(axis, abs(axis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), other = cross(axis, side);
@@ -38,20 +45,32 @@ export function createStrings(strands, light, pixel) {
         float wide = max(from.w, 0.75 * uPixel * max(-(viewMatrix * vec4(middle, 1.0)).z, 0.0));
         vCover = from.w / wide; vAt = middle + vNormal * wide; vAlong = t; vSeed = seed; vPluck = since;
         vCool = step(1.5, mod(bundle, 3.0));
-        vTurn = uv.x * 5.0 + distance(from.xyz, to.xyz) * t / from.w * 0.16;
-        gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
+        vCableUv = vec2(uv.x, distance(from.xyz, to.xyz) * t / ${METRE.toFixed(4)});
+        vec4 seen = viewMatrix * vec4(vAt, 1.0);
+        vViewPosition = -seen.xyz / ${METRE.toFixed(4)};
+        gl_Position = projectionMatrix * seen;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uCoreLight, uHaze, uWarm, uCool;
-      uniform float uTime, uPower;
-      varying vec3 vAt, vNormal;
-      varying float vAlong, vCover, vSeed, vPluck, vCool, vTurn;
+      ${LIGHT_GLSL}
+      varying vec3 vAt, vNormal, vViewPosition;
+      varying float vAlong, vCover, vSeed, vPluck, vCool;
+      ${FINISH_GLSL}
+      ${rope.declarations}
+      uniform vec3 uWarm, uCool;
+      uniform float uPower;
       void main() {
-        vec3 tone = mix(uWarm, uCool, vCool), n = normalize(vNormal), view = normalize(cameraPosition - vAt);
-        float r = length(vAt), rim = pow(1.0 - abs(dot(n, view)), 2.0);
-        // Wound from five cables, with the light deep in the grooves between them.
-        float groove = abs(fract(vTurn) - 0.5) * 2.0, near = 1.0 - smoothstep(0.15, 0.6, fwidth(vTurn)), deep = mix(0.35, smoothstep(0.62, 1.0, groove), near);
-        vec3 color = vec3(0.30, 0.28, 0.27) * mix(0.7, 1.0 - groove * 0.8, near) * (0.25 + uCoreLight * (max(dot(n, -vAt / r), 0.0) + 0.2) * 9.0 / (4.0 + r * r));
+        vec3 tone = mix(uWarm, uCool, vCool), view = normalize(cameraPosition - vAt);
+        vec4 diffuseColor = vec4(0.62, 0.63, 0.65, 1.0);
+        float roughnessFactor = 0.45, metalnessFactor = 0.6, glowing;
+        vec3 normal = normalize(mat3(viewMatrix) * vNormal);
+        {
+          ${rope.code}
+          // Light lies deep between the strands.
+          glowing = mix(0.35, smoothstep(0.62, 1.0, abs(across)), seen);
+        }
+        vec3 n = normalize(transpose(mat3(viewMatrix)) * normal);
+        float deep = glowing, rim = pow(1.0 - abs(dot(normalize(vNormal), view)), 2.0);
+        vec3 color = lit(vAt, n, diffuseColor.rgb * (1.0 - 0.5 * metalnessFactor)) + mirrored(vAt, n, roughnessFactor) * mix(vec3(0.05), diffuseColor.rgb, metalnessFactor);
         // Light runs down to the core in slow beads.
         float bead = fract(vAlong * 2.0 - uTime * (0.10 + 0.05 * vSeed) + vSeed * 7.0);
         color += tone * (0.9 * deep + 0.12 * rim + 1.8 * pow(bead, 24.0)) * (0.25 + 0.75 * uPower);

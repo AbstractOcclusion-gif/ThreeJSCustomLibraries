@@ -170,7 +170,8 @@ Moon code goes in a new folder `bench/demo-moon/inside/`. A button in **Places**
 - **Library** (`src/destruction/truss-library.js`, `three/truss.js`): five steel modules that bolt together along any path into an ordinary structure of the destruction tool. Bench: `bench/trusses`, where a tap fires at them.
 - **Skeleton** (`skeleton.js`): 240 rib modules, 12 towers, 1,680 net girders, 120 cage girders and 81 ring modules, all from that library at one scale: 0.0582 units, 19 km of Moon, for each metre of the module.
 - **Near and far** (`near-steel.js`): modules near the eye show plates, angles and rivets; the rest are lines, 13,224 in one draw. The near ranges shrink with the quality step.
-- Nothing in the Moon breaks yet. The modules are the pieces it would break into.
+- **Look:** the library's steel finish and wire rope, lit by the core (`near-steel.js`, `strings.js`), with a cast socket at both ends of each string.
+- Nothing in the Moon breaks and nothing in it runs a physics engine: movement is animation. Bert, 24 December 2026: destruction is kept for a PC version.
 
 **Idea, not planned yet: a Moon that breaks and mends itself.** Bert, 24 December 2026: a destructible Moon that a secret technology rebuilds within one or two turns of the Earth.
 

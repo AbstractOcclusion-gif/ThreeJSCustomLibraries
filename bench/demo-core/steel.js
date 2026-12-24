@@ -26,6 +26,16 @@ vec3 lit(vec3 p, vec3 n, vec3 base) {
   light += uSunLight * exp(-length(p - uTycho * along) * 1.6) * 0.5;
   return base * light;
 }
+// What a glossy face mirrors of the only bright things here: the core, a ball at the origin with its glow round it, and
+// Tycho's shaft. rough: 0 to 1. n and the way to the eye in the axes of the Moon.
+vec3 mirrored(vec3 p, vec3 n, float rough) {
+  vec3 ray = reflect(normalize(p - cameraPosition), n);
+  float ahead = dot(-p, ray), off = length(p + ray * max(ahead, 0.0)), wide = 0.35 + 5.0 * rough * rough;
+  float ball = (1.0 - smoothstep(1.15 - 0.3 * rough, 1.15 + wide, off)) * step(0.0, ahead) / (1.0 + 3.0 * rough * rough);
+  vec3 side = cross(ray, uTycho);
+  float shaft = exp(-abs(dot(p, side)) / max(length(side), 0.05) / (0.15 + rough)) * step(0.0, dot(p + ray, uTycho));
+  return uCoreLight * ball * 1.6 + uSunLight * shaft * 0.2 / (1.0 + 4.0 * rough) + uFaint * 0.35;
+}
 vec3 hazed(vec3 color, vec3 p) { return mix(uHaze, color, exp(-distance(p, cameraPosition) * 0.11)); }`;
 
 export function createSteelLight() {

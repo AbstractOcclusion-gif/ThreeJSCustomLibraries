@@ -3,15 +3,16 @@
 import {Color, CubeCamera, CylinderGeometry, Group, HalfFloatType, InstancedMesh, LinearMipmapLinearFilter, MathUtils, Mesh, MeshStandardMaterial, Object3D, PointLight, Quaternion, TorusGeometry, Vector3, WebGLCubeRenderTarget} from 'three';
 import {createLiquidMetal} from '../../src/liquid-metal/index.js';
 import {createPlasma, createPlasmaArcs} from '../../src/plasma/index.js';
+import {applySteelFinish} from '../../src/destruction/three/steel-finish.js';
 import {createNearModules} from './near-steel.js';
-import {createRing, RING_HALF} from './skeleton.js';
+import {createRing, METRE, RING_HALF} from './skeleton.js';
 
 const RINGS = [   // radius, turn (rad/s) about its own axis, first tilt
   {radius: 1.62, turn: .21, axis: [1, 0, 0], tilt: [1.2, 0, .3]},
   {radius: 1.86, turn: -.13, axis: [0, 0, 1], tilt: [.5, 0, 1.1]},
   {radius: 2.12, turn: .08, axis: [1, 0, 0], tilt: [1.57, 0, 0]},
 ];
-const RING = {sides: 4, segments: 160, color: 0xa3a9b6, metalness: .35, roughness: .45, halo: 0x141720};   // halo: light of the whole plasma on faces that look past it
+const RING = {sides: 4, segments: 160, color: 0xa3a9b6, metalness: .35, roughness: .45, halo: 0x141720, finish: {paint: 0x8d94a3, rust: .3, wear: .8, dirt: .4}};   // halo: light of the whole plasma on faces that look past it
 // How a ring is drawn, module by module: rivets close by, plain far away. In the metal's mirror a bare hoop stands for it.
 const RING_DETAIL = [{detail: 'full', most: 2, range: .45}, {detail: 'joints', most: 8, range: 1.4}, {detail: 'plain', most: Infinity, range: Infinity}];
 const RING_EVERY = 6;                                       // frames between two choices of detail
@@ -29,7 +30,8 @@ const up = new Vector3(0, 1, 0);
 // thing while the near things are drawn over that picture.
 export function createCore({renderer, scene, backdrop = null}) {
   const group = new Group(), metal = createLiquidMetal({room: .8}), plasma = createPlasma(), arcs = createPlasmaArcs({capacity: ARCS.capacity});
-  const ringMaterial = new MeshStandardMaterial({color: RING.color, metalness: RING.metalness, roughness: RING.roughness, vertexColors: true, emissive: new Color(RING.halo)});
+  const ringMaterial = new MeshStandardMaterial({color: RING.color, metalness: RING.metalness, roughness: RING.roughness, emissive: new Color(RING.halo)});
+  applySteelFinish(ringMaterial, {metre: METRE, ...RING.finish});
   const hoopMaterial = new MeshStandardMaterial({color: RING.color, metalness: RING.metalness, roughness: RING.roughness, flatShading: true});
   const coilMaterial = new MeshStandardMaterial({color: COIL.color, metalness: .4, roughness: .4, emissive: new Color(COIL.glow), emissiveIntensity: .12});
   const coilGeometry = new CylinderGeometry(COIL.radius * .55, COIL.radius, COIL.height, 10);

@@ -526,6 +526,11 @@ and dirt on the tube, and `createThreeCableView({cable, scene, sockets: true})` 
 `applyCableFinish(material, {radius, finish})` does the same on any mesh whose uv is (turns round the cable, metres along it).
 Both finishes are built on core's `addSurfaceFinish(material, {key, uniforms, declarations, code})`.
 
+**Without a physics engine.** `createVerletCable({from, to, preset, slack, floor})` hangs a cable on the Verlet rope of the Unveil
+puzzle (`createVerletRope`): `step(dt, environment.wind)` sways it, its ends follow the two points you move, `release(end)` drops
+it, and at rest in still air it costs nothing. `createThreeCableView` draws it like any cable. Keep `createCable` (cannon-es) for
+cables that must pull on bodies or break under load.
+
 `createBoundaries({scene, assets, lighting, sampleGround})` turns validated runs (`layout.js`) into scene objects: `hedge` is
 leaved bushes by default (`LeavedTrees`, bush profile, `hedgeOptions`), `fence`/`wall` repeat a `{model, length}` module
 (procedural fallbacks included), `electric` places utility poles and sagging conductors. `createCable({world, endpoints,

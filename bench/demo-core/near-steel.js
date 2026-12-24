@@ -1,15 +1,19 @@
 // Real steel near the eye: the modules closest to the camera are drawn as they are built, the rest stays lines.
-import {InstancedMesh, ShaderMaterial, Sphere, Vector3} from 'three';
+import {Float32BufferAttribute, InstancedMesh, ShaderMaterial, Sphere, Vector3} from 'three';
+import {createSocketGeometry} from '../../src/cable/socket.js';
+import {FINISH_GLSL} from '../../src/core/surface-finish.js';
+import {steelFinish} from '../../src/destruction/three/steel-finish.js';
 import {createTrussGeometry} from '../../src/destruction/three/truss.js';
+import {METRE} from './skeleton.js';
 import {LIGHT_GLSL} from './steel.js';
 
 const BEHIND = 1.8;            // a module behind the eye counts as this much further away
 // Picks the modules nearest to the eye. tiers: [{detail, most, range}], the finest first; a module takes the first
-// tier with room, within its range. onChange(index, shown): it entered or left the tiers.
-export function createNearModules({definition, matrices, material, tiers, onChange = null}) {
+// tier with room, within its range. geometry: in place of a definition, for a thing that has no detail to choose. onChange(index, shown): it entered or left the tiers.
+export function createNearModules({definition, geometry, matrices, material, tiers, onChange = null}) {
   const sphere = new Sphere(), centre = new Vector3(), eye = new Vector3(), look = new Vector3();
   const meshes = tiers.map(({detail, most}) => {
-    const mesh = new InstancedMesh(createTrussGeometry(definition, {detail}), material, Math.min(most, matrices.length));
+    const mesh = new InstancedMesh(geometry ?? createTrussGeometry(definition, {detail}), material, Math.min(most, matrices.length));
     mesh.count = 0;
     mesh.frustumCulled = false;
     return mesh;
@@ -57,44 +61,61 @@ export function createNearModules({definition, matrices, material, tiers, onChan
     dispose() { for (const mesh of meshes) { mesh.geometry.dispose(); mesh.dispose(); } },
   };
 }
-// base, lace: colours of the chords and of what laces them. fade: {value}, distance at which the lacing is gone.
-export function createNearSteelMaterial(light, {base, lace = base, fade = {value: 1e3}, lamps = 0}) {
+// The steel finish of the library in the light of the Moon. base, lace: colours of the chords and of what laces them.
+// fade: {value}, distance at which the lacing is gone. finish: levels of steelFinish.
+export function createNearSteelMaterial(light, {base, lace = base, fade = {value: 1e3}, lamps = 0, finish = {}}) {
+  const steel = steelFinish({...finish, paint: 0xffffff});
   return new ShaderMaterial({
-    uniforms: {...light, uBase: {value: base}, uLace: {value: lace}, uFade: fade, uLamps: {value: lamps}},
+    uniforms: {...light, ...steel.uniforms, uBase: {value: base}, uLace: {value: lace}, uFade: fade, uLamps: {value: lamps}},
     vertexShader: /* glsl */`
-      attribute vec3 color;
-      varying vec3 vAt, vNormal;
-      varying vec2 vUv;
-      varying float vTone, vSeed;
+      ${steel.vertexDeclarations}
+      varying vec3 vAt, vFacing, vViewPosition;
+      varying float vSeed;
       void main() {
-        vec4 at = instanceMatrix * vec4(position, 1.0);
-        vAt = at.xyz; vNormal = mat3(instanceMatrix) * normal; vUv = uv; vTone = color.r;
+        vec4 at = instanceMatrix * vec4(position, 1.0), seen = viewMatrix * at;
+        ${steel.vertex}
+        vAt = at.xyz; vFacing = mat3(instanceMatrix) * normal;
+        vViewPosition = -seen.xyz / ${METRE.toFixed(4)};
         vSeed = dot(instanceMatrix[0].xyz + instanceMatrix[1].xyz, vec3(700.0, 1300.0, 500.0));
-        gl_Position = projectionMatrix * viewMatrix * at;
+        // Each module has weathered in its own way.
+        vSteelAt += 40.0 * fract(vSeed * vec3(0.37, 0.73, 0.19));
+        gl_Position = projectionMatrix * seen;
       }`,
     fragmentShader: /* glsl */`
       ${LIGHT_GLSL}
+      varying vec3 vAt, vFacing, vViewPosition;
+      varying float vSeed;
+      ${FINISH_GLSL}
+      ${steel.declarations}
       uniform vec3 uBase, uLace;
       uniform float uFade, uLamps;
-      varying vec3 vAt, vNormal;
-      varying vec2 vUv;
-      varying float vTone, vSeed;
       void main() {
-        float chord = step(0.95, vTone), away = distance(vAt, cameraPosition);
+        float chord = step(0.95, vSteelTone), away = distance(vAt, cameraPosition);
         // Lacing dissolves before its module goes back to three lines.
         if (chord < 0.5 && cell(vec3(gl_FragCoord.xy, 1.0)) < smoothstep(uFade * 0.7, uFade, away)) discard;
-        vec3 n = normalize(vNormal), base = mix(uLace, uBase, chord) * vTone;
-        // Mill scale in patches along each piece, worn paler at a few places.
-        vec2 patch_ = vUv * vec2(0.9, 5.0);
-        base *= 0.82 + 0.3 * cell(vec3(floor(patch_), floor(vSeed)));
-        vec3 color = lit(vAt, n, base);
-        // Steel shines where it is turned half way between the core and the eye.
-        vec3 middle = normalize(normalize(-vAt) + normalize(cameraPosition - vAt));
-        color += uCoreLight * pow(max(dot(n, middle), 0.0), 28.0) * 0.35 * 9.0 / (4.0 + dot(vAt, vAt)) * vTone;
-        vec2 lampAt = vec2(vUv.x / 1.86, vUv.y * 4.0), plate = floor(lampAt), off = abs(fract(lampAt) - 0.5) * vec2(1.86, 0.25);
-        float lamp = uLamps * step(0.995, vTone) * step(vTone, 1.005) * step(0.9, cell(vec3(plate, vSeed))) * (1.0 - smoothstep(0.03, 0.06, max(off.x, off.y)));
+        vec4 diffuseColor = vec4(1.0);
+        float roughnessFactor = 0.5, metalnessFactor = 0.0;
+        vec3 normal = normalize(mat3(viewMatrix) * vFacing);
+        {
+          ${steel.code}
+        }
+        vec3 n = normalize(transpose(mat3(viewMatrix)) * normal), view = normalize(cameraPosition - vAt), base = diffuseColor.rgb * mix(uLace, uBase, chord);
+        float edge = pow(1.0 - max(dot(n, view), 0.0), 5.0);
+        vec3 gloss = mix(vec3(0.05), base, metalnessFactor);
+        gloss += (max(vec3(1.0 - roughnessFactor), gloss) - gloss) * edge;
+        vec3 color = lit(vAt, n, base * (1.0 - 0.6 * metalnessFactor)) + mirrored(vAt, n, roughnessFactor) * gloss;
+        vec2 lampAt = vec2(vSteelUv.x / 1.86, vSteelUv.y * 4.0), plate = floor(lampAt), off = abs(fract(lampAt) - 0.5) * vec2(1.86, 0.25);
+        float lamp = uLamps * step(0.995, vSteelTone) * step(vSteelTone, 1.005) * step(0.9, cell(vec3(plate, vSeed))) * (1.0 - smoothstep(0.03, 0.06, max(off.x, off.y)));
         color += lamp * mix(vec3(1.0, 0.55, 0.2), vec3(0.3, 0.8, 1.0), step(0.5, fract(vSeed))) * (0.9 + 0.6 * sin(uTime * 0.7 + vSeed + plate.x));
         gl_FragColor = vec4(hazed(color, vAt), 1.0);
       }`,
   });
+}
+// The sockets that close the strings: the cable library's, given what the steel shader reads.
+export function createSocketSteel(radius) {
+  const geometry = createSocketGeometry(radius), {count} = geometry.getAttribute('position'), fill = (...values) => new Float32BufferAttribute(Array.from({length: count}, () => values).flat(), values.length);
+  geometry.setAttribute('color', fill(1.12, 1.12, 1.12));
+  geometry.setAttribute('edge', fill(0, 9));
+  geometry.setAttribute('rest', geometry.getAttribute('position'));
+  return geometry;
 }
