@@ -29,7 +29,7 @@ const SPARKS = {capacity: 900, strike: 34, snap: 60, land: 9, note: 90, speed: .
 const POLES = {strength: .92, breath: .14, rate: .5};       // the field stands strongest at the poles: spikes that breathe
 const NORTH = 0, SOUTH = 1, FINGER = 2, NOTE = 3;           // the magnets of the metal
 const NOTE_SECONDS = 2.2;                                   // spikes stand where a note arrives for this long
-const MIRROR = {size: 128, near: 1.02, far: 40, every: 2};  // picture of the rings and arcs, drawn again every so many frames
+const MIRROR = {size: 64, near: 1.02, far: 40, faces: 6};   // picture of the rings and arcs: small, the metal blurs it. One of its faces is drawn again each frame
 const POWER = {light: [.35, 1.15], spin: [.4, 1.3]};        // of the plasma and the rings, from the end of the night to full sunlight
 
 const up = new Vector3(0, 1, 0);
@@ -179,12 +179,20 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
     },
     // Before the picture: what the metal mirrors, seen from its centre.
     reflect() {
-      if (!options.mirror || frame++ % MIRROR.every) return;
+      if (!options.mirror) return;
       const shown = plasma.mesh.visible, behind = scene.background;
       if (backdrop) { backdrop.show(false); scene.background = backdrop.texture; }
       metal.mesh.visible = plasma.mesh.visible = crawlers.mesh.visible = false;
       showRings(false);
-      eye.update(renderer, scene);
+      // The whole picture once, then one face a frame: six draws of the rings and arcs cost more than the picture is worth.
+      if (frame === 0) eye.update(renderer, scene);
+      else {
+        const target = renderer.getRenderTarget(), face = frame % MIRROR.faces;
+        renderer.setRenderTarget(picture, face);
+        renderer.render(scene, eye.children[face]);
+        renderer.setRenderTarget(target);
+      }
+      frame++;
       showRings(true);
       metal.mesh.visible = true;
       plasma.mesh.visible = shown;

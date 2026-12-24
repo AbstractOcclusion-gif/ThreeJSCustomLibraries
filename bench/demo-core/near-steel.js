@@ -62,11 +62,13 @@ export function createNearModules({definition, geometry, matrices, material, tie
   };
 }
 // The steel finish of the library in the light of the Moon. base, lace: colours of the chords and of what laces them.
-// fade: {value}, distance at which the lacing is gone. finish: levels of steelFinish.
-export function createNearSteelMaterial(light, {base, lace = base, fade = {value: 1e3}, lamps = 0, finish = {}}) {
+// fade: {value}, distance at which the lacing is gone; without it nothing is dissolved, and the shader throws no pixel
+// away: a tablet can then skip the steel that is hidden. finish: levels of steelFinish.
+export function createNearSteelMaterial(light, {base, lace = base, fade = null, lamps = 0, finish = {}}) {
   const steel = steelFinish({...finish, paint: 0xffffff});
   return new ShaderMaterial({
-    uniforms: {...light, ...steel.uniforms, uBase: {value: base}, uLace: {value: lace}, uFade: fade, uLamps: {value: lamps}},
+    defines: fade ? {FADES: 1} : {},
+    uniforms: {...light, ...steel.uniforms, uBase: {value: base}, uLace: {value: lace}, uFade: fade ?? {value: 0}, uLamps: {value: lamps}},
     vertexShader: /* glsl */`
       ${steel.vertexDeclarations}
       varying vec3 vAt, vFacing, vViewPosition;
@@ -91,9 +93,11 @@ export function createNearSteelMaterial(light, {base, lace = base, fade = {value
       uniform vec3 uBase, uLace;
       uniform float uFade, uLamps;
       void main() {
-        float chord = step(0.95, vSteelTone), away = distance(vAt, cameraPosition);
+        float chord = step(0.95, vSteelTone);
+        #ifdef FADES
         // Lacing dissolves before its module goes back to three lines.
-        if (chord < 0.5 && cell(vec3(gl_FragCoord.xy, 1.0)) < smoothstep(uFade * 0.7, uFade, away)) discard;
+        if (chord < 0.5 && cell(vec3(gl_FragCoord.xy, 1.0)) < smoothstep(uFade * 0.7, uFade, distance(vAt, cameraPosition))) discard;
+        #endif
         vec4 diffuseColor = vec4(1.0);
         float roughnessFactor = 0.5, metalnessFactor = 0.0;
         vec3 normal = normalize(mat3(viewMatrix) * vFacing);
