@@ -38,6 +38,8 @@ export function createEarthPost(renderer, u, pass, light = AIR_TWEAKS) {
   return {
     target,
     settings: pass.settings,
+    get antialias() { return pass.antialias; },
+    set antialias(enabled) { pass.antialias = enabled; },
     enabled: true,
     active: false,
     // Every material carries the grade, so without the pass it still applies.

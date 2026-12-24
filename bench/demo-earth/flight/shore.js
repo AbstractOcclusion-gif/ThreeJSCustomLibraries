@@ -46,6 +46,7 @@ function bindSea(scenery, post) {
       $(key + 'Val').textContent = input.value + '%';
     };
   }
+  $('fxaa').onchange = () => { post.antialias = $('fxaa').checked; };
   for (const key of ['film', 'shafts']) $(key).onchange = () => (post.settings[key] = $(key).checked);
   return () => {
     for (const b of $('seaState').children) b.classList.toggle('active', b.dataset.mode === scenery.mode);

@@ -139,6 +139,7 @@ export function weatherPanel(state, view, signal, ui) {
         fx.controllers.forEach((c) => c.updateDisplay());
       });
     fx.add(post, 'enabled').name('Bloom and rays pass');
+    fx.add(post, 'antialias').name('FXAA').listen().onChange(value => { $('fxaa').checked = value; });
     fx.add(order, 'after').name('Clouds after the ground');
     fx.add(looks, 'toneMap', Object.keys(TONE_MAPS)).name('Tone mapping');
     for (const [key, name, min, max, step] of [
@@ -189,7 +190,7 @@ export function weatherPanel(state, view, signal, ui) {
     light,
     cloudLight: cloudLight.tweaks,
     air: model.tweaks,
-    post: post.settings,
+    post: {...post.settings, antialias: post.antialias},
     order,
     rules: RULES,
   });
