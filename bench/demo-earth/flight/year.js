@@ -1,3 +1,4 @@
+import {WIDTH,HEIGHT,STEPS,centres} from '../weather/fluid.js';
 import {MathUtils} from 'three';
 import {ORBIT,RADIUS,cameraFrame} from '../navigation.js';
 import {positionView} from './atlantic.js';
@@ -8,6 +9,8 @@ const label = new Intl.DateTimeFormat('en-GB',{month:'short',day:'2-digit',timeZ
 const wrap = angle => MathUtils.euclideanModulo(angle+180,360)-180;
 const cameras = {
   orbit: {km:ORBIT+1500, tilt:0},
+  north: {km:4800, tilt:0, sign:1},
+  south: {km:4800, tilt:0, sign:-1},
   high: {km:15, tilt:65},
   ground: {km:.025, tilt:103},
 };
@@ -29,18 +32,25 @@ export function globePoint(state,x,y,aspect) {
 
 export function yearCamera() {
   const y={day:0, elapsed:0, view:'tour', pin:null, heading:0, tilt:0};
+  // Track one persistent low per hemisphere, including while it weakens.
+  // Never pick the nearest centre again on a subsequent frame.
+  function follow(sign) {
+    const low=centres(y.day*STEPS).find(c=>c.sign===sign && !c.high);
+    y.pin={lat:(low.y+.5)*180/HEIGHT-90,lon:(low.x+.5)*360/WIDTH-180};
+  }
   function select(view) {
     if (view==='tour') y.pin=null;
+    else if (cameras[view]?.sign) follow(cameras[view].sign);
     else if (!y.pin) {
       const {lat,lon}=yearShot(y.day);
       y.pin={lat,lon:wrap(lon)};
     }
     y.view=view;
     y.tilt=(cameras[view] ?? cameras.orbit).tilt;
-    if (view==='tour'||view==='orbit') y.heading=0;
+    if (y.tilt===0) y.heading=0;
   }
   function drag(dx,dy,span) {
-    if (y.view==='tour') select('orbit');
+    if (y.view==='tour'||cameras[y.view]?.sign) select('orbit');
     if (y.view==='orbit') {
       // The disc spans about three quarters of the shorter viewport side.
       y.pin.lon=wrap(y.pin.lon-dx*155/span);
@@ -51,8 +61,9 @@ export function yearCamera() {
     }
   }
   function place(state) {
-    const shot=yearShot(y.day,y.pin,y.solarOffset);
     const camera=cameras[y.view] ?? cameras.orbit;
+    if (camera.sign) follow(camera.sign);
+    const shot=yearShot(y.day,y.pin,y.solarOffset);
     positionView(state,[shot.lat,shot.lon,camera.km,y.tilt,y.heading]);
     return shot;
   }
@@ -69,7 +80,7 @@ export function yearTour(state, start, exit) {
   }
   function mark() {
     for (const b of buttons) b.setAttribute('aria-pressed',String(b.dataset.view===state.year.view));
-    document.body.classList.toggle('yearPinned',state.year.view==='orbit');
+    document.body.classList.toggle('yearPinned',state.year.view==='orbit'||!!cameras[state.year.view]?.sign);
     state.restartClouds=true;
   }
   for(const b of buttons) b.onclick=() => {
@@ -107,7 +118,7 @@ export function yearTour(state, start, exit) {
       const t=touch;
       touch=null;
       if (e.type!=='pointerup'||t?.id!==e.pointerId||state.year.tilt!==0||
-          !['tour','orbit'].includes(state.year.view)) return;
+          !['tour','orbit','north','south'].includes(state.year.view)) return;
       const r=canvas.getBoundingClientRect();
       const p=globePoint(state,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,r.width/r.height);
       if (!p) return;

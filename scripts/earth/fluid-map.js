@@ -22,7 +22,7 @@ const xScale=Float32Array.from({length:H},(_,j)=>1/Math.max(.26,Math.sin(Math.PI
 function drawWater(t) {
   const ch=field.selectedIndex;
   if(ch===2)return;
-  for(let i=0;i<data.length;i+=4){
+  for(let i=0;i<image.data.length;i+=4){
     const c=mix(data[i+ch],data[i+2+ch],t)/255;
     image.data[i]=ch?255:234;image.data[i+1]=ch?195:246;
     image.data[i+2]=ch?116:255;

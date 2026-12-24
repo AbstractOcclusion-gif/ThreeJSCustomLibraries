@@ -6,6 +6,9 @@
 import {DataTexture,LinearFilter,RepeatWrapping} from 'three';
 
 export const WIDTH=160, HEIGHT=80, STEPS=4;
+// One grid cell per six-hour step, expressed in east/north metres per second.
+export const CELL_SPEED=40030000/WIDTH/(86400/STEPS);
+export const WIND_SCALE=32; // signed steps per 8-bit channel, zero at 128
 const AREA=WIDTH*HEIGHT, TAU=2*Math.PI, YEAR=365*STEPS, BLOCK=5*STEPS;
 const clamp=t=>Math.max(0,Math.min(1,t));
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -128,8 +131,10 @@ function parcel() {
 export function createFluid(climate, wind=null) {
   const a=parcel(), b=parcel(), seed=new Float32Array(AREA);
   const w={u:new Float32Array(AREA),v:new Float32Array(AREA),lift:new Float32Array(AREA)};
-  const map=new Uint8Array(4*AREA);
-  const texture=new DataTexture(map,WIDTH,HEIGHT);
+  // Two strips share the existing orbital sampler. Each holds both
+  // endpoints of the six-hour interval, RG at t and BA at t+1.
+  const map=new Uint8Array(8*AREA);
+  const texture=new DataTexture(map,WIDTH,2*HEIGHT);
   texture.wrapS=RepeatWrapping;
   texture.minFilter=texture.magFilter=LinearFilter;
   let tick=-1, front=a, back=b, alpha=0;
@@ -152,10 +157,12 @@ export function createFluid(climate, wind=null) {
     for(let k=0;k<AREA;k++){
       const c=mix(front.value.cloud[k],back.value.cloud[k],f);
       const q=mix(front.value.vapour[k],back.value.vapour[k],f);
-      if(wind){
-        wind[4*k+offset]=mix(front.value.u[k],back.value.u[k],f);
-        wind[4*k+offset+1]=mix(front.value.v[k],back.value.v[k],f);
-      }
+      const u=mix(front.value.u[k],back.value.u[k],f);
+      const v=mix(front.value.v[k],back.value.v[k],f);
+      const i=4*k+offset, at=i+4*AREA;
+      if(wind){wind[i]=u;wind[i+1]=v;}
+      map[at]=Math.max(0,Math.min(255,Math.round(128+WIND_SCALE*u)));
+      map[at+1]=Math.max(0,Math.min(255,Math.round(128+WIND_SCALE*v)));
       const lift=w.lift[k];
       map[4*k+offset]=Math.round(255*clamp(1.48*c+.28*q+.18*lift-.11));
       map[4*k+offset+1]=Math.round(255*clamp(.5+.5*lift+.32*(q-.52)));
@@ -181,7 +188,7 @@ export function createFluid(climate, wind=null) {
       if(tick!==-1 && distance===1){
         for(let i=0;i<map.length;i+=4){
           map[i]=map[i+2];map[i+1]=map[i+3];
-          if(wind){wind[i]=wind[i+2];wind[i+1]=wind[i+3];}
+          if(wind && i<wind.length){wind[i]=wind[i+2];wind[i+1]=wind[i+3];}
         }
       } else {
         // The integrator already holds tick+1, the second packed frame.
@@ -198,14 +205,16 @@ export function createFluid(climate, wind=null) {
     },
     sample(n) {
       const x=mod((.5+Math.atan2(n.y,n.x+1e-8)/TAU)*WIDTH-.5,WIDTH);
-      const y=clamp(.5+Math.asin(Math.max(-1,Math.min(1,n.z)))/Math.PI)* (HEIGHT-1);
+      const y=Math.max(0,Math.min(HEIGHT-1,(.5+Math.asin(Math.max(-1,Math.min(1,n.z)))/Math.PI)*HEIGHT-.5));
       const i=Math.floor(x), j=Math.min(HEIGHT-2,Math.floor(y));
       function point(c,r,ch) {
         const k=4*(r*WIDTH+c)+ch;
         return mix(map[k],map[k+2],alpha)/255;
       }
       function row(r,ch){return mix(point(i,r,ch),point((i+1)%WIDTH,r,ch),x-i);}
-      return [0,1].map(ch=>mix(row(j,ch),row(j+1,ch),y-j));
+      const value=ch=>mix(row(j,ch),row(j+1,ch),y-j);
+      const velocity=ch=>(value(4*AREA+ch)*255-128)/WIND_SCALE;
+      return [value(0),value(1),velocity(0),velocity(1)];
     },
     dispose(){texture.dispose();},
   };

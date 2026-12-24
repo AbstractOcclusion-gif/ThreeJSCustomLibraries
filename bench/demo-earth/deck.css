@@ -288,7 +288,7 @@ body.annual :is(#dash,#marker,.touch-controls,#homeInfo,#inset) {display:none!im
 #yearViews {display:flex;gap:3px;padding:3px;border-radius:14px;background:#06131f}
 #yearViews button {border-color:transparent;background:transparent;padding:0 10px;white-space:nowrap}
 #yearViews button[aria-pressed=true] {background:#ffe0a6;color:#122535}
-@media(max-width:800px){
+@media(max-width:930px){
   #yearBar:not([hidden]){gap:6px;padding:7px}
   #yearBar button,#yearBar select {padding:0 7px}
   #yearBar small{letter-spacing:0}
@@ -299,7 +299,10 @@ body.annual :is(#dash,#marker,.touch-controls,#homeInfo,#inset) {display:none!im
   #yearBar #yearPause{min-width:52px}
   #yearBar button,#yearBar select{padding:0 4px;font-size:12px}
 }
-@media(max-width:740px){
+@media(max-width:460px){
+  #yearViews button{padding:0 2px;font-size:12px}
+}
+@media(max-width:840px){
   #yearViews {order:6;flex:1 0 100%;justify-content:center}
   #yearViews button{flex:1}
   #yearBar:not([hidden]){flex-wrap:wrap;justify-content:space-between;gap:6px;padding:9px}

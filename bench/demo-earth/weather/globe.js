@@ -69,6 +69,7 @@ uniform float zoneLines,inspectSea;
 uniform vec2 puffSize;
 uniform sampler2D puffImage;
 ${cubeSampling}
+uniform vec3 orbitMotion;
 ${yearGLSL}
 ${weatherVariation}
 ${layers17}
@@ -84,7 +85,6 @@ vec4 puffAt(){
 }
 // Blend the two stereographic charts over the equator. Displace a
 // mip-filtered version of the same column texture used in the flight.
-uniform vec3 orbitMotion;
 uniform vec4 orbitOrigins;
 // The globe can put tens of kilometres in a pixel. Filter each octave
 // before applying the cloud threshold, leaving the nearby volumes alone.
@@ -113,9 +113,6 @@ vec4 cloudDetail(vec3 n,float pole,float lod,vec2 velocity,float cover){
    // The wider year texture covers fewer texels per screen pixel.
    // Keep filtering at the limb where the pixel footprint grows rapidly.
    levels.y=filterWeight*clamp(span-5.25,0.,5.5);
-   // Deform the finer grain with the moving column, without spinning
-   // the entire chart in one direction in both hemispheres.
-   p+=vec2(140.,-95.)*(cover-.5);
  }
  // A slow, non-commensurate warp breaks up repetition of the two
  // orbital textures. It fades away before the near-field handoff.
@@ -242,8 +239,7 @@ float sunInAir(vec3 point,float z){
 }
 vec3 forecast(vec3 ground,vec3 ray,float b,vec3 p,out vec2 speed){
  if(yearTime.x>0.){
-   speed=vec2(0.);
-   return yearCloud(ground);
+   return yearCloud(ground,speed);
  }
  if(traceSky&&homeCover<0.){
    vec3 low=skyColumn(ground,ray,b,min(heightKm,columnKm.x));

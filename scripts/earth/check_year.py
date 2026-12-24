@@ -35,6 +35,16 @@ def check(page, target):
       await sample('initial');
       yearStart.click();yearPause.click();
       await sample('jan');
+      yearSpeed.value=2920;yearSpeed.dispatchEvent(new Event('change'));
+      for(const view of ['north','south']){
+        document.querySelector('#yearViews [data-view='+view+']').click();
+        await sample(view);
+        const f=r.frame;
+        if(f.yearView!==view || f.km!==4800 || Math.sign(f.up[2])!==(view==='north'?1:-1))
+          throw Error('low camera '+view);
+      }
+      yearSpeed.value=365;yearSpeed.dispatchEvent(new Event('change'));
+      document.querySelector('#yearViews [data-view=tour]').click();
       yearScrub.value=364;yearScrub.dispatchEvent(new Event('input'));
       await sample('dec');
       yearPause.click();
@@ -55,7 +65,7 @@ def check(page, target):
     }""")
     for row in rows:
         print(row)
-    start,jan,dec,wrap,slow,paused,noon,dusk,back,clock,atlantic=rows
+    start,jan,north,south,dec,wrap,slow,paused,noon,dusk,back,clock,atlantic=rows
     assert 6*3600000 <= dusk[2]-noon[2] < 6.1*3600000
     assert start[1] is None and start[5] and not jan[5]
     assert jan[1]==0 and dec[1]==364 and jan[1:]==wrap[1:]

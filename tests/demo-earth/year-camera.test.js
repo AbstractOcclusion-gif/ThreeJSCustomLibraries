@@ -61,3 +61,37 @@ test('Annual column samples wrap at the meridian, never bleeding into the land s
     }
   }
 });
+
+test('Low tracking stays north up, wraps the year and releases the pin on a camera change',()=>{
+  for(const view of ['north','south']){
+    const s=nav(), y=yearCamera();
+    y.select(view);
+    const first=y.place(s);
+    assert.equal(Math.sign(first.lat),view==='north'?1:-1);
+    assert.equal(y.heading,0);
+    assert.equal(s.km,4800);
+    y.day=365;
+    assert.deepEqual(y.place(s),first);
+    y.day=1.5;
+    const second=y.place(s);
+    assert.notEqual(first.lon,second.lon);
+    y.select('ground');
+    y.day=4;
+    assert.equal(y.place(s).lon,second.lon);
+    y.select(view);
+    y.drag(12,0,500);
+    assert.equal(y.view,'orbit');
+  }
+});
+
+test('Moving template coordinates close at each trace boundary and New Year',()=>{
+  const data=Uint8Array.from({length:5*193*193*4},(_,i)=>(i*31)%251);
+  const sample=(n,d)=>yearColumn(data,yearPair(new Vector4(),0,d),n,[],[0,0,-1.34,.73]);
+  for(const lat of [-58,-20,0,23,41,88]){
+    const n=direction(lat,179);
+    for(const d of [0,.5,45,171,364.5]){
+      const l=sample(n,d-1e-8),r=sample(n,d+1e-8);
+      assert.ok(l.every((v,k)=>Math.abs(v-r[k])<1e-5));
+    }
+  }
+});

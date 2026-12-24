@@ -22,7 +22,7 @@ test('Seeking matches the running fluid byte for byte across handoffs and New Ye
   const seed=(a,d)=>a.fill(.5+.1*Math.sin(d*.1));
   const live=createFluid(seed), jump=createFluid(seed);
   const bytes=sim=>sim.texture.image.data;
-  assert.equal(bytes(live).byteLength,51200);
+  assert.equal(bytes(live).byteLength,102400);
   for(let i=-21;i<=23;i++){
     const day=(i+.375)/STEPS;
     assert.equal(live.update(day),.375);
@@ -70,6 +70,24 @@ test('Circulation in the evolved wind field reverses for lows, highs and hemisph
         tangential+=(-Math.sin(a)*wind[k]+Math.cos(a)*wind[k+1])/32;
       }
       assert.equal(Math.sign(tangential),c.high?-c.sign:c.sign);
+    }
+  }
+  sim.dispose();
+});
+
+test('Packed orbital wind follows the map at cell centres, between steps and across the seam',()=>{
+  const wind=new Float32Array(W*H*4);
+  const sim=createFluid(seed=>seed.fill(.45),wind);
+  for(const d of [0,.17,.25,1.3,36.4,364.93,365]){
+    const f=sim.update(d);
+    for(const j of [0,14,39,65,H-1])for(const i of [0,20,78,112,W-1]){
+      const normal=direction((j+.5)*180/H-90,(i+.5)*360/W-180);
+      const air=sim.sample(normal);
+      for(const ch of [0,1]){
+        const k=4*(j*W+i)+ch;
+        const expected=(1-f)*wind[k]+f*wind[k+2];
+        assert.ok(Math.abs(air[2+ch]-expected)<.016);
+      }
     }
   }
   sim.dispose();

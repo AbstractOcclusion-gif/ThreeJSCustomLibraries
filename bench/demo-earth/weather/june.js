@@ -1,5 +1,5 @@
 import {yearFlow,combineColumn,cloudProfile} from './year-flow.js';
-import {packYear, yearPair, yearColumn, YEAR_LAYERS} from './year.js';
+import {packYear, yearPair, yearMotion, yearColumn, YEAR_LAYERS} from './year.js';
 import {atlanticTime, atlanticCover, bakeAtlantic, FRAMES, siteDrift} from './atlantic.js';
 import {BANK_LAYER, makeBanks} from './banks.js';
 import {FORMATION_LAYER, createFormations, makeFormations} from './formations.js';
@@ -217,7 +217,8 @@ export async function makeJune({prepare = false} = {}) {
     slots = bracket(hour);
   const atlantic = new Vector3(), yearTime = new Vector4(0,0,0,0);
   let fluid, parked;
-  const annualCover=p=>combineColumn(yearColumn(data,yearTime,p),fluid.sample(p));
+  const annualCover=(p,out,air=fluid.sample(p))=>
+    combineColumn(yearColumn(data,yearTime,p,out,air),air);
   const resolve = (p, k, base) => atlanticCover(data, atlantic, p, k, base);
   const localFlow = new Vector3();
   const uniforms = {
@@ -284,7 +285,7 @@ export async function makeJune({prepare = false} = {}) {
         frame:uniforms.formationFrame.value.clone()};
       uniforms.yearBlend.value=fluid.update(year.day);
       const air=fluid.sample(s.up);
-      year.cover=combineColumn(yearColumn(data,yearTime,s.up,year.cover),air);
+      year.cover=annualCover(s.up,year.cover,air);
       local.set(...year.cover,0);
       uniforms.annualShapes.value=true;
       cloudProfile(year,air[1],uniforms);
@@ -296,7 +297,8 @@ export async function makeJune({prepare = false} = {}) {
       localFlow.set(0,0,0);
       uniforms.traceSky.value = false;
       atlantic.set(0,0,0);
-      uniforms.orbitMotion.value.set(0,0,0);
+      if(s.km>205) yearMotion(uniforms.orbitMotion.value,uniforms.orbitOrigins.value,year.day);
+      else uniforms.orbitMotion.value.set(0,0,0);
       layers.set(1,1,1);
       return;
     }

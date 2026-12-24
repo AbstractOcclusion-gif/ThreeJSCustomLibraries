@@ -1,4 +1,4 @@
-import {HEIGHT} from './fluid.js';
+import {WIDTH,HEIGHT,STEPS,CELL_SPEED,WIND_SCALE} from './fluid.js';
 import {direction} from '../navigation.js';
 import {MIDNIGHT, WEATHER_DAYS} from './source-time.js';
 
@@ -56,19 +56,39 @@ export function packYear(out, original, calendar, lookup) {
   }
 }
 
+// Trace both ends of a twelve-hour interval with the wind at the
+// column. Each new origin enters at zero weight, including on 1 January.
+export const TRACE_HOURS=12;
+const spans=DAYS*24/TRACE_HOURS;
+const seconds=TRACE_HOURS*3600;
+export function yearMotion(out,origins,day) {
+  const x=wrapDay(day)*24/TRACE_HOURS, k=Math.floor(x), t=x-k;
+  const phase=i=>2*Math.PI*137*(i%spans)/spans;
+  const a=phase(k),b=phase(k+1);
+  origins.set(640*Math.cos(a),640*Math.sin(a),640*Math.cos(b),640*Math.sin(b));
+  out.set(t*seconds,(t-1)*seconds,t*t*(3-2*t));
+}
+
 // CPU counterpart of seasonSample and yearCloud. Flyby's local cut, the
 // upper decks and the solar pass need the same column as the orbit shader.
 // Match RepeatWrapping and the half-texel offset of the two packed strips.
 const clamp = v => Math.max(0, Math.min(1,v));
 const mix = (a,b,t) => a+(b-a)*t;
 const smooth = t => clamp(t)**2*(3-2*clamp(t));
-export function yearColumn(data, pair, n, out = []) {
+export function yearColumn(data, pair, n, out = [], air=[0,0,0,0]) {
   const tau=2*Math.PI, y=pair.w;
   const u=Math.atan2(n.y,n.x+1e-8)/tau+.5, v=Math.asin(Math.max(-1,Math.min(1,n.z)))/Math.PI+.5;
-  const a=tau*(u-10*y);
+  const tick=y*spans, t=tick-Math.floor(tick);
+  const du=air[2]*STEPS*TRACE_HOURS/24/(WIDTH*Math.max(.26,Math.hypot(n.x,n.y)));
+  const dv=air[3]*STEPS*TRACE_HOURS/24/HEIGHT;
   const belt=smooth((Math.abs(n.z)-.15)/.4), pole=1-smooth((Math.abs(n.z)-.85)/.15);
-  const dx=(.024*Math.sin(15*n.z+2*a)+.009*Math.cos(7*a-3*tau*y))*pole;
-  const dy=(.027*Math.sin(3*a+9*n.z)+.012*Math.sin(6*a+5*tau*y))*pole;
+  function trace(dt) {
+    const time=y-dt/spans, x=u-dt*du, a=tau*(x-10*time);
+    const dx=(.024*Math.sin(15*n.z+2*a)+.009*Math.cos(7*a-3*tau*time))*pole;
+    const dy=(.027*Math.sin(3*a+9*n.z)+.012*Math.sin(6*a+5*tau*time))*pole;
+    return [x+dx,v-dt*dv+dy,time];
+  }
+  const left=trace(t),right=trace(t-1);
   function sample(x,t,k) {
     x=(x-Math.floor(x))*N-.5;
     t=clamp(t)*(ROWS-1);
@@ -83,8 +103,9 @@ export function yearColumn(data, pair, n, out = []) {
   }
   for(let k=0;k<3;k++){
     const anchor=sample(u,v,k);
-    let cloud=mix(sample(u+5*y-.7*dx,v-.7*dy,k),sample(u-11*y+dx,v+dy,k),belt);
-    if(k) cloud=mix(cloud,sample(u-17*y+.72*dy,v+.72*dx,k),k===1?.27:.75);
+    const read=([x,y,time])=>mix(sample(x+5*time,y,k),sample(x-11*time,y,k),belt);
+    let cloud=mix(read(left),read(right),smooth(t));
+    if(k) cloud=mix(cloud,sample(u-17*y,v,k),k===1?.15:.68);
     const centre=[.44,.31,.32][k], gain=[1.38,1.31,1.27][k];
     out[k]=clamp(centre+(mix(anchor,cloud,.86*pole)-centre)*gain);
   }
@@ -102,28 +123,42 @@ vec3 seasonSample(vec2 uv,float row){
  return mix(textureLod(weatherCube,vec3(st,yearTime.x),0.).rgb,
             textureLod(weatherCube,vec3(st,yearTime.y),0.).rgb,yearTime.z);
 }
-// Integer annual turns keep the seam closed. Perturb the paths with a
-// travelling wave, then mix tropical easterlies and midlatitude westerlies.
-// This is an authored film, independent of the archive replay clock.
-vec3 yearCloud(vec3 n){
+// Keep the seasonal texture as a source of structure. Move the
+// structure in east/north axes before projecting onto either polar chart.
+vec3 yearTrace(vec2 uv,vec2 flow,float dt,float belt,float pole,float z){
+ float time=yearTime.w-dt/${spans}.;
+ vec2 src=uv-dt*flow;
+ float a=6.2831853*(src.x-10.*time);
+ vec2 bend=vec2(.024*sin(15.*z+2.*a)+.009*cos(7.*a-18.849556*time),
+                 .027*sin(3.*a+9.*z)+.012*sin(6.*a+31.41593*time))*pole;
+ src+=bend;
+ // Blend samples, never longitudes. Both sources close after one year.
+ vec3 west=seasonSample(src+vec2(5.*time,0.),0.);
+ vec3 east=seasonSample(src-vec2(11.*time,0.),0.);
+ return mix(west,east,belt);
+}
+vec3 yearCloud(vec3 n,out vec2 speed){
+ speed=vec2(0.);
  if(heightKm<=205.)return nearCover.xyz;
  vec2 uv=yearUV(n);
- float y=yearTime.w, a=6.2831853*(uv.x-10.*y);
+ vec2 st=vec2(uv.x,clamp(uv.y*${HEIGHT}.,.5,${HEIGHT-.5})/${2*HEIGHT}.);
+ vec4 f=textureLod(localCover,st,0.);
+ vec4 w=textureLod(localCover,st+vec2(0.,.5),0.);
+ vec2 air=mix(f.rg,f.ba,yearBlend);
+ vec2 wind=(mix(w.rg,w.ba,yearBlend)*255.-128.)/${WIND_SCALE}.;
+ speed=wind*${CELL_SPEED};
+ vec2 flow=wind*${STEPS*TRACE_HOURS/24}./vec2(${WIDTH}.*max(.26,length(n.xy)),${HEIGHT}.);
  float belt=smoothstep(.15,.55,abs(n.z));
  float pole=1.-smoothstep(.85,1.,abs(n.z));
- vec2 bend=vec2(.024*sin(15.*n.z+2.*a)+.009*cos(7.*a-18.849556*y),
-                 .027*sin(3.*a+9.*n.z)+.012*sin(6.*a+31.41593*y))*pole;
+ float t=orbitMotion.x/${seconds}.;
  vec3 anchor=seasonSample(uv,0.);
- vec3 west=seasonSample(uv+vec2(5.*y,0.)-.7*bend,0.);
- vec3 east=seasonSample(uv-vec2(11.*y,0.)+bend,0.);
- vec3 cirrus=seasonSample(uv-vec2(17.*y,0.)+bend.yx*.72,0.);
- vec3 cloud=mix(west,east,belt);
- cloud.yz=mix(cloud.yz,cirrus.yz,vec2(.27,.75));
- // Restore some of the contrast lost in the temporal and spatial blends.
+ vec3 left=yearTrace(uv,flow,t,belt,pole,n.z);
+ vec3 right=yearTrace(uv,flow,t-1.,belt,pole,n.z);
+ vec3 cirrus=seasonSample(uv-vec2(17.*yearTime.w,0.),0.);
+ vec3 cloud=mix(left,right,orbitMotion.z);
+ cloud.yz=mix(cloud.yz,cirrus.yz,vec2(.15,.68));
  cloud=mix(anchor,cloud,.86*pole);
  cloud=clamp(vec3(.44,.31,.32)+(cloud-vec3(.44,.31,.32))*vec3(1.38,1.31,1.27),0.,1.);
- vec4 f=textureLod(localCover,vec2(uv.x,(.5+uv.y*${HEIGHT-1}.)/${HEIGHT}.),0.);
- vec2 air=mix(f.rg,f.ba,yearBlend);
  return clamp(cloud*vec3(.51,.72,1.)+air.x*vec3(.82,.32,0.)+
    (air.y-.5)*vec3(.32,.25,.22)-vec3(.08,.03,0.),0.,1.);
 }
