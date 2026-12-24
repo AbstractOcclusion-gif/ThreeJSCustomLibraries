@@ -235,14 +235,13 @@ Study of 24 December 2026 *(Bert: all recommended)*. `bench/demo-moon` hosts bot
 
 **The airlock, batch 2 as built: the lift** *(Bert: arcs hold the UFO, an elevator closes round it, "descend a bit like in halo with light and inner ground we can look during descent")*. It replaces the passage at 2.5 km and its veil, described under batch 3 above.
 
-- **The way** (`SHAFT_KM` in `layout.js`, km under the crater's floor): an iris at 0.4, the plate that is the floor of the chamber at 1.6, the roof of the shaft at 6.4, which is an iris too, and the iris at the foot, 31.7. The lift goes from the plate to the roof.
+- **The way** (`SHAFT_KM` in `layout.js`, km under the crater's floor): an iris at 0.02, the plate that is the floor of the chamber at 1.6, the roof of the shaft at 6.4, which is an iris too, and the iris at the foot, 31.7. The lift goes from the plate to the roof.
 - **The ride** (`ride.js`, plain numbers with their tests): a craft that goes down to the plate, or up to the roof, is caught, the lift closes round it, a hatch opens, it rides about 8 s and is let go. Between the hatches nothing of either world is in sight; there the page changes world, once the other one is ready. Until then the well simply goes on.
 - **The look** (`lift.js`): one mesh, one light and one reflection picture in the craft's own space, in metres, shared by both worlds. While the lift has the craft, the light of the world, the UFO's lamps and the post numbers of the outside slide to the lift's. There is one UFO model for both worlds (`craft-model.js`), and its chase view goes with it.
 - **Same pixels:** headless, the last picture of one world and the first of the other differ by more than 4 of 255 in 0.35% of the pixels.
 - **Iris doors** (`iris.js`): twelve blades that swing in from the wall, for the crater, the roof, the foot and, small, the hatches of the lift. A flat disc whose pixel shader works out which blade is on top, so none cuts through another. Light-tight when shut (tested).
 - **When they open:** the crater's for whoever is within 200 km; the foot's for a craft within 12 km. With no craft in the shaft, roof and foot are open and Tycho's beam comes down; it goes while a craft is in the shaft.
 - **Not drawn while sealed:** ground, sky, hole, void, core and their pictures.
-- **Not yet:** the crater's iris and collar in the Moon's own colour.
 
 **The airlock, batch 3 as built: real steel and free flight inside** *(Bert: "original tube still have checker", "lets ufo evolve freely inside moon, use a wider cam angle, more distance from ufo and allow ufo to collide with inside objects")*
 
@@ -256,4 +255,10 @@ Study of 24 December 2026 *(Bert: all recommended)*. `bench/demo-moon` hosts bot
 - **One way to fly in both worlds** (`bench/demo-moon/saucer.js`): the stick goes by the picture. Ahead is where the eye looks; beyond 0.2 rad from the usual pitch it leads down or up too. Only the pilot turns the view. The craft leans the way it goes and never turns first. It is still Flyby's hover pilot, its heading turned at once to where the stick points.
 - **One view** (`SAUCER_VIEW`): a lens of 72 degrees and 44 m from the craft, at the surface, in the lift (24 m) and inside.
 - **Faster:** outside three times along and twice up and down (`PACE` in `ufo.js`), the shaft at 7 km/s (`DIVE`), the void up to 150 km/s (`PACE` in `craft.js`). So fast, the inside's craft looks ahead up to four times in a frame, never further than there is room: nothing is jumped over.
+
+**The airlock, batch 5 as built: a door nobody can see** *(Bert: "maybe use moon color", "invisible")*
+
+- **Shut, with nobody within 200 km, there is no hole:** the ground's shader does not stand aside, and steel, plate and iris are not drawn (`update` in `hole.js`).
+- **Dust on the iris and the collar** (`dust()` in `hole.js`): the soil of the ground's own shader (`SOIL_GLSL` in `surface.js`: colour maps, invented craters, grain, reflectance), at the very same places, so that every crater goes on over the edge. It lies where it lay when the door was shut, and rides on the blades as they open. Their edges show as steel once they move.
+- **The iris lies nearly flush** with the crater's floor, 20 m under it instead of 400 m.
 

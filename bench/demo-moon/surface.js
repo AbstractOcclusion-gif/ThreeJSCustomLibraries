@@ -106,22 +106,53 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(ground,1.);
 }`;
 
+// The soil: its colour, its invented craters and its grain, for the ground and for whatever has gathered dust (hole.js).
+// Whoever uses it declares `uniform float sunWidth` before.
+export const SOIL_GLSL = `
+uniform samplerCube albedoMap,tintMap;
+uniform sampler2D soilMap,rubbleMap;
+uniform vec3 axisU[6],axisV[6];
+uniform int model;
+uniform bool colourOn,inventedOn;
+${reflectanceGLSL}
+${cratersGLSL}
+// One repeat of a ground texture is a whole share of a cube face, so it meets itself at every tile, whatever the level.
+// Returns the slope along both axes and the brightness against the average.
+vec3 groundAt(sampler2D map,vec2 at,vec2 dx,vec2 dy,float repeats,float tileLevel){
+  float n=exp2(repeats-tileLevel);
+  // Gone before its repeats show as a pattern.
+  float seen=1.-smoothstep(.015,.09,n*max(length(dx),length(dy)));
+  if(seen<=0.)return vec3(0.,0.,1.);
+  vec3 t=textureGrad(map,at*n,dx*n,dy*n).rgb;
+  return mix(vec3(0.,0.,1.),vec3(1.-2.*t.x,2.*t.y-1.,2.*t.z),seen);
+}
+// at: the place in its tile; inner: 0 at the edge of a cube face. Adds to the slope, returns the brightness.
+float soilGrain(vec2 at,vec2 dx,vec2 dy,float tileLevel,float inner,inout vec2 slope){
+  vec3 wide=groundAt(rubbleMap,at,dx,dy,14.,tileLevel),stones=groundAt(rubbleMap,at.yx,dx.yx,dy.yx,17.,tileLevel);
+  vec3 soil=groundAt(soilMap,at,dx,dy,18.,tileLevel),fine=groundAt(soilMap,at.yx,dx.yx,dy.yx,20.,tileLevel);
+  float patches=smoothstep(.9,1.25,wide.z);
+  slope+=inner*(wide.xy*.12+stones.yx*mix(.08,.45,patches)+soil.xy*.28+fine.yx*.4);
+  return mix(1.,sqrt(wide.z*mix(1.,stones.z,mix(.35,1.,patches))*soil.z*fine.z),inner);
+}
+vec3 soilColour(vec3 up,float grain){
+  // Chosen by hand: across the join of two cube faces the automatic level jumps and draws a hairline.
+  float level=.5*log2(max(1e-12,length(dFdx(up))*length(dFdy(up))))+log2(${ALBEDO_FACE / 2}.);
+  float stored=textureLod(albedoMap,up,level).r;
+  return clamp(grain,.55,1.6)*(colourOn?stored*stored*.36*textureLod(tintMap,up,level-${Math.log2(ALBEDO_FACE / TINT_FACE)}.).rgb*2.:vec3(.12));
+}`;
 const fragmentShader = (lampsGLSL) => `
 precision highp sampler2DArray;
 precision highp samplerCube;
 uniform sampler2DArray slopeMap,horizonMap,bounceMap;
-uniform samplerCube albedoMap,tintMap;
-uniform sampler2D soilMap,rubbleMap;
-uniform vec3 axisU[6],axisV[6],sun,earth;
+uniform vec3 sun,earth;
 uniform float exposure,earthLight,sunWidth;
-uniform int model;
 uniform vec3 craft;
 uniform vec4 blobs[8];
 uniform float blobsOn;
 uniform mat3 craftFrame;
 uniform float shadowLight,bounceLight;
 uniform float craftSize;
-uniform bool colourOn,shadowsOn,inventedOn,levelsOn;
+uniform bool shadowsOn,levelsOn;
 in vec3 ground,normalUp;
 in vec2 tileUV;
 in vec3 ownUV,parentUV;
@@ -130,18 +161,7 @@ flat in vec4 tile;
 flat in float dataLevel;
 out vec4 paint;
 ${lampsGLSL}
-${reflectanceGLSL}
-${cratersGLSL}
-// One repeat of a ground texture is a whole share of a cube face, so it meets itself at every tile, whatever the level.
-// Returns the slope along both axes and the brightness against the average.
-vec3 groundAt(sampler2D map,vec2 at,vec2 dx,vec2 dy,float repeats){
-  float n=exp2(repeats-tile.z);
-  // Gone before its repeats show as a pattern.
-  float seen=1.-smoothstep(.015,.09,n*max(length(dx),length(dy)));
-  if(seen<=0.)return vec3(0.,0.,1.);
-  vec3 t=textureGrad(map,at*n,dx*n,dy*n).rgb;
-  return mix(vec3(0.,0.,1.),vec3(1.-2.*t.x,2.*t.y-1.,2.*t.z),seen);
-}
+${SOIL_GLSL}
 vec2 slopeAt(vec3 at){return texture(slopeMap,vec3((at.xy*${N}.+.5)/${N + 1}.,at.z)).rg;}
 float horizonAt(vec3 at){return texture(horizonMap,vec3((at.xy*${SHADE - 1}.+.5)/${SHADE}.,at.z)).r;}
 vec4 bounceAt(vec3 at){return texture(bounceMap,vec3((at.xy*${BOUNCE.side - 1}.+.5)/${BOUNCE.side}.,at.z));}
@@ -180,13 +200,7 @@ void main(){
     float elevation=(dot(sun,up)-dot(tangentSun,slope))/run;
     slope+=inner*inventedSlope(tile.xyz,tileUV,tile.w,metric,pixelKm,tangentSun/run,elevation,craterOpen);
     // Lunar soil from the library's gravel and rock: 3 and 13 m of fine soil, 26 and 212 m of rubble that comes in patches.
-    if(pixelKm<.03){
-      vec3 wide=groundAt(rubbleMap,tileUV,dx,dy,14.),stones=groundAt(rubbleMap,tileUV.yx,dx.yx,dy.yx,17.);
-      vec3 soil=groundAt(soilMap,tileUV,dx,dy,18.),fine=groundAt(soilMap,tileUV.yx,dx.yx,dy.yx,20.);
-      float patches=smoothstep(.9,1.25,wide.z);
-      slope+=inner*(wide.xy*.12+stones.yx*mix(.08,.45,patches)+soil.xy*.28+fine.yx*.4);
-      grain=mix(1.,sqrt(wide.z*mix(1.,stones.z,mix(.35,1.,patches))*soil.z*fine.z),inner);
-    }
+    if(pixelKm<.03)grain=soilGrain(tileUV,dx,dy,tile.z,inner,slope);
   }
   vec3 n=normalize(up-along*slope.x-across*slope.y);
   float height=asin(clamp(dot(up,sun),-1.,1.));
@@ -197,10 +211,7 @@ void main(){
     light*=smoothstep(-sunWidth,sunWidth,height-skyline)*mix(1.,craterOpen,inner);
   }else light*=smoothstep(-.02,.02,height+.02);
   float phase=degrees(acos(clamp(dot(view,sun),-1.,1.)));
-  // Chosen by hand: across the join of two cube faces the automatic level jumps and draws a hairline.
-  float level=.5*log2(max(1e-12,length(dFdx(up))*length(dFdy(up))))+log2(${ALBEDO_FACE / 2}.);
-  float stored=textureLod(albedoMap,up,level).r;
-  vec3 albedo=clamp(grain,.55,1.6)*(colourOn?stored*stored*.36*textureLod(tintMap,up,level-${Math.log2(ALBEDO_FACE / TINT_FACE)}.).rgb*2.:vec3(.12));
+  vec3 albedo=soilColour(up,grain);
   float seen=max(dot(n,view),.02);
   float lit=reflectance(model,light,seen,phase);
   // No air. Shadows only receive the light that sunlit ground around them sends back, and Earth's glow on the near side.

@@ -45,6 +45,13 @@ bool irisAt(vec2 at, float open, out float blade, out vec2 on, out float edge, o
   on = vec2(length(on) - 1.0, atan(on.y, on.x));
   return blade >= 0.0;
 }
+// Where a place of a blade is while the door is shut. on, blade: from irisAt().
+vec2 irisLay(float blade, vec2 on) {
+  float turn = blade * ${f(Math.PI * 2 / IRIS.blades)};
+  vec2 at = (1.0 + on.x) * vec2(cos(on.y), sin(on.y)) - vec2(${f(PIN)}, 0.0);
+  at = vec2(at.x * ${f(Math.cos(IRIS.swing))} - at.y * ${f(Math.sin(IRIS.swing))} + ${f(PIN)}, at.x * ${f(Math.sin(IRIS.swing))} + at.y * ${f(Math.cos(IRIS.swing))});
+  return vec2(at.x * cos(turn) - at.y * sin(turn), at.x * sin(turn) + at.y * cos(turn));
+}
 // The shadow at the foot of the blade above, and a lighter line where a blade ends. pixel: in radii.
 float irisShade(float edge, float cover, float pixel) {
   return (1.0 - 0.7 * exp(-cover / max(0.018, pixel))) * (1.0 + 0.5 * (1.0 - smoothstep(0.004, 0.004 + 1.5 * pixel, edge)) * smoothstep(0.012, 0.002, pixel));

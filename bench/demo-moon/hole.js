@@ -1,18 +1,20 @@
 // Tycho's hole, from outside (docs/Hollow-Moon.md): an opening in the crater's flat floor with a steel collar round it,
 // an iris that shuts it, and under that a chamber whose floor is the plate where the lift to the inside of the Moon
-// starts (demo-core/lift.js; demo-core/shaft.js is what lies under the plate).
+// starts (demo-core/lift.js; demo-core/shaft.js is what lies under the plate). Iris and collar have gathered dust: the
+// soil on them is the ground's own, crater for crater, and rides on the blades. Shut, with nobody near, there is only ground.
 // Kilometres. The ground itself stands aside in its own vertex shader (surface.js); a cap that only writes depth
 // covers the mouth, so the hole is a clean circle from any distance, whatever the size of the ground's mesh there.
 import {createDoor, createIrisGeometry, IRIS_GLSL} from '../demo-core/iris.js';
-import {CircleGeometry, DoubleSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, Quaternion, ShaderMaterial, Vector2, Vector3} from 'three';
+import {CircleGeometry, DoubleSide, Group, Matrix3, Matrix4, LatheGeometry, Mesh, MeshBasicMaterial, Quaternion, ShaderMaterial, Vector2, Vector3, Vector4} from 'three';
 import {CRATERS, SHAFT_KM} from '../demo-core/layout.js';
 import {COURSE, SHAFT_GLSL} from '../demo-core/shaft.js';
 import {PLATES} from '../demo-core/steel.js';
 import {NOISE_GLSL} from '../../src/core/lighting.js';
 import {MOON} from './body.js';
-import {fillShare} from './light.js';
+import {FILL, fillShare} from './light.js';
+import {SOIL_GLSL} from './surface.js';
 import {relative} from './reflectance.js';
-import {CELLS} from './tiles.js';
+import {CELLS, DATA_LEVEL, locate} from './tiles.js';
 
 // The inside of the Moon has its north on y and counts in units of UNIT_KM (demo-core/layout.js): the same place, here.
 const outside = ({x, y, z}) => new Vector3(x, -z, y);
@@ -36,6 +38,9 @@ const UNDER = 3;          // km under the plate: where the ground of the opening
 const KEPT_CELLS = 3.2;
 // The steel, on the ground's light scale (light.js): share of the light each part returns.
 const STEEL = {wall: [.085, .09, .1], collar: [.15, .155, .165], iris: [.11, .115, .125], plate: [.07, .075, .085]};
+// The dust: how far from the edge of a blade it lies, in radii, and how soft its border is; how far open the iris is when
+// all of that shows. Shut, no edge is seen.
+const DUST = {edge: .006, soft: .012, open: .06};
 const LAMP_LIFT = 2.5;    // the steel is darker on the ground's light scale than in the shaft: its lamps make up for it
 const CHAMBER_RING = -1;   // km from the floor: the ring of light round the chamber
 const LEAN = .1;          // of the blades of the iris, each its own way
@@ -53,8 +58,8 @@ export function createHole(uniforms, lampsGLSL) {
   const corner = (r, y) => [new Vector2(r, y), new Vector2(r, y)];   // twice, so that it stays sharp
   const outline = [new Vector2(radius, deep - drop(radius)), ...corner(radius, lip), ...corner(outer, lip), new Vector2(outer, -COLLAR.skirt - drop(outer))];
   const toLocal = new Quaternion().setFromUnitVectors(axis, new Vector3(0, 1, 0)), sun = new Vector3(), earth = new Vector3();
-  const own = {sunLocal: {value: sun}, earthLocal: {value: earth}, open: {value: 1}, ambient: {value: 0}, door: {value: 0}, hatch: {value: 0}};
-  const door = createDoor(IRIS_SECONDS);
+  const own = {axes: {value: new Matrix3().setFromMatrix4(new Matrix4().makeRotationFromQuaternion(toLocal.clone().invert()))}, sunLocal: {value: sun}, earthLocal: {value: earth}, open: {value: 1}, ambient: {value: 0}, door: {value: 0}, hatch: {value: 0}};
+  const door = createDoor(IRIS_SECONDS), rim = new Vector4(), [face] = locate(axis);
   // part: 'steel' (wall and collar), 'plate' or 'iris'.
   const material = part => new ShaderMaterial({
     side: DoubleSide,
@@ -76,12 +81,38 @@ export function createHole(uniforms, lampsGLSL) {
     fragmentShader: /* glsl */`
       uniform vec3 sunLocal, earthLocal, craft;
       uniform float exposure, earthLight, open, ambient, craftSize, door, hatch;
-      uniform mat3 craftFrame;
+      uniform mat3 craftFrame, axes;
       varying vec3 vAt, vNormal, vGround, vFacing;
       ${lampsGLSL}
       ${NOISE_GLSL}
       ${SHAFT_GLSL}
       ${IRIS_GLSL}
+      uniform float sunWidth, shadowLight;
+      uniform vec3 sun, earth, holeAxis, holeAt;
+      ${SOIL_GLSL}
+      // What the ground's shader makes of bare, level soil (surface.js). at: km from the hole's axis, on the crater's floor, as
+      // the dust lay when the iris was shut; axes: the same three ways in the Moon's axes. open_: the share of the sun.
+      vec3 dust(vec2 at, mat3 axes, float open_) {
+        vec3 up = normalize(holeAxis + (axes[0] * at.x + axes[2] * at.y) * ${(1 / MOON.radius).toExponential(8)}), u = axisU[${face}], v = axisV[${face}];
+        float reach = 1.0 / dot(up, cross(u, v)), level = ${f(DATA_LEVEL)};
+        vec3 stepU = (u - up * dot(up, u)) / reach, stepV = (v - up * dot(up, v)) / reach, along = normalize(stepU), across = cross(up, along);
+        vec2 onTiles = (vec2(dot(up, u), dot(up, v)) * reach + 1.0) * ${f(2 ** DATA_LEVEL / 2)}, whole = floor(onTiles), slope = vec2(0.0), dx = dFdx(onTiles), dy = dFdy(onTiles);
+        float grain = 1.0, bowls = 1.0;
+        if (inventedOn) {
+          vec3 gx = dFdx(vGround), gy = dFdy(vGround);
+          float pixelKm = 0.82 * sqrt(dot(gx, gx) + dot(gy, gy)), run;
+          vec2 toSun = vec2(dot(sun, along), dot(sun, across));
+          run = max(0.001, length(toSun));
+          slope = inventedSlope(vec3(whole, level), onTiles - whole, ${f(face)}, mat2(dot(stepU, along), dot(stepU, across), dot(stepV, along), dot(stepV, across)) * ${f(MOON.radius)}, pixelKm, toSun / run, dot(sun, up) / run, bowls);
+          if (pixelKm < 0.03) grain = soilGrain(onTiles - whole, dx, dy, level, 1.0, slope);
+        }
+        vec3 n = normalize(up - along * slope.x - across * slope.y), eye = normalize(-vGround), facing = normalize(up * 0.8 - (sun - up * dot(sun, up)));
+        float light = dot(n, sun) * open_ * bowls, high = dot(up, sun);
+        vec3 albedo = soilColour(up, grain);
+        float lit = reflectance(model, light, max(dot(n, eye), 0.02), degrees(acos(clamp(dot(eye, sun), -1.0, 1.0))));
+        float fill = shadowLight * max(${f(FILL.night)}, smoothstep(${f(FILL.from)}, ${f(FILL.to)}, high)) * (0.45 + 0.55 * max(0.0, dot(n, facing)));
+        return albedo * (lit + fill + earthLight * max(0.0, dot(n, earth)) * vec3(0.8, 0.92, 1.15)) * exposure;
+      }
       // The share of a far light that comes down to a place through a round opening this wide and this far above it.
       float through(vec3 light, float under, float wide) {
         if (light.y <= 0.0) return 0.0;
@@ -143,6 +174,26 @@ export function createHole(uniforms, lampsGLSL) {
         // The craft's lamps, as on the ground: in metres, set for the picture and not for the sun's exposure.
         if (craftSize > 0.0) colour += base * lightLocal(craftFrame * normalize(vFacing) * side, craftFrame * (vGround - craft) * 1000.0, 0.15) * 0.3183;
         colour = mix(colour, RING_GLOW, strip);
+        #ifndef PLATE
+        // Dust on what looks up: on the collar, and on the blades of the iris, which it rides.
+        float lies = step(0.5, vNormal.y * side) * step(${f(radius - .001)}, r);
+        vec2 lay = vAt.xz;
+        #ifdef IRIS
+        lies = side > 0.0 ? 1.0 - smoothstep(0.0, ${f(DUST.open)}, door) * (1.0 - smoothstep(${f(DUST.edge)}, ${f(DUST.edge + DUST.soft)}, edge)) : 0.0;
+        lay = irisLay(blade, on) * ${f(radius)};
+        #endif
+        if (lies > 0.0) {
+          float open_ = open;
+          #ifdef IRIS
+          open_ *= through(sunLocal, ${f(lip - shut)}, ${f(radius)});
+          #endif
+          vec3 soil = dust(lay, axes, open_);
+          #ifdef IRIS
+          soil *= mix(1.0, irisShade(1.0, cover, pixel / ${f(radius)}), smoothstep(0.0, ${f(DUST.open)}, door));
+          #endif
+          colour = mix(colour, soil, lies);
+        }
+        #endif
         // The picture is stored in 32 bits: the ground's own noise hides its steps.
         gl_FragColor = vec4(colour * (1.0 + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.03), 1.0);
       }`,
@@ -160,7 +211,7 @@ export function createHole(uniforms, lampsGLSL) {
   uniforms.holeAxis.value.copy(axis);
   // Where the ground's shader puts what lies inside the rim: the rim's radius, its height, how far under it the rest goes,
   // and the km next to the rim that stay level, for a tile whose half width is 1 of a cube face.
-  uniforms.holeRim.value.set(RIM, floor - drop(RIM), UNDER - deep, KEPT_CELLS * 2 * MOON.radius / CELLS);
+  rim.set(RIM, floor - drop(RIM), UNDER - deep, KEPT_CELLS * 2 * MOON.radius / CELLS);
   return {
     group,
     // The iris: set `want` to open or shut it.
@@ -177,9 +228,14 @@ export function createHole(uniforms, lampsGLSL) {
       own.open.value = sunlit;
       own.door.value = door.open;
       own.hatch.value = hatch;
-      iris.visible = door.open < 1;
+      // Shut and with nobody near there is no hole: the ground lies where it always did.
+      const away = eye.length() - MOON.radius, gone = door.open === 0 && !door.want && away > HOLE.iris;
+      uniforms.holeRim.value.copy(rim);
+      if (gone) uniforms.holeRim.value.x = 0;
+      steel.visible = cap.visible = !gone;
+      iris.visible = !gone && door.open < 1;
       // From the lift, under the plate, the hatch shows what is over it.
-      plate.visible = eye.length() > MOON.radius + HOLE.plate;
+      plate.visible = !gone && away > HOLE.plate;
       own.ambient.value = uniforms.shadowLight.value * fillShare(sun.y);
     },
     dispose() {

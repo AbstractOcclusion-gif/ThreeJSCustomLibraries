@@ -23,7 +23,7 @@ export const toOutside = (units, out) => turnOutside(units, out).multiplyScalar(
 // Tycho's shaft, in km: its radius and the crater's flat floor from the mean sphere (read from the relief, within 150 m).
 // Under that floor, counted down from it: the iris in the crater; the plate that is the floor of the chamber; and the
 // roof of the shaft proper, an iris too. A lift goes through the steel between plate and roof (ride.js).
-export const SHAFT_KM = Object.freeze({radius: 15, floor: -3.3, iris: .4, plate: 1.6, roof: 6.4});
+export const SHAFT_KM = Object.freeze({radius: 15, floor: -3.3, iris: .02, plate: 1.6, roof: 6.4});
 // How a craft goes up and down the shaft: m/s at most and at least; the steady brake (m/s2) before something shut, and
 // the share of the way left (per second) that ends it softly; how fast the pilot's wish becomes speed (fleet.js, per second).
 export const DIVE = Object.freeze({most: 7000, least: 20, brake: 8000, ease: 3, response: 12});
