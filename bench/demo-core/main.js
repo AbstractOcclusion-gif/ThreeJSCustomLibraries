@@ -8,7 +8,7 @@ import {aimRay, bindSceneTap} from '../kit/input.js';
 import {benchRenderer, onLeave, STATUS_REFRESH_MS} from '../kit/page.js';
 import {createTouchControls} from '../kit/touch-controls.js';
 import {liquidMetalControls} from '../liquid-metal/controls.js';
-import {plasmaArcControls, plasmaControls} from '../plasma/controls.js';
+import {plasmaArcControls, plasmaControls, plasmaCurrentControls, plasmaSparkControls} from '../plasma/controls.js';
 import {createVoidCraft} from './craft.js';
 import {ANCHORS, CRATERS, HULL, pullAt, TOWER_TIP, UNIT_KM} from './layout.js';
 import {createVoid} from './void.js';
@@ -67,9 +67,6 @@ for (const [name, place] of Object.entries(PLACES)) {
   button.addEventListener('click', () => visit(place), {signal});
   $('places').append(button);
 }
-const showWeb = on => { inside.web = on; $('web').textContent = on ? 'Hide the web' : 'Show the web'; $('web').ariaPressed = on; };
-$('web').addEventListener('click', () => showWeb(!inside.web), {signal});
-showWeb(false);
 const keys = new Set(), input = {x: 0, y: 0, lift: 0};
 async function fly() {
   if (flying) return;
@@ -138,6 +135,8 @@ gui.add(orbit, 'autoRotate').name('Turn slowly');
 liquidMetalControls(gui, core.metal.look).close();
 plasmaControls(gui, core.plasma.look).close();
 plasmaArcControls(gui, core.arcs.look).close();
+plasmaSparkControls(gui, core.sparks.look).close();
+plasmaCurrentControls(gui, inside.strings.current.look).close();
 if (matchMedia('(max-width: 900px)').matches) gui.close();
 
 let level = -1, resized = true, readout = 0;

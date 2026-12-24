@@ -2,16 +2,15 @@
 // A family is one module, drawn once in metres, and the places where it is bolted in.
 import {Matrix4, Vector3} from 'three';
 import {createTrussAssembly, ringPath, straightPath, towerPath, TRUSS_MODULES, TRUSS_SECTIONS} from '../../src/destruction/truss-library.js';
-import {ANCHORS, CRADLE, EDGES, FACES, HULL, sideways, TOWER_LENGTH} from './layout.js';
+import {ANCHORS, CRADLE, EDGES, HULL, sideways, TOWER_LENGTH} from './layout.js';
 
 export const METRE = .0582;                       // units: the girders of giants, 19 km of Moon for each metre of the library
 const RIB = {outer: HULL - .1, modules: 8};
-const NET_STEPS = 8;                       // girders along the edge of a face
 const TOWER = {modules: 3, head: .206};    // head: share of the width of the foot
 const CRADLE_MODULES = 4;
 export const RING_HALF = TRUSS_MODULES.pierced.height * METRE / 2;
 // Kinds of beam, for their colour and lamps.
-export const KIND = Object.freeze({chord: 0, net: 1, web: 2, cradle: 3});
+export const KIND = Object.freeze({chord: 0, web: 2, cradle: 3});
 
 // An arc of a circle round the origin, its middle on x.
 const arcPath = (radius, angle) => t => ringPath(radius)((t - .5) * angle / (Math.PI * 2));
@@ -35,21 +34,6 @@ const girder = (a, b) => {
   const along = b.clone().sub(a), length = along.length(), middle = a.clone().add(b).multiplyScalar(.5), up = middle.clone().normalize();
   return frame(along.normalize(), up, length / (TRUSS_MODULES.light.length * METRE)).setPosition(middle);
 };
-function net() {
-  const matrices = [], n = NET_STEPS;
-  for (const face of FACES) {
-    const [a, b, c] = face.map(i => ANCHORS[i]);
-    const at = (i, j) => new Vector3().addScaledVector(a, n - i - j).addScaledVector(b, i).addScaledVector(c, j).setLength(RIB.outer);
-    // Edges between faces already carry a rib.
-    for (let i = 0; i < n; i++) for (let j = 0; i + j < n; j++) {
-      const p = at(i, j), q = at(i + 1, j), r = at(i, j + 1);
-      if (j) matrices.push(girder(p, q));
-      if (i) matrices.push(girder(p, r));
-      if (i + j + 1 < n) matrices.push(girder(q, r));
-    }
-  }
-  return matrices;
-}
 const cradle = () => EDGES.flatMap(([i, j]) => {
   const [a, b] = [i, j].map(k => ANCHORS[k].clone().multiplyScalar(CRADLE.radius)), at = k => a.clone().lerp(b, k / CRADLE_MODULES);
   return Array.from({length: CRADLE_MODULES}, (_, k) => girder(at(k), at(k + 1)));
@@ -64,8 +48,8 @@ function towers() {
   return {definition, matrices};
 }
 const light = () => createTrussAssembly({module: 'light', count: 1, path: straightPath(TRUSS_MODULES.light.length), anchors: 'none', capped: false});
-// {rib, tower, net, cradle}: {definition, matrices (metres of the module to units of the Moon)}
-export const createSkeleton = () => ({rib: ribs(), tower: towers(), net: {definition: light(), matrices: net()}, cradle: {definition: light(), matrices: cradle()}});
+// {rib, tower, cradle}: {definition, matrices (metres of the module to units of the Moon)}
+export const createSkeleton = () => ({rib: ribs(), tower: towers(), cradle: {definition: light(), matrices: cradle()}});
 
 // A ring of the core as one curved module, in metres, and its places round the circle.
 export function createRing(radius) {
@@ -79,7 +63,7 @@ export function createRing(radius) {
 // and where its first one is. The slim girders show their three chords only.
 export function createBeams(skeleton) {
   const beams = [], ranges = {}, at = p => new Vector3(...p);
-  const kinds = {rib: null, tower: null, cradle: KIND.cradle, net: KIND.net};   // the web last, so that it can be left out
+  const kinds = {rib: null, tower: null, cradle: KIND.cradle};
   for (const [name, kind] of Object.entries(kinds)) {
     const {definition: {nodes, members}, matrices} = skeleton[name], slim = kind !== null;
     const corners = slim ? skeleton[name].definition.metadata.truss.module.corners : 0;

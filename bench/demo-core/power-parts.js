@@ -27,6 +27,7 @@ const HEAD = {
   plates: [[20.75, 1.75], [21.95, .95]], rod: {from: 20.1, to: 23.1, radius: .13}, ball: .34,
 };
 export const TOWER_SPARK = (HEAD.rod.to + HEAD.ball) * METRE;                                     // units from the hull to where its arcs leave
+export const TOWER_TOROID = {y: HEAD.toroids[0].y * METRE, ring: HEAD.toroids[0].ring * METRE, tube: HEAD.toroids[0].tube * METRE};   // units, from the hull
 const COIL = {base: [[0, .62], [.12, .62], [.12, .5], [.2, .5]], from: .2, to: 1.05, radius: .44, flange: [[1.05, .43], [1.05, .58], [1.15, .58], [1.15, .25]], sheds: [1.2, 1.75], toroid: {y: 1.85, ring: .34, tube: .13}, rod: {from: 1.7, to: 2.2, radius: .06}, ball: .11};
 export const COIL_HEIGHT = (COIL.rod.to + COIL.ball) * METRE;
 

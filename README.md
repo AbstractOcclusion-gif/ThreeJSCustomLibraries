@@ -170,7 +170,7 @@ The repeating field stores signed distance, ambient exposure and two baked sun d
 | boundaries (runs → hedges/fences/walls/electric lines, JSON layouts) | `three-kit/boundaries` | `bench/boundaries/` | ✓ |
 | lighting (light probes: ambient light that follows the ground; light rig: point and spot lights for hook materials, with their shadows; cascaded sun shadows for both paths; light tinted through transparent meshes; volumetric light) | `three-kit/lighting` | `bench/lighting/` | ✓ |
 | liquid metal (a mirror ball with swell, rings and magnet spikes) | `three-kit/liquid-metal` | `bench/liquid-metal/` | ✓ |
-| plasma (threads on magnetic field lines, aurora, electric arcs) | `three-kit/plasma` | `bench/plasma/` | ✓ |
+| plasma (threads on magnetic field lines, aurora, living electric arcs, falling sparks, current round cables) | `three-kit/plasma` | `bench/plasma/` | ✓ |
 | cable (articulated rope on cannon-es, tube view) | `three-kit/cable` | `bench/cable/` | ✓ |
 | destruction (rigid structures, impact fracture, overload detachment) | `three-kit/destruction`, `/destruction/three` | `bench/destruction/` | ✓ |
 | camera (director, rigs, bullet time, replay, collision, post, panel) | `three-kit/camera` | `bench/camera/` | ✓ |

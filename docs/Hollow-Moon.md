@@ -171,7 +171,8 @@ Moon code goes in a new folder `bench/demo-moon/inside/`. A button in **Places**
 - **Skeleton** (`skeleton.js`): 240 rib modules, 12 towers, 1,680 net girders, 120 cage girders and 81 ring modules, all from that library at one scale: 0.0582 units, 19 km of Moon, for each metre of the module.
 - **Near and far** (`near-steel.js`): modules near the eye show plates, angles and rivets; the rest are lines, 13,224 in one draw. The near ranges shrink with the quality step.
 - **High voltage** (`power-parts.js`): towers with insulators, a copper coil, spun aluminium toroids and a brass electrode; small coils of the same make on the rings.
-- **Web:** the fine girders over the faces can be shown or hidden. Hidden at first; the pilot then flies through where they were.
+- **No web:** the fine girders over the faces were tried and removed. The void reads better without them.
+- **Electricity** (`runners.js`, kit `plasma`): long arcs stand between the towers or ring coils and the core, wander over the metal and snap when stretched. Thin arcs crawl on the metal, small streamers crown the toroids, sparks fall back to the core, and packets of current wind round the strings.
 - **To study:** global lighting *(Bert, 24 December 2026)*. Today each material adds up the core, Tycho and a faint glow by itself: no light bounces from one thing to another and only the rings cast a shadow.
 - **Hull:** a sphere of steel plates that the core lights (`createHull` in `steel.js`). Riveted, large. Each plate leans a hair and mirrors the core in its own way; the rings throw soft shadows that sweep over it.
 - **Look:** the library's steel finish and wire rope, lit by the core (`near-steel.js`, `strings.js`), with a cast socket at both ends of each string.

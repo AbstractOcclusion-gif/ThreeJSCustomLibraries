@@ -2,10 +2,11 @@
 // plasma, with arcs from the rings. One unit is the radius of the metal, 330 km.
 import {Color, CubeCamera, Group, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Mesh, MeshStandardMaterial, Object3D, PointLight, Quaternion, TorusGeometry, Vector3, WebGLCubeRenderTarget} from 'three';
 import {createLiquidMetal} from '../../src/liquid-metal/index.js';
-import {createPlasma, createPlasmaArcs} from '../../src/plasma/index.js';
+import {createPlasma, createPlasmaArcs, createPlasmaSparks} from '../../src/plasma/index.js';
 import {applySteelFinish} from '../../src/destruction/three/steel-finish.js';
 import {createNearModules} from './near-steel.js';
 import {COIL_HEIGHT, createPowerMaterial, createRingCoil} from './power-parts.js';
+import {createRunners} from './runners.js';
 import {createRing, METRE, RING_HALF} from './skeleton.js';
 
 const RINGS = [   // radius, turn (rad/s) about its own axis, first tilt
@@ -20,7 +21,11 @@ const RING_EVERY = 6;                                       // frames between tw
 const COIL_DETAIL = [{detail: 'full', most: 10, range: 1.2}, {detail: 'plain', most: Infinity, range: Infinity}];
 const COIL = {count: 24};                                                               // round each ring, where the arcs leave
 const LIGHT = {color: 0xa9c2ff, intensity: 6, flash: 14, fade: 5, distance: 9};          // of the plasma, on the rings
-const ARCS = {capacity: 20, perSecond: [2, 11], seconds: [.25, .6], spread: .35, ring: .5, tap: 1.4};
+const ARCS = {capacity: 16, width: .0052, jaggedness: .24, perSecond: [1, 5], seconds: [.25, .6], spread: .35, ring: .5, tap: 1.4};
+const RUN = {many: 4, seconds: [2.5, 7], wait: [.1, .9], pace: .3, reach: .95, surface: 1, keep: .88};   // arcs that wander under the two inner rings; keep: another head takes one over when it is nearer by this share
+const CRAWL = {capacity: 14, width: .0024, jaggedness: .34, perSecond: [5, 30], seconds: [.12, .42], span: [.2, .75], surface: 1.02};   // thin arcs that crawl over the metal; span: rad
+const DRIP = {perSecond: [6, 22], count: 3, speed: .12, seconds: 2.2};                                        // sparks that fall from the heads of the coils
+const SPARKS = {capacity: 900, strike: 34, snap: 60, land: 9, note: 90, speed: .75, spread: .75};           // how many fly up when an arc strikes, snaps, crackles, or a note arrives
 const POLES = {strength: .92, breath: .14, rate: .5};       // the field stands strongest at the poles: spikes that breathe
 const NORTH = 0, SOUTH = 1, FINGER = 2, NOTE = 3;           // the magnets of the metal
 const NOTE_SECONDS = 2.2;                                   // spikes stand where a note arrives for this long
@@ -32,7 +37,7 @@ const up = new Vector3(0, 1, 0);
 // thing while the near things are drawn over that picture.
 // light: createSteelLight().
 export function createCore({renderer, scene, light: steelLight, backdrop = null}) {
-  const group = new Group(), metal = createLiquidMetal({room: .8}), plasma = createPlasma(), arcs = createPlasmaArcs({capacity: ARCS.capacity});
+  const group = new Group(), metal = createLiquidMetal({room: .8}), plasma = createPlasma(), arcs = createPlasmaArcs({capacity: ARCS.capacity, width: ARCS.width, jaggedness: ARCS.jaggedness}), crawlers = createPlasmaArcs({capacity: CRAWL.capacity, width: CRAWL.width, jaggedness: CRAWL.jaggedness, glow: 1.5}), sparks = createPlasmaSparks({capacity: SPARKS.capacity, floor: 1});
   const ringMaterial = new MeshStandardMaterial({color: RING.color, metalness: RING.metalness, roughness: RING.roughness, emissive: new Color(RING.halo)});
   applySteelFinish(ringMaterial, {metre: METRE, ...RING.finish});
   const hoopMaterial = new MeshStandardMaterial({color: RING.color, metalness: RING.metalness, roughness: RING.roughness, flatShading: true});
@@ -57,22 +62,50 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
     group.add(ring);
     return {ring, steel, hoop, coils, heads, turn, axis: new Vector3(...axis)};
   });
-  group.add(metal.mesh, plasma.mesh, arcs.mesh, light);
+  group.add(metal.mesh, plasma.mesh, arcs.mesh, crawlers.mesh, sparks.mesh, light);
   scene.add(group);
   const picture = new WebGLCubeRenderTarget(MIRROR.size, {type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter});
   const eye = new CubeCamera(MIRROR.near, MIRROR.far, picture);
   metal.setMirror(picture.texture, RINGS[0].radius);
 
   const axes = RINGS.map(() => new Vector3(0, 0, 1));         // of the rings as they turn now
-  const from = new Vector3(), to = new Vector3(), finger = new Vector3(0, 0, 1), noteAt = new Vector3(0, 1, 0), eyeAt = new Vector3(), ahead = new Vector3(), still = new Quaternion();
-  let time = 0, wait = 0, flash = 0, frame = 0, looked = 0, note = 0;
+  const from = new Vector3(), to = new Vector3(), finger = new Vector3(0, 0, 1), noteAt = new Vector3(0, 1, 0), eyeAt = new Vector3(), ahead = new Vector3(), still = new Quaternion(), spray = new Vector3(), reachAt = new Vector3(), crawlFrom = new Vector3(), crawlTo = new Vector3();
+  let time = 0, wait = 0, flash = 0, frame = 0, looked = 0, note = 0, crawlIn = 0, dripIn = 0;
   const options = {power: .8, spikes: true, mirror: true};
   const headOf = (ring, index, out) => ring.ring.localToWorld(out.copy(ring.heads[index]));
   function showRings(real) {
     for (const {hoop, steel} of rings) { hoop.visible = !real; for (const mesh of steel.meshes) mesh.visible = real; }
   }
+  // point: on the metal.
+  function land(point, strength, count = SPARKS.land) {
+    metal.ripple(point, strength);
+    plasma.flash(strength * .3);
+    flash = Math.max(flash, strength * .6);
+    sparks.burst(point, spray.copy(point).normalize(), {count, speed: SPARKS.speed, spread: SPARKS.spread});
+  }
+  const snap = point => land(point, .4, SPARKS.snap);
+  const runners = createRunners({...RUN, arcs, onLand: (point, strength) => land(point, strength * .7), onSnap: snap, source(foot, last) {
+    let best = null, least = Infinity;
+    for (let r = 0; r < 2; r++) for (let i = 0; i < COIL.count; i++) {
+      const id = r * COIL.count + i, distance = headOf(rings[r], i, reachAt).distanceTo(foot) * (id === last ? RUN.keep : 1);
+      if (distance < least) { least = distance; best = id; }
+    }
+    return {at: headOf(rings[Math.floor(best / COIL.count)], best % COIL.count, reachAt), id: best};
+  }});
+  function crawl() {
+    crawlFrom.randomDirection().multiplyScalar(CRAWL.surface);
+    crawlTo.copy(crawlFrom).applyAxisAngle(spray.randomDirection().cross(crawlFrom).normalize(), MathUtils.randFloat(...CRAWL.span));
+    crawlers.strike(crawlFrom, crawlTo, MathUtils.randFloat(...CRAWL.seconds), {surface: CRAWL.surface});
+  }
+  function drip() {
+    headOf(rings[MathUtils.randInt(0, rings.length - 1)], MathUtils.randInt(0, COIL.count - 1), crawlFrom);
+    sparks.burst(crawlFrom, spray.copy(crawlFrom).normalize().negate(), {...DRIP, spread: 1});
+  }
+  // How often things happen, by the light of the core: [night, full sunlight] a second.
+  const often = (left, dt, perSecond, act) => { for (left -= dt; left <= 0; left += 1 / MathUtils.lerp(...perSecond, options.power)) act(); return left; };
   function strike(strength, seconds) {
-    arcs.strike(from, to, seconds);
+    arcs.strike(from, to, seconds, {surface: 1});
+    sparks.burst(to, spray.copy(to).normalize(), {count: SPARKS.strike, speed: SPARKS.speed, spread: SPARKS.spread});
     metal.ripple(to, strength);
     plasma.flash(strength * .5);
     flash = Math.max(flash, strength);
@@ -87,7 +120,7 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
     strike(ARCS.ring, MathUtils.randFloat(...ARCS.seconds));
   }
   return {
-    group, metal, plasma, arcs, options, axes,
+    group, metal, plasma, arcs, sparks, options, axes, land, snap,
     // point on the metal, in the axes of the scene.
     strikeAt(point) {
       let nearest = Infinity;
@@ -101,6 +134,7 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
     // A note comes down a string: a ring runs out and spikes stand up where it lands.
     note(direction, strength) {
       metal.ripple(direction, strength);
+      sparks.burst(direction, direction, {count: SPARKS.note, speed: SPARKS.speed, spread: .5});
       metal.setMagnet(NOTE, noteAt.copy(direction), 1);
       plasma.flash(1);
       note = NOTE_SECONDS;
@@ -134,14 +168,19 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
       light.intensity = LIGHT.intensity * MathUtils.lerp(...POWER.light, power) + LIGHT.flash * flash;
       metal.update(dt);
       plasma.update(dt, camera);
+      crawlIn = often(crawlIn, dt, CRAWL.perSecond, crawl);
+      dripIn = often(dripIn, dt, DRIP.perSecond, drip);
+      crawlers.update(dt);
+      runners.update(dt, power);
       arcs.update(dt);
+      sparks.update(dt);
     },
     // Before the picture: what the metal mirrors, seen from its centre.
     reflect() {
       if (!options.mirror || frame++ % MIRROR.every) return;
       const shown = plasma.mesh.visible, behind = scene.background;
       if (backdrop) { backdrop.show(false); scene.background = backdrop.texture; }
-      metal.mesh.visible = plasma.mesh.visible = false;
+      metal.mesh.visible = plasma.mesh.visible = crawlers.mesh.visible = false;
       showRings(false);
       eye.update(renderer, scene);
       showRings(true);
@@ -153,6 +192,8 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
       metal.dispose();
       plasma.dispose();
       arcs.dispose();
+      sparks.dispose();
+      crawlers.dispose();
       for (const {steel, hoop, coils} of rings) { steel.dispose(); hoop.geometry.dispose(); coils.dispose(); }
       for (const resource of [ringMaterial, hoopMaterial, coilMaterial, picture]) resource.dispose();
       group.removeFromParent();

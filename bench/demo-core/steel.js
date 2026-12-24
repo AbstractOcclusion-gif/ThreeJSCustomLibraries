@@ -84,7 +84,7 @@ export function createBeamMesh(beams, light, pixel) {
       varying vec2 vPlate;
       varying float vCover, vKind, vSeed;
       void main() {
-        vec3 base = vKind < 0.5 ? vec3(0.56, 0.55, 0.55) : vKind < 1.5 ? vec3(0.34, 0.36, 0.40) : vKind < 2.5 ? vec3(0.42, 0.38, 0.35) : vec3(0.55, 0.50, 0.46);
+        vec3 base = vKind < 0.5 ? vec3(0.56, 0.55, 0.55) : vKind < 2.5 ? vec3(0.42, 0.38, 0.35) : vec3(0.55, 0.50, 0.46);
         base *= (1.0 - 0.7 * seams(vPlate)) * (0.85 + 0.3 * cell(vec3(floor(vPlate), vSeed)));
         vec3 color = lit(vAt, normalize(vNormal), base);
         // One small lamp every so many plates of a chord, where nobody can say what it is for.
@@ -98,8 +98,6 @@ export function createBeamMesh(beams, light, pixel) {
   mesh.frustumCulled = false;
   return {
     mesh,
-    // Only the first so many beams.
-    limit(count) { geometry.instanceCount = count; },
     show(first, count, on) {
       for (let i = first; i < first + count; i++) from.setW(i, on ? beams[i].radius : 0);
       from.addUpdateRange(first * from.itemSize, count * from.itemSize);

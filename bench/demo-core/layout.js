@@ -33,7 +33,6 @@ export const ANCHORS = [];
 for (const a of [-1, 1]) for (const b of [-GOLDEN, GOLDEN]) for (const at of [[0, a, b], [a, b, 0], [b, 0, a]]) ANCHORS.push(new Vector3(...at).normalize().applyEuler(TURN));
 const NEIGHBOURS = 1.2;   // rad: anchors nearer than this share an edge
 export const EDGES = ANCHORS.flatMap((a, i) => ANCHORS.flatMap((b, j) => (j > i && a.angleTo(b) < NEIGHBOURS ? [[i, j]] : [])));
-export const FACES = EDGES.flatMap(([i, j]) => ANCHORS.flatMap((_, k) => (k > j && ANCHORS[i].angleTo(ANCHORS[k]) < NEIGHBOURS && ANCHORS[j].angleTo(ANCHORS[k]) < NEIGHBOURS ? [[i, j, k]] : [])));
 
 export function sideways(up) {
   const one = new Vector3().crossVectors(up, Math.abs(up.y) < .9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)).normalize();

@@ -1,5 +1,5 @@
 #places{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
-#places button,#fly,#web{padding:7px 10px;font-size:12px}
+#places button,#fly{padding:7px 10px;font-size:12px}
 #flight{position:absolute;z-index:2;top:88px;left:28px;max-width:60vw;font-size:12px;line-height:1.5;text-shadow:0 1px 8px #000;pointer-events:none}
 @media(min-width:701px){aside{bottom:auto;top:118px;max-height:calc(100vh - 142px)}}
 @media(max-width:700px){#flight{top:64px;left:16px}}
