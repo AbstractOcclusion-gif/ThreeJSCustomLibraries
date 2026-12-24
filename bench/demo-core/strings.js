@@ -80,8 +80,8 @@ export function createStrings(strands, light, pixel) {
       uniform float uPower;
       void main() {
         vec3 tone = mix(uWarm, uCool, vCool), view = normalize(cameraPosition - vAt);
-        vec4 diffuseColor = vec4(0.62, 0.63, 0.65, 1.0);
-        float roughnessFactor = 0.45, metalnessFactor = 0.6, glowing;
+        vec4 diffuseColor = vec4(0.48, 0.50, 0.53, 1.0);   // galvanised wire
+        float roughnessFactor = 0.55, metalnessFactor = 1.0, glowing;
         vec3 normal = normalize(mat3(viewMatrix) * vNormal);
         {
           ${rope.code}
@@ -90,7 +90,7 @@ export function createStrings(strands, light, pixel) {
         }
         vec3 n = normalize(transpose(mat3(viewMatrix)) * normal);
         float deep = glowing, rim = pow(1.0 - abs(dot(normalize(vNormal), view)), 2.0);
-        vec3 color = lit(vAt, n, diffuseColor.rgb * (1.0 - 0.5 * metalnessFactor)) + mirrored(vAt, n, roughnessFactor) * mix(vec3(0.05), diffuseColor.rgb, metalnessFactor);
+        vec3 color = finished(vAt, n, diffuseColor.rgb, metalnessFactor, roughnessFactor);
         // The current heats the wires as it passes: its light lies on the string under the filaments.
         float bead = (vAlong - vHead.x) / 0.11;
         color += (tone * 0.9 * deep + tone * 0.12 * rim + vec3(0.35, 0.48, 1.0) * 1.5 * (0.3 + deep) * exp(-bead * bead)) * (0.25 + 0.75 * uPower);

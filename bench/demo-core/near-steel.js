@@ -72,9 +72,10 @@ export function createNearSteelMaterial(light, {base, lace = base, fade = {value
       varying vec3 vAt, vFacing, vViewPosition;
       varying float vSeed;
       void main() {
-        vec4 at = instanceMatrix * vec4(position, 1.0), seen = viewMatrix * at;
+        // modelMatrix: the rings of the core turn.
+        vec4 at = modelMatrix * instanceMatrix * vec4(position, 1.0), seen = viewMatrix * at;
         ${steel.vertex}
-        vAt = at.xyz; vFacing = mat3(instanceMatrix) * normal;
+        vAt = at.xyz; vFacing = mat3(modelMatrix) * mat3(instanceMatrix) * normal;
         vViewPosition = -seen.xyz / ${METRE.toFixed(4)};
         vSeed = dot(instanceMatrix[0].xyz + instanceMatrix[1].xyz, vec3(700.0, 1300.0, 500.0));
         // Each module has weathered in its own way.
@@ -99,11 +100,9 @@ export function createNearSteelMaterial(light, {base, lace = base, fade = {value
         {
           ${steel.code}
         }
-        vec3 n = normalize(transpose(mat3(viewMatrix)) * normal), view = normalize(cameraPosition - vAt), base = diffuseColor.rgb * mix(uLace, uBase, chord);
-        float edge = pow(1.0 - max(dot(n, view), 0.0), 5.0);
-        vec3 gloss = mix(vec3(0.05), base, metalnessFactor);
-        gloss += (max(vec3(1.0 - roughnessFactor), gloss) - gloss) * edge;
-        vec3 color = lit(vAt, n, base * (1.0 - 0.6 * metalnessFactor)) + mirrored(vAt, n, roughnessFactor) * gloss;
+        // The paint colours what is painted; steel worn bare keeps its own.
+        vec3 n = normalize(transpose(mat3(viewMatrix)) * normal), base = diffuseColor.rgb * mix(mix(uLace, uBase, chord), vec3(1.0), metalnessFactor);
+        vec3 color = finished(vAt, n, base, metalnessFactor, roughnessFactor);
         vec2 lampAt = vec2(vSteelUv.x / 1.86, vSteelUv.y * 4.0), plate = floor(lampAt), off = abs(fract(lampAt) - 0.5) * vec2(1.86, 0.25);
         float lamp = uLamps * step(0.995, vSteelTone) * step(vSteelTone, 1.005) * step(0.9, cell(vec3(plate, vSeed))) * (1.0 - smoothstep(0.03, 0.06, max(off.x, off.y)));
         color += lamp * mix(vec3(1.0, 0.55, 0.2), vec3(0.3, 0.8, 1.0), step(0.5, fract(vSeed))) * (0.9 + 0.6 * sin(uTime * 0.7 + vSeed + plate.x));

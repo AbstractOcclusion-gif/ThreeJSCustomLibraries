@@ -1,4 +1,4 @@
-import {DepthTexture, FloatType, HalfFloatType, HemisphereLight, MathUtils, PerspectiveCamera, Raycaster, Scene, Sphere, Vector3, WebGLRenderTarget} from 'three';
+import {DepthTexture, FloatType, HalfFloatType, MathUtils, PerspectiveCamera, Raycaster, Scene, Sphere, Vector3, WebGLRenderTarget} from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {createFlightPost} from '../demo-flyby/post.js';
 import {flightBudget} from '../demo-flyby/performance.js';
@@ -17,7 +17,6 @@ import './style.css';
 
 const LOOK = {bloom: .42, threshold: .92, radius: 1.35, vignette: .3, contrast: 1.08, shafts: false};
 const VIEW = {fov: 50, near: .0012, orbitNear: .01, far: HULL * 2.3, least: .02, most: 4.4};
-const FAINT = {sky: 0x8fa6cc, ground: 0x4a3426, strength: 2};   // what is left of light on the rings, far from the arcs
 const SMOOTH = {share: .32, samples: 4};   // quality steps above this share draw smooth edges by multisampling
 const PLASMA_STEPS = {least: 8, perShare: 14};
 const TRIP_SECONDS = 2.6, STRING_REACH = .035, LOOK_SPEED = .0042;
@@ -38,7 +37,6 @@ const $ = id => document.getElementById(id);
 const renderer = benchRenderer(), canvas = renderer.domElement, scene = new Scene(), camera = new PerspectiveCamera(VIEW.fov, 1, VIEW.orbitNear, VIEW.far);
 const budget = flightBudget(), post = createFlightPost(renderer), noSun = new Vector3(0, 1, 0);
 Object.assign(post.settings, LOOK);
-scene.add(new HemisphereLight(FAINT.sky, FAINT.ground, FAINT.strength));
 const target = new WebGLRenderTarget(1, 1, {type: HalfFloatType, depthTexture: new DepthTexture(1, 1, FloatType)});
 const orbit = new OrbitControls(camera, canvas);
 Object.assign(orbit, {enableDamping: true, enablePan: false, minDistance: VIEW.least, maxDistance: VIEW.most, autoRotate: true, autoRotateSpeed: .3});

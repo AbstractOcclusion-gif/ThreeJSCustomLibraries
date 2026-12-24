@@ -9,10 +9,10 @@ import {LIGHT_GLSL} from './steel.js';
 
 // color, metal, rough; lines: grooves or windings over one metre of its outline; relief: how deep they look.
 const STUFF = {
-  steel: {color: 0x7c7f82, metal: .7, rough: .5, lines: 0, relief: 0},
-  aluminium: {color: 0xc9ccd0, metal: .92, rough: .26, lines: 14, relief: .1},
-  copper: {color: 0xc87b4a, metal: .9, rough: .34, lines: 13, relief: .75},
-  brass: {color: 0xcaa35a, metal: .95, rough: .2, lines: 0, relief: 0},
+  steel: {color: 0xc5c6c8, metal: 1, rough: .5, lines: 0, relief: 0},
+  aluminium: {color: 0xd8dadc, metal: 1, rough: .26, lines: 14, relief: .1},
+  copper: {color: 0xc87b4a, metal: 1, rough: .3, lines: 13, relief: .75},
+  brass: {color: 0xcaa35a, metal: 1, rough: .22, lines: 0, relief: 0},
   porcelain: {color: 0x5a2c1c, metal: 0, rough: .12, lines: 0, relief: 0},
 };
 const SIDES = {full: 36, plain: 12}, SHED = {pitch: .34, wide: .46, narrow: .33, core: .2};       // m: glazed discs, wide and narrow in turn
@@ -141,16 +141,15 @@ export function createPowerMaterial(light, {sparks = [], charge = []} = {}) {
         float broad = valueNoise(vRest * 0.9), fine = valueNoise(vRest * vec3(5.0, 1.2, 5.0)), film = smoothstep(0.35, 0.95, broad * 0.6 + fine * 0.4);
         base = mix(base, base * vec3(0.42, 0.38, 0.36), film * 0.75);
         rough = clamp(rough + 0.35 * film, 0.05, 1.0);
-        vec3 n = normalize(transpose(mat3(viewMatrix)) * normal), view = normalize(cameraPosition - vAt);
-        float edge = pow(1.0 - max(dot(n, view), 0.0), 5.0);
-        vec3 gloss = mix(vec3(0.05), base, metal);
-        gloss += (max(vec3(1.0 - rough), gloss) - gloss) * edge;
-        vec3 color = lit(vAt, n, base * (1.0 - 0.75 * metal)) + mirrored(vAt, n, rough) * gloss * 1.5;
+        vec3 n = normalize(transpose(mat3(viewMatrix)) * normal);
+        vec3 color = finished(vAt, n, base, metal, rough);
         #if SPARKS > 0
-        // Corona: a violet breath round the electrode, bright only while an arc stands on it.
+        // Corona: a violet breath round the electrode, bright only while an arc stands on it. Its light falls on the
+        // part as any light does: paint takes it, bare metal only mirrors its share.
+        vec3 takes = base * (1.0 - metal) + mix(vec3(DIELECTRIC), base, metal) * (1.0 - rough);
         for (int i = 0; i < SPARKS; i++) {
           float far_ = distance(vAt, uSparks[i]);
-          color += uGlow * uCharge[i] * (0.9 * exp(-far_ * 26.0) + (0.12 + 0.5 * max(dot(n, normalize(uSparks[i] - vAt)), 0.0)) * exp(-far_ * 9.0));
+          color += uGlow * uCharge[i] * (0.9 * exp(-far_ * 26.0) + takes * (0.12 + 0.5 * max(dot(n, normalize(uSparks[i] - vAt)), 0.0)) * exp(-far_ * 9.0));
         }
         #endif
         gl_FragColor = vec4(hazed(color, vAt), 1.0);

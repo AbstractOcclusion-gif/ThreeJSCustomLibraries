@@ -1,17 +1,25 @@
 // The inside of the hollow Moon round its core: hull, truss, towers, strings and Tycho's light, in one scene.
-import {Color, CubeCamera, Matrix4, Quaternion, Vector3, Group, HalfFloatType, LinearMipmapLinearFilter, MathUtils, WebGLCubeRenderTarget} from 'three';
+import {Color, CubeCamera, Matrix4, Quaternion, Vector3, Group, HalfFloatType, HemisphereLight, LinearMipmapLinearFilter, MathUtils, WebGLCubeRenderTarget} from 'three';
+import {syncLighting} from '../../src/core/lighting.js';
+import {createLightRig} from '../../src/lighting/rig.js';
 import {createTychoBeam} from './beam.js';
 import {createCore} from './core.js';
 import {ANCHORS, createNearest, createStrands, HULL} from './layout.js';
 import {createNearModules, createNearSteelMaterial, createSocketSteel} from './near-steel.js';
 import {createBeams, createSkeleton, METRE} from './skeleton.js';
-import {createBeamMesh, createHull, createSteelLight} from './steel.js';
+import {createBeamMesh, createHull, createSteelLight, LAMPS, PAINT} from './steel.js';
 import {createStrings} from './strings.js';
 import {createTowers} from './towers.js';
 
-const GLOW = {core: 0xb9ccff, sun: 0xffdca8, haze: [0x04060c, 0x070d1a]};   // haze: at night, in full sunlight
-const LEVEL = {core: [.55, 1.5], flash: 1.6, fade: 4, sun: 1.4};
+const GLOW = {sun: 0xffdca8, haze: [0x04060c, 0x070d1a]};   // haze: at night, in full sunlight
+// The core as a lamp: the plasma, a ball of this radius (units) that shows this radiance at level 1, so its strength as a point
+// light follows: pi x radius2 x radiance. level: from the end of the night to full sunlight; flash: added by a strike.
+const LAMP = {color: 0xb9ccff, radiance: 1.6, radius: 1.6, level: [.55, 1.5], flash: 1.6, fade: 4};
+const HULL_RETURNS = .45;   // share of the light that the hull sends back, bare plates and rust together
+const BOUNCE = HULL_RETURNS / (1 - HULL_RETURNS);   // a closed sphere: light sent back, over and over, per light that reaches the hull
+const SUN_LEVEL = 1.4;
 const FAR_PICTURE = {size: 192, near: 1.5, far: HULL * 1.2, power: .05};    // drawn again when the light has changed this much
+const ROOM_PICTURE = {size: 96};            // the same view for the steel to mirror: only light that looks the same from everywhere
 // Modules near the eye, as real steel: {detail, most: how many, range: in units}.
 const NEAR = {
   rib: [{detail: 'full', most: 3, range: .8}, {detail: 'joints', most: 14, range: 2.4}],
@@ -19,20 +27,19 @@ const NEAR = {
   cradle: [{detail: 'joints', most: 6, range: .6}, {detail: 'plain', most: 40, range: 2.2}],
 };
 const SOCKETS = [{most: 16, range: 1.3}];
-const AGED = {rust: .36, wear: .8, dirt: .5}, BRIGHTER = 1.75;             // paint, dirt and rust darken a module: its own colour makes up for it, to match its far lines
-const PAINT = {chord: 0x9b9894, lace: 0x7d7268, cradle: 0x9a8d80, lamps: 1};
+const AGED = {rust: .36, wear: .8, dirt: .5};
 const NEAR_SHARE = [.55, 1];                // of those ranges, at the lowest and at the best quality
 const NEAR_EVERY = 4;                      // frames between two looks at which modules are near
 const CAGE_SPARKS = 90;                    // that rain down when a tower strikes the cage
 const NOTE_RING = 2.2, OPEN = {linne: 0, shackleton: .05, tsiolkovskiy: .5};
 
 export function createVoid({renderer, scene}) {
-  const group = new Group(), light = createSteelLight(), pixel = {value: .001};
+  const group = new Group(), rig = createLightRig({capacity: LAMPS}), light = createSteelLight(rig), pixel = {value: .001};
   const skeleton = createSkeleton(), {beams, ranges} = createBeams(skeleton), strands = createStrands();
   const steel = createBeamMesh(beams, light, pixel), strings = createStrings(strands, light, pixel);
   const beam = createTychoBeam();
-  const paint = name => new Color(PAINT[name]).multiplyScalar(BRIGHTER), fades = {cradle: {value: 1}};
-  const solid = createNearSteelMaterial(light, {base: paint('chord'), lace: paint('lace'), lamps: PAINT.lamps, finish: AGED});
+  const paint = name => new Color(PAINT[name]), fades = {cradle: {value: 1}};
+  const solid = createNearSteelMaterial(light, {base: paint('chord'), lace: paint('lace'), lamps: 1, finish: AGED});
   const slim = Object.fromEntries(Object.entries(fades).map(([name, fade]) => [name, createNearSteelMaterial(light, {base: paint(name), fade, finish: AGED})]));
   const near = Object.fromEntries(Object.entries(NEAR).map(([name, tiers]) => {
     const {first, count} = ranges[name];
@@ -47,13 +54,24 @@ export function createVoid({renderer, scene}) {
   // What the metal mirrors of the far structure is one still picture. Only the rings and arcs are drawn anew.
   const picture = new WebGLCubeRenderTarget(FAR_PICTURE.size, {type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter});
   const eye = new CubeCamera(FAR_PICTURE.near, FAR_PICTURE.far, picture);
+  // A plate that shines toward the centre does not shine toward a tower. So the steel mirrors a second picture, taken
+  // with the core's own mirror image off: paint, rust, lamps and glows, which look the same from any place.
+  const room = new WebGLCubeRenderTarget(ROOM_PICTURE.size, {type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter});
+  const roomEye = new CubeCamera(FAR_PICTURE.near, FAR_PICTURE.far, room), shine = new Color();
   const core = createCore({renderer, scene, light, backdrop: {texture: picture.texture, show: on => { for (const part of structure) part.visible = on; }}});
   const hull = createHull(light, core.axes);
+  // One lamp for everything: the kit's rig gives it to the steel shaders, Three to its own materials.
+  const lamp = core.lamp, bounce = new HemisphereLight();
+  rig.add(lamp);
+  lamp.color.set(LAMP.color);
+  bounce.color.set(LAMP.color);
+  bounce.groundColor.set(LAMP.color);
   const towers = createTowers(light, skeleton.tower.matrices, {onLand: core.land, onSnap: core.snap, onTouch: core.touchFromTower});
   // Drawn with the core, so that the metal mirrors them as they move.
   core.group.add(towers.arcs.mesh);
   const structure = [steel.mesh, ...Object.values(near).flatMap(({meshes}) => meshes), hull.mesh, strings.mesh, strings.current.mesh, towers.group, towers.streamers.mesh, beam.mesh];
-  group.add(...structure);
+  const flickering = [towers.group, towers.streamers.mesh, strings.current.mesh];
+  group.add(...structure, bounce);
   scene.add(group);
   const haze = GLOW.haze.map(value => new Color(value));
   const nearest = createNearest([...beams, ...strands]);
@@ -76,9 +94,15 @@ export function createVoid({renderer, scene}) {
         for (const name in fades) fades[name].value = near[name].reach;
       }
       light.uTime.value += dt;
-      flash *= Math.exp(-LEVEL.fade * dt);
-      light.uCoreLight.value.set(GLOW.core).multiplyScalar(MathUtils.lerp(...LEVEL.core, power) + LEVEL.flash * flash);
-      light.uSunLight.value.set(GLOW.sun).multiplyScalar(LEVEL.sun * power);
+      flash *= Math.exp(-LAMP.fade * dt);
+      const radiance = LAMP.radiance * (MathUtils.lerp(...LAMP.level, power) + LAMP.flash * Math.max(flash, core.flash));
+      light.uCoreLight.value.set(LAMP.color).multiplyScalar(radiance);
+      lamp.intensity = Math.PI * LAMP.radius ** 2 * radiance;
+      // What reaches the hull comes back from all of it at once: the same light everywhere, from every side.
+      bounce.intensity = lamp.intensity / HULL ** 2 * BOUNCE;
+      syncLighting(light, {hemi: bounce});
+      rig.update(camera.position);
+      light.uSunLight.value.set(GLOW.sun).multiplyScalar(SUN_LEVEL * power);
       light.uHaze.value.lerpColors(haze[0], haze[1], power);
       hull.open.set(power, OPEN.linne, OPEN.shackleton, OPEN.tsiolkovskiy);
       strings.update(dt, power, bundle => core.note(ANCHORS[bundle], NOTE_RING));
@@ -92,7 +116,18 @@ export function createVoid({renderer, scene}) {
         core.group.visible = false;
         const wide = pixel.value;
         pixel.value = 2 / FAR_PICTURE.size;
+        // The steel cannot read its picture while it is drawn.
+        light.uRoom.value = null;
         eye.update(renderer, scene);
+        shine.copy(light.uCoreLight.value);
+        light.uCoreLight.value.setScalar(0);
+        pixel.value = 2 / ROOM_PICTURE.size;
+        // What flickers stays out: a corona caught in a still picture would shine on for ever.
+        for (const part of flickering) part.visible = false;
+        roomEye.update(renderer, scene);
+        for (const part of flickering) part.visible = true;
+        light.uCoreLight.value.copy(shine);
+        light.uRoom.value = room.texture;
         pixel.value = wide;
         core.group.visible = true;
       }
@@ -100,7 +135,8 @@ export function createVoid({renderer, scene}) {
     },
     dispose() {
       core.dispose();
-      for (const part of [strings, towers, beam, picture, solid, ...Object.values(slim), ...Object.values(near)]) part.dispose();
+      rig.dispose();
+      for (const part of [strings, towers, beam, picture, room, solid, ...Object.values(slim), ...Object.values(near)]) part.dispose();
       for (const mesh of [steel.mesh, hull.mesh]) { mesh.geometry.dispose(); mesh.material.dispose(); }
       group.removeFromParent();
     },

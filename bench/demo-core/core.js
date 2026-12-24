@@ -3,8 +3,7 @@
 import {Color, CubeCamera, Group, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Mesh, MeshStandardMaterial, Object3D, PointLight, Quaternion, TorusGeometry, Vector3, WebGLCubeRenderTarget} from 'three';
 import {createLiquidMetal} from '../../src/liquid-metal/index.js';
 import {createPlasma, createPlasmaArcs, createPlasmaSparks} from '../../src/plasma/index.js';
-import {applySteelFinish} from '../../src/destruction/three/steel-finish.js';
-import {createNearModules} from './near-steel.js';
+import {createNearModules, createNearSteelMaterial} from './near-steel.js';
 import {COIL_HEIGHT, createPowerMaterial, createRingCoil} from './power-parts.js';
 import {createRunners} from './runners.js';
 import {createRing, METRE, RING_HALF} from './skeleton.js';
@@ -14,13 +13,13 @@ const RINGS = [   // radius, turn (rad/s) about its own axis, first tilt
   {radius: 1.86, turn: -.13, axis: [0, 0, 1], tilt: [.5, 0, 1.1]},
   {radius: 2.12, turn: .08, axis: [1, 0, 0], tilt: [1.57, 0, 0]},
 ];
-const RING = {sides: 4, segments: 160, color: 0xa3a9b6, metalness: .35, roughness: .45, halo: 0x141720, finish: {paint: 0x8d94a3, rust: .3, wear: .8, dirt: .4}};   // halo: light of the whole plasma on faces that look past it
+const RING = {sides: 4, segments: 160, paint: 0x8d94a3, roughness: .5, cover: .35, finish: {rust: .3, wear: .8, dirt: .4}};   // roughness, cover: of the bare hoop in the metal's mirror; a ring is a lattice, this share of its outline is steel
 // How a ring is drawn, module by module: rivets close by, plain far away. In the metal's mirror a bare hoop stands for it.
 const RING_DETAIL = [{detail: 'full', most: 2, range: .45}, {detail: 'joints', most: 8, range: 1.4}, {detail: 'plain', most: Infinity, range: Infinity}];
 const RING_EVERY = 6;                                       // frames between two choices of detail
 const COIL_DETAIL = [{detail: 'full', most: 10, range: 1.2}, {detail: 'plain', most: Infinity, range: Infinity}];
 const COIL = {count: 24};                                                               // round each ring, where the arcs leave
-const LIGHT = {color: 0xa9c2ff, intensity: 6, flash: 14, fade: 5, distance: 9};          // of the plasma, on the rings
+const FLASH_FADE = 5;                                       // 1/s: how fast the flash of a strike dies
 const ARCS = {capacity: 16, width: .0052, jaggedness: .24, perSecond: [1, 5], seconds: [.25, .6], spread: .35, ring: .5, tap: 1.4};
 const RUN = {many: 6, seconds: [2.5, 7], wait: [.1, .9], pace: .3, reach: .95, surface: 1, keep: .88};   // arcs that wander under the two inner rings; keep: another head takes one over when it is nearer by this share
 const TOUCH = {towers: RUN.many, strikes: RUN.many + 3, many: 3};   // who lights the metal where: the runners of the rings first, then those of the towers, then strikes in turn
@@ -37,13 +36,13 @@ const up = new Vector3(0, 1, 0);
 // backdrop: {texture, show(on)}: a still cube picture of what stands far round the core, and a way to hide the real
 // thing while the near things are drawn over that picture.
 // light: createSteelLight().
+// The core is the lamp of the Moon: `lamp`, a point light whose colour and strength are set by whoever holds the core.
 export function createCore({renderer, scene, light: steelLight, backdrop = null}) {
   const group = new Group(), metal = createLiquidMetal({room: .8}), plasma = createPlasma(), arcs = createPlasmaArcs({capacity: ARCS.capacity, width: ARCS.width, jaggedness: ARCS.jaggedness}), crawlers = createPlasmaArcs({capacity: CRAWL.capacity, width: CRAWL.width, jaggedness: CRAWL.jaggedness, glow: 1.5}), sparks = createPlasmaSparks({capacity: SPARKS.capacity, floor: 1});
-  const ringMaterial = new MeshStandardMaterial({color: RING.color, metalness: RING.metalness, roughness: RING.roughness, emissive: new Color(RING.halo)});
-  applySteelFinish(ringMaterial, {metre: METRE, ...RING.finish});
-  const hoopMaterial = new MeshStandardMaterial({color: RING.color, metalness: RING.metalness, roughness: RING.roughness, flatShading: true});
+  const ringMaterial = createNearSteelMaterial(steelLight, {base: new Color(RING.paint), finish: RING.finish});
+  const hoopMaterial = new MeshStandardMaterial({color: new Color(RING.paint).multiplyScalar(RING.cover), metalness: 0, roughness: RING.roughness, flatShading: true});
   const coilMaterial = createPowerMaterial(steelLight);
-  const placer = new Object3D(), light = new PointLight(LIGHT.color, LIGHT.intensity, LIGHT.distance);
+  const placer = new Object3D(), light = new PointLight();
   const rings = RINGS.map(({radius, turn, axis, tilt}) => {
     const ring = new Group(), steel = createNearModules({...createRing(radius), material: ringMaterial, tiers: RING_DETAIL}), places = [];
     const hoop = new Mesh(new TorusGeometry(radius, RING_HALF, RING.sides, RING.segments), hoopMaterial);
@@ -122,7 +121,9 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
     strike(ARCS.ring, MathUtils.randFloat(...ARCS.seconds));
   }
   return {
-    group, metal, plasma, arcs, sparks, options, axes, land, snap,
+    group, metal, plasma, arcs, sparks, options, axes, land, snap, lamp: light,
+    // How bright the last strike still is, 0 to 1.
+    get flash() { return flash; },
     touchFromTower: (index, point, strength) => metal.touch(TOUCH.towers + index, point, strength),
     // point on the metal, in the axes of the scene.
     strikeAt(point) {
@@ -165,10 +166,8 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
         wait = -Math.log(1 - Math.random()) / MathUtils.lerp(...ARCS.perSecond, power);
         strikeAnywhere();
       }
-      flash *= Math.exp(-LIGHT.fade * dt);
+      flash *= Math.exp(-FLASH_FADE * dt);
       if (note > 0 && (note -= dt) <= 0) metal.setMagnet(NOTE, noteAt, 0);
-      ringMaterial.emissiveIntensity = MathUtils.lerp(...POWER.light, power) + .5 * flash;
-      light.intensity = LIGHT.intensity * MathUtils.lerp(...POWER.light, power) + LIGHT.flash * flash;
       metal.update(dt);
       plasma.update(dt, camera);
       crawlIn = often(crawlIn, dt, CRAWL.perSecond, crawl);
