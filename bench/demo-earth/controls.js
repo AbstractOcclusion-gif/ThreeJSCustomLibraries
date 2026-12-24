@@ -1,3 +1,4 @@
+import {yearTour} from './flight/year.js';
 import {SITE_LAT, SITE_LON} from './weather/atlantic.js';
 import {marinePose} from './flight/mediterranean.js';
 import {archiveButtons, orbitFrame, showAlmanac} from './almanac.js';
@@ -71,6 +72,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     ['settings', 'setupPane', 'SETTINGS'],
   ];
   function show(id = '') {
+    if (id && state.year) $('yearExit').click();
     panel = id === panel ? '' : id;
     $('panel').hidden = !panel;
     $('panel').scrollTop = 0;
@@ -102,8 +104,40 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     window.dispatchEvent(new Event('resize'));
   },
     message => { $('full').title = message; }, signal);
-  let home;
+  let home, beforeYear;
+  function endYear() {
+    if (!state.year) return;
+    annual.stop();
+    utc = beforeYear.utc;
+    $('clouds').checked = beforeYear.clouds;
+    $('run').checked = beforeYear.running;
+    selectFlow(beforeYear.flow,beforeYear.zones);
+    $('freeze22').checked = beforeYear.frozen;
+    state.restartClouds = true;
+    nextHUD = 0;
+  }
+  const annual = yearTour(state, () => {
+    manual();
+    beforeYear = {utc, clouds:$('clouds').checked, flow:state.flow, zones:state.zones,
+      running:$('run').checked, frozen:$('freeze22').checked,
+      up:state.up.clone(), east:state.east.clone(), north:state.north.clone(),
+      km:state.km, tilt:state.tilt, roll:state.roll};
+    show();
+    cycle.reset();
+    dawnEnd = 0;
+    selectFlow(-1);
+    state.cancelWeatherRead?.();
+    $('clouds').checked = true;
+    $('storm').checked = $('freeze22').checked = $('run').checked = false;
+    state.restartClouds = true;
+  }, () => {
+    endYear();
+    const saved=beforeYear;
+    for (const key of ['up','east','north']) state[key].copy(saved[key]);
+    for (const key of ['km','tilt','roll']) state[key]=saved[key];
+  });
   function manual(keepPass = false) {
+    endYear();
     home?.cancel();
     guide.cancel();
     tour.stop();
@@ -660,6 +694,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     Object.assign($(id), {min, max, step});
   }
   function hold(value) {
+    endYear();
     dawnEnd = endAtlantic = 0;
     utc = value;
     if (state.atlanticView && (utc < epoch - HOUR || utc > epoch + 7*HOUR)) manual();
@@ -742,6 +777,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
   });
   const travel = travelPanel(canvas, state, show, home.deck.travel);
   function advanceUTC(dt) {
+    if (state.year) return state.weatherUTC = utc = annual.advance(dt);
     if ($('run').checked) dawnEnd = 0;
     if (dawnEnd) {
       utc = Math.min(dawnEnd, utc + (dt * 4 * HOUR) / 36);
@@ -834,7 +870,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if ($('targetName').textContent !== label) $('targetName').textContent = label;
     const iso = new Date(utc).toISOString();
     showAlmanac(state, chart, utc);
-    $('utc').textContent = iso.slice(11, 16) + ' UTC';
+    $('utc').textContent = state.year ? state.year.date : iso.slice(11, 16) + ' UTC';
     $('time').textContent = iso.slice(11, 19);
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;

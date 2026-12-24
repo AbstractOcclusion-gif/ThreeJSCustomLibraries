@@ -20,6 +20,13 @@
     <button id="settings" aria-label="Flight settings" title="Flight settings"><svg viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
   </nav>
 </header>
+<div id="yearBar" hidden>
+  <div><small>SIMULATED YEAR</small><strong id="yearDate">01 Jan</strong></div>
+  <button id="yearPause">Pause</button>
+  <input id="yearScrub" type="range" min="0" max="364.99" step=".01" value="0" aria-label="Day of the simulated year">
+  <select id="yearSpeed" aria-label="Year duration"><option value="180">3 min</option><option value="365" selected>1 day/s</option><option value="730">2 s/day</option></select>
+  <button id="yearExit">Exit</button>
+</div>
 <dialog id="sorties" aria-labelledby="sortieTitle">
   <div class="sortieHead"><div><small>COLLIOURE &nbsp; / &nbsp; OFFLINE</small><h2 id="sortieTitle">Aircraft</h2></div><button id="dismissFlight" aria-label="Close">×</button></div>
   <div id="fleet" aria-label="Choose an aircraft"></div>
@@ -267,6 +274,8 @@
       <p id="previewNote" role="status"></p>
   </section>
   <section id="labPane" hidden>
+    <button id="yearStart">A year from orbit · 365 days</button>
+    <p>Scripted daylight tour with simulated weather and seasonal colour from five archived days.</p>
     <details open><summary>Living Atlantic · 21 June 2020</summary>
       <div class="grid"><button id="atlEarth">Full Earth</button><button id="atlOrbit">Atlantic · orbit</button>
       <button id="atlMid">Above · 6.6 km</button><button id="atlSea">Below · 350 m</button></div>
@@ -364,7 +373,9 @@
     <div class="grid"><button id="day">Day</button><button id="dusk">Sunset</button><button id="night">Night</button><button id="now">Now</button></div>
     <label>Advance time<input id="run" type="checkbox" checked></label>
     <label>Day duration · s<input type="number" id="duration" value="1800"></label>
+    <button data-route="yearStart">A year from orbit · simulated</button>
     <button id="weatherLapse">Time-lapse · 1 day in 2 min</button>
+    <p>The June loop blends from 18 UTC back to the opening sky at midnight. Replay keeps the recorded endpoint.</p>
     <p>In One sky, choose Orbit first to hold the camera. Turn off Advance time to pause UTC.</p>
   </section>
   <section id="travelPane" hidden>

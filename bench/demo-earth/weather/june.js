@@ -1,3 +1,4 @@
+import {packYear, yearPair, YEAR_LAYERS} from './year.js';
 import {atlanticTime, atlanticCover, bakeAtlantic, FRAMES, siteDrift} from './atlantic.js';
 import {BANK_LAYER, makeBanks} from './banks.js';
 import {FORMATION_LAYER, createFormations, makeFormations} from './formations.js';
@@ -144,7 +145,8 @@ export async function makeJune({prepare = false} = {}) {
     global.byteLength !== 2 * 86 * 180 * 2
   )
     throw Error('June payload dimensions');
-  const data = new Uint8Array((SEA_LAYER + 1 + FRAMES) * SLAB),
+  const firstSeason = SEA_LAYER + 1 + FRAMES;
+  const data = new Uint8Array((firstSeason + YEAR_LAYERS) * SLAB),
     gulf = new Int16Array(bay),
     ocean = new Int16Array(global);
   const original = new Uint8Array(raw);
@@ -195,7 +197,7 @@ export async function makeJune({prepare = false} = {}) {
     }
   }
   selectRegimes();
-  const texture = new DataArrayTexture(data, N, N, SEA_LAYER + 1 + FRAMES);
+  const texture = new DataArrayTexture(data, N, N, firstSeason + YEAR_LAYERS);
   // The five procedural slices are periodic. Measured faces stay inside their edge texel centres.
   texture.wrapS = texture.wrapT = RepeatWrapping;
   // Only the sea reads past the first mip level.
@@ -212,12 +214,14 @@ export async function makeJune({prepare = false} = {}) {
   let resumeDrift = null;
   let hour = 9,
     slots = bracket(hour);
-  const atlantic = new Vector3();
+  const atlantic = new Vector3(), yearTime = new Vector4(0,0,0,0);
+  let seasonsReady = false;
   const resolve = (p, k, base) => atlanticCover(data, atlantic, p, k, base);
   const localFlow = new Vector3();
   const uniforms = {
     atlanticTime: {value: atlantic},
     siteFlow: {value: localFlow},
+    yearTime: {value: yearTime},
     smoothOrbit: {value: true},
     livingCells: {value: false},
     followColumn: {value: false},
@@ -261,9 +265,26 @@ export async function makeJune({prepare = false} = {}) {
   Object.assign(uniforms, formations.uniforms);
   const atBay = {};
   function update(utc, dt, s, clouds, testing, sun) {
+    uniforms.smoothOrbit.value = s.smoothOrbit !== false;
+    const year = !testing && s.year;
+    if (year) {
+      if (!seasonsReady) {
+        packYear(data.subarray(firstSeason*SLAB),original,calendar,lookup);
+        seasonsReady = true;
+        texture.needsUpdate = true;
+      }
+      yearPair(yearTime,firstSeason,year.day);
+      // A film has no local probes. Leave the dated cube, replay clock
+      // and small-scale phase parked for the return to normal flight.
+      uniforms.traceSky.value = false;
+      atlantic.set(0,0,0);
+      uniforms.orbitMotion.value.set(0,0,0);
+      layers.set(1,1,1);
+      return;
+    }
+    yearTime.set(0,0,0,0);
     uniforms.traceSky.value = Boolean(s.trace57 && !s.storm && !s.flybyPass);
     hour = clock.sample(utc);
-    uniforms.smoothOrbit.value = s.smoothOrbit !== false;
     slots = bracket(hour, !clock.replaying && !clock.following);
     const changed = clock.day !== day;
     const active = s.atlanticEnabled && clock.day === MIDNIGHT && !s.storm && !s.flybyPass && !testing;

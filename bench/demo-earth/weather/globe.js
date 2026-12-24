@@ -4,6 +4,7 @@ import {layers17} from './flyby-compose.js';
 import {farDeckGLSL, rangeGLSL, resolveGLSL} from './range.js';
 import {projectedLight, receiverGLSL} from './transmission.js';
 import {weatherVariation} from './variation.js';
+import {yearGLSL} from './year.js';
 import {cubeSampling} from './sampling.js';
 import {cloudLightGLSL} from './cloud-light.js';
 import {weatherGLSL7} from './decks.js';
@@ -68,6 +69,7 @@ uniform float zoneLines,inspectSea;
 uniform vec2 puffSize;
 uniform sampler2D puffImage;
 ${cubeSampling}
+${yearGLSL}
 ${weatherVariation}
 ${layers17}
 ${cloudLightGLSL}
@@ -98,7 +100,18 @@ vec4 cloudDetail(vec3 n,float pole,float lod,vec2 velocity,float cover){
  float filterWeight=smoothOrbit?smoothstep(205.,850.,heightKm):0.;
  // lod = log2(km per pixel * 6). Include the chart scale and the warp.
  float span=lod+log2(2./(1.+pole*n.z));
- vec2 levels=filterWeight*clamp(vec2(span-5.8,span-3.1),0.,4.5);
+ vec2 levels=filterWeight*clamp(vec2(span-6.1,span-3.35),0.,4.5);
+ if(yearTime.x>0.){
+   // The fine layer circles independently of the observer's westward pass.
+   float angle=6.2831853*yearTime.w*8.;
+   p=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*p;
+ }
+ // A slow, non-commensurate warp breaks up repetition of the two
+ // orbital textures. It fades away before the near-field handoff.
+ if(filterWeight>0.){
+   vec2 bend=textureLod(weatherCube,vec3(p/17090.,72.),1.).rg-.5;
+   p+=filterWeight*470.*bend;
+ }
  if(grouped)p-=windAt(n,velocity,pole)*clockSeconds*.001;
  if(!grouped&&pole<0.)p=mat2(.8,.6,-.6,.8)*p+vec2(389.,671.);
  vec4 a,b;
@@ -217,6 +230,10 @@ float sunInAir(vec3 point,float z){
  return mix(1.,(1.-.78*shadow)*upper57(n,z),daylight);
 }
 vec3 forecast(vec3 ground,vec3 ray,float b,vec3 p,out vec2 speed){
+ if(yearTime.x>0.){
+   speed=vec2(0.);
+   return yearCloud(ground);
+ }
  if(traceSky&&homeCover<0.){
    vec3 low=skyColumn(ground,ray,b,min(heightKm,columnKm.x));
    speed=wind57(low,0);
@@ -296,14 +313,14 @@ vec3 weatherLight(vec3 result,vec3 direct,vec3 n,vec3 ray,float cosine,float day
   vec3 projection=smoothstep(vec3(lowBand.x,midBand.x,iceBand.x),vec3(lowBand.y,midBand.y,iceBand.y),vec3(heightKm));
   float footprint=radius*max(length(dFdx(cn)),length(dFdy(cn)));
   float lod=clamp(log2(max(.01,footprint)*6.),0.,smoothOrbit?10.:7.);
-  if(smoothOrbit)lod+=.95*smoothstep(205.,1800.,heightKm);
+  if(smoothOrbit)lod+=.66*smoothstep(205.,1800.,heightKm);
   vec3 lowCentre=grouped?skyColumn(n,ray,b,min(heightKm,columnKm.x)):cn;
   vec4 cells=worldDetail(lowCentre,lod,speed,amounts.x);
   float detail=cells.x;
   vec3 variation=vec3(2.22*detail,1.53*detail,.77*detail);
   variation+=vec3(.65,.38,.17)*(cells.y-.42);
   vec2 chartUV;
-  variation*=1.-.65*atlanticWeight(lowCentre,chartUV)*smoothstep(4.,6.8,lod);
+  variation*=1.-(.65-(smoothOrbit?.13:0.)*smoothstep(205.,850.,heightKm))*atlanticWeight(lowCentre,chartUV)*smoothstep(4.,6.8,lod);
   float wide=smoothOrbit?smoothstep(205.,850.,heightKm)*smoothstep(4.,7.,lod):0.;
   variation*=1.-.13*wide;
   vec3 c=amounts+variation*sqrt(max(vec3(0.),amounts));

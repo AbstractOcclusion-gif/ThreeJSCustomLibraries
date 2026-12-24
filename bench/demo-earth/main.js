@@ -261,6 +261,8 @@ async function start() {
         columnRefresh: state.columnRefresh,
         detailSeconds: view.cloudSeconds,
         atlantic: view.atlas.uniforms.atlanticTime.value.toArray(),
+        year: state.year?.day,
+        seasonPair: view.atlas.uniforms.yearTime.value.toArray(),
         banks: view.atlas.coverage(state.up),
         fxaa: view.post.antialias,
         orbitMotion: view.atlas.uniforms.orbitMotion.value.toArray(),

@@ -258,6 +258,7 @@ export async function makeView(renderer, shore) {
       // Above the orbital handoff the two wind traces already animate the
       // grain. Advecting its origin for six hours as well would shear it twice.
       if (state.atlanticView) u.clockSeconds.value = state.km > 205 ? 0 : u.siteFlow.value.z;
+      if (state.year) u.clockSeconds.value = 0;
       if (state.marine57) u.clockSeconds.value = state.marine57.seconds;
       if (Number.isFinite(state.testPhase)) {
         u.clockSeconds.value = state.testPhase;

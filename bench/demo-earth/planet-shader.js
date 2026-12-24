@@ -157,7 +157,10 @@ vec3 earth(vec3 n,vec3 ray,float distanceKm,float elevation,float relief){
     albedo*=1.-.21*swash.z*(1.-ocean);
     ocean=max(ocean,swash.x);
   }
-  if(datedWeather && ocean<.99){
+  if(yearTime.x>0. && ocean<.99){
+    vec3 season=seasonSample(yearUV(n),96.)*vec3(255./16.,255./128.,255./128.);
+    albedo=mix(albedo,seasonalPaint(albedo,season,1.),1.-ocean);
+  }else if(datedWeather && ocean<.99){
     vec3 loc=cubeUV(n);
     vec2 st=(loc.xy*47.5+vec2(48.,144.))/193.;
     vec3 a=textureLod(weatherCube,vec3(st,loc.z+36.+weatherTime.x*6.),0.).gba;

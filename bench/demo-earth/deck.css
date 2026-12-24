@@ -246,3 +246,31 @@ body > header nav #flights {
 #living #hangar [data-choose='crash'] {
   margin-bottom: 8px;
 }
+
+body.annual :is(#dash,#marker,.touch-controls,#homeInfo,#inset) {display:none!important}
+#yearBar:not([hidden]) {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  position:fixed;
+  bottom:max(10px,env(safe-area-inset-bottom));
+  left:50%;
+  transform:translateX(-50%);
+  z-index:12;
+  width:min(660px,94vw);
+  padding:10px 14px;
+  color:#edf9ff;
+  background:#091b29ed;
+  border:1px solid #a7dfec55;
+  border-radius:18px;
+  pointer-events:auto;
+}
+#yearBar small {display:block;font:10px system-ui;letter-spacing:1px;color:#9bead6}
+#yearBar strong {display:block;font:600 16px system-ui}
+#yearBar input {flex:1;min-width:40px;width:auto;accent-color:#9bead6}
+#yearBar button,#yearBar select {width:auto;min-height:40px;padding:0 12px;color:#edf9ff;background:#18384b;border:1px solid #537386;border-radius:12px;font:600 13px system-ui}
+#yearBar #yearPause {background:#9bead6;color:#102334;min-width:70px}
+@media(max-width:560px){
+  #yearBar:not([hidden]){flex-wrap:wrap;justify-content:space-between;gap:6px;padding:9px}
+  #yearBar input{order:5;flex:0 0 100%}
+}
