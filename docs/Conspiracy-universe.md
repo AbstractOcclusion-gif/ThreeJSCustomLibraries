@@ -49,7 +49,10 @@ From the centre outwards *(layout proposed)*:
 | Outer lands | The mirrored dark patches of the Moon | The real Moon |
 | Dome | Closes the world, with the Sun and Moon circling under it | The usual flat-Earth model |
 
-**Water** *(proposed)*: the rivers pull the sea into the whirlpool. It comes up again as springs in the outer lands, feeds the ice and melts back into the ocean. Nothing pours over the edge.
+**Water** *(proposed, then validated by Bert)*: the rivers pull the sea into the whirlpool. It comes up again as springs in the outer lands, feeds the ice and melts back into the ocean. Nothing pours over the edge.
+
+- **An old source:** Athanasius Kircher, in *Mundus Subterraneus* (1660s), had the ocean go down at the North Pole and come out at the South Pole. On the disc, the South Pole is the whole rim, just behind the ice wall.
+- **First sight beyond the wall** *(proposed)*: red water pouring out of the ice, after the real Blood Falls of Taylor Glacier, whose salty, iron-rich water rusts in the air.
 
 **Names** *(proposed)*: the dark patches of the Moon are already called seas, so an outer land can keep its real name, such as the Sea of Tranquility.
 
@@ -65,7 +68,55 @@ From the centre outwards *(layout proposed)*:
 
 The globe of Earth to Space as its base, working like the hollow Moon tests. *(Bert)*
 
-*Proposed:* the whirlpool of Mercator's map as the way in, so that the sea falls into the inner world, and an inner sun that sends it back as cloud. The entry in Antarctica from the first idea is still possible.
+**Shape** *(proposed)*: a rock shell 1,300 km thick with a hole 2,300 km wide at each pole, the sizes John Cleves Symmes gave in 1818. Seas and lands on the inner face too. The whirlpool of Mercator's map is the way in: the sea falls through, and the inner sun sends it back as cloud.
+
+**The inner sun and its cover.** The sun is a lamp that stays on. Someone built a great cover that turns round it, like a turning light. *(Bert, validated)*
+
+| Part | What it does | From |
+|---|---|---|
+| Molten sun | Cracked lava gives the heat, plasma gives the light, a fusion heart is hidden inside | **Bert** (lava, fusion), proposed (who does what) |
+| Cover | A half shell that turns once a day. It makes the night | **Bert** |
+| Star holes | Tiny holes in the cover are the stars of the inner sky. It fits the idea that the sky is a simulation | Proposed, **validated by Bert** |
+| Outer ring | Tips the cover north, then south, over the year. It makes the seasons | Proposed |
+| Mirror | The inside of the cover throws the light back out of the open side | Proposed |
+
+- **Dusk:** the closer the cover, the longer the dusk. Close to the sun it lasts about 11 hours, at five times the radius of the sun about 50 minutes. *(rough estimate)*
+- **What the stars can hide** *(proposed)*: a message, a map, the way back to the Moon. Dark patches are broken panels.
+- **Same builders as the Moon** *(Bert's lead: an alien Moon, so a construction here too)*: nested rings in both. *Proposed:* the cover is slowing down, as the machine in the Moon slowly lets the Earth go. The real Moon does drift away and makes our days longer, by about 2 milliseconds a century.
+
+**Open: why the cover was built.** Either the sun never slept, and someone gave this world its night. Or the sun began to fail, rock on one half and lava on the other *(Bert's first version)*, and the cover is a repair.
+
+**Gravity.** The usual claim is that the shell holds people on both faces. In reality the pull of a hollow shell cancels out everywhere inside, and only the spin of the Earth is left, about 0.3% of normal weight at the equator. *Proposed:* the core pushes everything outwards, so up and down swap halfway through the hole. In the Moon you fall towards the core, here it pushes you away.
+
+**Sky and weather** *(proposed)*
+
+- The sun is always overhead and never sets. There is no horizon: the land curves up into haze, with seas hanging above.
+- Day travels round the world with the opening of the cover, so there are time zones.
+- Storms follow the hot side, with rain at dusk.
+- Drops thrown off by the lava fall as shooting stars.
+
+**The theories behind it**
+
+- **Kircher, 1660s:** a solid Earth full of fire chambers and hidden water. His maps are a visual reference.
+- **Halley, 1692:** shells inside shells, to explain odd compass readings, with glowing gas leaking out as the aurora.
+- **Symmes, 1818:** the holes at the poles.
+- **Teed, 1870:** we already live on the inside.
+- ***The Smoky God*, 1908 novel:** a sun that goes dark each day, with daily rain.
+- **Gardner, 1913:** a sun in the middle. He patented a model of it.
+
+**Check it yourself** *(tests proposed)*
+
+- **Drop an apple:** with real gravity inside, a fall of 2 m takes about 12 seconds at the equator.
+- **Weigh the shell:** to weigh what the Earth weighs, it would have to be about as dense as lead all the way through.
+- **Listen to an earthquake:** its waves cross the deep Earth and reveal a dense core.
+
+## Narration
+
+Descriptions or a narration would make all this very instructive. *(Bert)* *Proposed:* three short voices in each place, one for each Architect, so that story and science never mix:
+
+1. **The legend:** "Symmes said there was a door here."
+2. **The measurement:** "Drop the apple. Count to twelve."
+3. **Our invention:** "So here, the sun pushes."
 
 ## The Architects
 
