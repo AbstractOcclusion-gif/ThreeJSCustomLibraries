@@ -40,3 +40,10 @@ export function environmentControls(gui, {state, apply}) {
   if ('light' in state) folder.add(state, 'light', 0, 1, .01).name('scene light (1 = noon)').onChange(apply);
   return folder;
 }
+
+// A folder with one slider per setting of a look ({name: {value}}), from the module's table of fields.
+export function lookFolder(gui, title, fields, look) {
+  const folder = gui.addFolder(title);
+  for (const [name, {label, min, max, step}] of Object.entries(fields)) folder.add(look[name], 'value', min, max, step).name(label);
+  return folder;
+}

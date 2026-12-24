@@ -2,7 +2,7 @@
 
 First world of the [conspiracy universe](Conspiracy-universe.md). Fiction, and it says so. The real Moon is solid.
 
-**Status:** design, 24 December 2026. Nothing is built. **Bert** = asked for or validated by him. **Proposed** = Claude's call, open to change.
+**Status:** 24 December 2026. Batch 1, the core, is built and waits for its tablet test. **Bert** = asked for or validated by him. **Proposed** = Claude's call, open to change.
 
 ## The idea
 
@@ -122,16 +122,18 @@ Each one is tested on the tablet before the next.
 
 The core comes first because the kit has a fueled fluid but no plasma and no liquid metal *(Bert)*. They are the two unknowns of the whole Moon.
 
-## Plasma and liquid metal · missing from the kit
+## Plasma and liquid metal · batch 1, built
 
-**What the fueled fluids give.** `src/fire/fluid.js` (flames) and `demo-blast/plume-fluid.js` (blast) are both upright slices of air: hot gas rises from a floor and burns out. Neither fits a ball held by magnets. Their scheme does: ping-pong passes, pressure projection, vorticity, `createFixedStep`, `createRenderScope`.
+Two new kit tools, both ported from Bert's ParallaxWallpaper and wrapped onto a ball. The fueled fluids of the kit are upright flames with a floor, so they are not used.
 
-**Proposed: one flow, two looks.** A small fluid wrapped around the core, longitude by latitude. In place of buoyancy and a floor: spin, a magnetic field and the arcs that strike it. The poles, where such a map pinches, sit under the aurora.
+| Tool | From | On the ball |
+|---|---|---|
+| `src/liquid-metal` | Liquid Mercury: swell, soft room, tint. Ferrofluid: hexagonal spikes | Rings close up on the far side. Up to 4 magnets. Mirrors a cube picture of the scene |
+| `src/plasma` | Plasma Sphere: threads where a noise crosses its middle. `LightningArcs`: the jagged path | Threads are read by magnetic field line. An aurora round each pole |
 
-| Look | Built from the flow |
-|---|---|
-| **Liquid metal** | Ripples and slow swells from the flow. Spikes where the field is strong. A mirror fed by the reflection probe. Rings spread where an arc lands |
-| **Plasma** | A thin glowing shell, a few steps per ray. Threads stretched along the field lines, carried by the flow. Colour from temperature |
+No simulation runs: each pixel works out its own surface. If the core lacks life on the tablet, a small flow round the ball is the next thing to try.
+
+`bench/demo-core` puts them together with the three rings. Build: `node scripts/build-core.mjs`.
 
 **Where they live** *(Bert, validated)*: in the kit, as two tools with their own bench pages, like the other modules.
 
@@ -147,8 +149,8 @@ Moon code goes in a new folder `bench/demo-moon/inside/`. A button in **Places**
 |---|---|
 | Glow and film look | `demo-flyby/post.js` with `MOON_LOOKS` |
 | Exposure that adapts to the dark | `eye.js` |
-| Core mirroring its surroundings | `src/lighting/reflection-probe.js` |
-| Shape of an arc | `src/weather/three/lightning.js`, turned into one strip as `demo-flyby/harbour-lightning.js` does |
+| Core mirroring its surroundings | `setMirror` in `src/liquid-metal` |
+| Arcs of the towers | `createPlasmaArcs` in `src/plasma` |
 | Noise | `src/core/volume-noise.js` |
 | Position of the Sun, date slider | `moonSky` in `body.js`, **Light** panel |
 | Frame budget | `demo-flyby/performance.js` |

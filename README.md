@@ -23,6 +23,7 @@ When adding a tweak, put its control in the module panel and pass scene settings
 | Boat, block, coast | `bench/demo-ocean/controls.js`, `bench/demo-ocean/trail-controls.js` | Ocean coast demo, around the shared ocean panels |
 | Particles and spray | `bench/particles/controls.js` | Particles. Pond and the two demos share the spray controls. |
 | Boundaries, Cable, Destruction, Fire | Each module's `bench/<module>/controls.js` | The respective pages |
+| Liquid metal, Plasma | Each module's `bench/<module>/controls.js` | The respective pages and the core demo |
 | Camera | `src/camera/panel.js` (styles: `src/camera/panel.css`) | Camera |
 
 Scene actions such as rolling a boulder, dropping an ice block, or starting the waterfall are supplied by the demo that owns them. Staged Aquarium and Fishing scenes use WebAquarium's own panels.
@@ -168,6 +169,8 @@ The repeating field stores signed distance, ambient exposure and two baked sun d
 | rocks (seeded stones, boulders, scatter and cliff runs) | `three-kit/rocks` | `bench/rocks/` | ✓ |
 | boundaries (runs → hedges/fences/walls/electric lines, JSON layouts) | `three-kit/boundaries` | `bench/boundaries/` | ✓ |
 | lighting (light probes: ambient light that follows the ground; light rig: point and spot lights for hook materials, with their shadows; cascaded sun shadows for both paths; light tinted through transparent meshes; volumetric light) | `three-kit/lighting` | `bench/lighting/` | ✓ |
+| liquid metal (a mirror ball with swell, rings and magnet spikes) | `three-kit/liquid-metal` | `bench/liquid-metal/` | ✓ |
+| plasma (threads on magnetic field lines, aurora, electric arcs) | `three-kit/plasma` | `bench/plasma/` | ✓ |
 | cable (articulated rope on cannon-es, tube view) | `three-kit/cable` | `bench/cable/` | ✓ |
 | destruction (rigid structures, impact fracture, overload detachment) | `three-kit/destruction`, `/destruction/three` | `bench/destruction/` | ✓ |
 | camera (director, rigs, bullet time, replay, collision, post, panel) | `three-kit/camera` | `bench/camera/` | ✓ |
@@ -194,6 +197,8 @@ everything in the last column is optional and has a calm, clear-noon default.
 | `trees` | — | three | `lighting` hook, `environment` (`setEnvironment`) |
 | `boundaries` | `trees` (hedges) | three | `lighting` hook, `environment` (`setEnvironment`), `assets` |
 | `lighting` | — | three | a ground `{heightAt, colorAt}`, the `lighting` hook |
+| `liquid-metal` | — | three | a cube picture of the scene (`setMirror`) |
+| `plasma` | — | three | — |
 | `cable` | — | three, cannon-es | `environment` (`setEnvironment`) |
 | `destruction`, `destruction/three` | cable physics and view for structural rigs; chips and puffs for views and debris | cannon-es; three for the view; optional caller-supplied Jolt | catalogue URL for authored assets |
 | `camera` | — | three | load `three-kit/camera/panel.css` when you use `createCameraPanel` |
