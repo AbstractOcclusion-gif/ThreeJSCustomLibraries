@@ -52,6 +52,9 @@ test('Film anchors pack once and leave replay, June, Atlantic and other samples 
     s.year={day:d};
     atlas.update(yearShot(d).utc,1,s,true,false);
     assert.equal(tex.version,version+1);
+    assert.deepEqual(atlas.coverage(s.up),s.year.cover);
+    assert.deepEqual(u.nearCover.value.toArray().slice(0,3),s.year.cover);
+    assert.ok(s.year.cover.every(c=>c>=0 && c<=1));
     assert.equal(atlas.clock.validUtcMs,utc);
     assert.equal(u.atlanticTime.value.z,0);
     assert.ok(u.yearTime.value.x>=tex.image.depth-5 && u.yearTime.value.y<tex.image.depth);

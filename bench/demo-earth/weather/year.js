@@ -1,7 +1,7 @@
 import {direction} from '../navigation.js';
 import {MIDNIGHT, WEATHER_DAYS} from './source-time.js';
 
-// The yearly film is orbital only. Five templates constrain a scripted
+// The three views share five weather templates for the scripted
 // animation. They cannot establish climatological means or forecast a day.
 const [jan,mar,sep,dec] = WEATHER_DAYS;
 const sources = [jan,mar,MIDNIGHT,sep,dec];
@@ -25,10 +25,10 @@ export function yearPair(out, first, day) {
 
 // One westward circuit, with a daylight observation on every date. Skip
 // the nights so a short film never flashes between daylight and darkness.
-export function yearShot(day) {
+export function yearShot(day,pin=null) {
   const d = wrapDay(day), phase = d/DAYS;
-  const lon = -360*phase, lat = 11+30*Math.cos(2*Math.PI*phase);
-  const utc = START + (Math.floor(d)+((.5+phase)%1))*DAY;
+  const lon = pin?.lon ?? -360*phase, lat = pin?.lat ?? 11+30*Math.cos(2*Math.PI*phase);
+  const utc = START + (Math.floor(d)+((.5-lon/360)%1))*DAY;
   return {lat,lon,utc};
 }
 
@@ -51,6 +51,41 @@ export function packYear(out, original, calendar, lookup) {
       }
     }
   }
+}
+
+// CPU counterpart of seasonSample and yearCloud. Flyby's local cut, the
+// upper decks and the solar pass need the same column as the orbit shader.
+// Match RepeatWrapping and the half-texel offset of the two packed strips.
+const clamp = v => Math.max(0, Math.min(1,v));
+const mix = (a,b,t) => a+(b-a)*t;
+const smooth = t => clamp(t)**2*(3-2*clamp(t));
+export function yearColumn(data, pair, n, out = []) {
+  const tau=2*Math.PI, y=pair.w;
+  const u=Math.atan2(n.y,n.x+1e-8)/tau+.5, v=Math.asin(Math.max(-1,Math.min(1,n.z)))/Math.PI+.5;
+  const a=tau*(u-10*y);
+  const belt=smooth((Math.abs(n.z)-.15)/.4), pole=1-smooth((Math.abs(n.z)-.85)/.15);
+  const dx=(.024*Math.sin(15*n.z+2*a)+.009*Math.cos(7*a-3*tau*y))*pole;
+  const dy=(.027*Math.sin(3*a+9*n.z)+.012*Math.sin(6*a+5*tau*y))*pole;
+  function sample(x,t,k) {
+    x=(x-Math.floor(x))*N-.5;
+    t=clamp(t)*(ROWS-1);
+    const i=Math.floor(x), j=Math.min(ROWS-2,Math.floor(t));
+    const col=(i+N)%N, next=(col+1)%N;
+    function row(layer,r) {
+      const start=4*N*(N*layer+r)+k;
+      return mix(data[start+4*col],data[start+4*next],x-i);
+    }
+    const layer=l=>mix(row(l,j),row(l,j+1),t-j);
+    return mix(layer(pair.x),layer(pair.y),pair.z)/255;
+  }
+  for(let k=0;k<3;k++){
+    const anchor=sample(u,v,k);
+    let cloud=mix(sample(u+5*y-.7*dx,v-.7*dy,k),sample(u-11*y+dx,v+dy,k),belt);
+    if(k) cloud=mix(cloud,sample(u-17*y+.72*dy,v+.72*dx,k),k===1?.27:.75);
+    const centre=[.44,.31,.32][k], gain=[1.38,1.31,1.27][k];
+    out[k]=clamp(centre+(mix(anchor,cloud,.86*pole)-centre)*gain);
+  }
+  return out;
 }
 
 export const yearGLSL = `

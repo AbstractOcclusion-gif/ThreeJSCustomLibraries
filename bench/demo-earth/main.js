@@ -32,7 +32,7 @@ import './deck.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E57.3a could not start. ' + error.message;
+  loading.textContent = 'E57.4 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -262,6 +262,11 @@ async function start() {
         detailSeconds: view.cloudSeconds,
         atlantic: view.atlas.uniforms.atlanticTime.value.toArray(),
         year: state.year?.day,
+        yearView: state.year?.view,
+        yearCover: state.year?.cover,
+        yearHeading: state.year?.heading,
+        yearTilt: state.year?.tilt,
+        yearGround: state.year?.ground,
         seasonPair: view.atlas.uniforms.yearTime.value.toArray(),
         banks: view.atlas.coverage(state.up),
         fxaa: view.post.antialias,

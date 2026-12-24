@@ -1,4 +1,4 @@
-import {packYear, yearPair, YEAR_LAYERS} from './year.js';
+import {packYear, yearPair, yearColumn, YEAR_LAYERS} from './year.js';
 import {atlanticTime, atlanticCover, bakeAtlantic, FRAMES, siteDrift} from './atlantic.js';
 import {BANK_LAYER, makeBanks} from './banks.js';
 import {FORMATION_LAYER, createFormations, makeFormations} from './formations.js';
@@ -215,7 +215,7 @@ export async function makeJune({prepare = false} = {}) {
   let hour = 9,
     slots = bracket(hour);
   const atlantic = new Vector3(), yearTime = new Vector4(0,0,0,0);
-  let seasonsReady = false;
+  let seasonsReady = false, parked;
   const resolve = (p, k, base) => atlanticCover(data, atlantic, p, k, base);
   const localFlow = new Vector3();
   const uniforms = {
@@ -274,13 +274,28 @@ export async function makeJune({prepare = false} = {}) {
         texture.needsUpdate = true;
       }
       yearPair(yearTime,firstSeason,year.day);
-      // A film has no local probes. Leave the dated cube, replay clock
-      // and small-scale phase parked for the return to normal flight.
+      // Read the same seasonal strips at the selected point. Keep the
+      // actual archive and its playback state parked during the film.
+      parked ??= {drift:drift.clone(), lift:uniforms.cloudLift.value};
+      year.cover=yearColumn(data,yearTime,s.up,year.cover);
+      local.set(...year.cover,0);
+      uniforms.cloudLift.value=0;
+      // The detail moves at a watchable pace independently of display FPS.
+      // Derive it from the scrubber, so pause and seeks are repeatable.
+      year.seconds=(year.elapsed ?? year.day)*30;
+      breeze.set(14,3,28,-5);
+      drift.copy(breeze).multiplyScalar(year.seconds*.001);
+      localFlow.set(0,0,0);
       uniforms.traceSky.value = false;
       atlantic.set(0,0,0);
       uniforms.orbitMotion.value.set(0,0,0);
       layers.set(1,1,1);
       return;
+    }
+    if (parked) {
+      drift.copy(parked.drift);
+      uniforms.cloudLift.value=parked.lift;
+      parked=null;
     }
     yearTime.set(0,0,0,0);
     uniforms.traceSky.value = Boolean(s.trace57 && !s.storm && !s.flybyPass);
@@ -387,7 +402,7 @@ export async function makeJune({prepare = false} = {}) {
     },
     pressure: (p) => 900 + read(p, 3, 0) / 1.5,
     tracedLow: (p, wind = vector(p, 1)) => resolve(p, 0, tracedCover(data, p, slots, wind)),
-    coverage: (p) => [0, 1, 2].map((k) => resolve(p, k, uniforms.traceSky.value
+    coverage: (p) => yearTime.x>0 ? yearColumn(data,yearTime,p) : [0, 1, 2].map((k) => resolve(p, k, uniforms.traceSky.value
       ? tracedCover(data, p, slots, vector(p, k + 1), k)
       : read(p, 0, k) / 255)),
     dispose() {

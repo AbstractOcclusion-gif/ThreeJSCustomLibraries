@@ -258,7 +258,7 @@ export async function makeView(renderer, shore) {
       // Above the orbital handoff the two wind traces already animate the
       // grain. Advecting its origin for six hours as well would shear it twice.
       if (state.atlanticView) u.clockSeconds.value = state.km > 205 ? 0 : u.siteFlow.value.z;
-      if (state.year) u.clockSeconds.value = 0;
+      if (state.year) u.clockSeconds.value = state.km>205 ? 0 : state.year.seconds;
       if (state.marine57) u.clockSeconds.value = state.marine57.seconds;
       if (Number.isFinite(state.testPhase)) {
         u.clockSeconds.value = state.testPhase;
@@ -277,10 +277,10 @@ export async function makeView(renderer, shore) {
       u.moonRadius.value = orbit.moonSize;
       u.sidereal.value = orbit.sidereal;
       u.wind.value = (((utc - Date.UTC(2026, 8, 22, 16)) / 86400000) * 0.023) % 1;
-      const approaching = sky.source === FRONT;
+      const approaching = !state.year && sky.source === FRONT;
       state.homeWeather = approaching ? 4 : sky.rain > 0.3 ? 3 : 1;
       const mode =
-        clouds &&
+        clouds && !state.year &&
         !testing &&
         (state.plane?.stream || shore.survey.field?.core?.horizon || state.up.dot(valley) > 0.99998) &&
         !shore.field.active
@@ -288,14 +288,16 @@ export async function makeView(renderer, shore) {
           : 0;
       const seconds = state.homeTime ?? 0;
       u.valleyMode.value = mode;
-      u.skyRain.value = clouds && !testing ? sky.rain : 0;
-      u.skyGloom.value = testing ? 0 : Math.min(1, sky.front.x);
+      u.skyRain.value = clouds && !testing && !state.year ? sky.rain : 0;
+      u.skyGloom.value = testing || state.year ? 0 : Math.min(1, sky.front.x);
       // The menu can still force an arrangement of its own.
       const {formations} = shore.atlas;
       if (document.getElementById('formation').value === 'weather' && formations.name !== sky.formation)
         formations.choose(sky.formation, state.up);
       u.valleyTime.value = seconds;
-      u.homeCover.value = state.formationCover
+      u.homeCover.value = state.year
+        ? (state.km>205 ? -1 : state.year.cover[0])
+        : state.formationCover
         ? state.formationCover
         : testing || state.km > PRESET_CEILING
           ? -1

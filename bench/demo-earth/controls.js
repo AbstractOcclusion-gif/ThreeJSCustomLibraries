@@ -629,7 +629,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
   };
   on(canvas, 'wheel', (e) => {
     e.preventDefault();
-    if (state.plane) return;
+    if (state.plane || state.year) return;
     zoom(MathUtils.clamp(e.deltaY * 0.0018, -1, 1));
   });
   on(canvas, 'pointerdown', (e) => {
@@ -642,6 +642,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
       return;
     }
     if (state.plane) state.plane.drag = true;
+    else if (state.year) annual.down(e);
     else manual(true);
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
@@ -649,7 +650,10 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
   on(canvas, 'pointermove', (e) => {
     const old = pointers.get(e.pointerId);
     if (!old) return;
-    if (state.plane) home.deck.drag(e.clientX - old.clientX, e.clientY - old.clientY);
+    if (state.year) {
+      if (pointers.size===1) annual.drag(e.clientX-old.clientX,e.clientY-old.clientY,e);
+    }
+    else if (state.plane) home.deck.drag(e.clientX - old.clientX, e.clientY - old.clientY);
     else if (pointers.size === 2) {
       const other = [...pointers.values()].find((p) => p.pointerId !== e.pointerId);
       const distance = (p) => Math.max(3, Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY));
@@ -670,6 +674,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
   });
   for (const k of ['pointerup', 'pointercancel', 'lostpointercapture'])
     on(canvas, k, (e) => {
+      if (state.year && pointers.has(e.pointerId)) annual.up(e,canvas);
       pointers.delete(e.pointerId);
       if (state.plane) state.plane.drag = false;
     });
@@ -806,7 +811,8 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     const rudder = state.plane?.freeFlight && !state.plane.hover;
     const power = held('Equal', 'NumpadAdd') - held('Minus', 'NumpadSubtract');
     home.deck.steer(x, y, rudder ? power : climb, rudder ? held('KeyQ') - held('KeyE') : 0);
-    if (!state.plane && (x || y || climb)) {
+    if (state.year && (x || y)) annual.drag(-x*dt*240,y*dt*240);
+    if (!state.year && !state.plane && (x || y || climb)) {
       manual();
       const arc =
         (dt *
@@ -875,7 +881,9 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
     $('stats').textContent =
-      ($('freeze22').checked ? (state.marine57 && $('run').checked ? 'TIME-LAPSE' : 'FROZEN') : state.cloudPass?.model || 'E57.3a') +
+      (state.year ? (state.year.pin
+        ? coord(state.year.pin.lat,'NS')+' '+coord(state.year.pin.lon,'EW')
+        : 'TAP OR DRAG EARTH') : $('freeze22').checked ? (state.marine57 && $('run').checked ? 'TIME-LAPSE' : 'FROZEN') : state.cloudPass?.model || 'E57.4') +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =

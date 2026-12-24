@@ -91,7 +91,7 @@ uniform vec4 orbitOrigins;
 uniform bool smoothOrbit;
 float bankGrain(vec2 p,vec2 levels,out vec4 a,out vec4 b){
  a=textureLod(weatherCube,vec3(p/2320.,72.),levels.x);
- if(yearTime.x>0.){
+ if(yearTime.x>0.&&heightKm>205.){
    // The old 397 km tile left the same dark core in every repeat.
    // Warp a wider, rotated tile with the broad field. Use the finer
    // channels so no single low-frequency trough can punch through a deck.
@@ -109,7 +109,7 @@ vec4 cloudDetail(vec3 n,float pole,float lod,vec2 velocity,float cover){
  // lod = log2(km per pixel * 6). Include the chart scale and the warp.
  float span=lod+log2(2./(1.+pole*n.z));
  vec2 levels=filterWeight*clamp(vec2(span-6.1,span-3.35),0.,4.5);
- if(yearTime.x>0.){
+ if(yearTime.x>0.&&heightKm>205.){
    // The wider year texture covers fewer texels per screen pixel.
    // Keep filtering at the limb where the pixel footprint grows rapidly.
    levels.y=filterWeight*clamp(span-5.25,0.,5.5);
@@ -279,7 +279,8 @@ vec3 overhead(vec3 color,vec3 origin,vec3 ray){
    vec2 uv;
    float w=atlanticWeight(n,uv);
    float band=mix(measure(p,weatherTime.x)[layer],measure(p,weatherTime.y)[layer],weatherTime.z);
-   if(traceSky&&homeCover<0.)band=covered57(n,layer);
+   if(yearTime.x>0.)band=nearCover[layer];
+   else if(traceSky&&homeCover<0.)band=covered57(n,layer);
    else if(w>0.)band=mix(band,atlanticField(uv)[layer],w);
    vec2 q=n.xy*2./(1.+abs(n.z));
    vec4 d=fieldNoise(q*93.);

@@ -75,9 +75,17 @@ export async function makeFlight(renderer, budget, signal) {
     season: planet.season,
     detail: planet.detail,
     post: planet.post,
-    clearance: (s) => shore.safeAltitude(s, planet.terrain.clearance(s.up)),
+    clearance(s) {
+      // This stationary camera uses terrain height in metres. The existing
+      // local obstacle guard may raise it further inside a survey.
+      if (s.year?.view==='ground') {
+        s.year.ground=Math.max(0,planet.terrain.ground(s.up));
+        return s.year.ground*.001+s.km;
+      }
+      return shore.safeAltitude(s, planet.terrain.clearance(s.up));
+    },
     draw(s, basis, sky, utc, level, clouds, dt, grid, testing) {
-      const mix = testing || shore.living.world ? 0 : shore.living.active ? 1 : weight(s);
+      const mix = testing || s.year || shore.living.world ? 0 : shore.living.active ? 1 : weight(s);
       shore.atlas.update(utc, dt, s, clouds, testing, sky.sun);
       const clock = shore.atlas.clock;
       const date = Math.floor(clock.validUtcMs / 86400000);

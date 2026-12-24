@@ -193,7 +193,7 @@ export function createSea(u, frame, atlas) {
       );
       anchor(bands[4], frame.centre, heading + 0.7, GUST_KM * 1000, Math.hypot(east, north) * clock);
       look.set(tweaks.waves, tweaks.glitter, tweaks.foam, tweaks.on ? 1 : 0);
-      u.seaCover.value = s.sky?.amount ?? atlas.coverage(s.up)[0];
+      u.seaCover.value = s.year?.cover[0] ?? s.sky?.amount ?? atlas.coverage(s.up)[0];
     },
   };
 }
