@@ -143,7 +143,7 @@ export async function makeView(renderer, shore) {
   const sky = createSkyState(shore.atlas, shore.weather.states, shore.weather);
   const light = {...AIR_TWEAKS};
   const after = createCloudsAfter(uniforms),
-    order = {after: false};
+    order = {after: true};
   const post = createEarthPost(renderer, uniforms, shore.post, light);
   const gusts = flightProbe(
     {...uniforms, tower: shore.volume.uniforms.tower, eddy: shore.volume.uniforms.eddy},
