@@ -4,7 +4,7 @@ import {createTychoBeam} from './beam.js';
 import {createCore} from './core.js';
 import {ANCHORS, createNearest, createStrands, HULL} from './layout.js';
 import {createNearModules, createNearSteelMaterial, createSocketSteel} from './near-steel.js';
-import {createBeams, createSkeleton, METRE} from './skeleton.js';
+import {createBeams, createSkeleton, KIND, METRE} from './skeleton.js';
 import {createBeamMesh, createHull, createSteelLight} from './steel.js';
 import {createStrings} from './strings.js';
 import {createTowers} from './towers.js';
@@ -30,7 +30,7 @@ export function createVoid({renderer, scene}) {
   const group = new Group(), light = createSteelLight(), pixel = {value: .001};
   const skeleton = createSkeleton(), {beams, ranges} = createBeams(skeleton), strands = createStrands();
   const steel = createBeamMesh(beams, light, pixel), strings = createStrings(strands, light, pixel);
-  const towers = createTowers(light), beam = createTychoBeam();
+  const towers = createTowers(light, skeleton.tower.matrices), beam = createTychoBeam();
   const paint = name => new Color(PAINT[name]).multiplyScalar(BRIGHTER), fades = {net: {value: 1}, cradle: {value: 1}};
   const solid = createNearSteelMaterial(light, {base: paint('chord'), lace: paint('lace'), lamps: PAINT.lamps, finish: AGED});
   const slim = Object.fromEntries(Object.entries(fades).map(([name, fade]) => [name, createNearSteelMaterial(light, {base: paint(name), fade, finish: AGED})]));
@@ -47,16 +47,28 @@ export function createVoid({renderer, scene}) {
   // What the metal mirrors of the far structure is one still picture. Only the rings and arcs are drawn anew.
   const picture = new WebGLCubeRenderTarget(FAR_PICTURE.size, {type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter});
   const eye = new CubeCamera(FAR_PICTURE.near, FAR_PICTURE.far, picture);
-  const core = createCore({renderer, scene, backdrop: {texture: picture.texture, show: on => { for (const part of structure) part.visible = on; }}});
+  const core = createCore({renderer, scene, light, backdrop: {texture: picture.texture, show: on => { for (const part of structure) part.visible = on; for (const mesh of near.net.meshes) mesh.visible = on && netted; }}});
   const hull = createHull(light, core.axes);
-  const structure = [steel.mesh, ...Object.values(near).flatMap(({meshes}) => meshes), hull.mesh, strings.mesh, towers.group, beam.mesh];
-  group.add(...structure);
+  const structure = [steel.mesh, ...Object.entries(near).flatMap(([name, {meshes}]) => (name === 'net' ? [] : meshes)), hull.mesh, strings.mesh, towers.group, beam.mesh];
+  group.add(...structure, ...near.net.meshes);
   scene.add(group);
-  const haze = GLOW.haze.map(value => new Color(value)), nearest = createNearest([...beams, ...strands]);
+  const haze = GLOW.haze.map(value => new Color(value));
+  // With the web and without it: a pilot must not hit what is not there.
+  const webbed = createNearest([...beams, ...strands]), bare = createNearest([...beams.filter(({kind}) => kind !== KIND.net), ...strands]);
+  let netted = true;
   const ahead = new Vector3();
   let flash = 0, pictured = -1, frame = 0;
   return {
-    core, strings, towers, beam, near, nearest, options: core.options,
+    core, strings, towers, beam, near, options: core.options,
+    nearest: (p, out) => (netted ? webbed : bare)(p, out),
+    // The fine web of girders over the faces of the skeleton.
+    get web() { return netted; },
+    set web(on) {
+      netted = on;
+      for (const mesh of near.net.meshes) mesh.visible = on;
+      steel.limit(on ? beams.length : ranges.net.first);
+      pictured = -1;
+    },
     counts: {beams: beams.length, strings: strands.length},
     pluck(bundle) { strings.pluck(bundle); },
     // share: of the best quality, 0 to 1.
@@ -67,7 +79,7 @@ export function createVoid({renderer, scene}) {
       const {power} = core.options;
       if (frame++ % NEAR_EVERY === 0) {
         camera.getWorldDirection(ahead);
-        for (const field of Object.values(near)) field.update(camera.position, ahead);
+        for (const field of [...Object.values(near), towers.heads]) field.update(camera.position, ahead);
         for (const name in fades) fades[name].value = near[name].reach;
       }
       light.uTime.value += dt;

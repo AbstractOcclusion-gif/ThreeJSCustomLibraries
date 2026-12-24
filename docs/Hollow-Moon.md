@@ -170,7 +170,10 @@ Moon code goes in a new folder `bench/demo-moon/inside/`. A button in **Places**
 - **Library** (`src/destruction/truss-library.js`, `three/truss.js`): five steel modules that bolt together along any path into an ordinary structure of the destruction tool. Bench: `bench/trusses`, where a tap fires at them.
 - **Skeleton** (`skeleton.js`): 240 rib modules, 12 towers, 1,680 net girders, 120 cage girders and 81 ring modules, all from that library at one scale: 0.0582 units, 19 km of Moon, for each metre of the module.
 - **Near and far** (`near-steel.js`): modules near the eye show plates, angles and rivets; the rest are lines, 13,224 in one draw. The near ranges shrink with the quality step.
-- **Hull:** a sphere of steel plates that the core lights (`createHull` in `steel.js`). Each plate leans a hair and mirrors the core in its own way; the rings throw soft shadows that sweep over it.
+- **High voltage** (`power-parts.js`): towers with insulators, a copper coil, spun aluminium toroids and a brass electrode; small coils of the same make on the rings.
+- **Web:** the fine girders over the faces can be shown or hidden. Hidden at first; the pilot then flies through where they were.
+- **To study:** global lighting *(Bert, 24 December 2026)*. Today each material adds up the core, Tycho and a faint glow by itself: no light bounces from one thing to another and only the rings cast a shadow.
+- **Hull:** a sphere of steel plates that the core lights (`createHull` in `steel.js`). Riveted, large. Each plate leans a hair and mirrors the core in its own way; the rings throw soft shadows that sweep over it.
 - **Look:** the library's steel finish and wire rope, lit by the core (`near-steel.js`, `strings.js`), with a cast socket at both ends of each string.
 - Nothing in the Moon breaks and nothing in it runs a physics engine: movement is animation. Bert, 24 December 2026: destruction is kept for a PC version.
 

@@ -79,7 +79,7 @@ export function createRing(radius) {
 // and where its first one is. The slim girders show their three chords only.
 export function createBeams(skeleton) {
   const beams = [], ranges = {}, at = p => new Vector3(...p);
-  const kinds = {rib: null, tower: null, net: KIND.net, cradle: KIND.cradle};
+  const kinds = {rib: null, tower: null, cradle: KIND.cradle, net: KIND.net};   // the web last, so that it can be left out
   for (const [name, kind] of Object.entries(kinds)) {
     const {definition: {nodes, members}, matrices} = skeleton[name], slim = kind !== null;
     const corners = slim ? skeleton[name].definition.metadata.truss.module.corners : 0;

@@ -1,10 +1,11 @@
 // The core of the hollow Moon (docs/Hollow-Moon.md): liquid metal floating in a magnetic cage of three rings, wrapped in
 // plasma, with arcs from the rings. One unit is the radius of the metal, 330 km.
-import {Color, CubeCamera, CylinderGeometry, Group, HalfFloatType, InstancedMesh, LinearMipmapLinearFilter, MathUtils, Mesh, MeshStandardMaterial, Object3D, PointLight, Quaternion, TorusGeometry, Vector3, WebGLCubeRenderTarget} from 'three';
+import {Color, CubeCamera, Group, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Mesh, MeshStandardMaterial, Object3D, PointLight, Quaternion, TorusGeometry, Vector3, WebGLCubeRenderTarget} from 'three';
 import {createLiquidMetal} from '../../src/liquid-metal/index.js';
 import {createPlasma, createPlasmaArcs} from '../../src/plasma/index.js';
 import {applySteelFinish} from '../../src/destruction/three/steel-finish.js';
 import {createNearModules} from './near-steel.js';
+import {COIL_HEIGHT, createPowerMaterial, createRingCoil} from './power-parts.js';
 import {createRing, METRE, RING_HALF} from './skeleton.js';
 
 const RINGS = [   // radius, turn (rad/s) about its own axis, first tilt
@@ -16,7 +17,8 @@ const RING = {sides: 4, segments: 160, color: 0xa3a9b6, metalness: .35, roughnes
 // How a ring is drawn, module by module: rivets close by, plain far away. In the metal's mirror a bare hoop stands for it.
 const RING_DETAIL = [{detail: 'full', most: 2, range: .45}, {detail: 'joints', most: 8, range: 1.4}, {detail: 'plain', most: Infinity, range: Infinity}];
 const RING_EVERY = 6;                                       // frames between two choices of detail
-const COIL = {count: 24, radius: .035, height: .12, color: 0xb36a3a, glow: 0xff8a4a};   // copper heads that throw the arcs
+const COIL_DETAIL = [{detail: 'full', most: 10, range: 1.2}, {detail: 'plain', most: Infinity, range: Infinity}];
+const COIL = {count: 24};                                                               // round each ring, where the arcs leave
 const LIGHT = {color: 0xa9c2ff, intensity: 6, flash: 14, fade: 5, distance: 9};          // of the plasma, on the rings
 const ARCS = {capacity: 20, perSecond: [2, 11], seconds: [.25, .6], spread: .35, ring: .5, tap: 1.4};
 const POLES = {strength: .92, breath: .14, rate: .5};       // the field stands strongest at the poles: spikes that breathe
@@ -28,28 +30,30 @@ const POWER = {light: [.35, 1.15], spin: [.4, 1.3]};        // of the plasma and
 const up = new Vector3(0, 1, 0);
 // backdrop: {texture, show(on)}: a still cube picture of what stands far round the core, and a way to hide the real
 // thing while the near things are drawn over that picture.
-export function createCore({renderer, scene, backdrop = null}) {
+// light: createSteelLight().
+export function createCore({renderer, scene, light: steelLight, backdrop = null}) {
   const group = new Group(), metal = createLiquidMetal({room: .8}), plasma = createPlasma(), arcs = createPlasmaArcs({capacity: ARCS.capacity});
   const ringMaterial = new MeshStandardMaterial({color: RING.color, metalness: RING.metalness, roughness: RING.roughness, emissive: new Color(RING.halo)});
   applySteelFinish(ringMaterial, {metre: METRE, ...RING.finish});
   const hoopMaterial = new MeshStandardMaterial({color: RING.color, metalness: RING.metalness, roughness: RING.roughness, flatShading: true});
-  const coilMaterial = new MeshStandardMaterial({color: COIL.color, metalness: .4, roughness: .4, emissive: new Color(COIL.glow), emissiveIntensity: .12});
-  const coilGeometry = new CylinderGeometry(COIL.radius * .55, COIL.radius, COIL.height, 10);
+  const coilMaterial = createPowerMaterial(steelLight);
   const placer = new Object3D(), light = new PointLight(LIGHT.color, LIGHT.intensity, LIGHT.distance);
   const rings = RINGS.map(({radius, turn, axis, tilt}) => {
-    const ring = new Group(), steel = createNearModules({...createRing(radius), material: ringMaterial, tiers: RING_DETAIL}), coils = new InstancedMesh(coilGeometry, coilMaterial, COIL.count);
+    const ring = new Group(), steel = createNearModules({...createRing(radius), material: ringMaterial, tiers: RING_DETAIL}), places = [];
     const hoop = new Mesh(new TorusGeometry(radius, RING_HALF, RING.sides, RING.segments), hoopMaterial);
     hoop.visible = false;
     const heads = Array.from({length: COIL.count}, (_, i) => {
       const angle = i / COIL.count * Math.PI * 2, inward = new Vector3(-Math.cos(angle), -Math.sin(angle), 0);
-      placer.position.copy(inward).multiplyScalar(-(radius - RING_HALF - COIL.height / 2));
+      placer.position.copy(inward).multiplyScalar(-(radius - RING_HALF));
       placer.quaternion.setFromUnitVectors(up, inward);
+      placer.scale.setScalar(METRE);
       placer.updateMatrix();
-      coils.setMatrixAt(i, placer.matrix);
-      return inward.multiplyScalar(-(radius - RING_HALF - COIL.height));
+      places.push(placer.matrix.clone());
+      return inward.multiplyScalar(-(radius - RING_HALF - COIL_HEIGHT));
     });
     ring.rotation.set(...tilt);
-    ring.add(hoop, coils, ...steel.meshes);
+    const coils = createNearModules({matrices: places, material: coilMaterial, tiers: COIL_DETAIL.map(tier => ({...tier, geometry: createRingCoil(tier.detail)}))});
+    ring.add(hoop, ...coils.meshes, ...steel.meshes);
     group.add(ring);
     return {ring, steel, hoop, coils, heads, turn, axis: new Vector3(...axis)};
   });
@@ -114,9 +118,10 @@ export function createCore({renderer, scene, backdrop = null}) {
       const pace = MathUtils.lerp(...POWER.spin, power);
       rings.forEach(({ring, turn, axis}, i) => { ring.rotateOnAxis(axis, turn * pace * dt); axes[i].set(0, 0, 1).applyQuaternion(ring.quaternion); });
       group.updateMatrixWorld();
-      if (looked++ % RING_EVERY === 0) for (const {ring, steel} of rings) {
+      if (looked++ % RING_EVERY === 0) for (const {ring, steel, coils} of rings) {
         still.copy(ring.quaternion).invert();
         steel.update(ring.worldToLocal(eyeAt.copy(camera.position)), camera.getWorldDirection(ahead).applyQuaternion(still));
+        coils.update(eyeAt, ahead);
       }
       wait -= dt;
       if (wait <= 0) {
@@ -149,7 +154,7 @@ export function createCore({renderer, scene, backdrop = null}) {
       plasma.dispose();
       arcs.dispose();
       for (const {steel, hoop, coils} of rings) { steel.dispose(); hoop.geometry.dispose(); coils.dispose(); }
-      for (const resource of [ringMaterial, hoopMaterial, coilMaterial, coilGeometry, picture]) resource.dispose();
+      for (const resource of [ringMaterial, hoopMaterial, coilMaterial, picture]) resource.dispose();
       group.removeFromParent();
     },
   };

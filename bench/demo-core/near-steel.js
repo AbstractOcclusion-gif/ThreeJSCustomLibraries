@@ -9,11 +9,11 @@ import {LIGHT_GLSL} from './steel.js';
 
 const BEHIND = 1.8;            // a module behind the eye counts as this much further away
 // Picks the modules nearest to the eye. tiers: [{detail, most, range}], the finest first; a module takes the first
-// tier with room, within its range. geometry: in place of a definition, for a thing that has no detail to choose. onChange(index, shown): it entered or left the tiers.
+// tier with room, within its range. geometry, here or in a tier: in place of a definition. onChange(index, shown): it entered or left the tiers.
 export function createNearModules({definition, geometry, matrices, material, tiers, onChange = null}) {
   const sphere = new Sphere(), centre = new Vector3(), eye = new Vector3(), look = new Vector3();
-  const meshes = tiers.map(({detail, most}) => {
-    const mesh = new InstancedMesh(geometry ?? createTrussGeometry(definition, {detail}), material, Math.min(most, matrices.length));
+  const meshes = tiers.map(({detail, most, geometry: own}) => {
+    const mesh = new InstancedMesh(own ?? geometry ?? createTrussGeometry(definition, {detail}), material, Math.min(most, matrices.length));
     mesh.count = 0;
     mesh.frustumCulled = false;
     return mesh;

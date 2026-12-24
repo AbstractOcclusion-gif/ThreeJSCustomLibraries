@@ -67,6 +67,9 @@ for (const [name, place] of Object.entries(PLACES)) {
   button.addEventListener('click', () => visit(place), {signal});
   $('places').append(button);
 }
+const showWeb = on => { inside.web = on; $('web').textContent = on ? 'Hide the web' : 'Show the web'; $('web').ariaPressed = on; };
+$('web').addEventListener('click', () => showWeb(!inside.web), {signal});
+showWeb(false);
 const keys = new Set(), input = {x: 0, y: 0, lift: 0};
 async function fly() {
   if (flying) return;

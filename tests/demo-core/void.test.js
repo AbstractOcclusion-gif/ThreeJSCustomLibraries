@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
 import {ANCHORS, CRATERS, createNearest, createStrands, EDGES, HULL, pullAt} from '../../bench/demo-core/layout.js';
-import {createBeams, createSkeleton, KIND} from '../../bench/demo-core/skeleton.js';
+import {createRingCoil, createTowerPower, TOWER_SPARK} from '../../bench/demo-core/power-parts.js';
+import {createBeams, createSkeleton, KIND, METRE} from '../../bench/demo-core/skeleton.js';
 
 const skeleton = createSkeleton(), {beams, ranges} = createBeams(skeleton), strands = createStrands();
 test('twelve anchors, thirty ribs, every beam inside the hull and outside the metal', () => {
@@ -33,4 +34,17 @@ test('modules of a rib meet end to end, and every beam belongs to one module', (
   for (let corner = 0; corner < 4; corner++) assert.ok(at(nodes.at(corner - 4), 0).distanceTo(at(nodes[corner], 1)) < 1e-6);
   const total = Object.entries(ranges).reduce((sum, [name, {first, count}]) => { assert.equal(first, sum); return sum + count * skeleton[name].matrices.length; }, 0);
   assert.equal(total, beams.length);
+});
+test('the web comes last among the beams, so that it can be left out', () => {
+  assert.ok(beams.slice(0, ranges.net.first).every(({kind}) => kind !== KIND.net) && beams.slice(ranges.net.first).every(({kind}) => kind === KIND.net));
+});
+test('the high-voltage parts are sound, light far away, and their arcs leave from the very tip', () => {
+  for (const [make, most] of [[createTowerPower, 3500], [createRingCoil, 300]]) {
+    const plain = make('plain'), full = make('full');
+    assert.ok(plain.index.count / 3 < most && full.index.count > plain.index.count, `${make.name} ${plain.index.count / 3}`);
+    for (const name of ['position', 'normal', 'uv', 'paint', 'look']) assert.ok(full.getAttribute(name).array.every(Number.isFinite), name);
+  }
+  const tower = createTowerPower();
+  tower.computeBoundingBox();
+  assert.ok(Math.abs(tower.boundingBox.max.y * METRE - TOWER_SPARK) < .001);
 });

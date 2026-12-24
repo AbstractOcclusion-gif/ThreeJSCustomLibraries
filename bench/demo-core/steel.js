@@ -98,6 +98,8 @@ export function createBeamMesh(beams, light, pixel) {
   mesh.frustumCulled = false;
   return {
     mesh,
+    // Only the first so many beams.
+    limit(count) { geometry.instanceCount = count; },
     show(first, count, on) {
       for (let i = first; i < first + count; i++) from.setW(i, on ? beams[i].radius : 0);
       from.addUpdateRange(first * from.itemSize, count * from.itemSize);
@@ -108,10 +110,11 @@ export function createBeamMesh(beams, light, pixel) {
 // The armour from inside: a sphere of steel plates that the core lights, with the four holes. Every plate stands a hair
 // out of true, so each one mirrors the core in its own way.
 const PLATES = {
-  across: [3.2, 7], panels: [2.3, 3],          // large plates over a face of the sphere; panels in a plate
-  tilt: [.05, .022], seams: [.006, .005],      // how far a plate and a panel lean; half width of their seams, as shares of each
+  across: [1.6, 3.2], panels: [2, 2],          // large plates over a face of the sphere; panels in a plate
+  tilt: [.045, .02], seams: [.012, .007],      // how far a plate and a panel lean; half width of their seams, units
+  bevel: .03,                                  // units from a plate's edge that turn away, so that it catches the light
+  studs: [{radius: .021, pitch: .1, inset: .05}, {radius: .013, pitch: .075, inset: .032}],   // rivets round a plate and round a panel, units
   steel: [.23, .225, .22], rust: [.15, .085, .05], rough: [.34, .62],
-  rivets: 24, inset: .03, rivet: .008,         // along the side of a panel; from its edge and their radius, as shares of the panel
   shade: .5, shadow: .085,                     // the shadow a ring throws, and its half width: the core is a wide lamp, so it is soft
 };
 const glsl = values => `vec${values.length}(${values.map(v => v.toFixed(4)).join(', ')})`;
@@ -131,35 +134,43 @@ export function createHull(light, rings) {
       uniform vec3 uRings[${rings.length}];
       varying vec3 vAt, vViewPosition;
       ${FINISH_GLSL}
-      float seam(vec2 at, vec2 wide, float half_) {
-        vec2 off = 0.5 - abs(fract(at) - 0.5), line = (1.0 - smoothstep(vec2(half_), vec2(half_) + wide * 1.5, off)) * min(vec2(1.0), 2.0 * half_ / wide);
-        return max(line.x, line.y);
+      // at: the place on a grid of plates; size: of one plate, units; pixel: units.
+      vec2 toEdge(vec2 at, vec2 size) { return (0.5 - abs(fract(at) - 0.5)) * size; }
+      // A seam finer than a pixel grows fainter, never wider.
+      float seam(vec2 edge, float pixel, float half_) { return (1.0 - smoothstep(half_, half_ + 1.5 * pixel, min(edge.x, edge.y))) * min(1.0, 2.0 * half_ / pixel); }
+      // The nearest rivet of a row inside the edges: which way it lies in the plate, in rivet radii.
+      vec2 stud(vec2 at, vec2 size, vec3 row) {
+        vec2 in_ = fract(at), many = max(floor(size / row.y), 1.0), along = (fract(in_ * many) - 0.5) * size / many, edge = (0.5 - abs(in_ - 0.5)) * size - row.z, way = sign(0.5 - in_);
+        vec2 a = vec2(edge.x * way.x, along.y), b = vec2(along.x, edge.y * way.y);
+        return (dot(a, a) < dot(b, b) ? a : b) / row.x;
       }
       void main() {
         vec3 up = normalize(vAt), size = abs(up);
         // Plates of uneven length in broken rows, laid by the main direction so that they do not pinch at the poles.
         vec2 face = size.x > size.y && size.x > size.z ? up.yz / size.x : size.y > size.z ? up.zx / size.y : up.xy / size.z;
+        vec3 sideA = size.x > size.y && size.x > size.z ? vec3(0.0, 1.0, 0.0) : size.y > size.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), sideB = sideA.zxy;
         vec2 plate = face * ${glsl(PLATES.across)};
-        float row = floor(plate.y);
-        plate.x = plate.x * (0.6 + 0.8 * cell(vec3(row, 3.0, 1.0))) + 7.0 * cell(vec3(row, 1.0, 5.0));
-        // Each plate is welded from panels of uneven length, in broken rows of their own.
-        vec2 panel = plate * ${glsl(PLATES.panels)};
-        float line = floor(panel.y), side = size.x > size.y ? 1.0 : 2.0;
-        panel.x = panel.x * (0.7 + 0.6 * cell(vec3(line, 2.0, side))) + 5.0 * cell(vec3(line, 6.0, side));
-        vec2 inPanel = fract(panel), wide2 = fwidth(panel), wide1 = fwidth(plate);
-        float near = 1.0 - smoothstep(0.1, 0.4, max(wide2.x, wide2.y));
-        vec3 plateId = vec3(floor(plate), side), panelId = vec3(floor(panel), side + 4.0), one = normalize(cross(up, size.y < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), two = cross(up, one);
-        vec2 lean = (vec2(cell(plateId), cell(plateId + 9.0)) - 0.5) * ${(PLATES.tilt[0] * 2).toFixed(3)} + near * (vec2(cell(panelId), cell(panelId + 9.0)) - 0.5) * ${(PLATES.tilt[1] * 2).toFixed(3)};
-        vec3 n = normalize(-up + one * lean.x + two * lean.y);
-        // Hairline seams: finer than a pixel they grow fainter, never wider.
-        float dark = max(seam(plate, wide1, ${PLATES.seams[0].toFixed(4)}), 0.6 * seam(panel, wide2, ${PLATES.seams[1].toFixed(4)}));
-        // Rivets just inside the edges of a panel, while they are wider than a pixel.
-        vec2 fromEdge = 0.5 - abs(inPanel - 0.5), beside = abs(fract(inPanel * ${PLATES.rivets.toFixed(1)}) - 0.5) / ${PLATES.rivets.toFixed(1)};
-        float dot1 = length(vec2(fromEdge.x - ${PLATES.inset.toFixed(3)}, beside.y)), dot2 = length(vec2(fromEdge.y - ${PLATES.inset.toFixed(3)}, beside.x));
-        float rivet = (1.0 - smoothstep(${(PLATES.rivet * .7).toFixed(4)}, ${PLATES.rivet.toFixed(4)}, min(dot1, dot2))) * (1.0 - smoothstep(0.006, 0.016, max(wide2.x, wide2.y)));
+        float row = floor(plate.y), stretch = 0.7 + 0.6 * cell(vec3(row, 3.0, 1.0)), side = dot(sideA, vec3(1.0, 2.0, 3.0)), pixel = 0.7 * length(fwidth(vAt));
+        plate.x = plate.x * stretch + 7.0 * cell(vec3(row, 1.0, 5.0));
+        vec2 plateSize = ${HULL.toFixed(4)} / (${glsl(PLATES.across)} * vec2(stretch, 1.0)), panel = plate * ${glsl(PLATES.panels)}, panelSize = plateSize / ${glsl(PLATES.panels)};
+        panel.x += 0.5 * mod(floor(panel.y), 2.0);
+        vec3 plateId = vec3(floor(plate), side), panelId = vec3(floor(panel), side + 4.0);
+        vec2 plateEdge = toEdge(plate, plateSize), panelEdge = toEdge(panel, panelSize), away = sign(fract(plate) - 0.5);
+        vec2 lean = (vec2(cell(plateId), cell(plateId + 9.0)) - 0.5) * ${(PLATES.tilt[0] * 2).toFixed(3)} + (vec2(cell(panelId), cell(panelId + 9.0)) - 0.5) * ${(PLATES.tilt[1] * 2).toFixed(3)};
+        lean += away * 0.45 * (1.0 - smoothstep(0.0, max(${PLATES.bevel.toFixed(3)}, pixel), plateEdge)) * (1.0 - smoothstep(0.02, 0.05, pixel));
+        float dark = max(seam(plateEdge, pixel, ${PLATES.seams[0].toFixed(4)}), 0.7 * seam(panelEdge, pixel, ${PLATES.seams[1].toFixed(4)})), rivet = 0.0;
+        ${PLATES.studs.map(({radius, pitch, inset}, i) => `{
+          // Domed heads with a dark ring where they meet the plate, gone once finer than a pixel.
+          vec2 at = stud(${i ? 'panel, panelSize' : 'plate, plateSize'}, ${glsl([radius, pitch, inset])});
+          float r = length(at), shown = 1.0 - smoothstep(${(radius * .45).toFixed(4)}, ${(radius * 1.1).toFixed(4)}, pixel), soft = pixel / ${radius.toFixed(4)}, head = (1.0 - smoothstep(1.0 - soft, 1.0 + soft, r)) * shown;
+          lean += at * head * 0.9;
+          rivet = max(rivet, head);
+          dark = max(dark, 0.75 * shown * smoothstep(0.8, 1.1, r) * (1.0 - smoothstep(1.1, 1.7, r)));
+        }`).join(' ')}
+        vec3 n = normalize(-up + sideA * lean.x + sideB * lean.y);
         // Rust and soot in clouds that pass over many plates, with a grain of their own near by.
         float grain = mix(0.5, valueNoise(vAt * 70.0), 1.0 - smoothstep(0.004, 0.015, length(fwidth(vAt)))), cloud = valueNoise(vAt * 2.3) * 0.55 + valueNoise(vAt * 9.0) * 0.3 + grain * 0.15, rust = smoothstep(0.5, 0.95, cloud);
-        vec3 steel = mix(${glsl(PLATES.steel)} * (0.82 + 0.22 * cell(plateId + 5.0) + 0.14 * near * (cell(panelId + 5.0) - 0.5) + 0.2 * (grain - 0.5)), ${glsl(PLATES.rust)}, 0.8 * rust) * (1.0 + 0.5 * rivet);
+        vec3 steel = mix(${glsl(PLATES.steel)} * (0.82 + 0.22 * cell(plateId + 5.0) + 0.16 * (cell(panelId + 5.0) - 0.5) + 0.2 * (grain - 0.5)), ${glsl(PLATES.rust)}, 0.8 * rust) * (1.0 + 0.5 * rivet);
         float rough = mix(${PLATES.rough[0].toFixed(2)} + 0.2 * cell(plateId + 7.0), ${PLATES.rough[1].toFixed(2)}, rust);
         // The rings turn between the lamp and the wall.
         float reached = 1.0;
