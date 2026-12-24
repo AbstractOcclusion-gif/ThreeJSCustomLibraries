@@ -247,13 +247,13 @@ const bakeOf = (h, names) => {
   );
   return unpackBake(packBake({x0, y0, w, h: height, sets}).buffer);
 };
-const STEP = 1.8 / 254; // one byte of a baked gain
+const STEP = 2 / 254; // one byte of a baked gain
 
 test('a bake keeps every gain to within one byte and leaves the gaps empty', () => {
-  const sets = {'IGN far': {mean: [1, 1.1, 0.9], grid: [[0.55, 1, 2.16], null, [1.234, 0.777, 1.5], null]}};
+  const sets = {'IGN far': {mean: [1, 1.1, 0.9], grid: [[0.21, 1, 2.16], null, [1.234, 0.777, 1.5], null]}};
   const bake = unpackBake(packBake({x0: 8300, y0: 6000, w: 2, h: 2, sets}).buffer);
   assert.deepEqual(bake.sets['IGN far'].mean, [1, 1.1, 0.9]);
-  bakedGain(bake, 'IGN far', 8300, 6000).forEach((g, c) => assert.ok(Math.abs(g - [0.55, 1, 2.16][c]) <= STEP / 2));
+  bakedGain(bake, 'IGN far', 8300, 6000).forEach((g, c) => assert.ok(Math.abs(g - [0.21, 1, 2.16][c]) <= STEP / 2));
   bakedGain(bake, 'IGN far', 8300, 6001).forEach((g, c) => assert.ok(Math.abs(g - [1.234, 0.777, 1.5][c]) <= STEP / 2));
   for (const [x, y] of [[8301, 6000], [8301, 6001], [8299, 6000], [8300, 6002]])
     assert.equal(bakedGain(bake, 'IGN far', x, y), null);

@@ -23,6 +23,8 @@ const paint = (day, p, tweaks = {}) => {
 test('the bake holds twelve months over France', () => {
   assert.equal(Object.keys(bake.sets).length, 12);
   assert.throws(() => unpackBake(packed), /zoom/);
+  // Written before a file named its range. Another one would shift every colour.
+  assert.deepEqual(bake.range, [0.4, 2.2]);
   const [x, y] = xy(43.47, 2.58, SEASON_ZOOM);
   assert.ok(x > bake.x0 && y > bake.y0 && x < bake.x0 + bake.w && y < bake.y0 + bake.h);
 });

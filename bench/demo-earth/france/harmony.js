@@ -13,7 +13,9 @@ export const NODES = 5; // gains along the side of a drawn tile
 const REFERENCE = 'EOX',
   CELLS_PER_NODE = 4,
   REACH = 7, // cells, about 3 km in France
-  LIMITS = [0.55, 1.8], // of the average gain of a set
+  // Of the average gain of a set. IGN is far brighter than Sentinel: France asks for
+  // 0.32, 0.44 and 0.34 at the median. Below a quarter the bytes of a photograph run out.
+  LIMITS = [0.25, 1.8],
   LOCAL = 1.2, // how far one place may depart from that average
   PRIOR = 12, // cells of the average that stand behind every node
   ENOUGH = 0.25, // of a cell must be usable
