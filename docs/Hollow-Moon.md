@@ -116,7 +116,7 @@ Each one is tested on the tablet before the next.
 
 1. **The core:** liquid metal, plasma, rings, spin and arcs, on its own against black.
 2. **The void:** skeleton, towers, strings, Tycho's beam. Flown in the UFO.
-3. **Linné:** hole, shaft, iris, bell. Then the same hole at the other three craters.
+3. **Linné:** hole, shaft, iris, bell. Then the same hole at the other three craters. The shaft doubles as a loading tunnel: the inside is prepared while you fly down it *(Bert)*.
 4. **Memory** with its text, and the veins.
 5. **Ear, Grip, the camp** and the way out to the Architects.
 
@@ -170,6 +170,7 @@ Moon code goes in a new folder `bench/demo-moon/inside/`. A button in **Places**
 - **Library** (`src/destruction/truss-library.js`, `three/truss.js`): five steel modules that bolt together along any path into an ordinary structure of the destruction tool. Bench: `bench/trusses`, where a tap fires at them.
 - **Skeleton** (`skeleton.js`): 240 rib modules, 12 towers, 1,680 net girders, 120 cage girders and 81 ring modules, all from that library at one scale: 0.0582 units, 19 km of Moon, for each metre of the module.
 - **Near and far** (`near-steel.js`): modules near the eye show plates, angles and rivets; the rest are lines, 13,224 in one draw. The near ranges shrink with the quality step.
+- **Hull:** a sphere of steel plates that the core lights (`createHull` in `steel.js`). Each plate leans a hair and mirrors the core in its own way; the rings throw soft shadows that sweep over it.
 - **Look:** the library's steel finish and wire rope, lit by the core (`near-steel.js`, `strings.js`), with a cast socket at both ends of each string.
 - Nothing in the Moon breaks and nothing in it runs a physics engine: movement is animation. Bert, 24 December 2026: destruction is kept for a PC version.
 

@@ -29,7 +29,7 @@ const NOTE_RING = 2.2, OPEN = {linne: 0, shackleton: .05, tsiolkovskiy: .5};
 export function createVoid({renderer, scene}) {
   const group = new Group(), light = createSteelLight(), pixel = {value: .001};
   const skeleton = createSkeleton(), {beams, ranges} = createBeams(skeleton), strands = createStrands();
-  const steel = createBeamMesh(beams, light, pixel), hull = createHull(light), strings = createStrings(strands, light, pixel);
+  const steel = createBeamMesh(beams, light, pixel), strings = createStrings(strands, light, pixel);
   const towers = createTowers(light), beam = createTychoBeam();
   const paint = name => new Color(PAINT[name]).multiplyScalar(BRIGHTER), fades = {net: {value: 1}, cradle: {value: 1}};
   const solid = createNearSteelMaterial(light, {base: paint('chord'), lace: paint('lace'), lamps: PAINT.lamps, finish: AGED});
@@ -44,13 +44,14 @@ export function createVoid({renderer, scene}) {
     geometry: createSocketSteel(strands[0].radius / METRE), material: solid, tiers: SOCKETS,
     matrices: strands.flatMap(({a, b}) => [[a, b], [b, a]].map(([end, other]) => new Matrix4().compose(end, new Quaternion().setFromUnitVectors(ways, end.clone().sub(other).normalize()), metres))),
   });
-  const structure = [steel.mesh, ...Object.values(near).flatMap(({meshes}) => meshes), hull.mesh, strings.mesh, towers.group, beam.mesh];
-  group.add(...structure);
-  scene.add(group);
   // What the metal mirrors of the far structure is one still picture. Only the rings and arcs are drawn anew.
   const picture = new WebGLCubeRenderTarget(FAR_PICTURE.size, {type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter});
   const eye = new CubeCamera(FAR_PICTURE.near, FAR_PICTURE.far, picture);
   const core = createCore({renderer, scene, backdrop: {texture: picture.texture, show: on => { for (const part of structure) part.visible = on; }}});
+  const hull = createHull(light, core.axes);
+  const structure = [steel.mesh, ...Object.values(near).flatMap(({meshes}) => meshes), hull.mesh, strings.mesh, towers.group, beam.mesh];
+  group.add(...structure);
+  scene.add(group);
   const haze = GLOW.haze.map(value => new Color(value)), nearest = createNearest([...beams, ...strands]);
   const ahead = new Vector3();
   let flash = 0, pictured = -1, frame = 0;

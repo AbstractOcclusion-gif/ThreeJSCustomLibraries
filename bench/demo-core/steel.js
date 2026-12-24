@@ -1,5 +1,6 @@
 // The metal of the Moon: thousands of beams in one draw, and the inner face of the hull with its crater holes.
 import {BackSide, Color, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, SphereGeometry, Vector3, Vector4} from 'three';
+import {FINISH_GLSL} from '../../src/core/surface-finish.js';
 import {CRATERS, HULL} from './layout.js';
 
 const BEAM_SIDES = 4;
@@ -104,28 +105,66 @@ export function createBeamMesh(beams, light, pixel) {
     },
   };
 }
-// The armour from inside, nearly black, with the four holes. open: {value: vec4} light in Tycho, Linne, Shackleton, Tsiolkovskiy.
-export function createHull(light) {
+// The armour from inside: a sphere of steel plates that the core lights, with the four holes. Every plate stands a hair
+// out of true, so each one mirrors the core in its own way.
+const PLATES = {
+  across: [3.2, 7], panels: [2.3, 3],          // large plates over a face of the sphere; panels in a plate
+  tilt: [.05, .022], seams: [.006, .005],      // how far a plate and a panel lean; half width of their seams, as shares of each
+  steel: [.23, .225, .22], rust: [.15, .085, .05], rough: [.34, .62],
+  rivets: 24, inset: .03, rivet: .008,         // along the side of a panel; from its edge and their radius, as shares of the panel
+  shade: .5, shadow: .085,                     // the shadow a ring throws, and its half width: the core is a wide lamp, so it is soft
+};
+const glsl = values => `vec${values.length}(${values.map(v => v.toFixed(4)).join(', ')})`;
+// rings: the axes of the turning rings, [Vector3], live. open: {value: vec4} light in Tycho, Linne, Shackleton, Tsiolkovskiy.
+export function createHull(light, rings) {
   const holes = ['tycho', 'linne', 'shackleton', 'tsiolkovskiy'].map(name => CRATERS[name]);
   const open = {value: new Vector4()};
   const material = new ShaderMaterial({
     side: BackSide,
-    uniforms: {...light, uHoles: {value: holes.map(({direction, radius}) => new Vector4(...direction, radius))}, uOpen: open},
+    uniforms: {...light, uHoles: {value: holes.map(({direction, radius}) => new Vector4(...direction, radius))}, uOpen: open, uRings: {value: rings}},
     vertexShader: /* glsl */`
-      varying vec3 vAt;
-      void main() { vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+      varying vec3 vAt, vViewPosition;
+      void main() { vAt = position; vec4 seen = viewMatrix * vec4(position, 1.0); vViewPosition = -seen.xyz; gl_Position = projectionMatrix * seen; }`,
     fragmentShader: /* glsl */`
       ${LIGHT_GLSL}
       uniform vec4 uHoles[4], uOpen;
-      varying vec3 vAt;
+      uniform vec3 uRings[${rings.length}];
+      varying vec3 vAt, vViewPosition;
+      ${FINISH_GLSL}
+      float seam(vec2 at, vec2 wide, float half_) {
+        vec2 off = 0.5 - abs(fract(at) - 0.5), line = (1.0 - smoothstep(vec2(half_), vec2(half_) + wide * 1.5, off)) * min(vec2(1.0), 2.0 * half_ / wide);
+        return max(line.x, line.y);
+      }
       void main() {
         vec3 up = normalize(vAt), size = abs(up);
         // Plates of uneven length in broken rows, laid by the main direction so that they do not pinch at the poles.
         vec2 face = size.x > size.y && size.x > size.z ? up.yz / size.x : size.y > size.z ? up.zx / size.y : up.xy / size.z;
-        vec2 plate = face * vec2(5.0, 9.0);
+        vec2 plate = face * ${glsl(PLATES.across)};
         float row = floor(plate.y);
         plate.x = plate.x * (0.6 + 0.8 * cell(vec3(row, 3.0, 1.0))) + 7.0 * cell(vec3(row, 1.0, 5.0));
-        vec3 color = lit(vAt, -up, vec3(0.050, 0.050, 0.056) * (1.0 - 0.5 * seams(plate)) * (0.5 + 0.9 * cell(vec3(floor(plate), size.x > size.y ? 1.0 : 2.0))));
+        // Each plate is welded from panels of uneven length, in broken rows of their own.
+        vec2 panel = plate * ${glsl(PLATES.panels)};
+        float line = floor(panel.y), side = size.x > size.y ? 1.0 : 2.0;
+        panel.x = panel.x * (0.7 + 0.6 * cell(vec3(line, 2.0, side))) + 5.0 * cell(vec3(line, 6.0, side));
+        vec2 inPanel = fract(panel), wide2 = fwidth(panel), wide1 = fwidth(plate);
+        float near = 1.0 - smoothstep(0.1, 0.4, max(wide2.x, wide2.y));
+        vec3 plateId = vec3(floor(plate), side), panelId = vec3(floor(panel), side + 4.0), one = normalize(cross(up, size.y < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), two = cross(up, one);
+        vec2 lean = (vec2(cell(plateId), cell(plateId + 9.0)) - 0.5) * ${(PLATES.tilt[0] * 2).toFixed(3)} + near * (vec2(cell(panelId), cell(panelId + 9.0)) - 0.5) * ${(PLATES.tilt[1] * 2).toFixed(3)};
+        vec3 n = normalize(-up + one * lean.x + two * lean.y);
+        // Hairline seams: finer than a pixel they grow fainter, never wider.
+        float dark = max(seam(plate, wide1, ${PLATES.seams[0].toFixed(4)}), 0.6 * seam(panel, wide2, ${PLATES.seams[1].toFixed(4)}));
+        // Rivets just inside the edges of a panel, while they are wider than a pixel.
+        vec2 fromEdge = 0.5 - abs(inPanel - 0.5), beside = abs(fract(inPanel * ${PLATES.rivets.toFixed(1)}) - 0.5) / ${PLATES.rivets.toFixed(1)};
+        float dot1 = length(vec2(fromEdge.x - ${PLATES.inset.toFixed(3)}, beside.y)), dot2 = length(vec2(fromEdge.y - ${PLATES.inset.toFixed(3)}, beside.x));
+        float rivet = (1.0 - smoothstep(${(PLATES.rivet * .7).toFixed(4)}, ${PLATES.rivet.toFixed(4)}, min(dot1, dot2))) * (1.0 - smoothstep(0.006, 0.016, max(wide2.x, wide2.y)));
+        // Rust and soot in clouds that pass over many plates, with a grain of their own near by.
+        float grain = mix(0.5, valueNoise(vAt * 70.0), 1.0 - smoothstep(0.004, 0.015, length(fwidth(vAt)))), cloud = valueNoise(vAt * 2.3) * 0.55 + valueNoise(vAt * 9.0) * 0.3 + grain * 0.15, rust = smoothstep(0.5, 0.95, cloud);
+        vec3 steel = mix(${glsl(PLATES.steel)} * (0.82 + 0.22 * cell(plateId + 5.0) + 0.14 * near * (cell(panelId + 5.0) - 0.5) + 0.2 * (grain - 0.5)), ${glsl(PLATES.rust)}, 0.8 * rust) * (1.0 + 0.5 * rivet);
+        float rough = mix(${PLATES.rough[0].toFixed(2)} + 0.2 * cell(plateId + 7.0), ${PLATES.rough[1].toFixed(2)}, rust);
+        // The rings turn between the lamp and the wall.
+        float reached = 1.0;
+        for (int i = 0; i < ${rings.length}; i++) { float off = dot(up, uRings[i]) / ${PLATES.shadow.toFixed(3)}; reached *= 1.0 - ${PLATES.shade.toFixed(2)} * exp(-off * off); }
+        vec3 color = (lit(vAt, n, steel) + mirrored(vAt, n, rough) * mix(steel * 1.6, vec3(0.03), rust)) * (1.0 - 0.7 * dark) * reached;
         vec3 glow = vec3(0.0);
         for (int i = 0; i < 4; i++) {
           float off = distance(vAt, uHoles[i].xyz * ${HULL.toFixed(4)}) / uHoles[i].w, wide = fwidth(off);

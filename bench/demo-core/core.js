@@ -59,6 +59,7 @@ export function createCore({renderer, scene, backdrop = null}) {
   const eye = new CubeCamera(MIRROR.near, MIRROR.far, picture);
   metal.setMirror(picture.texture, RINGS[0].radius);
 
+  const axes = RINGS.map(() => new Vector3(0, 0, 1));         // of the rings as they turn now
   const from = new Vector3(), to = new Vector3(), finger = new Vector3(0, 0, 1), noteAt = new Vector3(0, 1, 0), eyeAt = new Vector3(), ahead = new Vector3(), still = new Quaternion();
   let time = 0, wait = 0, flash = 0, frame = 0, looked = 0, note = 0;
   const options = {power: .8, spikes: true, mirror: true};
@@ -82,7 +83,7 @@ export function createCore({renderer, scene, backdrop = null}) {
     strike(ARCS.ring, MathUtils.randFloat(...ARCS.seconds));
   }
   return {
-    group, metal, plasma, arcs, options,
+    group, metal, plasma, arcs, options, axes,
     // point on the metal, in the axes of the scene.
     strikeAt(point) {
       let nearest = Infinity;
@@ -111,7 +112,7 @@ export function createCore({renderer, scene, backdrop = null}) {
       metal.setMagnet(SOUTH, to.set(0, -1, 0), pole);
       plasma.setPower(MathUtils.lerp(...POWER.light, power));
       const pace = MathUtils.lerp(...POWER.spin, power);
-      for (const {ring, turn, axis} of rings) ring.rotateOnAxis(axis, turn * pace * dt);
+      rings.forEach(({ring, turn, axis}, i) => { ring.rotateOnAxis(axis, turn * pace * dt); axes[i].set(0, 0, 1).applyQuaternion(ring.quaternion); });
       group.updateMatrixWorld();
       if (looked++ % RING_EVERY === 0) for (const {ring, steel} of rings) {
         still.copy(ring.quaternion).invert();
