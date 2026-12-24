@@ -150,13 +150,35 @@ input[type='checkbox'] {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
-#placeList {
+#placeList,
+#insideList {
   display: grid;
   gap: 8px;
 }
-#placeList button {
+#placeList button,
+#insideList button {
   text-align: left;
   padding: 9px 14px;
+}
+/* Hides the picture while the page changes world (worlds.js sets how long it takes). */
+#veil {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity linear;
+}
+#veil.shut {
+  opacity: 1;
+}
+/* The inside's panel fills its aside. */
+#inside .lil-gui {
+  --width: 100%;
+}
+/* Inside, the stick and its buttons fly the craft: without it they move nothing. */
+body.inside:not(.flying) .touch-controls {
+  display: none;
 }
 #where {
   font-size: 17px;

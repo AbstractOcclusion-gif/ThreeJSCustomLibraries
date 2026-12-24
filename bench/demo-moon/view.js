@@ -2,7 +2,6 @@ import {CubeTexture, DepthTexture, FloatType, LinearFilter, LinearMipmapLinearFi
 import {cameraFrame} from '../demo-earth/navigation.js';
 import {createLightRig} from '../../src/lighting/rig.js';
 import {createReflectionProbe} from '../../src/lighting/reflection-probe.js';
-import {createFlightPost} from '../demo-flyby/post.js';
 import {LOOKS} from '../demo-flyby/looks.js';
 import {MOON, moonSky} from './body.js';
 import {LAMPS} from './craft-light.js';
@@ -45,7 +44,8 @@ async function cubeMap(pack, ranges, type, format) {
   Object.assign(t, {format, colorSpace: NoColorSpace, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true});
   return t;
 }
-export async function createView(renderer, pack, makeWorker, ms) {
+// post: the page's post effects (createFlightPost of demo-flyby/post.js), which another world of the page may share.
+export async function createView(renderer, pack, makeWorker, ms, post) {
   const [albedo, tint, earthPicture] = await Promise.all([
     cubeMap(pack, pack.directory.albedo, 'image/avif', RedFormat),
     cubeMap(pack, pack.directory.tint, 'image/webp', RGBAFormat),
@@ -83,7 +83,6 @@ export async function createView(renderer, pack, makeWorker, ms) {
     options = {exposure: 1, autoExposure: true, earthshine: 1, shadows: 1, detail: 1, bigSky: true, look: 'Moon', mode: 'Readable', stars: true};
   const gl = renderer.getContext(),
     target = new WebGLRenderTarget(1, 1, {type: UnsignedInt101111Type, format: RGBFormat, depthTexture: new DepthTexture(1, 1, FloatType)}),
-    post = createFlightPost(renderer),
     probe = createReflectionProbe({renderer, scene, position: new Vector3(), resolution: PROBE.resolution, near: PROBE.near, far: PROBE.far}),
     probed = new Vector3(),
     stand = new Vector3(),
@@ -268,7 +267,6 @@ export async function createView(renderer, pack, makeWorker, ms) {
       backdrop.dispose();
       ufo?.dispose();
       relief.dispose();
-      post.dispose();
       pupil?.dispose();
       probe.dispose();
       target.depthTexture.dispose();

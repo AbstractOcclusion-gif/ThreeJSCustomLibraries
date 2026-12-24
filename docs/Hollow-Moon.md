@@ -192,3 +192,20 @@ The button in **Places** of the Moon demo moves to batch 3, where Linné opens t
 - Day and night at Tycho look clearly different.
 
 **Risks:** the fluid, the mirror and the plasma share one tablet frame, and each has to be able to drop in quality alone; thin beams shimmer at distance; sizes run from metres to 1,700 km in one picture, so the depth is split in ranges as the ground already does; tablet speed is unknown until tested.
+
+## The flight between outside and inside
+
+Study of 24 December 2026 *(Bert: all recommended)*. `bench/demo-moon` hosts both worlds and draws one at a time. Tycho gets a centred hole of 15 km radius in its flat floor and a straight shaft of 31.7 km down to the inner face, with one iris at the bottom that opens when the inside is ready. The frame changes 2.5 km under the floor, where the mouth's rim hides all ground. The dive lasts about 33 s; the way back is the same path, with no wait.
+
+1. **One page, a door** (built, waits for its tablet test).
+2. **The hole** and its collar at Tycho, outside.
+3. **The shaft and the flight**, both ways.
+4. **The shaft dressed:** iris, shaft lights (light batch 6), sun and sunlight by the date.
+
+**Batch 1 as built**
+
+- **The inside is a part** (`bench/demo-core/part.js`): its scene, camera, picture and craft, drawn with the renderer, frame budget and post effects of whichever page holds it. `bench/demo-core` is that part on a page of its own.
+- **The Moon page holds both** (`bench/demo-moon/worlds.js`): *Inside the Moon* in Places goes in, *Back outside* comes back, under a black veil that lifts once the other world is drawn. Nothing is disposed at a switch: each world comes back as it was left.
+- **Shared:** one renderer (the Moon page's), one `flightBudget`, one `createFlightPost` with FXAA for both worlds, the Moon page's controls. Inside, the UFO button flies the inside's craft and the *Inside* panel holds its controls.
+- **For the tablet:** inside, the status line tells what the inside cost: `built in` (creation, at page start), `first picture` (its shaders) and whether the browser offers parallel compile.
+- **Not yet:** the UFO model is still loaded once per world. The outside brightens its trim lights for its glow; sharing the model belongs with the real handover of batch 3.

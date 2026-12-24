@@ -1,10 +1,13 @@
 import {WebGLRenderer} from 'three';
 import {onLeave} from '../kit/page-lifecycle.js';
 import {flightBudget} from '../demo-flyby/performance.js';
+import {createFlightPost} from '../demo-flyby/post.js';
+import {createInside} from '../demo-core/part.js';
 import {createControls} from './controls.js';
 import {createFlight} from './flight.js';
 import {createSpeedTest} from './speed-test.js';
 import {createView, GPU_MB} from './view.js';
+import {createWorlds, DOOR, mountInside} from './worlds.js';
 import {openPack} from './pack.js';
 import {PLACES, whenSunAt} from './body.js';
 import makeWorker from './relief.worker.js?worker&inline';
@@ -31,13 +34,51 @@ async function start() {
   const life = new AbortController(),
     {signal} = life,
     budget = flightBudget(),
-    view = await createView(renderer, pack, () => new makeWorker(), START);
+    post = createFlightPost(renderer);
+  // One set of post effects for both worlds, their edges smoothed on the finished frame (FXAA).
+  post.antialias = true;
+  const view = await createView(renderer, pack, () => new makeWorker(), START, post),
+    inside = createInside({renderer, budget, post});
   let ufo = null,
     stop, // height at which the UFO levels out, when a place asks for one
     boarding = false; // on the way to the spot where the UFO waits
   const flight = createFlight(view.relief.ground, view.coverage),
-    controls = createControls(canvas, flight, view, budget, signal, START, {craft: () => ufo, travel, toggle}),
+    // What the controls steer inside: the inside's own craft, whose chase view turns the other way.
+    pilot = {get active() { return inside.flying; }, look: (x, y) => inside.look(-x, y), zoom: inside.zoom},
+    worlds = createWorlds({veil: $('veil'), enter, leave}),
+    controls = createControls(canvas, flight, view, budget, signal, START, {craft: () => (worlds.inside ? pilot : ufo), travel, toggle, away: () => worlds.inside, doors: [DOOR]}),
+    shown = mountInside({inside, controls, budget, signal, visit, leave: () => worlds.leave().catch(fail)}),
     test = createSpeedTest(flight, view);
+  // Under the veil: the other world takes the canvas, the panels and the craft button.
+  function enter() {
+    inside.enter();
+    arrive(true);
+  }
+  function leave() {
+    inside.leave();
+    flown();
+    arrive(false);
+  }
+  function arrive(on) {
+    shown.show(on);
+    budget.reset();
+    resized = true;
+  }
+  // The craft button and the stick follow the inside's craft.
+  function flown() {
+    controls.flew(inside.flying);
+    document.body.classList.toggle('flying', inside.flying);
+  }
+  async function flyInside() {
+    if (inside.flying) inside.land();
+    else await inside.fly();
+    flown();
+  }
+  function visit(place) {
+    if (inside.flying) inside.land();
+    flown();
+    inside.visit(place);
+  }
   async function summon() {
     if (ufo) return;
     ufo = await view.ufo(flight);
@@ -51,6 +92,8 @@ async function start() {
     if (boarding) flight.travel(target);
   }
   function toggle() {
+    if (worlds.busy) return;
+    if (worlds.inside) return flyInside().catch(fail);
     if (!boarding && !ufo?.active) {
       controls.flew(true);
       return board().catch(fail);
@@ -65,6 +108,12 @@ async function start() {
   }
   // With the UFO out, a chosen place is reached near the ground, in front of its view.
   function travel(place) {
+    if (worlds.busy) return;
+    if (place.door) {
+      test.stop();
+      if (boarding || ufo?.active) toggle();
+      return worlds.enter().catch(fail);
+    }
     if (place.whale) return meetWhale(place).catch(fail);
     const flying = boarding || ufo?.active;
     stop = undefined;
@@ -102,6 +151,7 @@ async function start() {
   $('test').addEventListener(
     'click',
     () => {
+      if (worlds.inside || worlds.busy) return;
       if (boarding || ufo?.active) toggle();
       $('options').hidden = true;
       test.start((r) => {
@@ -116,13 +166,14 @@ async function start() {
   );
   canvas.addEventListener('pointerdown', () => test.stop(), {signal});
   // Fixed poses for automated pictures and tests.
-  const probe = location.search.includes('moon-test') ? (window.moonTest = {flight, view, controls, toggle, craft: () => ufo, renderer, PLACES, sunAt: whenSunAt, hold: false}) : null;
+  const probe = location.search.includes('moon-test') ? (window.moonTest = {flight, view, controls, toggle, inside, worlds, budget, post, craft: () => ufo, renderer, PLACES, sunAt: whenSunAt, hold: false}) : null;
   function resize() {
     const shape = innerWidth / innerHeight,
       pixels = Math.min(innerWidth * innerHeight * devicePixelRatio ** 2, probe?.pixels ?? budget.tier.pixels);
     renderer.setPixelRatio(1);
     renderer.setSize(Math.round(Math.sqrt(pixels * shape)), Math.round(Math.sqrt(pixels / shape)), false);
     controls.lens(Math.tan((25 * Math.PI) / 180) / Math.min(1, shape));
+    if (worlds.inside) inside.resize();
     resized = false;
   }
   function draw(now, dt) {
@@ -130,6 +181,19 @@ async function start() {
       level = budget.level;
       resize();
     }
+    const stats = worlds.inside ? inside.draw(dt, controls.read()) : drawOutside(now, dt);
+    worlds.drawn();
+    if (now - read > READOUT_MS) {
+      read = now;
+      if (worlds.inside) shown.label();
+      else {
+        controls.label();
+        $('stats').textContent = `${budget.fps ? budget.fps.toFixed(0) : '–'} FPS · ${stats.tiles} tiles · ${Math.round(stats.triangles / 1000)}k tris · ${GPU_MB.toFixed(0)} MB`;
+      }
+    }
+    return stats;
+  }
+  function drawOutside(now, dt) {
     view.relief.advance(now, flight.travelling);
     if (test.active) test.step(dt, now);
     else if (ufo?.active) ufo.advance(dt, controls.read(), view.sky.sun);
@@ -143,11 +207,6 @@ async function start() {
     }
     const stats = view.draw(flight, now, dt, budget.tier.share);
     if (test.active) test.record(stats);
-    if (now - read > READOUT_MS) {
-      read = now;
-      controls.label();
-      $('stats').textContent = `${budget.fps ? budget.fps.toFixed(0) : '–'} FPS · ${stats.tiles} tiles · ${Math.round(stats.triangles / 1000)}k tris · ${GPU_MB.toFixed(0)} MB`;
-    }
     return stats;
   }
   if (probe) probe.draw = draw;
@@ -156,7 +215,8 @@ async function start() {
     const dt = budget.tick(now);
     if (dt < 0) return;
     draw(now, dt);
-    budget.sample(null, test.active);
+    // The quality step holds while the page changes world: the first picture of one is no measure of it.
+    budget.sample(null, test.active || worlds.busy);
   }
   draw(performance.now(), 0);
   renderer.setAnimationLoop(frame);
@@ -165,7 +225,10 @@ async function start() {
     renderer.setAnimationLoop(null);
     life.abort();
     controls.dispose();
+    shown.dispose();
     view.dispose();
+    inside.dispose();
+    post.dispose();
     renderer.dispose();
   });
 }
