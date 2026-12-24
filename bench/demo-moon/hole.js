@@ -6,7 +6,9 @@
 import {createDoor, createIrisGeometry, IRIS_GLSL} from '../demo-core/iris.js';
 import {CircleGeometry, DoubleSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, Quaternion, ShaderMaterial, Vector2, Vector3} from 'three';
 import {CRATERS, SHAFT_KM} from '../demo-core/layout.js';
-import {BLADE_PLATES, PLATED_GLSL, PLATES} from '../demo-core/shaft.js';
+import {COURSE, SHAFT_GLSL} from '../demo-core/shaft.js';
+import {PLATES} from '../demo-core/steel.js';
+import {NOISE_GLSL} from '../../src/core/lighting.js';
 import {MOON} from './body.js';
 import {fillShare} from './light.js';
 import {relative} from './reflectance.js';
@@ -34,6 +36,9 @@ const UNDER = 3;          // km under the plate: where the ground of the opening
 const KEPT_CELLS = 3.2;
 // The steel, on the ground's light scale (light.js): share of the light each part returns.
 const STEEL = {wall: [.085, .09, .1], collar: [.15, .155, .165], iris: [.11, .115, .125], plate: [.07, .075, .085]};
+const LAMP_LIFT = 2.5;    // the steel is darker on the ground's light scale than in the shaft: its lamps make up for it
+const CHAMBER_RING = -1;   // km from the floor: the ring of light round the chamber
+const LEAN = .1;          // of the blades of the iris, each its own way
 const SKY_REACH = 12;     // km down the shaft over which the light of the open sky dies out
 const SUN_WIDTH = .0047;  // radians: the sun's radius, as the ground's shader has it
 const LAMBERT = relative(2, 1, 1, 0);   // a matt face under a sun overhead, on the scale of reflectance.js
@@ -56,15 +61,11 @@ export function createHole(uniforms, lampsGLSL) {
     defines: {[part.toUpperCase()]: 1},
     uniforms: {...uniforms, ...own},
     vertexShader: /* glsl */`
-      uniform float door;
-      varying vec3 vAt, vNormal, vGround, vFacing, vBlade;
-      ${IRIS_GLSL}
+      varying vec3 vAt, vNormal, vGround, vFacing;
       void main() {
         vec3 at = position, face = normal;
-        vBlade = position;
         #ifdef IRIS
-        at = irisBlade(position, door, face);
-        at = vec3(at.x * ${f(radius)}, ${f(shut)} + at.y * ${f(SHAFT_KM.blades)}, at.z * ${f(radius)});
+        at = vec3(at.x * ${f(radius)}, ${f(shut)}, at.z * ${f(radius)});
         at.y -= dot(at.xz, at.xz) * ${(1 / (2 * MOON.radius)).toExponential(6)};
         #endif
         vAt = at; vNormal = face;
@@ -76,9 +77,11 @@ export function createHole(uniforms, lampsGLSL) {
       uniform vec3 sunLocal, earthLocal, craft;
       uniform float exposure, earthLight, open, ambient, craftSize, door, hatch;
       uniform mat3 craftFrame;
-      varying vec3 vAt, vNormal, vGround, vFacing, vBlade;
+      varying vec3 vAt, vNormal, vGround, vFacing;
       ${lampsGLSL}
-      ${PLATED_GLSL}
+      ${NOISE_GLSL}
+      ${SHAFT_GLSL}
+      ${IRIS_GLSL}
       // The share of a far light that comes down to a place through a round opening this wide and this far above it.
       float through(vec3 light, float under, float wide) {
         if (light.y <= 0.0) return 0.0;
@@ -87,29 +90,37 @@ export function createHole(uniforms, lampsGLSL) {
       }
       void main() {
         #ifdef IRIS
-        if (length(vAt.xz) > ${f(radius)}) discard;
+        float blade, edge, cover; vec2 on, lean;
+        if (!irisAt(vAt.xz / ${f(radius)}, door, blade, on, edge, cover, lean)) discard;
         float side = dot(vFacing, vGround) < 0.0 ? 1.0 : -1.0;
         #else
         float side = gl_FrontFacing ? 1.0 : -1.0;
         #endif
-        float r = length(vAt.xz), turn = atan(vAt.z, vAt.x) * 0.15915494;
-        vec3 n = normalize(vNormal) * side;
-        // Plates: courses round the floor of the chamber and between rings on the wall, one course on the collar.
+        float r = length(vAt.xz), turn = atan(vAt.z, vAt.x) * 0.15915494, pixel = 0.7 * length(fwidth(vAt));
+        // Three ways: out from the axis, round it, and up.
+        vec3 n = normalize(vNormal) * side, out_ = vec3(vAt.x, 0.0, vAt.z) / max(r, 0.001), round_ = vec3(-out_.z, 0.0, out_.x);
         bool wall = r < ${f(radius)} + 0.01;
         #if defined(IRIS)
-        vec2 at = ${BLADE_PLATES};
+        Plated plated = bladePlates(blade, on, pixel);
+        plated.shade *= irisShade(edge, cover, pixel / ${f(radius)});
+        n = normalize(n + vec3(lean.x, 0.0, lean.y) * ${f(LEAN)} + 0.5 * (out_ * plated.lean.x + round_ * plated.lean.y));
         #elif defined(PLATE)
-        vec2 at = vec2(turn * ${f(PLATES.round / 2)}, r / ${f(PLATES.ring)});
+        // Courses round the floor of the chamber.
+        Plated plated = shaftPlates(turn, r, (floor(r / ${f(COURSE)}) + 0.5) * ${f(COURSE * Math.PI * 2)}, vAt, pixel);
+        n = normalize(n + round_ * plated.lean.x + out_ * plated.lean.y);
         #else
-        vec2 at = vec2(turn * ${f(PLATES.round)}, wall ? vAt.y / ${f(PLATES.ring)} : (r - ${f(radius)}) / ${f(COLLAR.width)} * 0.999);
+        // Courses down the wall, one on the collar.
+        Plated plated = shaftPlates(turn, wall ? vAt.y : (r - ${f(radius)}) * ${f(COURSE / COLLAR.width * .999)}, ${f(radius * Math.PI * 2)}, vAt, pixel);
+        n = normalize(n + round_ * plated.lean.x + (wall ? vec3(0.0, 1.0, 0.0) : out_) * plated.lean.y);
         #endif
         #ifdef STEEL
         vec3 base = wall ? ${glsl(STEEL.wall)} : ${glsl(STEEL.collar)};
         #else
         vec3 base = ${glsl(STEEL[part] ?? STEEL.wall)};
         #endif
-        base *= plated(at);
-        float lit = max(dot(n, sunLocal), 0.0) * ${f(LAMBERT)} * open, glow = earthLight * max(dot(n, earthLocal), 0.0), sky = 1.0;
+        base *= plated.steel * plated.shade / ${f(PLATES.scale[0])};
+        float lit = max(dot(n, sunLocal), 0.0) * ${f(LAMBERT)} * open, glow = earthLight * max(dot(n, earthLocal), 0.0), sky = 1.0, strip = 0.0;
+        vec3 chamber = vec3(0.0);
         if (wall) {
           float under = ${f(lip)} - vAt.y;
           lit *= through(sunLocal, under, ${f(radius)});
@@ -117,18 +128,21 @@ export function createHole(uniforms, lampsGLSL) {
           sky = exp(-under / ${f(SKY_REACH)});
           // Under the iris only what it lets in.
           float low = ${f(shut)} - r * r * ${(1 / (2 * MOON.radius)).toExponential(6)} - vAt.y;
-          if (low > 0.0 || side < 0.0) {
+          if (low > 0.001 || side < 0.0) {
             lit *= through(sunLocal, max(low, 0.0), ${f(radius)} * door);
             glow *= through(earthLocal, max(low, 0.0), ${f(radius)} * door);
             sky *= door;
+            // The chamber's own ring of light, set for the picture and not for the sun's exposure.
+            chamber = shaftRings(r, vAt.y + r * r * ${(1 / (2 * MOON.radius)).toExponential(6)}, vec2(dot(n, out_), n.y), ${f(CHAMBER_RING)}, 1.0, pixel, strip);
           }
         }
         // The light of the lift's hatch, under the craft.
         vec3 off = (vGround - craft) * 10.0;
-        vec3 colour = base * ${glsl(HATCH_LIGHT)} * hatch / (1.0 + dot(off, off));
+        vec3 colour = base * ${glsl(HATCH_LIGHT)} * hatch / (1.0 + dot(off, off)) + base * chamber * ${f(LAMP_LIFT)};
         colour += base * (lit + ambient * sky + glow * vec3(0.8, 0.92, 1.15)) * exposure;
         // The craft's lamps, as on the ground: in metres, set for the picture and not for the sun's exposure.
         if (craftSize > 0.0) colour += base * lightLocal(craftFrame * normalize(vFacing) * side, craftFrame * (vGround - craft) * 1000.0, 0.15) * 0.3183;
+        colour = mix(colour, RING_GLOW, strip);
         // The picture is stored in 32 bits: the ground's own noise hides its steps.
         gl_FragColor = vec4(colour * (1.0 + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.03), 1.0);
       }`,
@@ -201,7 +215,7 @@ export function pilotGround(up, real) {
   const back = Math.min(1, Math.max(0, (r - (HOLE.radius - HOLE.ramp)) / HOLE.ramp));
   return HOLE.plate + (HOLE.floor - HOLE.plate) * back * back * (3 - 2 * back);
 }
-// The same for an eye without a craft, for which the iris never opens.
+// The same for an eye without a craft, while the iris is not open.
 export const shutGround = (up, real) => (fromAxis(up) < HOLE.radius ? Math.max(HOLE.iris, pilotGround(up, real)) : pilotGround(up, real));
 const GAP = .01, CLEAR = .6;   // km a craft keeps from the shut iris; how far open lets one through
 // Where a craft that goes from one height to another ends up, km: a shut iris stops it on either side. open: of the iris.

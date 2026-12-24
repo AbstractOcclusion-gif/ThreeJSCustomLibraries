@@ -1,9 +1,10 @@
 // Tycho's light: a beam from the mouth of the crater's shaft to the core, made visible by what little floats in its way.
-import {AdditiveBlending, Color, CylinderGeometry, DoubleSide, Mesh, ShaderMaterial, Vector3} from 'three';
+import {AdditiveBlending, Color, CylinderGeometry, DoubleSide, MathUtils, Mesh, ShaderMaterial, Vector3} from 'three';
 import {createNoiseVolume} from '../../src/core/volume-noise.js';
 import {CRATERS, HULL, MOUTH} from './layout.js';
 
 const END = {radius: .62, at: .7};   // it opens on its way and ends inside the metal
+const INSIDE = .12;                  // share of its strength from inside it
 const FILLS = .95;                   // of the opening in the hull: it never touches the wall of the shaft above
 export function createTychoBeam() {
   const {direction, radius} = CRATERS.tycho, length = MOUTH - END.at, inShaft = (MOUTH - HULL) / length, top = (radius * FILLS - END.radius * inShaft) / (1 - inShaft), noise = createNoiseVolume({size: 32, period: 4, octaves: 3, seed: 41});
@@ -39,7 +40,12 @@ export function createTychoBeam() {
   mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), direction);
   return {
     mesh,
-    update(dt, share) { time.value += dt; strength.value = share; },
+    // eye: from inside the beam its sides are all round: it is mostly seen through there.
+    update(dt, share, eye) {
+      time.value += dt;
+      const high = eye.dot(direction), wide = MathUtils.lerp(END.radius, top, MathUtils.clamp((high - END.at) / length, 0, 1)), off = Math.sqrt(Math.max(0, eye.lengthSq() - high * high)) / wide;
+      strength.value = share * (high < END.at ? 1 : MathUtils.lerp(INSIDE, 1, MathUtils.smoothstep(off, .7, 1.6)));
+    },
     dispose() { mesh.geometry.dispose(); material.dispose(); noise.dispose(); },
   };
 }

@@ -4,39 +4,77 @@
 // The same shaft from outside is demo-moon/hole.js, in kilometres: both lay the same plates.
 import {BackSide, CircleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, ShaderMaterial, Vector3} from 'three';
 import {FINISH_GLSL} from '../../src/core/surface-finish.js';
-import {createDoor, createIrisGeometry, IRIS_GLSL} from './iris.js';
+import {createDoor, createIrisGeometry, IRIS, IRIS_GLSL} from './iris.js';
 import {CLEARANCE_KM, CRATERS, DIVE, diveSpeed, HULL, MOUTH, ROOF, SHAFT_KM, UNIT_KM} from './layout.js';
-import {LIGHT_GLSL} from './steel.js';
+import {LIGHT_GLSL, PLATE_GLSL} from './steel.js';
 
 const SIDES = 96;
-// Plates round the shaft; km between two rings of them; plates along a blade of an iris; half width of a seam, as a share of a
-// plate; how far plates differ in tone; how dark a seam is.
-export const PLATES = Object.freeze({round: 48, ring: 2.2, blade: 5, seam: .006, tones: .3, groove: .6});
-const f = value => value.toFixed(4);
-// The plates of an iris go with its blades. vBlade: what irisBlade() was given.
-export const BLADE_PLATES = `vec2(floor(vBlade.z + 0.5) + clamp(vBlade.x, 0.002, 0.998), vBlade.y * ${f(PLATES.blade)})`;
-// plated(at): how light the steel is at a place counted in plates, across and along: each plate its own tone, dark seams.
-export const PLATED_GLSL = /* glsl */`
-float plateTone(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float plated(vec2 at) {
-  // Across, the count jumps by one where it comes round: its slope is taken where it does not.
-  vec2 wide = vec2(min(fwidth(at.x), fwidth(fract(at.x + 0.5))), fwidth(at.y)), edge = 0.5 - abs(fract(at) - 0.5);
-  vec2 line = 1.0 - smoothstep(vec2(${f(PLATES.seam)}), ${f(PLATES.seam)} + 1.5 * wide, edge);
-  // Seams leave before they are finer than a pixel.
-  float seam = max(line.x, line.y) * (1.0 - smoothstep(0.15, 0.5, max(wide.x, wide.y)));
-  return (1.0 - ${f(PLATES.tones)} * (plateTone(floor(at)) - 0.5)) * (1.0 - ${f(PLATES.groove)} * seam);
-}`;
-// Mill scale, as on the hull (steel.js). The iris is a shade darker, as the shut plate is from outside.
-const STEEL = {wall: [.33, .33, .345], iris: [.27, .27, .285], metal: .4, rough: .5};
+const RADIUS_KM = SHAFT_KM.radius, f = value => value.toFixed(4);
+const glsl = values => `vec3(${values.map(f).join(', ')})`;
+// The plates are the hull's (PLATE_GLSL), made for a smaller wall: km of the shaft to a unit of theirs; km long and high.
+const PLATES = {km: 1.8, long: 5.8, high: 2.9};
+export const COURSE = PLATES.high;
+// Rings of light round the wall, in km: how far apart, half as high as their strip, and how bright: the strip, its
+// light on white steel right beside it, and the share of that which all of them give everywhere.
+const RINGS = {every: 3.4, strip: .05, tone: [.64, .78, .92], glow: 4, light: 1.5, all: .035};
+// Up close the same plates again, small: km to a unit of theirs, and the size of a pixel, km, between which they take over.
+const CLOSE = {km: .07, from: .006, to: .0018};
+// How far up the shaft the light of the core comes, km, while its foot is open.
+const CORE_REACH = 9;
+export const TOP_RING = -SHAFT_KM.roof - 1.5, RING_COUNT = 7;       // of the shaft proper, km from the crater's floor
+// shaftPlates(): turn: 0 to 1 round the axis; high: km across the rows; around: km in a full turn there; at: km; pixel: km.
+// bladePlates(): on, blade: from irisAt(). shaftRings(): r, y: km from the axis and from the crater's floor; n: the face,
+// out from the axis and up; first, many: the rings. strip: 1 on a strip of light.
+export const SHAFT_GLSL = /* glsl */`
+${PLATE_GLSL}
+Plated nearer(Plated far_, vec2 at, vec3 solid, float around, float id, float pixel) {
+  float close = 1.0 - smoothstep(${f(CLOSE.to)}, ${f(CLOSE.from)}, pixel);
+  if (close <= 0.0) return far_;
+  // at: km, x round the axis: as many plates as close on themselves in a turn, or 0 where nothing turns.
+  vec2 size = vec2(${f(PLATES.long / PLATES.km * CLOSE.km)}, ${f(PLATES.high / PLATES.km * CLOSE.km)});
+  float many = around > 0.0 ? max(floor(around / size.x), 3.0) : 0.0;
+  if (many > 0.0) size.x = around / many;
+  vec2 plate = at / size;
+  Plated near_ = platesAt(plate, size / ${f(CLOSE.km)}, vec3(floor(plate), id), many, solid / ${f(CLOSE.km)}, pixel / ${f(CLOSE.km)});
+  return Plated(mix(far_.steel, near_.steel, close), mix(far_.lean, near_.lean, close), mix(far_.metal, near_.metal, close), mix(far_.rough, near_.rough, close), mix(far_.shade, near_.shade, close));
+}
+Plated shaftPlates(float turn, float high, float around, vec3 at, float pixel) {
+  float row = floor(high / ${f(PLATES.high)}), many = max(floor(around / ${f(PLATES.long)} * (0.75 + 0.5 * hash13(vec3(row, 3.0, 1.0)))), 3.0);
+  vec2 plate = vec2(turn * many + 7.0 * hash13(vec3(row, 1.0, 5.0)), high / ${f(PLATES.high)});
+  Plated big = platesAt(plate, vec2(around / many, ${f(PLATES.high)}) / ${f(PLATES.km)}, vec3(floor(plate), 9.0), many, at / ${f(PLATES.km)}, pixel / ${f(PLATES.km)});
+  return nearer(big, vec2(turn * around, high), at, around, 31.0, pixel);
+}
+Plated bladePlates(float blade, vec2 on, float pixel) {
+  vec2 size = vec2(${f(PLATES.long)}, ${f(IRIS.wide * RADIUS_KM / 2)}), plate = vec2(on.y * ${f((1 + IRIS.wide / 2) * RADIUS_KM)}, on.x * ${f(RADIUS_KM)}) / size;
+  vec3 own = vec3(on.x, blade, on.y) * ${f(RADIUS_KM)};
+  Plated big = platesAt(plate, size / ${f(PLATES.km)}, vec3(floor(plate), 20.0 + blade), 0.0, own / ${f(PLATES.km)}, pixel / ${f(PLATES.km)});
+  return nearer(big, vec2(on.y * ${f(1 + IRIS.wide / 2)}, on.x) * ${f(RADIUS_KM)}, own, 0.0, 40.0 + blade, pixel);
+}
+vec3 shaftRings(float r, float y, vec2 n, float first, float many, float pixel, out float strip) {
+  float middle = floor((first - y) / ${f(RINGS.every)} + 0.5), sum = 0.0, wall = step(${f(RADIUS_KM - .02)}, r);
+  strip = 0.0;
+  for (int i = -1; i <= 1; i++) {
+    float k = middle + float(i), high = first - k * ${f(RINGS.every)} - y;
+    if (k < 0.0 || k > many - 0.5) continue;
+    vec2 way = vec2(${f(RADIUS_KM)} - r, high);
+    float far_ = dot(way, way);
+    // The ring grazes the wall it stands on.
+    sum += mix(max(dot(n, way) / sqrt(far_ + 0.01), 0.0), 0.5 + 0.5 * clamp(n.y * sign(high) * 3.0, -0.8, 0.8), wall) / (1.0 + far_ * 0.8);
+    strip = max(strip, wall * (1.0 - smoothstep(${f(RINGS.strip)}, ${f(RINGS.strip)} + 1.5 * pixel, abs(high))) * min(1.0, ${f(RINGS.strip * 3)} / pixel));
+  }
+  return ${glsl(RINGS.tone)} * (sum + ${f(RINGS.all)}) * ${f(RINGS.light)};
+}
+const vec3 RING_GLOW = ${glsl(RINGS.tone.map(v => v * RINGS.glow))};`;
+const LEAN = .1;                           // of the blades of an iris, each its own way
 const IRIS_SECONDS = 2;                    // from shut to wholly open
+const THROUGH = 1.5;                       // radii from the axis: as far as a craft is put back into the shaft
 const FOOT_NEAR = 12;                      // km over the foot: nearer than that a craft finds its iris open
-const HATCH_LIGHT = [1.6, 1.75, 1.9];          // on white steel right beside the lift's hatch
+const HATCH_LIGHT = [1.3, 1.4, 1.5];          // on white steel right beside the lift's hatch
 const DAY = {tone: [1, .94, .82], level: 6, edge: .6};   // the sky in the mouth, at full sunlight; how much fainter at its rim
 // Across, a shaft is flown slower than the void, as craft.js paces it: the nearer the wall, the slower. Up and down, the
 // wall beside the craft slows nothing: only the iris or the mouth ahead does (DIVE in layout.js).
-const PACE = Object.freeze({share: .8, least: 300, most: 1200});
+const PACE = Object.freeze({share: .8, least: 300, most: 3000});
 const RADIUS = SHAFT_KM.radius / UNIT_KM, FOOT = Math.sqrt(HULL * HULL - RADIUS * RADIUS);   // FOOT: along the axis, where the wall meets the hull
-const glsl = values => `vec3(${values.map(f).join(', ')})`;
 
 // The shaft as a pilot reads it. `open`: the iris, from 0 (shut) to 1.
 export function createShaftSpace() {
@@ -62,11 +100,12 @@ export function createShaftSpace() {
     // roof are, and into `out` the nearest place on them; null where the hull is whole.
     opening(p, out) {
       const h = along(p), r = off(p, h);
-      if (h <= 0 || r >= RADIUS) return null;
+      // Beside the shaft, over the hull, there is only rock: a craft that got there came through the wall.
+      if (h <= 0 || (r >= RADIUS && (h < FOOT || r > RADIUS * THROUGH))) return null;
       if (r > 1e-9) radial.copy(p).addScaledVector(axis, -h).multiplyScalar(1 / r);
       else radial.copy(spare);
       // The wall, or from below its lower edge.
-      let gap = Math.hypot(RADIUS - r, Math.min(0, h - FOOT));
+      let gap = h < FOOT ? Math.hypot(RADIUS - r, h - FOOT) : RADIUS - r;
       out.copy(axis).multiplyScalar(Math.max(h, FOOT)).addScaledVector(radial, RADIUS);
       const hole = RADIUS * space.open, iris = Math.hypot(Math.max(0, hole - r), h - FOOT), top = ROOF - p.length();
       if (space.open < 1 && iris < gap) { gap = iris; out.copy(axis).multiplyScalar(FOOT).addScaledVector(radial, Math.max(r, hole)); }
@@ -81,22 +120,18 @@ export function createShaftSpace() {
 // light: the uniforms of createSteelLight (steel.js). Returns the shaft: its `group` for the scene and what
 // createShaftSpace gives, with shut() for a craft that arrives by the lift: both irises are shut.
 export function createShaft(light) {
-  const space = createShaftSpace(), day = {value: 0}, hatch = {value: new Vector3()}, glow = {value: 0};
+  const space = createShaftSpace(), day = {value: 0}, hatch = {value: new Vector3()}, glow = {value: 0}, lower = {value: 1};
   const vertexShader = /* glsl */`
-    uniform float uOpen, uHigh;
-    varying vec3 vAt, vOwn, vNormal, vViewPosition, vBlade;
-    ${IRIS_GLSL}
+    uniform float uHigh;
+    varying vec3 vAt, vOwn, vViewPosition;
     void main() {
-      vec3 own = position, face = normal;
-      vBlade = position;
+      vOwn = position;
       #ifdef IRIS
       // On a ball round the Moon's centre, as the floors a craft keeps its height from.
-      own = irisBlade(position, uOpen, face);
-      own.xz *= ${f(RADIUS)};
-      own.y = sqrt(uHigh * uHigh - dot(own.xz, own.xz)) + own.y * ${(SHAFT_KM.blades / UNIT_KM).toFixed(7)};
+      vOwn.xz *= ${f(RADIUS)};
+      vOwn.y = sqrt(uHigh * uHigh - dot(vOwn.xz, vOwn.xz));
       #endif
-      vOwn = own; vNormal = mat3(modelMatrix) * face;
-      vec4 at = modelMatrix * vec4(own, 1.0);
+      vec4 at = modelMatrix * vec4(vOwn, 1.0);
       vAt = at.xyz;
       vec4 seen = viewMatrix * at;
       vViewPosition = -seen.xyz;
@@ -106,25 +141,44 @@ export function createShaft(light) {
   const steel = (part, own = {}) => new ShaderMaterial({
     defines: part === 'iris' ? {IRIS: 1} : {},
     side: part === 'wall' ? BackSide : DoubleSide,
-    uniforms: {...light, uHatch: hatch, uGlow: glow, ...own},
+    uniforms: {...light, uHatch: hatch, uGlow: glow, uFoot: lower, ...own},
     vertexShader,
     fragmentShader: /* glsl */`
       ${LIGHT_GLSL}
-      varying vec3 vAt, vOwn, vNormal, vViewPosition, vBlade;
+      varying vec3 vAt, vOwn, vViewPosition;
       ${FINISH_GLSL}
-      ${PLATED_GLSL}
+      ${SHAFT_GLSL}
+      ${IRIS_GLSL}
       uniform vec3 uHatch;
-      uniform float uGlow;
+      uniform float uGlow, uOpen, uHigh, uFoot;
       void main() {
-        ${part === 'iris' ? `if (length(vOwn.xz) > ${f(RADIUS)}) discard;` : ''}
-        float turn = atan(vOwn.z, vOwn.x) * 0.15915494;
-        vec2 at = ${part === 'wall' ? `vec2(turn * ${f(PLATES.round)}, (vOwn.y - ${f(MOUTH)}) * ${f(UNIT_KM / PLATES.ring)})` : BLADE_PLATES};
-        vec3 n = normalize(vNormal) * (${part === 'iris' ? 'dot(vNormal, cameraPosition - vAt) > 0.0' : 'gl_FrontFacing'} ? 1.0 : -1.0);
-        // The lamp shines along the wall: its shadow, read there, is chance. Every plate sees the core past the rim.
-        gl_FragColor = vec4(hazed(finished(vAt, n, ${glsl(STEEL[part])} * plated(at), ${f(STEEL.metal)}, ${f(STEEL.rough)}, false), vAt), 1.0);
+        // In km: from the axis, and from the crater's floor. Three ways: out from the axis, round it, and up.
+        vec3 km = vOwn * ${f(UNIT_KM)};
+        float r = length(km.xz), y = km.y - ${f(MOUTH * UNIT_KM)}, pixel = 0.7 * length(fwidth(km)), strip;
+        vec3 out_ = normalize(vAt - uTycho * dot(vAt, uTycho)), round_ = cross(out_, uTycho), n;
+        #ifdef IRIS
+        float blade, edge, cover; vec2 on, lean;
+        if (!irisAt(vOwn.xz / ${f(RADIUS)}, uOpen, blade, on, edge, cover, lean)) discard;
+        Plated plated = bladePlates(blade, on, pixel);
+        plated.shade *= irisShade(edge, cover, pixel / ${f(RADIUS_KM)});
+        lean = lean * ${f(LEAN)} + 0.5 * plated.lean;
+        float up = dot(cameraPosition - vAt, uTycho) > 0.0 ? 1.0 : -1.0;
+        vec2 away = km.xz / max(r, 0.001);
+        n = normalize(uTycho * up + out_ * dot(lean, away) + round_ * dot(lean, vec2(-away.y, away.x)));
+        #else
+        Plated plated = shaftPlates(atan(km.z, km.x) * 0.15915494, y, ${f(RADIUS_KM * Math.PI * 2)}, km, pixel);
+        n = normalize(-out_ + round_ * plated.lean.x + uTycho * plated.lean.y);
+        #endif
+        vec3 rings = shaftRings(r, y, vec2(dot(n, out_), dot(n, uTycho)), ${f(TOP_RING)}, ${f(RING_COUNT)}, pixel, strip);
+        // From the void it is a part of the hull. In the shaft the core's light comes up while the foot is open, and dies
+        // out on the way; the rings do the rest.
+        float risen = max(length(vAt) - ${f(HULL)}, 0.0) * ${f(UNIT_KM / CORE_REACH)};
+        vec3 color = length(cameraPosition) < ${f(HULL)} ? finished(vAt, n, plated.steel, plated.metal, plated.rough, false) * exp(-risen) : lit(vAt, n, plated.steel) * uFoot * exp(-risen);
+        color = (color + plated.steel * rings) * plated.shade;
         // The light of the lift's hatch on the steel round it.
         vec3 off = (vAt - uHatch) * ${f(UNIT_KM / .1)};
-        gl_FragColor.rgb += ${glsl(STEEL[part])} * ${glsl(HATCH_LIGHT)} * uGlow / (1.0 + dot(off, off));
+        color += plated.steel * ${glsl(HATCH_LIGHT)} * uGlow / (1.0 + dot(off, off));
+        gl_FragColor = vec4(hazed(mix(color, RING_GLOW, strip), vAt), 1.0);
       }`,
   });
   const wall = new Mesh(new CylinderGeometry(RADIUS, RADIUS, MOUTH - FOOT, SIDES, 1, true).translate(0, (MOUTH + FOOT) / 2, 0), steel('wall'));
@@ -147,7 +201,7 @@ export function createShaft(light) {
     group,
     shut() { foot.state.open = roof.state.open = 0; },
     // The share of the sun that comes down the shaft.
-    get clear() { return roof.state.open * foot.state.open; },
+    clear: () => roof.state.open * foot.state.open,
     // The lift's hatch in the roof: where it is, and how bright its light is, 0 to 1.
     light(at, share) { hatch.value.copy(at).setLength(ROOF); glow.value = share; },
     // power: sunlight from Tycho, 0 to 1. craft: where one flies, or null. eye: where the picture is taken from.
@@ -163,6 +217,7 @@ export function createShaft(light) {
       // From the lift, above the roof, the hatch shows what is under it.
       if (eye.length() > ROOF) roof.mesh.visible = false;
       day.value = power;
+      lower.value = foot.state.open;
     },
     dispose() { for (const mesh of [wall, foot.mesh, roof.mesh, sky]) { mesh.geometry.dispose(); mesh.material.dispose(); } },
   });

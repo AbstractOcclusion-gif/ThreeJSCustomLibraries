@@ -239,7 +239,14 @@ Study of 24 December 2026 *(Bert: all recommended)*. `bench/demo-moon` hosts bot
 - **The ride** (`ride.js`, plain numbers with their tests): a craft that goes down to the plate, or up to the roof, is caught, the lift closes round it, a hatch opens, it rides about 8 s and is let go. Between the hatches nothing of either world is in sight; there the page changes world, once the other one is ready. Until then the well simply goes on.
 - **The look** (`lift.js`): one mesh, one light and one reflection picture in the craft's own space, in metres, shared by both worlds. While the lift has the craft, the light of the world, the UFO's lamps and the post numbers of the outside slide to the lift's. There is one UFO model for both worlds (`craft-model.js`), and its chase view goes with it.
 - **Same pixels:** headless, the last picture of one world and the first of the other differ by more than 4 of 255 in 0.35% of the pixels.
-- **Iris doors** (`iris.js`): twelve blades that swing in from the wall, for the crater, the roof, the foot and, small, the hatches of the lift. Light-tight when shut (tested).
-- **When they open:** the crater's for a UFO within 40 km; the foot's for a craft within 12 km. With no craft in the shaft, roof and foot are open and Tycho's beam comes down; it goes while a craft is in the shaft.
+- **Iris doors** (`iris.js`): twelve blades that swing in from the wall, for the crater, the roof, the foot and, small, the hatches of the lift. A flat disc whose pixel shader works out which blade is on top, so none cuts through another. Light-tight when shut (tested).
+- **When they open:** the crater's for whoever is within 200 km; the foot's for a craft within 12 km. With no craft in the shaft, roof and foot are open and Tycho's beam comes down; it goes while a craft is in the shaft.
 - **Not drawn while sealed:** ground, sky, hole, void, core and their pictures.
-- **Not yet:** real steel on the shaft's wall and the plate (still flat plates); the crater's iris and collar in the Moon's own colour.
+- **Not yet:** the crater's iris and collar in the Moon's own colour.
+
+**The airlock, batch 3 as built: real steel and free flight inside** *(Bert: "original tube still have checker", "lets ufo evolve freely inside moon, use a wider cam angle, more distance from ufo and allow ufo to collide with inside objects")*
+
+- **Steel** (`PLATE_GLSL` in `steel.js`, `SHAFT_GLSL` in `shaft.js`): the hull's riveted plates on the shaft, the chamber, the collar and the irises, the same code in both worlds, and once more at a smaller scale up close.
+- **Rings of light** down the shaft and one round the chamber (`RINGS`). The core's light comes up the shaft only while its foot is open, and Tycho's beam is faint from inside it.
+- **Free flight** (`PACE` in `craft.js`): faster near things, as fast up and down as along, and it slows late, so it can run into something at speed. The lens opens from 50 to 72 degrees (`VIEW` in `part.js`), the eye stands 44 m behind instead of 23; both go back for the lift.
+- **Collisions** (`createNearest` in `layout.js`, `TOUCH` in `craft.js`): beams, strings, tower heads, the turning rings, hull, core and shaft. The craft bounces off with half its speed, rocks, arcs jump; a string it hits sounds, the core ripples, a turning ring throws it. No physics engine. One look a frame at 8,500 rods.

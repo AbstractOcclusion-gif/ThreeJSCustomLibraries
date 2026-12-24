@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
-import {ANCHORS, CLEARANCE_KM, CRATERS, createNearest, createStrands, DIVE, diveSpeed, EDGES, HULL, MOUTH, pullAt, ROOF, SHAFT_KM, sideways, UNIT_KM} from '../../bench/demo-core/layout.js';
+import {ANCHORS, CLEARANCE_KM, CRATERS, createNearest, createStrands, DIVE, diveSpeed, EDGES, HIT, HULL, MOUTH, pullAt, ROOF, SHAFT_KM, sideways, UNIT_KM} from '../../bench/demo-core/layout.js';
 import {createShaftSpace} from '../../bench/demo-core/shaft.js';
 import {createRingCoil, createTowerPower, TOWER_SPARK} from '../../bench/demo-core/power-parts.js';
 import {createBeams, createSkeleton, METRE} from '../../bench/demo-core/skeleton.js';
@@ -61,7 +61,7 @@ test("in Tycho's shaft a pilot reads the wall, the iris and the roof, and under 
   assert.ok(shaft.holds(at(middle, 0)) && !shaft.holds(at(HULL - .01, 0)) && !shaft.holds(at(middle, radius * 1.01)));
   close(shaft.under(at(ROOF - 2 / UNIT_KM, 0)), 2, 'km under the roof');
   assert.equal(shaft.under(at(4, 0)), Infinity);
-  assert.ok(shaft.pace(at(middle, 0), 0).most < 3000 && shaft.pace(at(4, 0), 0) === null, 'slower than the void, in the shaft only');
+  assert.ok(shaft.pace(at(middle, 0), 0).most < 10000 && shaft.pace(at(4, 0), 0) === null, 'slower than the void, in the shaft only');
   // Up and down, neither the wall nor an open iris slows a craft; a shut iris and the roof stop it softly.
   const dive = (along, off, lift) => shaft.pace(at(along, off), lift).dive, stop = CLEARANCE_KM / UNIT_KM;
   assert.equal(dive(middle, radius * .97, -1), DIVE.most, 'along the wall');
@@ -86,4 +86,20 @@ test("in Tycho's shaft a pilot reads the wall, the iris and the roof, and under 
   const top = at(ROOF - .001, 0);
   close(nearest(top, out), ROOF - top.length(), 'under the roof');
   assert.ok(ROOF < MOUTH);
+});
+test('what a craft runs into is named: a rod, the hull, the metal, a turning ring, and rock beside the shaft', () => {
+  const axis = new Vector3(0, 0, 1), rod = {a: new Vector3(3, -1, 0), b: new Vector3(3, 1, 0), radius: .1}, out = new Vector3();
+  const nearest = createNearest([rod], null, [{axis, radius: 2, half: .05}]);
+  const hit = (x, y, z) => { const gap = nearest(new Vector3(x, y, z), out); return [nearest.hit, +gap.toFixed(6)]; };
+  assert.deepEqual(hit(3.2, 0, 0), [0, .1]);
+  assert.deepEqual(hit(0, 0, HULL + .01), [HIT.hull, -.01], 'through the hull');
+  assert.deepEqual(hit(0, 0, 1.1), [HIT.metal, .1]);
+  assert.deepEqual(hit(0, 2.1, 0), [HIT.ring, .05]);
+  assert.ok(out.distanceTo(new Vector3(0, 2, 0)) < 1e-9, 'the middle of the ring');
+  axis.set(0, 1, 0);
+  assert.notEqual(hit(0, 2.1, 0)[0], HIT.ring, 'the ring has turned away');
+  // Through the wall of the shaft: back into it, not down to the hull.
+  const shaft = createShaftSpace(), pilot = createNearest([], shaft.opening), up = CRATERS.tycho.direction, [side] = sideways(up), radius = SHAFT_KM.radius / UNIT_KM;
+  const gap = pilot(up.clone().multiplyScalar((HULL + ROOF) / 2).addScaledVector(side, radius * 1.05), out);
+  assert.ok(Math.abs(gap + radius * .05) < 1e-9 && pilot.hit === HIT.opening, `${gap}`);
 });

@@ -172,7 +172,7 @@ export function createBeamMesh(beams, light, pixel, shadowTexel) {
 }
 // The armour from inside: a sphere of steel plates that the core lights, with the four holes. Every plate stands a hair
 // out of true, so each one mirrors the core in its own way.
-const PLATES = {
+export const PLATES = {
   across: [1.6, 3.2], panels: [2, 2],          // large plates over a face of the sphere; panels in a plate
   tilt: [.045, .02], seams: [.012, .007],      // how far a plate and a panel lean; half width of their seams, units
   bevel: .03,                                  // units from a plate's edge that turn away, so that it catches the light
@@ -181,6 +181,44 @@ const PLATES = {
   // worn bare: they mirror in their own colour and take no light. Rust is matte.
   scale: [.36, .36, .37], metal: .4, bare: [.56, .57, .58], rust: [.15, .085, .05], rough: [.34, .9],
 };
+// The plates of the hull, for any wall: riveted, bevelled, rusty. Needs the noise of FINISH_GLSL.
+// plate: the place, counted in plates; plateSize: of one, units; plateId: which one; round_: how many go round, where they
+// close on themselves, or 0; solid: the place in space, for the rust; pixel: units. lean: how far the face leans along both ways.
+export const PLATE_GLSL = /* glsl */`
+struct Plated { vec3 steel; vec2 lean; float metal, rough, shade; };
+// at: the place on a grid of plates; size: of one plate, units; pixel: units.
+vec2 toEdge(vec2 at, vec2 size) { return (0.5 - abs(fract(at) - 0.5)) * size; }
+// A seam finer than a pixel grows fainter, never wider.
+float seam(vec2 edge, float pixel, float half_) { return (1.0 - smoothstep(half_, half_ + 1.5 * pixel, min(edge.x, edge.y))) * min(1.0, 2.0 * half_ / pixel); }
+// The nearest rivet of a row inside the edges: which way it lies in the plate, in rivet radii.
+vec2 stud(vec2 at, vec2 size, vec3 row) {
+  vec2 in_ = fract(at), many = max(floor(size / row.y), 1.0), along = (fract(in_ * many) - 0.5) * size / many, edge = (0.5 - abs(in_ - 0.5)) * size - row.z, way = sign(0.5 - in_);
+  vec2 a = vec2(edge.x * way.x, along.y), b = vec2(along.x, edge.y * way.y);
+  return (dot(a, a) < dot(b, b) ? a : b) / row.x;
+}
+Plated platesAt(vec2 plate, vec2 plateSize, vec3 plateId, float round_, vec3 solid, float pixel) {
+  vec2 panel = plate * ${glsl(PLATES.panels)}, panelSize = plateSize / ${glsl(PLATES.panels)};
+  panel.x += 0.5 * mod(floor(panel.y), 2.0);
+  vec3 panelId = vec3(floor(panel), plateId.z + 4.0);
+  if (round_ > 0.0) { plateId.x = mod(plateId.x, round_); panelId.x = mod(panelId.x, round_ * ${PLATES.panels[0].toFixed(1)}); }
+  vec2 plateEdge = toEdge(plate, plateSize), panelEdge = toEdge(panel, panelSize), away = sign(fract(plate) - 0.5);
+  vec2 lean = (vec2(hash13(plateId), hash13(plateId + 9.0)) - 0.5) * ${(PLATES.tilt[0] * 2).toFixed(3)} + (vec2(hash13(panelId), hash13(panelId + 9.0)) - 0.5) * ${(PLATES.tilt[1] * 2).toFixed(3)};
+  lean += away * 0.45 * (1.0 - smoothstep(0.0, max(${PLATES.bevel.toFixed(3)}, pixel), plateEdge)) * (1.0 - smoothstep(0.02, 0.05, pixel));
+  float dark = max(seam(plateEdge, pixel, ${PLATES.seams[0].toFixed(4)}), 0.7 * seam(panelEdge, pixel, ${PLATES.seams[1].toFixed(4)})), rivet = 0.0;
+  ${PLATES.studs.map(({radius, pitch, inset}, i) => `{
+    // Domed heads with a dark ring where they meet the plate, gone once finer than a pixel.
+    vec2 at = stud(${i ? 'panel, panelSize' : 'plate, plateSize'}, ${glsl([radius, pitch, inset])});
+    float r = length(at), shown = 1.0 - smoothstep(${(radius * .45).toFixed(4)}, ${(radius * 1.1).toFixed(4)}, pixel), soft = pixel / ${radius.toFixed(4)}, head = (1.0 - smoothstep(1.0 - soft, 1.0 + soft, r)) * shown;
+    lean += at * head * 0.9;
+    rivet = max(rivet, head);
+    dark = max(dark, 0.75 * shown * smoothstep(0.8, 1.1, r) * (1.0 - smoothstep(1.1, 1.7, r)));
+  }`).join(' ')}
+  // Rust and soot in clouds that pass over many plates, with a grain of their own near by.
+  float grain = mix(0.5, valueNoise(solid * 70.0), 1.0 - smoothstep(0.004, 0.015, length(fwidth(solid)))), cloud = valueNoise(solid * 2.3) * 0.55 + valueNoise(solid * 9.0) * 0.3 + grain * 0.15, rust = smoothstep(0.5, 0.95, cloud);
+  vec3 steel = mix(mix(${glsl(PLATES.scale)} * (0.82 + 0.22 * hash13(plateId + 5.0) + 0.16 * (hash13(panelId + 5.0) - 0.5) + 0.2 * (grain - 0.5)), ${glsl(PLATES.bare)}, rivet), ${glsl(PLATES.rust)}, 0.8 * rust);
+  float rough = mix(${PLATES.rough[0].toFixed(2)} + 0.2 * hash13(plateId + 7.0), ${PLATES.rough[1].toFixed(2)}, rust);
+  return Plated(steel, lean, mix(${PLATES.metal.toFixed(2)}, 1.0, rivet) * (1.0 - rust), rough, 1.0 - 0.7 * dark);
+}`;
 // open: {value: vec4} light in Linne, Shackleton, Tsiolkovskiy (y, z, w; Tycho, x, is a real opening now).
 // Throws pixels away in that opening: the hull is the farthest thing, so little is drawn behind it in vain.
 export function createHull(light) {
@@ -197,16 +235,7 @@ export function createHull(light) {
       uniform vec4 uHoles[4], uOpen;
       varying vec3 vAt, vViewPosition;
       ${FINISH_GLSL}
-      // at: the place on a grid of plates; size: of one plate, units; pixel: units.
-      vec2 toEdge(vec2 at, vec2 size) { return (0.5 - abs(fract(at) - 0.5)) * size; }
-      // A seam finer than a pixel grows fainter, never wider.
-      float seam(vec2 edge, float pixel, float half_) { return (1.0 - smoothstep(half_, half_ + 1.5 * pixel, min(edge.x, edge.y))) * min(1.0, 2.0 * half_ / pixel); }
-      // The nearest rivet of a row inside the edges: which way it lies in the plate, in rivet radii.
-      vec2 stud(vec2 at, vec2 size, vec3 row) {
-        vec2 in_ = fract(at), many = max(floor(size / row.y), 1.0), along = (fract(in_ * many) - 0.5) * size / many, edge = (0.5 - abs(in_ - 0.5)) * size - row.z, way = sign(0.5 - in_);
-        vec2 a = vec2(edge.x * way.x, along.y), b = vec2(along.x, edge.y * way.y);
-        return (dot(a, a) < dot(b, b) ? a : b) / row.x;
-      }
+      ${PLATE_GLSL}
       void main() {
         vec3 up = normalize(vAt), size = abs(up);
         // Plates of uneven length in broken rows, laid by the main direction so that they do not pinch at the poles.
@@ -215,27 +244,10 @@ export function createHull(light) {
         vec2 plate = face * ${glsl(PLATES.across)};
         float row = floor(plate.y), stretch = 0.7 + 0.6 * cell(vec3(row, 3.0, 1.0)), side = dot(sideA, vec3(1.0, 2.0, 3.0)), pixel = 0.7 * length(fwidth(vAt));
         plate.x = plate.x * stretch + 7.0 * cell(vec3(row, 1.0, 5.0));
-        vec2 plateSize = ${HULL.toFixed(4)} / (${glsl(PLATES.across)} * vec2(stretch, 1.0)), panel = plate * ${glsl(PLATES.panels)}, panelSize = plateSize / ${glsl(PLATES.panels)};
-        panel.x += 0.5 * mod(floor(panel.y), 2.0);
-        vec3 plateId = vec3(floor(plate), side), panelId = vec3(floor(panel), side + 4.0);
-        vec2 plateEdge = toEdge(plate, plateSize), panelEdge = toEdge(panel, panelSize), away = sign(fract(plate) - 0.5);
-        vec2 lean = (vec2(cell(plateId), cell(plateId + 9.0)) - 0.5) * ${(PLATES.tilt[0] * 2).toFixed(3)} + (vec2(cell(panelId), cell(panelId + 9.0)) - 0.5) * ${(PLATES.tilt[1] * 2).toFixed(3)};
-        lean += away * 0.45 * (1.0 - smoothstep(0.0, max(${PLATES.bevel.toFixed(3)}, pixel), plateEdge)) * (1.0 - smoothstep(0.02, 0.05, pixel));
-        float dark = max(seam(plateEdge, pixel, ${PLATES.seams[0].toFixed(4)}), 0.7 * seam(panelEdge, pixel, ${PLATES.seams[1].toFixed(4)})), rivet = 0.0;
-        ${PLATES.studs.map(({radius, pitch, inset}, i) => `{
-          // Domed heads with a dark ring where they meet the plate, gone once finer than a pixel.
-          vec2 at = stud(${i ? 'panel, panelSize' : 'plate, plateSize'}, ${glsl([radius, pitch, inset])});
-          float r = length(at), shown = 1.0 - smoothstep(${(radius * .45).toFixed(4)}, ${(radius * 1.1).toFixed(4)}, pixel), soft = pixel / ${radius.toFixed(4)}, head = (1.0 - smoothstep(1.0 - soft, 1.0 + soft, r)) * shown;
-          lean += at * head * 0.9;
-          rivet = max(rivet, head);
-          dark = max(dark, 0.75 * shown * smoothstep(0.8, 1.1, r) * (1.0 - smoothstep(1.1, 1.7, r)));
-        }`).join(' ')}
-        vec3 n = normalize(-up + sideA * lean.x + sideB * lean.y);
-        // Rust and soot in clouds that pass over many plates, with a grain of their own near by.
-        float grain = mix(0.5, valueNoise(vAt * 70.0), 1.0 - smoothstep(0.004, 0.015, length(fwidth(vAt)))), cloud = valueNoise(vAt * 2.3) * 0.55 + valueNoise(vAt * 9.0) * 0.3 + grain * 0.15, rust = smoothstep(0.5, 0.95, cloud);
-        vec3 steel = mix(mix(${glsl(PLATES.scale)} * (0.82 + 0.22 * cell(plateId + 5.0) + 0.16 * (cell(panelId + 5.0) - 0.5) + 0.2 * (grain - 0.5)), ${glsl(PLATES.bare)}, rivet), ${glsl(PLATES.rust)}, 0.8 * rust);
-        float rough = mix(${PLATES.rough[0].toFixed(2)} + 0.2 * cell(plateId + 7.0), ${PLATES.rough[1].toFixed(2)}, rust);
-        vec3 color = finished(vAt, n, steel, mix(${PLATES.metal.toFixed(2)}, 1.0, rivet) * (1.0 - rust), rough) * (1.0 - 0.7 * dark);
+        vec2 plateSize = ${HULL.toFixed(4)} / (${glsl(PLATES.across)} * vec2(stretch, 1.0));
+        Plated plated = platesAt(plate, plateSize, vec3(floor(plate), side), 0.0, vAt, pixel);
+        vec3 n = normalize(-up + sideA * plated.lean.x + sideB * plated.lean.y);
+        vec3 color = finished(vAt, n, plated.steel, plated.metal, plated.rough) * plated.shade;
         vec3 glow = vec3(0.0);
         for (int i = 0; i < 4; i++) {
           float off = distance(vAt, uHoles[i].xyz * ${HULL.toFixed(4)}) / uHoles[i].w, wide = fwidth(off);

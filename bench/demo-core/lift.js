@@ -14,7 +14,6 @@ const REACH = 1000, HAZE = 230;           // m of it that are drawn each way, an
 const RINGS = {every: 42, collar: 2.2, strip: .42, rails: 8, rail: .055};   // m between two rings of light, half height of a ring's collar and of its strip; rails down the wall, half width as a share of the space between two
 export const LAYERS = {rock: .42, blend: .035};  // share of the way that is rock; how soft the border is
 const RIM = {wide: 9, high: 1.4, inset: .5};   // m: the kerb round a hatch, and how far it stands out from the wall
-const BLADE = .8;                         // m: how high the blades of a hatch are stacked
 const GLOW = {ring: 0xd3e4f5, arc: 0x9fb0ff, strip: 5.5, wall: 4, deck: 1.2};   // colours; brightness of a strip, of its light on the wall and on the car
 // The craft sees the rings as point lights, two for each of the two nearest: candela, m from the axis.
 const LAMP = {count: 4, light: 5200, off: 34, arc: 2600};
@@ -23,7 +22,7 @@ const CLEAR = [7, 11];                    // m from the eye: nearer than that th
 const COME = {aside: 26, late: .45};      // m from the side that a part comes, and how much later the last one leaves (share)
 const ARC = {capacity: 9, width: .07, jaggedness: .2, branches: 2, from: [9, 17], seconds: [.5, 1.2], perSecond: 9, hull: 5.5, hullY: -.35, flash: 5};
 const PROBE = {resolution: 64, near: 1, far: REACH};
-export const ZOOM_MOST = 34;              // m: the eye stays in the well
+export const LIFT_VIEW = 24;              // m from the eye to the craft: in the well, and well clear of its wall
 
 const {clamp, smoothstep, randFloat, randInt} = MathUtils;
 const f = value => value.toFixed(4), glsl = hex => `vec3(${new Color(hex).toArray().map(f).join(', ')})`;
@@ -157,12 +156,15 @@ export function createLift(renderer) {
   const kerb = side => new LatheGeometry([[WELL - RIM.inset, -2], [WELL - RIM.inset, RIM.high], [WELL - RIM.inset, RIM.high], [WELL + RIM.wide * .55, RIM.high], [WELL + RIM.wide * .55, RIM.high], [WELL + RIM.wide, -.5]].map(([r, y]) => new Vector2(r, y * side)), 72);
   const hatches = [[1, ride.upper], [-1, ride.lower]].map(([side, door]) => {
     const own = {uOpen: {value: 0}, uY: {value: 0}, uSide: {value: side}};
-    const blades = new Mesh(createIrisGeometry(), make(VERTEX(`vec3 blade = irisBlade(position, uOpen, face); at = vec3(blade.x * ${f(WELL)}, uY - uSide * blade.y * ${f(BLADE)}, blade.z * ${f(WELL)});`, IRIS_GLSL), /* glsl */`
-      uniform float uY;
+    const blades = new Mesh(createIrisGeometry(), make(VERTEX(`at = vec3(at.x * ${f(WELL)}, uY, at.z * ${f(WELL)}); face = vec3(0.0, 1.0, 0.0);`), /* glsl */`
+      ${IRIS_GLSL}
+      uniform float uY, uOpen;
       void main() {
-        if (length(vAt.xz) > ${f(WELL - RIM.inset)}) discard;
-        vec3 n = normalize(vFace) * (dot(vFace, cameraWay()) < 0.0 ? -1.0 : 1.0);
-        vec3 base = steel(vAt - vec3(0.0, uY, 0.0), n, vec3(0.17, 0.175, 0.19));
+        float blade, rim, cover; vec2 on, lean;
+        if (!irisAt(vAt.xz / ${f(WELL)}, uOpen, blade, on, rim, cover, lean)) discard;
+        float side = dot(vFace, cameraWay()) < 0.0 ? -1.0 : 1.0;
+        vec3 n = normalize(vec3(lean.x * 0.14, side, lean.y * 0.14));
+        vec3 base = steel(vec3(on.x, blade * 0.3, on.y) * ${f(WELL)}, n, vec3(0.17, 0.175, 0.19)) * irisShade(rim, cover, length(fwidth(vAt)) / ${f(WELL)});
         float edge = ${f(WELL)} - length(vAt.xz);
         vec3 colour = base * (ringLight(vAt, n) + ${glsl(GLOW.ring)} * (0.35 + 1.6 / (1.0 + edge * edge * 0.02)));
         gl_FragColor = vec4(colour * hazeOf(vAt) * uShare, 1.0);

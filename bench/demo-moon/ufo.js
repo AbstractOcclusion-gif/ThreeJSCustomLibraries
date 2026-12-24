@@ -7,7 +7,7 @@ import {loadCraft} from './craft-model.js';
 import {createLunarDust, DUST_LAYER} from './dust.js';
 import {HIGHEST} from './flight.js';
 import {createWhale} from './whale.js';
-import {ZOOM_MOST} from '../demo-core/lift.js';
+import {LIFT_VIEW} from '../demo-core/lift.js';
 
 const {clamp, damp, smoothstep} = MathUtils;
 const R = MOON.radius * 1000; // metres
@@ -150,7 +150,7 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
       base.km = km;
       lastGround = ground();
       height = km * 1000 - lastGround;
-      chase.distance = damp(chase.distance, Math.min(chase.distance, ZOOM_MOST), CHASE.follow, dt);
+      chase.distance = damp(chase.distance, LIFT_VIEW, CHASE.follow, dt);
       craft.model.quaternion.copy(sim.q);
       craft.update(dt, sim);
       aimCamera(dt, false, true);

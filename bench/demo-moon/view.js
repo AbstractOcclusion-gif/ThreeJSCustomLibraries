@@ -89,7 +89,7 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
     backdrop = createSky(earthMap, {stars, galaxy}),
     hole = createHole(surface.uniforms, rig.lights.glsl),
     // What the pilots fly over: the relief, and Tycho's opening in it.
-    ground = (up) => shutGround(up, relief.ground),
+    ground = (up) => (hole.door.open < 1 ? shutGround : pilotGround)(up, relief.ground),
     flown = Object.create(relief, {
       ground: {value: (up) => pilotGround(up, relief.ground)},
       soil: {value: (up) => !onSteel(up)},

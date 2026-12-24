@@ -18,7 +18,7 @@ import './style.css';
 
 const $ = (id) => document.getElementById(id);
 const LEAVE = {km: 0.5, tilt: 1.15};
-const DOOR_KM = 40; // from Tycho's mouth: its iris opens for a UFO that comes nearer
+const DOOR_KM = 200; // from Tycho's mouth: its iris opens for whoever comes nearer, long before they are there
 const CATCH = {over: 700, under: 1100}; // m from the lift's hatch, over the plate and under the roof, where it takes a craft that comes to it
 const PREPARE_KM = 100; // from Tycho's mouth: the inside of the Moon is made ready while the eye is nearer
 const READOUT_MS = 250,
@@ -96,7 +96,7 @@ async function start() {
     ufo.enter(0, null, seen);
     controls.flew(true);
   }
-  // The real way between the two worlds, each frame. The iris over Tycho's chamber opens for the UFO. The lift takes a
+  // The real way between the two worlds, each frame. The iris over Tycho's chamber opens for whoever comes near. The lift takes a
   // craft that sinks to the chamber's floor, or that climbs to the roof of the shaft from inside. The page changes world
   // in the middle of the ride, where neither is in sight, once the other world is ready.
   function passage(dt, lifting) {
@@ -108,7 +108,7 @@ async function start() {
     }
     if (held !== ride.active) release();
     // Shut behind a craft the lift takes down, and until the lift has let go of one it brought up.
-    view.door.want = !!within && apart < DOOR_KM && (!ride.active || (!ride.descending && ride.phase === 'free'));
+    view.door.want = apart < DOOR_KM && (!ride.active || (!ride.descending && ride.phase === 'free'));
     if (ride.active) {
       if (ride.between && !worlds.busy && (worlds.inside ? ufo : inside.ready)) {
         ride.crossed();

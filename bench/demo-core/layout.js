@@ -22,15 +22,14 @@ export const toInside = (km, out) => turnInside(km, out).multiplyScalar(1 / UNIT
 export const toOutside = (units, out) => turnOutside(units, out).multiplyScalar(UNIT_KM);
 // Tycho's shaft, in km: its radius and the crater's flat floor from the mean sphere (read from the relief, within 150 m).
 // Under that floor, counted down from it: the iris in the crater; the plate that is the floor of the chamber; and the
-// roof of the shaft proper, an iris too. A lift goes through the steel between plate and roof (ride.js). blades: how
-// high the blades of an iris are stacked.
-export const SHAFT_KM = Object.freeze({radius: 15, floor: -3.3, iris: .4, plate: 1.6, roof: 6.4, blades: .02});
+// roof of the shaft proper, an iris too. A lift goes through the steel between plate and roof (ride.js).
+export const SHAFT_KM = Object.freeze({radius: 15, floor: -3.3, iris: .4, plate: 1.6, roof: 6.4});
 // How a craft goes up and down the shaft: m/s at most and at least; the steady brake (m/s2) before something shut, and
 // the share of the way left (per second) that ends it softly; how fast the pilot's wish becomes speed (fleet.js, per second).
 export const DIVE = Object.freeze({most: 3500, least: 20, brake: 3000, ease: 2, response: 8});
 // m/s, with this many metres left before something shut.
 export const diveSpeed = left => Math.max(DIVE.least, Math.min(DIVE.most, Math.sqrt(2 * DIVE.brake * Math.max(0, left)), DIVE.ease * left));
-export const CLEARANCE_KM = .42;   // a craft inside keeps this far from every wall and beam
+export const CLEARANCE_KM = .42;   // where a craft in the shaft comes to rest before something shut
 export const MOUTH = (MOON_KM + SHAFT_KM.floor) / UNIT_KM;   // units from the centre: where the shaft opens on the surface
 export const ROOF = MOUTH - SHAFT_KM.roof / UNIT_KM;         // and where its roof is
 // The holes, with their radius on the inner face. Tycho is the foot of a real shaft (shaft.js), the others are still shut or dark.
@@ -68,24 +67,39 @@ export function createStrands() {
     });
   });
 }
-// How far a point is from the nearest beam, string, hull or metal, for a pilot. nearest(p, out) also gives that place.
+// How far a point is from the nearest beam, string, ring, hull or metal, for a pilot. nearest(p, out) also gives that
+// place, and in nearest.hit what it is: the index of a rod, or one of HIT. Of a rod and a ring the place is on its axis;
+// of the others on their face, and a distance below 0 means behind it.
+// rings: {axis (Vector3, live), radius, half}: hoops round the origin, half as thick as `half`.
 // opening(p, out): where the hull is open, how far the point is from what stands there instead, and that place; null
 // where the hull is whole.
-export function createNearest(rods, opening = null) {
+export const HIT = Object.freeze({hull: -1, metal: -2, opening: -3, ring: -4});
+export function createNearest(rods, opening = null, rings = []) {
   const data = new Float64Array(rods.flatMap(({a, b, radius}) => [...a, ...b.clone().sub(a), radius])), SIZE = 7;
-  return (p, out) => {
+  const flat = new Vector3(), hoop = new Vector3();
+  const nearest = (p, out) => {
     const r = p.length(), open = opening ? opening(p, out) : null;
-    let gap = open ?? HULL - r, from = open === null ? -1 : -3, along = 0;
-    if (r - 1 < gap) { gap = r - 1; from = -2; }
+    let gap = open ?? HULL - r, from = open === null ? HIT.hull : HIT.opening, along = 0;
+    if (r - 1 < gap) { gap = r - 1; from = HIT.metal; }
+    for (const {axis, radius, half} of rings) {
+      const high = p.dot(axis);
+      flat.copy(p).addScaledVector(axis, -high);
+      const wide = flat.length(), distance = Math.hypot(wide - radius, high) - half;
+      if (distance < gap) { gap = distance; from = HIT.ring; hoop.copy(flat).multiplyScalar(radius / Math.max(wide, 1e-9)); }
+    }
     for (let i = 0; i < data.length; i += SIZE) {
       const x = p.x - data[i], y = p.y - data[i + 1], z = p.z - data[i + 2], dx = data[i + 3], dy = data[i + 4], dz = data[i + 5];
       const t = Math.max(0, Math.min(1, (x * dx + y * dy + z * dz) / (dx * dx + dy * dy + dz * dz)));
       const distance = Math.hypot(x - dx * t, y - dy * t, z - dz * t) - data[i + 6];
       if (distance < gap) { gap = distance; from = i; along = t; }
     }
-    if (from === -1) out.copy(p).setLength(HULL);
-    else if (from === -2) out.copy(p).setLength(1);
+    if (from === HIT.hull) out.copy(p).setLength(HULL);
+    else if (from === HIT.metal) out.copy(p).setLength(1);
+    else if (from === HIT.ring) out.copy(hoop);
     else if (from >= 0) out.set(data[from] + data[from + 3] * along, data[from + 1] + data[from + 4] * along, data[from + 2] + data[from + 5] * along);
+    nearest.hit = from < 0 ? from : from / SIZE;
     return gap;
   };
+  nearest.hit = HIT.hull;
+  return nearest;
 }

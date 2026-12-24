@@ -1,47 +1,53 @@
 // An iris door: blades that swing on a pin at the rim, overlap when shut and slide into the wall when open. One door for
-// every opening of the Moon: whoever draws it gives it a material that calls irisBlade() in its vertex shader.
-// Counted in radii of the opening: the door fills a circle of radius 1 in the plane y = 0.
-import {BufferAttribute, BufferGeometry, MathUtils} from 'three';
+// every opening of the Moon: whoever draws it lays a flat disc in the opening and asks irisAt() in its pixel shader which
+// blade is on top there. So no blade ever cuts through another, whatever the distance.
+// Counted in radii of the opening: the door fills a circle of radius 1.
+import {MathUtils, RingGeometry} from 'three';
 
 const {degToRad} = MathUtils;
-// A blade is a piece of ring: how wide, how far round, and how far it swings in from beside the opening until the door is
-// shut. steps: faces along and across it. slope: how much each blade leans, so that one is told from the next.
-export const IRIS = Object.freeze({blades: 12, wide: .4, span: degToRad(110), swing: degToRad(62), steps: [20, 2], slope: .16});
-const PIN = 1 + IRIS.wide / 2;
+const WIDE = .5, PIN = 1 + WIDE / 2;
+// A blade is a piece of ring: how wide, how far round, and how far it swings in from beside the opening until its inner
+// edge runs through the middle, where all of them meet. With this width and span every place has a blade, and only one
+// that no other covers (tests/demo-core/ride.test.js).
+export const IRIS = Object.freeze({blades: 12, wide: WIDE, span: degToRad(69), swing: 2 * Math.asin(1 / (2 * PIN)) * 1.0005});
+const DISC = [6, 72];   // faces from the middle to the rim, and round
 
-// Of a blade: across and along it, 0 to 1, and which one it is.
-export function createIrisGeometry() {
-  const [along, across] = IRIS.steps, at = [], index = [];
-  for (let blade = 0; blade < IRIS.blades; blade++) {
-    const first = at.length / 3;
-    for (let i = 0; i <= along; i++) for (let j = 0; j <= across; j++) at.push(j / across, i / along, blade);
-    for (let i = 0; i < along; i++) for (let j = 0; j < across; j++) {
-      const a = first + i * (across + 1) + j, b = a + across + 1;
-      index.push(a, b, a + 1, a + 1, b, b + 1);
-    }
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
-  geometry.setIndex(index);
-  return geometry;
+export const createIrisGeometry = () => new RingGeometry(0, 1, DISC[1], DISC[0]).rotateX(-Math.PI / 2);
+// How far inside blade k a place is, below 0 outside it. The same as irisInside below.
+export function insideBlade(x, z, k, open) {
+  const turn = k / IRIS.blades * Math.PI * 2, swing = IRIS.swing * (1 - open);
+  const a = x * Math.cos(turn) + z * Math.sin(turn) - PIN, b = z * Math.cos(turn) - x * Math.sin(turn);
+  const u = a * Math.cos(swing) + b * Math.sin(swing) + PIN, v = b * Math.cos(swing) - a * Math.sin(swing), r = Math.hypot(u, v);
+  return Math.min(r - 1, 1 + WIDE - r, v, u * Math.sin(IRIS.span) - v * Math.cos(IRIS.span));
 }
-// Where a place of a blade is in the plane of the door. open: 0 shut, 1 wholly open. The same as irisBlade below.
-export function bladeAt(across, along, blade, open, out) {
-  const r = 1 + IRIS.wide * across, a = IRIS.span * along, x = r * Math.cos(a) - PIN, z = r * Math.sin(a);
-  const swing = IRIS.swing * (1 - open), turn = blade / IRIS.blades * Math.PI * 2;
-  const u = x * Math.cos(swing) - z * Math.sin(swing) + PIN, v = x * Math.sin(swing) + z * Math.cos(swing);
-  return out.set(u * Math.cos(turn) - v * Math.sin(turn), u * Math.sin(turn) + v * Math.cos(turn));
-}
-const f = value => value.toFixed(5);
-// xz: the place in the plane, y: how high in the stack of blades, 0 to 1. lean: which way the blade's upper face leans.
+const f = value => value.toFixed(6);
+// irisAt(): false where the door is open. blade: which one is on top; on: where on it, across from its inner edge and
+// round, in radii; edge: how far that place is from its border; cover: how far from the border of the blade that lies over
+// it: near 0 stands its shadow. lean: which way that blade leans, so that one is told from the next.
 export const IRIS_GLSL = /* glsl */`
-vec3 irisBlade(vec3 blade, float open, out vec3 lean) {
-  float r = 1.0 + ${f(IRIS.wide)} * blade.x, a = ${f(IRIS.span)} * blade.y, swing = ${f(IRIS.swing)} * (1.0 - open), turn = blade.z * ${f(Math.PI * 2 / IRIS.blades)};
-  vec2 at = r * vec2(cos(a), sin(a)) - vec2(${f(PIN)}, 0.0);
-  at = vec2(at.x * cos(swing) - at.y * sin(swing) + ${f(PIN)}, at.x * sin(swing) + at.y * cos(swing));
-  float way = turn + swing + 0.5 * ${f(IRIS.span)};
-  lean = normalize(vec3(cos(way) * ${f(IRIS.slope)}, 1.0, sin(way) * ${f(IRIS.slope)}));
-  return vec3(at.x * cos(turn) - at.y * sin(turn), 1.0 - blade.y, at.x * sin(turn) + at.y * cos(turn));
+vec2 irisOn(vec2 at, vec2 swing) { at.x -= ${f(PIN)}; return vec2(at.x * swing.x + at.y * swing.y + ${f(PIN)}, at.y * swing.x - at.x * swing.y); }
+float irisInside(vec2 on) { float r = length(on); return min(min(r - 1.0, ${f(1 + WIDE)} - r), min(on.y, on.x * ${f(Math.sin(IRIS.span))} - on.y * ${f(Math.cos(IRIS.span))})); }
+bool irisAt(vec2 at, float open, out float blade, out vec2 on, out float edge, out float cover, out vec2 lean) {
+  const vec2 STEP = vec2(${f(Math.cos(Math.PI * 2 / IRIS.blades))}, ${f(Math.sin(Math.PI * 2 / IRIS.blades))});
+  float turn = ${f(IRIS.swing)} * (1.0 - open);
+  vec2 swing = vec2(cos(turn), sin(turn)), way = vec2(1.0, 0.0);
+  // The last blade lies over the first.
+  float over = irisInside(irisOn(vec2(at.x * STEP.x - at.y * STEP.y, at.y * STEP.x + at.x * STEP.y), swing));
+  blade = -1.0; on = lean = vec2(0.0); edge = cover = 0.0;
+  for (int k = 0; k < ${IRIS.blades}; k++) {
+    vec2 here = irisOn(vec2(at.x * way.x + at.y * way.y, at.y * way.x - at.x * way.y), swing);
+    float inside = irisInside(here);
+    // The middle, where all meet, goes to the first.
+    if (inside > 0.0 && (over <= 0.0 || (blade < 0.0 && dot(at, at) < 0.0004))) { blade = float(k); on = here; edge = inside; cover = -over; lean = way; }
+    over = inside;
+    way = vec2(way.x * STEP.x - way.y * STEP.y, way.y * STEP.x + way.x * STEP.y);
+  }
+  on = vec2(length(on) - 1.0, atan(on.y, on.x));
+  return blade >= 0.0;
+}
+// The shadow at the foot of the blade above, and a lighter line where a blade ends. pixel: in radii.
+float irisShade(float edge, float cover, float pixel) {
+  return (1.0 - 0.7 * exp(-cover / max(0.018, pixel))) * (1.0 + 0.5 * (1.0 - smoothstep(0.004, 0.004 + 1.5 * pixel, edge)) * smoothstep(0.012, 0.002, pixel));
 }`;
 // A door that opens and shuts by itself. seconds: from one to the other.
 export function createDoor(seconds, open = 0) {

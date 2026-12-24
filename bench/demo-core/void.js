@@ -4,7 +4,8 @@ import {syncLighting} from '../../src/core/lighting.js';
 import {createLightRig} from '../../src/lighting/rig.js';
 import {createTychoBeam} from './beam.js';
 import {createCore} from './core.js';
-import {ANCHORS, createNearest, createStrands, HULL} from './layout.js';
+import {ANCHORS, createNearest, createStrands, HIT, HULL, sideways} from './layout.js';
+import {TOWER_HEAD} from './power-parts.js';
 import {createNearModules, createNearSteelMaterial, createSocketSteel} from './near-steel.js';
 import {createShaft} from './shaft.js';
 import {createBeams, createSkeleton, METRE} from './skeleton.js';
@@ -91,7 +92,12 @@ export function createVoid({renderer, scene}) {
   rig.update();
   rig.renderShadows(scene);
   const haze = GLOW.haze.map(value => new Color(value));
-  const nearest = createNearest([...beams, ...strands], shaft.opening);
+  // The heads of the towers, for a pilot.
+  const heads = ANCHORS.flatMap(up => {
+    const [one, two] = sideways(up), at = ([off, turn, down]) => up.clone().multiplyScalar(HULL - down).addScaledVector(one, off * Math.cos(turn)).addScaledVector(two, off * Math.sin(turn));
+    return TOWER_HEAD.map(([a, b, radius]) => ({a: at(a), b: at(b), radius}));
+  });
+  const nearest = createNearest([...strands, ...beams, ...heads], shaft.opening, core.hoops);
   const ahead = new Vector3(), falling = new Vector3();
   const focus = new Vector3();
   let pictured = -1, frame = 0, arcLights = ARC_LIGHTS.auto;
@@ -100,6 +106,11 @@ export function createVoid({renderer, scene}) {
     nearest,
     counts: {beams: beams.length, strings: strands.length},
     pluck(bundle) { strings.pluck(bundle); },
+    // A craft ran into something: hit: nearest.hit; point: where; strength: 0 to 1. A string sounds, the metal rings.
+    struck(hit, point, strength) {
+      if (hit >= 0 && hit < strands.length) strings.pluck(strands[hit].bundle);
+      else if (hit === HIT.metal) core.land(point, strength);
+    },
     // share: of the best quality, 0 to 1.
     detail(share) {
       for (const field of Object.values(near)) field.share = MathUtils.lerp(...NEAR_SHARE, share);
@@ -112,7 +123,7 @@ export function createVoid({renderer, scene}) {
       const {power} = core.options;
       shaft.update(dt, power, craft, camera.position);
       // The sun comes down only while no iris stands in its way.
-      const sun = power * shaft.clear;
+      const sun = power * shaft.clear();
       if (frame++ % NEAR_EVERY === 0) {
         camera.getWorldDirection(ahead);
         for (const field of [...Object.values(near), towers.heads]) field.update(camera.position, ahead);
@@ -131,7 +142,7 @@ export function createVoid({renderer, scene}) {
       hull.open.set(power, OPEN.linne, OPEN.shackleton, OPEN.tsiolkovskiy);
       strings.update(dt, power, bundle => core.note(ANCHORS[bundle], NOTE_RING));
       towers.update(dt, power, camera.position, point => { core.sparks.burst(point, falling.copy(point).normalize().negate(), {count: CAGE_SPARKS, speed: .35, spread: 1, seconds: 2.6}); });
-      beam.update(dt, sun);
+      beam.update(dt, sun, camera.position);
       beam.mesh.visible = sun > 0;
       core.update(dt, camera);
     },

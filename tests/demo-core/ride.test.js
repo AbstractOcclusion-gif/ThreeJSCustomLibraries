@@ -1,23 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Vector2} from 'three';
-import {bladeAt, IRIS} from '../../bench/demo-core/iris.js';
+import {insideBlade, IRIS} from '../../bench/demo-core/iris.js';
 import {createRide, RIDE} from '../../bench/demo-core/ride.js';
 
-test('an iris is light-tight when shut and clear when open', () => {
-  // Which places of the opening the blades cover, on a grid as fine as a hundredth of its radius.
-  const GRID = 100, at = new Vector2(), STEPS = [260, 1000];
-  const covered = open => {
-    const hit = new Set();
-    for (let blade = 0; blade < IRIS.blades; blade++) for (let j = 0; j <= STEPS[0]; j++) for (let i = 0; i <= STEPS[1]; i++) {
-      bladeAt(j / STEPS[0], i / STEPS[1], blade, open, at);
-      if (at.length() < .999) hit.add(Math.round(at.x * GRID) * 1000 + Math.round(at.y * GRID));
-    }
-    return hit;
-  };
-  const shut = covered(0);
-  for (let x = -GRID; x <= GRID; x++) for (let y = -GRID; y <= GRID; y++) if (Math.hypot(x, y) < GRID * .98) assert.ok(shut.has(x * 1000 + y), `light at ${x / GRID}, ${y / GRID}`);
-  assert.equal(covered(1).size, 0, 'nothing in the way of an open door');
+test('an iris is light-tight when shut and clear when open, and one blade is on top everywhere', () => {
+  for (const open of [0, .3, .7, 1]) for (let x = -1; x <= 1; x += .02) for (let z = -1; z <= 1; z += .02) {
+    // Not on the very middle, where all blades meet.
+    const r = Math.hypot(x, z);
+    if (r > .995 || r < .02) continue;
+    const on = Array.from({length: IRIS.blades}, (_, k) => insideBlade(x + 1e-4, z + 2e-4, k, open) > 0), tops = on.filter((is, k) => is && !on.at(k - 1)).length;
+    if (open === 0) assert.equal(tops, 1, `at ${x.toFixed(2)}, ${z.toFixed(2)}`);
+    else assert.ok(tops <= 1, `${tops} on top at ${x.toFixed(2)}, ${z.toFixed(2)}, open ${open}`);
+    if (open === 1) assert.equal(tops, 0, 'nothing in the way of an open door');
+  }
 });
 const DT = 1 / 30;
 function trip(down, ready = 0) {

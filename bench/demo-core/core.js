@@ -127,7 +127,10 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
     strike(ARCS.ring, MathUtils.randFloat(...ARCS.seconds));
   }
   return {
-    group, metal, plasma, arcs, sparks, options, axes, land, snap, lamp: light,
+    group, metal, plasma, arcs, sparks, options, axes,
+    // The turning rings as a pilot reads them (createNearest of layout.js).
+    hoops: RINGS.map(({radius}, i) => ({axis: axes[i], radius, half: RING_HALF})),
+    land, snap, lamp: light,
     // The pools where arcs enter the metal, as point lights: the host gives them to whatever they should light.
     pools,
     touchFromTower: (index, point, strength) => touch(TOUCH.towers + index, point, strength),

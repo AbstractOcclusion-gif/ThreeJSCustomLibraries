@@ -1,16 +1,25 @@
-// The UFO in the void. Up is away from the core. It flies with the Moon's hover pilot, slower the nearer it is to
-// something, and never into it. It has a scene of its own in metres; the void is in units of 330 km.
+// The UFO in the void. Up is away from the core. It flies with the Moon's hover pilot, slower where there is less room, but
+// not so soon that it never runs into anything: then it bounces off, and arcs jump. It has a scene of its own in metres; the void is in units of 330 km.
 import {DirectionalLight, Euler, HemisphereLight, MathUtils, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3} from 'three';
 import {createReflectionProbe} from '../../src/lighting/reflection-probe.js';
 import {makeHoverPilot} from '../demo-flyby/fleet.js';
 import {loadCraft} from '../demo-moon/craft-model.js';
-import {ZOOM_MOST} from './lift.js';
-import {CLEARANCE_KM, CRADLE, pullAt, UNIT_KM} from './layout.js';
+import {LIFT_VIEW} from './lift.js';
+import {createPlasmaArcs} from '../../src/plasma/index.js';
+import {CRADLE, HIT, pullAt, UNIT_KM} from './layout.js';
 
 const METRE = 1 / (UNIT_KM * 1000);
-const PACE = {share: .8, least: 3000, most: 62000, climb: .8};     // speed (m/s) per metre of free space, and its bounds; climb: share of it up and down
-const GAP = {least: CLEARANCE_KM / UNIT_KM, hold: 1.18};                      // units: kept from any beam; and from the metal, from the centre
-const CHASE = {distance: 23, near: 13, far: 140, pitch: .45, start: 1.08, least: -1.2, most: 1.35, aim: .13, recentre: 1.1, follow: 5};
+// Speed (m/s) per metre of free space, and its bounds; climb: share of it up and down; how fast it follows more room, and
+// less (per second): coming fast to a beam the craft still has its speed when it gets there.
+const PACE = {share: 1.6, least: 500, most: 62000, climb: 1, quicken: 4, slow: .8};
+// A craft and what it runs into: m from its middle to where it touches; share of its speed it bounces off with; m/s below
+// which it only slides along, and at which it is hit hardest; s between two hits.
+const TOUCH = {reach: 14, bounce: .5, felt: 60, hard: 9000, rest: .2};
+// What shows of a hit: it rocks (rad, how fast it dies out and swings, per second), the eye shakes (m), arcs jump.
+const HIT_LOOK = {rock: .5, dies: 2.6, swing: 11, shake: 2.2, shakes: 47, arcs: [2, 6], hull: 5.4, spread: 1.1, seconds: [.25, .7]};
+const LONG_AGO = 1e3;   // s: no hit shows any more
+const HIT_ARCS = {capacity: 6, width: .05, jaggedness: .3, branches: 2};
+const CHASE = {distance: 44, near: 13, far: 400, ease: 1.1, pitch: .45, start: 1.08, least: -1.2, most: 1.35, aim: .13, recentre: 1.1, follow: 5};
 const PROBE = {resolution: 64, near: 1e-4, far: 12, cooldown: 2.5};
 const LIGHT = {core: 0x9fbcff, strength: [2.5, 6], sky: 0x9fb0cc, ground: 0xa9c0ff, faint: 2.6};
 const {clamp, damp, lerp} = MathUtils;
@@ -18,13 +27,16 @@ const {clamp, damp, lerp} = MathUtils;
 // paceAt(position, lift): the pace of a place that has its own, or null: PACE, with `dive`, its speed up and down in m/s,
 // in place of `climb`, and the pilot's `response` there.
 // lift: the lift that takes it to the other world, or null where there is none.
-export async function createVoidCraft({renderer, scene: around, nearest, paceAt = () => null, lift = null}) {
+// onHit(hit, point, strength): it ran into something: nearest.hit, where, and how hard, 0 to 1.
+export async function createVoidCraft({renderer, scene: around, nearest, paceAt = () => null, lift = null, onHit = () => {}}) {
   const {craft} = await loadCraft();
   const scene = new Scene(), camera = new PerspectiveCamera(), key = new DirectionalLight(LIGHT.core);
   key.position.set(0, -1, 0);   // the core is always straight below
   const fill = new HemisphereLight(LIGHT.sky, LIGHT.ground, LIGHT.faint);
   scene.add(craft.model, key, fill);
   lift?.lamps(scene);
+  const arcs = createPlasmaArcs(HIT_ARCS);
+  scene.add(arcs.mesh);
   const position = new Vector3(0, 3, 0), up = new Vector3(0, 1, 0), east = new Vector3(1, 0, 0), south = new Vector3(0, 0, 1);
   const probe = createReflectionProbe({renderer, scene: around, position, ...PROBE});
   const pilot = makeHoverPilot(), handling = {...craft}, still = {vel: new Vector3(), mean: new Vector3()};
@@ -32,7 +44,31 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
   const sim = {q: new Quaternion(), pos: new Vector3(), vel: new Vector3(), rate: new Vector3(), rpm: .4, time: 0, speed: 0};
   const chase = {yaw: 0, pitch: CHASE.pitch, distance: CHASE.distance, heading: 0};
   const before = new Vector3(), wall = new Vector3(), away = new Vector3(), aim = new Vector3(), basis = new Matrix4(), turn = new Quaternion(), spin = new Euler();
-  let gap = 1;
+  const tilt = new Quaternion(), rockAxis = new Vector3(1, 0, 0), arcFrom = new Vector3(), arcTo = new Vector3();
+  let gap = 1, room = PACE.least, since = LONG_AGO, hard = 0, easing = true;   // room: the pace it has; since: s since the last hit, hard: how hard it was; easing: the eye goes to its own distance until the pilot sets one
+  // It touches something, `away` from it. push: units it has to go to be clear.
+  function touch(push, dt) {
+    position.addScaledVector(away, push);
+    gap = TOUCH.reach * METRE;
+    const into = -(sim.vel.x * away.dot(east) + sim.vel.y * away.dot(up) + sim.vel.z * away.dot(south));
+    // What moves by itself, as a turning ring, throws it off as fast as it came.
+    const thrown = Math.min(PACE.most, Math.max(into > TOUCH.felt ? into * TOUCH.bounce : 0, nearest.hit === HIT.ring ? push / METRE / dt : 0));
+    aim.set(away.dot(east), away.dot(up), away.dot(south));
+    sim.vel.addScaledVector(aim, Math.max(0, into) + thrown);
+    const blow = Math.max(into, thrown);
+    if (blow < TOUCH.felt || since < TOUCH.rest) return;
+    since = 0;
+    hard = Math.sqrt(Math.min(1, blow / TOUCH.hard));
+    room = Math.min(room, Math.max(PACE.least, thrown));
+    rockAxis.set(aim.z, 0, -aim.x);
+    if (rockAxis.lengthSq() < .01) rockAxis.set(1, 0, 0);
+    rockAxis.normalize();
+    for (let i = MathUtils.randInt(...HIT_LOOK.arcs); i > 0; i--) {
+      arcTo.set(MathUtils.randFloatSpread(HIT_LOOK.spread), MathUtils.randFloatSpread(HIT_LOOK.spread), MathUtils.randFloatSpread(HIT_LOOK.spread)).sub(aim).normalize();
+      arcs.strike(arcFrom.copy(arcTo).setY(0).setLength(HIT_LOOK.hull), arcTo.multiplyScalar(TOUCH.reach), MathUtils.randFloat(...HIT_LOOK.seconds));
+    }
+    onHit(nearest.hit, wall, hard);
+  }
   // Carries the axes along with the craft, so that turning round the core never spins the view.
   function level() {
     turn.setFromUnitVectors(up, away.copy(position).normalize());
@@ -55,6 +91,8 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     camera.lookAt(aim.set(-Math.sin(yaw) * Math.cos(down), -Math.sin(down), -Math.cos(yaw) * Math.cos(down)).add(camera.position));
     basis.makeBasis(east, up, south);
     turn.setFromRotationMatrix(basis);
+    const shake = HIT_LOOK.shake * hard * Math.exp(-since * HIT_LOOK.dies * 2);
+    if (shake > .01) camera.position.add(aim.set(Math.sin(since * HIT_LOOK.shakes), Math.sin(since * HIT_LOOK.shakes * 1.31 + 1), Math.sin(since * HIT_LOOK.shakes * .83 + 2)).multiplyScalar(shake));
     view.position.copy(camera.position).applyQuaternion(turn).multiplyScalar(METRE).add(position);
     view.quaternion.copy(turn).multiply(camera.quaternion);
     view.updateMatrixWorld();
@@ -82,16 +120,20 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
       if (away.lengthSq() > 1e-9) { south.copy(away).normalize().negate(); east.crossVectors(up, south); }
       sim.q.identity();
       pilot.reset(sim);
+      since = LONG_AGO;
+      hard = 0;
+      easing = true;
       if (velocity) sim.vel.set(velocity.dot(east), velocity.dot(up), velocity.dot(south));
       Object.assign(chase, {yaw: 0, pitch: CHASE.start, distance: CHASE.distance, heading: 0}, seen);
       gap = nearest(position, wall);
+      room = clamp(gap / METRE * PACE.share, PACE.least, PACE.most);
       place(view, 0, false);
       probe.invalidate();
     },
     // Its chase view, for whoever takes it over.
     get view() { return {yaw: chase.yaw, pitch: chase.pitch, distance: chase.distance, heading: chase.heading - heading()}; },
     look(x, y) { chase.yaw += x; chase.pitch = clamp(chase.pitch + y, CHASE.least, CHASE.most); },
-    zoom(change) { chase.distance = clamp(chase.distance * Math.exp(change), CHASE.near, CHASE.far); },
+    zoom(change) { easing = false; chase.distance = clamp(chase.distance * Math.exp(change), CHASE.near, CHASE.far); },
     // In the lift: it stands level where the lift has it. high: units from the centre.
     ride(dt, high, view) {
       if (!dt) return;
@@ -100,7 +142,9 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
       pilot.advance(sim, dt, input, still, handling);
       position.addScaledVector(east, sim.pos.x * METRE).addScaledVector(south, sim.pos.z * METRE).setLength(high);
       sim.vel.y = 0;
-      chase.distance = damp(chase.distance, Math.min(chase.distance, ZOOM_MOST), CHASE.follow, dt);
+      arcs.update(dt);
+      chase.distance = damp(chase.distance, LIFT_VIEW, CHASE.follow, dt);
+      easing = true;
       gap = nearest(position, wall);
       level();
       craft.model.quaternion.copy(sim.q);
@@ -109,7 +153,11 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     },
     advance(dt, {x, y, lift}, view) {
       if (!dt) return;
-      const {share, least, most, climb, dive, response} = paceAt(position, lift) ?? PACE, pace = clamp(gap / METRE * share, least, most);
+      const own = paceAt(position, lift), {share, least, most, climb, dive, response} = own ?? PACE, wanted = clamp(gap / METRE * share, least, most);
+      room = own ? wanted : damp(room, wanted, wanted > room ? PACE.quicken : PACE.slow, dt);
+      const pace = room;
+      since += dt;
+      if (easing) chase.distance = damp(chase.distance, CHASE.distance, CHASE.ease, dt);
       Object.assign(input, {roll: x, pitch: y, power: .5 + .5 * lift});
       handling.speed = pace;
       handling.climb = dive ?? pace * climb;
@@ -121,18 +169,16 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
       // Level flight keeps its height above the core.
       position.setLength(before.length() + sim.pos.y * METRE);
       gap = nearest(position, wall);
-      if (gap < GAP.least) {
+      if (gap < TOUCH.reach * METRE) {
+        // Out from the axis of a rod; from a face it went through, back.
         away.subVectors(position, wall).normalize();
-        position.addScaledVector(away, GAP.least - gap);
-        gap = GAP.least;
-        // It slides along what it touches: only the speed into it is lost.
-        wall.set(away.dot(east), away.dot(up), away.dot(south));
-        sim.vel.addScaledVector(wall, Math.max(0, -sim.vel.dot(wall)));
+        if (gap < 0 && nearest.hit < 0 && nearest.hit !== HIT.ring) away.negate();
+        touch(TOUCH.reach * METRE - gap, dt);
       }
-      if (position.length() < GAP.hold) position.setLength(GAP.hold);
       level();
-      craft.model.quaternion.copy(sim.q);
+      craft.model.quaternion.copy(sim.q).premultiply(tilt.setFromAxisAngle(rockAxis, HIT_LOOK.rock * hard * Math.exp(-since * HIT_LOOK.dies) * Math.sin(since * HIT_LOOK.swing)));
       craft.update(dt, sim);
+      arcs.update(dt);
       place(view, dt, !!(x || y));
     },
     // Drawn over the void: nothing there is ever nearer than the craft. power: of the core, 0 to 1.
@@ -151,6 +197,7 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     },
     dispose() {
       probe.dispose();
+      arcs.dispose();
       craft.model.traverse(m => { m.geometry?.dispose(); m.material?.dispose(); });
     },
   };
