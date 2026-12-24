@@ -42,6 +42,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
   let transfer = false;
   const keys = new Set(),
     pointers = new Map();
+  let marineAdvance = 0, lastMarineTime = 0;
   let utc = epoch,
     panel = '',
     tracking = '',
@@ -335,13 +336,23 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     state.replayOffset = 0;
     state.restartClouds = true;
     const anchor = direction(43,5.25);
+    // Keep an explicit UTC advance after pausing or resuming this route.
+    // The normal and still flights start with their exact E57.1 phases.
+    marineAdvance = lastMarineTime = 0;
     tour.start((camera, elapsed) => {
       const t = start + elapsed;
-      camera.marine57 = t >= 72 ? null : {anchor, seconds: fixed ? 0 : t};
+      // If the tour moved too, count each elapsed second only once.
+      if ($('run').checked && !fixed) marineAdvance -= elapsed - lastMarineTime;
+      lastMarineTime = elapsed;
+      camera.marine57 = t >= 72 ? null : {anchor, seconds: (fixed ? 0 : t) + marineAdvance};
       positionView(camera, sunset ? [43,5.25,85,66,235+elapsed*.45] : marinePose(t));
     }, 72-start);
   }
   press('dive57', () => marineFlight(0, false));
+  press('time57', () => {
+    marineFlight(0, false);
+    state.cloudMeter.startRoute();
+  });
   press('still57', () => marineFlight(0, false, false, true));
   press('orbit57', () => marineFlight(0, true));
   press('rim57', () => marineFlight(30, true));
@@ -633,6 +644,11 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
   $('date').onchange = (e) => {
     if (e.target.validity.valid && e.target.value) calendarDate(e.target.valueAsNumber + utc - midnight());
   };
+  press('weatherLapse', () => {
+    $('duration').value = 120;
+    $('run').checked = true;
+    show();
+  });
   press('now', () => {
     calendarDate(Date.now());
     $('duration').value = 86400;
@@ -682,7 +698,14 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
       utc = Math.min(dawnEnd, utc + (dt * 4 * HOUR) / 36);
       if (utc === dawnEnd) dawnEnd = 0;
     }
-    if ($('run').checked) utc += (dt * DAY) / MathUtils.clamp($('duration').valueAsNumber || 720, 1, 86400);
+    if ($('run').checked) {
+      const elapsed = (dt * DAY) / MathUtils.clamp($('duration').valueAsNumber || 720, 1, 86400);
+      utc += elapsed;
+      // The moving route already adds its own real seconds. A held
+      // viewpoint gets only the elapsed archive time. Date selections
+      // do not inject years of travel into the regional wind.
+      if (state.marine57) marineAdvance += elapsed / 1000;
+    }
     state.weatherUTC = utc;
     return utc;
   }
@@ -765,7 +788,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
     $('stats').textContent =
-      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E57.0') +
+      ($('freeze22').checked ? (state.marine57 && $('run').checked ? 'TIME-LAPSE' : 'FROZEN') : state.cloudPass?.model || 'E57.1a') +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =

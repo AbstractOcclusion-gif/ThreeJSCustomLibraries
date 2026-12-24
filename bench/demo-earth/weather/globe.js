@@ -82,15 +82,36 @@ vec4 puffAt(){
 }
 // Blend the two stereographic charts over the equator. Displace a
 // mip-filtered version of the same column texture used in the flight.
+uniform vec3 orbitMotion;
+uniform vec4 orbitOrigins;
+float bankGrain(vec2 p,out vec4 a,out vec4 b){
+ a=fieldNoise(p/2320.);
+ b=fieldNoise(mat2(.6,-.8,.8,.6)*p/397.+(grouped?.29:.068)*a.rg);
+ return dot(a.rgb,vec3(.27,.19,.12))+dot(b.rgb,vec3(.26,.26,.23))-.66;
+}
 vec4 cloudDetail(vec3 n,float pole,float lod,vec2 velocity,float cover){
  vec2 p=plane(n,pole);
  if(grouped)p-=windAt(n,velocity,pole)*clockSeconds*.001;
  if(!grouped&&pole<0.)p=mat2(.8,.6,-.6,.8)*p+vec2(389.,671.);
- vec4 a=fieldNoise(p/2320.);
+ vec4 a,b;
+ float mixNoise;
+ if(orbitMotion.y<0.){
+   // Move the visible broad structure in this column's local wind.
+   // Keep the frame history and Flyby integration on their own clocks.
+   vec2 flow=windAt(n,velocity,pole)*.001;
+   vec4 aa,bb;
+   float left=bankGrain(p+orbitOrigins.xy-flow*orbitMotion.x,a,b);
+   float right=bankGrain(p+orbitOrigins.zw-flow*orbitMotion.y,aa,bb);
+   float f=orbitMotion.z;
+   // Retain the variance of the two partly independent grain fields.
+   mixNoise=mix(left,right,f)*inversesqrt(1.-1.55*f*(1.-f));
+   a=mix(a,aa,f);
+   b=mix(b,bb,f);
+ }else mixNoise=bankGrain(p,a,b);
+ // Whole-disc pixels have no resolved regional silhouettes or relief.
+ if(grouped&&lod>=6.7)return vec4(mixNoise,.42,0.,0.);
  readRegime(n);
  vec4 region=regionalCells(p);
- vec4 b=fieldNoise(mat2(.6,-.8,.8,.6)*p/397.+(grouped?.29:.068)*a.rg);
- float mixNoise=dot(a.rgb,vec3(.27,.19,.12))+dot(b.rgb,vec3(.26,.26,.23))-.66;
  if(grouped){
    // Fade the silhouettes together before the tiny repeated source
    // becomes a field of disconnected white dots. Keep varied tops.
@@ -161,7 +182,8 @@ float low57(vec3 n,float z){
  vec2 speed=wind57(hit,0);
  float cover=blendCloud(hit,speed).r;
  float shade=cover;
- if(grouped&&cover>.02){
+ float resolved=(1.-smoothstep(950.,3200.,heightKm))*smoothstep(.004,.012,abs(hit.z));
+ if(grouped&&cover>.02&&resolved>0.){
    float pole=hit.z<0.?-1.:1.;
    vec4 saved=regime;
    readRegime(hit);
@@ -169,7 +191,6 @@ float low57(vec3 n,float z){
    regime=saved;
    float bank=bankCover(cover,cells,.42);
    // Suppress unresolved cells on a whole-disk view and at the chart seam.
-   float resolved=(1.-smoothstep(950.,3200.,heightKm))*smoothstep(.004,.012,abs(hit.z));
    shade=mix(cover,bank,resolved);
  }
  return decks.x*shade*(1.-smoothstep(lowBand.x,lowBand.y,z));

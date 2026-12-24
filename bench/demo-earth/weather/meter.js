@@ -1,3 +1,4 @@
+import {localLimit} from './flyby-field.js';
 import {measures} from '../flight/recorder.js';
 
 // One outstanding query, only while the user is measuring. Never wait for
@@ -5,7 +6,14 @@ import {measures} from '../flight/recorder.js';
 export function cloudMeter(renderer, state, signal) {
   const button = document.getElementById('measure22');
   const output = document.getElementById('result22');
+  const routeOutput = document.getElementById('routeResult57');
   const gl = renderer.getContext();
+  let route = false, refreshes = 0, projected = 0;
+  let bands;
+  function report(message) {
+    output.textContent = message;
+    if (route && routeOutput) routeOutput.textContent = message;
+  }
   let ext,
     query,
     recording = false,
@@ -17,7 +25,8 @@ export function cloudMeter(renderer, state, signal) {
     if (query && !gl.isContextLost()) gl.deleteQuery(query);
     query = null;
     recording = pending = false;
-    output.textContent = message;
+    report(message);
+    route = false;
     button.textContent = '60 s cloud test';
   }
   signal.addEventListener('abort', () => stop(''));
@@ -28,8 +37,12 @@ export function cloudMeter(renderer, state, signal) {
     },
     {signal},
   );
-  button.onclick = () => {
-    if (recording) return stop('Stopped');
+  function start(flight = false) {
+    if (recording) stop('Restarted');
+    route = flight;
+    refreshes = projected = 0;
+    bands = {Orbit: [], Approach: [], Hybrid: [], Low: []};
+    state.cloudReport = null;
     ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     first = last = nextLabel = 0;
     startHold = state.plane?.holds || 0;
@@ -37,10 +50,12 @@ export function cloudMeter(renderer, state, signal) {
     gpu = [];
     tiers = {};
     recording = true;
-    output.textContent = 'Measuring…';
+    report('Measuring…');
     button.textContent = 'Stop cloud test';
-  };
+  }
+  button.onclick = () => recording ? stop('Stopped') : start();
   return {
+    startRoute() { start(true); },
     begin() {
       if (!recording || !ext) return;
       if (gl.getParameter(ext.GPU_DISJOINT_EXT)) {
@@ -70,7 +85,20 @@ export function cloudMeter(renderer, state, signal) {
     tick(now, budget) {
       if (!recording) return;
       if (!first) first = last = now;
-      if (now > last) frames.push({interval: now - last});
+      if (route && !state.marine57) return stop('Route interrupted');
+      if (now > last) {
+        const sample = {interval: now - last};
+        frames.push(sample);
+        if (route) {
+          const band = state.km >= 27 ? 'Orbit' : state.km >= localLimit ? 'Approach'
+            : state.km >= 5 ? 'Hybrid' : 'Low';
+          bands[band].push(sample);
+          if (state.columnRefresh != null) {
+            projected++;
+            if (state.columnRefresh) refreshes++;
+          }
+        }
+      }
       last = now;
       const p = state.cloudPass;
       const tier = p
@@ -100,6 +128,18 @@ export function cloudMeter(renderer, state, signal) {
         gpuSamples: gpu.length,
         tiers,
       };
+      let summary = '';
+      if (route) {
+        result.bands = Object.fromEntries(Object.entries(bands).map(([name, rows]) => [name, measures(rows)]));
+        result.columns = {refreshes, projected};
+        result.overBudget = f.over33;
+        result.samples = f.frames;
+        const sections = Object.entries(result.bands).filter(([, m]) => m)
+          .map(([name, m]) => name + ' ' + m.fps.toFixed(1));
+        summary = ' · FPS by altitude · ' + sections.join(' / ') +
+          ' · Shadow updates ' + refreshes + '/' + projected +
+          ' · Over 33.3 ms ' + f.over33 + '/' + f.frames;
+      }
       state.cloudReport = result;
       stop(
         result.medianFPS.toFixed(1) +
@@ -110,7 +150,7 @@ export function cloudMeter(renderer, state, signal) {
           ' over 250 ms · holds ' +
           result.holds.toFixed(1) +
           ' s · ' +
-          (g ? 'cloud GPU ' + g.median.toFixed(2) + ' ms' : 'GPU timer unavailable'),
+          (g ? 'cloud GPU ' + g.median.toFixed(2) + ' ms' : 'GPU timer unavailable') + summary,
       );
     },
     reset() {

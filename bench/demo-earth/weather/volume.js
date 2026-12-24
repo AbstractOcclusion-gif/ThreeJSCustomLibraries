@@ -127,12 +127,13 @@ export const march22 = `
    // Use the same wind as the wing probes, even at a chart boundary.
    vec2 velocity=flow22(unit);
    vec4 region=field22(unit,velocity);
-   float coverage22=homeCover>=0.?homeCover:
-     mix(blendCloud(unit,velocity).x,nearCover.x,1.-smoothstep(18.,52.,length(unit-site)*radius));
-   float cut=cellCut(coverage22,region);
    float crown=crownScale(region);
    h*=crown;
    if(h>=1.)continue;
+   // Samples above this crown never need the two archived cover reads.
+   float coverage22=homeCover>=0.?homeCover:
+     mix(blendCloud(unit,velocity).x,nearCover.x,1.-smoothstep(18.,52.,length(unit-site)*radius));
+   float cut=cellCut(coverage22,region);
    vec3 pos=vec3(region.xy+.5,h);
    vec4 cell=textureLod(tower,pos,0.),noise;
    float gap=cut-cell.r;

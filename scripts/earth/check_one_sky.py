@@ -37,6 +37,30 @@ def check(page):
         return row[5]
 
     hold('orbit57', 400, 'Cube')
+    # UTC playback at a held viewpoint must not launch the dive. Both
+    # archive and detail advance, and stopping retains the selected phase.
+    result = page.evaluate("""async () => {
+        const sample = async () => {
+            for(let i=0;i<4;i++) await new Promise(requestAnimationFrame);
+            const {frame:f, weather:w}=surveyTest;
+            return [f.km,f.utc,w.valid,f.detailSeconds,f.blank,f.links];
+        };
+        surveyTest.step = .25;
+        weatherLapse.click();
+        const a = await sample();
+        const b = await sample();
+        run.checked = false;
+        const c = await sample();
+        const d = await sample();
+        return [a,b,c,d];
+    }""")
+    a,b,c,d = result
+    assert b[1] > a[1] and c == d, result
+    for altitude,utc,valid,seconds,blank,links in result:
+        assert altitude == 400 and utc == valid and not blank and links == 0
+        assert abs((utc - 1704985200000)/1000 - seconds) < .001
+    print('Parked playback and pause', result, flush=True)
+    page.evaluate('surveyTest.step=0')
     with_trace = hold('rim57', 3.882, 'Cube')
     raw = hold('trace57', 3.882, 'Cube')
     assert abs(with_trace-.440685) < 1e-5 and abs(raw-.429572) < 1e-5

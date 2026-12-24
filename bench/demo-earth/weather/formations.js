@@ -127,7 +127,7 @@ uniform bool meteo,livingCells;
 // Patterns turned in fixed steps. A continuous angle would swing distant
 // streets around the anchor whenever the wind changes.
 const float HEADINGS=8.;
-vec3 patternAt(vec2 p,float heading){
+vec2 warpCells(vec2 p){
  // Displace a whole cell before reading its rim. The two slow frequencies
  // do not repeat with the 120 km tile. Apply the same warp to every heading,
  // the local density, distant crowns, sunlight and the flight probe.
@@ -136,6 +136,9 @@ vec3 patternAt(vec2 p,float heading){
    p+=3.4*sin(km.yx*vec2(.042,.036)+km*vec2(.019,-.027));
    p+=.74*sin(km*vec2(.23,.18)-km.yx*vec2(.14,.21));
  }
+ return p;
+}
+vec3 patternAt(vec2 p,float heading){
  float a=heading*${(Math.PI / 8).toFixed(7)};
  vec2 axis=vec2(cos(a),sin(a));
  p-=vec2(${ANCHOR.join(',')});
@@ -144,11 +147,13 @@ vec3 patternAt(vec2 p,float heading){
 // G comes from regime.js: street axis and weight, cells, missing share of the full depth.
 float layerShare(vec4 g){return 1.-clamp(g.w,0.,.9);}
 vec2 regimeAt(vec2 p,vec4 g){
- vec3 t=patternAt(p,0.);
+ // Reuse the two cell offsets across all street headings.
+ vec2 warped=warpCells(p);
+ vec3 t=patternAt(warped,0.);
  if(livingCells){
    // A smaller offset field breaks long smooth rims. Preserve the polarity
    // of the cell and confine the change to its boundary.
-   vec3 fine=patternAt(mat2(1.87,1.36,-1.36,1.87)*p+vec2(17.,53.),0.);
+   vec3 fine=patternAt(warpCells(mat2(1.87,1.36,-1.36,1.87)*p+vec2(17.,53.)),0.);
    float rim=1.-smoothstep(.06,.38,abs(t.g-.5));
    t.g+=.23*rim*(fine.g-.5);
    t.b=mix(t.b,fine.b,.26);
@@ -157,8 +162,8 @@ vec2 regimeAt(vec2 p,vec4 g){
  if(streets>.03){
    float a=atan(g.y,g.x)*.5*HEADINGS/3.14159265;
    float k=floor(a),blend=smoothstep(.35,.65,a-k);
-   lane=blend<1.?patternAt(p,k).r:0.;
-   if(blend>0.)lane=mix(lane,patternAt(p,k+1.).r,blend);
+   lane=blend<1.?patternAt(warped,k).r:0.;
+   if(blend>0.)lane=mix(lane,patternAt(warped,k+1.).r,blend);
  }
  float shift=streets*(lane-.5)+g.z*(t.g-.5);
  return vec2(${CONTRAST}*shift,(1.+(.9-.6*g.w)*(1.-t.b)*min(1.,streets+abs(g.z)+g.w))/layerShare(g));

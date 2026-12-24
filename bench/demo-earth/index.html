@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<link rel="icon" href="data:,"><title>Earth to Space · E57.0</title>
+<link rel="icon" href="data:,"><title>Earth to Space · E57.1a</title>
 </head><body>
 <header>
   <div class="brand"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="13"/><ellipse cx="21" cy="21" rx="22" ry="6" transform="rotate(-35 21 21)"/><circle cx="33" cy="8" r="2" fill="currentColor"/></svg>
-  <div><b>EARTH TO SPACE</b><small id="stats">E57.0 &nbsp; / &nbsp; INITIALIZING</small></div></div>
+  <div><b>EARTH TO SPACE</b><small id="stats">E57.1a &nbsp; / &nbsp; INITIALIZING</small></div></div>
   <div id="flightCompass" aria-label="Aircraft heading and nearest town">
     <div class="rose"><div id="compassTape" aria-hidden="true"></div></div>
     <div class="locality"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="2.8"/></svg><span id="placeName"></span><span id="placeDistance"></span></div>
@@ -297,8 +297,10 @@
     <label>Wind-traced cover<input type="checkbox" id="trace57"></label>
     <label>Irregular cells<input type="checkbox" id="cells57"></label>
     <label>Extended light shafts<input type="checkbox" id="beams57"></label>
-    <p>Views pause the flight. Use the switches to compare. Each launch enables all three and resets the archive.</p>
+    <p>Views pause the flight. Use the UTC clock to advance weather while parked. Each launch enables all three and resets the archive.</p>
     <button id="resume57">Resume flight and wind</button>
+    <button id="time57">Time the dive · 60 s</button>
+    <p id="routeResult57" aria-live="polite">Return here after the flight for FPS by altitude and shadow updates.</p>
     </details>
     <details><summary>Cloud studies &amp; timing</summary>
     <div class="grid"><button id="visit26">Orbit to opening · 64 s</button><button id="above26">Above it</button>
@@ -354,6 +356,8 @@
     <div class="grid"><button id="day">Day</button><button id="dusk">Sunset</button><button id="night">Night</button><button id="now">Now</button></div>
     <label>Advance time<input id="run" type="checkbox" checked></label>
     <label>Day duration · s<input type="number" id="duration" value="1800"></label>
+    <button id="weatherLapse">Time-lapse · 1 day in 2 min</button>
+    <p>In One sky, choose Orbit first to hold the camera. Turn off Advance time to pause UTC.</p>
   </section>
   <section id="travelPane" hidden>
     <div class="grid"><button id="travelJet">F-14</button><button id="travelCessna">Cessna</button><button id="travelHelicopter" hidden>Helicopter</button></div>
@@ -604,7 +608,7 @@
         <div class="row"><label for="bloom">Bloom</label><output id="bloomVal">24%</output></div>
         <input class="slider" type="range" min="0" max="80" step="2" value="24" id="bloom" /></details>
 
-    <details><summary>Sources · E57.0</summary><p>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Copernicus WorldDEM-30 · DLR, Airbus, EU and ESA. OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors.</p><p>Modified Copernicus Climate Change Service information (2020) · ERA5 via ARCO · NOAA PSL NCEP/NCAR Reanalysis · HYCOM + NCODA GOFS 3.1. Cloud shapes and local effects are simulated.</p><p>Collioure · IGN BD TOPO, Licence Ouverte 2.0. World samples · OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors (ODbL), Mapzen terrain tiles. Full credits embedded in the HTML.</p><p>Earth by Solar System Scope, CC BY 4.0, resized and merged by Three.js. NASA Blue Marble Next Generation by Reto Stöckli. IGN aerial photography via TerraSketch, Licence Ouverte 2.0. Plane by osmosikum, CC BY 4.0, adapted in Flyby. Wind by SamsterBirdies and waves by ghosttropic, CC0. GEBCO 2026 Grid. NASA-AMMOS 3DTilesRendererJS core, Apache 2.0. Full credits in the HTML source. Simulated weather and approximate astronomy.</p></details>
+    <details><summary>Sources · E57.1a</summary><p>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Copernicus WorldDEM-30 · DLR, Airbus, EU and ESA. OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors.</p><p>Modified Copernicus Climate Change Service information (2020) · ERA5 via ARCO · NOAA PSL NCEP/NCAR Reanalysis · HYCOM + NCODA GOFS 3.1. Cloud shapes and local effects are simulated.</p><p>Collioure · IGN BD TOPO, Licence Ouverte 2.0. World samples · OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors (ODbL), Mapzen terrain tiles. Full credits embedded in the HTML.</p><p>Earth by Solar System Scope, CC BY 4.0, resized and merged by Three.js. NASA Blue Marble Next Generation by Reto Stöckli. IGN aerial photography via TerraSketch, Licence Ouverte 2.0. Plane by osmosikum, CC BY 4.0, adapted in Flyby. Wind by SamsterBirdies and waves by ghosttropic, CC0. GEBCO 2026 Grid. NASA-AMMOS 3DTilesRendererJS core, Apache 2.0. Full credits in the HTML source. Simulated weather and approximate astronomy.</p></details>
   </section>
 </aside>
 <div id="loading">Preparing Earth, ocean and clouds…</div>

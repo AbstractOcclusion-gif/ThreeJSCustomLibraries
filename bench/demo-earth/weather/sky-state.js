@@ -82,6 +82,9 @@ export function createSkyState(atlas, states, localWeather) {
     wait = 0,
     fresh = true,
     here = null,
+    baseAnchor = null,
+    baseUTC,
+    anchoredBase,
     aim = {...weights};
   const probe = new Vector3();
   const share = (up) => 1 - clamp(atlas.regime(up)[3], 0, 0.9);
@@ -191,8 +194,15 @@ export function createSkyState(atlas, states, localWeather) {
       if (s.marine57 && tweaks.realBase) {
         // Use one ASL base across this 7 km transect. Even a small lift
         // evaluated at the moving eye displaces the entire sunset shadow.
-        const origin = atlas.explain(s.marine57.anchor);
-        sky.base = clamp(origin.ground + origin.above, BASE.lowest, BASE.highest);
+        const anchor = s.marine57.anchor;
+        const utc = atlas.clock.validUtcMs;
+        if (anchor !== baseAnchor || baseUTC !== utc || clockJump || fresh) {
+          const origin = atlas.explain(anchor);
+          baseAnchor = anchor;
+          baseUTC = utc;
+          anchoredBase = clamp(origin.ground + origin.above, BASE.lowest, BASE.highest);
+        }
+        sky.base = anchoredBase;
       } else sky.base = jumped ? base : damp(sky.base, base, 1 / FOLLOW, dt);
 
       if (COVER_BY_STATE[basePreset(source)] !== undefined) {

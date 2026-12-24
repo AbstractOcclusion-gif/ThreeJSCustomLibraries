@@ -222,7 +222,7 @@ export function flybyBridge(u, shore, vertexShader) {
       follow(s, time, wind);
       // A tracked solar column needs the same density uniforms from orbit.
       // Only the local draw pass needs the full Flyby render targets.
-      if (!enabled && !u.followColumn.value) {
+      if (!enabled && !u.followColumn?.value) {
         if (common.fly17.value) volume.revision++;
         common.fly17.value = false;
         return;
@@ -253,6 +253,8 @@ export function flybyBridge(u, shore, vertexShader) {
       common.elapsed.value = time;
       common.uCloudBottom.value = BOTTOM + 1000 * u.cloudLift.value;
       if (s.sky) volume.uniforms.front.value.copy(s.sky.front);
+      // Above the hybrid limit only the solar pass needs these uniforms.
+      if (!enabled) return;
       const lens = u.lens.value;
       camera.fov = MathUtils.radToDeg(2 * Math.atan(lens.y));
       camera.aspect = lens.x / lens.y;

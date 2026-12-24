@@ -298,6 +298,9 @@ void main(){
 `;
 const vertexShader = 'varying vec2 vUv; void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}';
 export function puffPass(uniforms, shore) {
+  // A standalone pass may be created without the calendar atlas uniforms.
+  for (const name of ['followColumn', 'livingCells', 'traceSky', 'skyBeams'])
+    uniforms[name] ??= {value: false};
   let buffer = new WebGLRenderTarget(1, 1, {depthBuffer: false}),
     prior = buffer.clone();
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -419,6 +422,7 @@ export function puffPass(uniforms, shore) {
       steady.value = detailed.value || (unified && choice === 'steady');
       const near = (nearField.value = steady.value || (unified && choice === 'near'));
       s.cloudPass = null;
+      s.columnRefresh = null;
       clipWeather.value = cloudsAfter.value = false;
       size.value.set(0, 0);
       s.cloudHistory = 0;
@@ -467,11 +471,14 @@ export function puffPass(uniforms, shore) {
       if (projected.value) {
         airSteps.value = lightSteps[level];
         lightRefresh = columns.draw(renderer, level, s.cloudReplay, dt, cloudScale, shore.atlas, s.marine57?.anchor);
-        if (projected.value) uniforms.gulf.value = columns.texture;
+        s.columnRefresh = lightRefresh;
+        uniforms.gulf.value = columns.texture;
       } else columns.invalidate();
       if (s.km > 205) {
         pose = viewKey = '';
-        document.getElementById('cost22').textContent = 'Orbital weather · Mediterranean';
+        const status = document.getElementById('cost22');
+        const text = 'Orbital weather · Mediterranean';
+        if (status && status.textContent !== text) status.textContent = text;
         return;
       }
       const lab = document.getElementById('depthHistory22');

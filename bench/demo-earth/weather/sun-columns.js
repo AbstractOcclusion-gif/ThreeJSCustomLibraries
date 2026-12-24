@@ -80,34 +80,29 @@ void main(){
  vec3 east,north;vec2 slope;
  lightFrame(east,north,slope);
  vec2 p=(vUv-.5)*sunSpan;
- vec3 n=normalize(vertical*radius+east*p.x+north*p.y);
- float pole=sign(vertical.z);
- vec3 chart=cubeUV(n);
- vec2 speed=.5*mix(flowAt(chart,weatherTime.x,0.),flowAt(chart,weatherTime.y,0.),weatherTime.z).xy;
- float cover=mix(blendCloud(n,speed).x,nearCover.x,1.-smoothstep(18.,52.,length(n-site)*radius));
- if(homeCover>=0.)cover=homeCover;
+ float cover=homeCover;
+ vec2 centre=vec2(0.),shift=vec2(0.);
  gl_FragColor=vec4(1.);
- if(!unified22&&cover<.015)return;
- vec2 centre=plane(n,pole)-windAt(n,speed,pole)*clockSeconds*.001;
- vec2 shift=windAt(n,slope,pole);
+ // Unified columns read the actual intercept at each height. Only
+ // the old single-chart path needs a preliminary sample at 2 km.
+ if(!unified22){
+   vec3 n=normalize(vertical*radius+east*p.x+north*p.y);
+   float pole=sign(vertical.z);
+   vec2 speed=flow22(n);
+   if(homeCover<0.)cover=mix(blendCloud(n,speed).x,nearCover.x,1.-smoothstep(18.,52.,length(n-site)*radius));
+   if(cover<.015)return;
+   centre=plane(n,pole)-windAt(n,speed,pole)*clockSeconds*.001;
+   shift=windAt(n,slope,pole);
+ }
  vec4 path=vec4(0.);
  float opacity=0.;
  float dz=(lowBand.y-lowBand.x)/8.;
  for(int i=0;i<8;i++){
    float h=1.-(float(i)+.5)/8.;
    float z=mix(lowBand.x,lowBand.y,h);
-   vec4 cell;
-   if(unified22){
-     vec2 q=p+slope*(z-referenceKm);
-     vec3 axis=normalize(vertical*radius+east*q.x+north*q.y);
-     vec2 localFlow=flow22(axis);
-     cell=field22(axis,localFlow);
-     if(homeCover<0.)cover=mix(blendCloud(axis,localFlow).x,nearCover.x,1.-smoothstep(18.,52.,length(axis-site)*radius));
-   }else cell=regionalCells(centre+shift*(z-referenceKm));
-   float level=h*crownScale(cell);
+   vec2 q=p+slope*(z-referenceKm);
    float portion=1.;
    if(fly17||followColumn){
-     vec2 q=p+slope*(z-referenceKm);
      vec2 cameraFrame=q-(followColumn?columnShift*sunSpan:vec2(0.));
      vec3 offset=east*cameraFrame.x+north*cameraFrame.y;
      // Use the range from the centre of the transect at cloud height
@@ -116,7 +111,23 @@ void main(){
      portion=mix(1.,smoothstep(8.4,11.9,d),followColumn?1.:${localWeight});
      if(portion<1.)opacity+=(1.-portion)*5.93*flyMass(offset,z*1000.,d*1000.);
    }
-   if(level<1.&&portion>0.){
+   // The overlap still integrates both paths. A fully local sample
+   // has no contribution from the distant tower, its wind or its cover.
+   vec4 cell;
+   float level=1.;
+   if(portion>0.){
+     if(unified22){
+       vec3 axis=normalize(vertical*radius+east*q.x+north*q.y);
+       vec2 localFlow=flow22(axis);
+       cell=field22(axis,localFlow);
+       level=h*crownScale(cell);
+       if(level<1.&&homeCover<0.)cover=mix(blendCloud(axis,localFlow).x,nearCover.x,1.-smoothstep(18.,52.,length(axis-site)*radius));
+     }else{
+       cell=regionalCells(centre+shift*(z-referenceKm));
+       level=h*crownScale(cell);
+     }
+   }
+   if(level<1.){
      if(unified22){
        vec3 pos=vec3(cell.xy+.5,level);
        vec4 source=textureLod(tower,pos,0.),detail;
@@ -126,7 +137,17 @@ void main(){
        opacity+=smoothstep(-.044,.10,density)*(1.-smoothstep(.88,1.,level));
      }
    }
-   if((i%2)==1)path=vec4(opacity,path.xyz);
+   if((i%2)==1){
+     path=vec4(opacity,path.xyz);
+     // At tau > 6.25 the RGBA8 transmission rounds to zero. Extinction
+     // only increases below this pair. Preserve every higher channel.
+     if(unified22&&opacity*dz*2.7>6.25*max(.18,dot(sun,vertical))){
+       if(i==1)path=vec4(opacity);
+       if(i==3)path=vec4(vec3(opacity),path.y);
+       if(i==5)path=vec4(opacity,path.xyz);
+       break;
+     }
+   }
  }
  gl_FragColor=mix(vec4(1.),exp(-path*dz*2.7/max(.18,dot(sun,vertical))),unified22?1.:smoothstep(.02,.23,cover));
 }`;
@@ -185,7 +206,15 @@ export function sunColumns(uniforms, camera, source) {
   quad.frustumCulled = false;
   scene.add(quad);
   const cache = lightCache(uniforms.columnShift.value);
-  const chartRegime = uniforms.regimeNear.value.clone();
+  // Three consumes these wrappers at draw time. Never replace the live
+  // aircraft fields or allocate a new uniform table on every refresh.
+  const tracked = {
+    ...uniforms,
+    vertical: {value: null},
+    amount: {value: 0},
+    cut: {value: 0},
+    regimeNear: {value: uniforms.regimeNear.value.clone()},
+  };
   return {
     texture: map.texture,
     invalidate: cache.invalidate,
@@ -202,13 +231,11 @@ export function sunColumns(uniforms, camera, source) {
         const cover = atlas.tracedLow(anchor);
         // Keep these four values private to the grid. The flight readout
         // and view samples still belong to the aircraft.
-        material.uniforms = {
-          ...uniforms,
-          vertical: {value: anchor},
-          amount: {value: cover},
-          cut: {value: localCut(cover)},
-          regimeNear: {value: chartRegime.fromArray(atlas.regime(anchor))},
-        };
+        tracked.vertical.value = anchor;
+        tracked.amount.value = cover;
+        tracked.cut.value = localCut(cover);
+        tracked.regimeNear.value.fromArray(atlas.regime(anchor));
+        material.uniforms = tracked;
       } else material.uniforms = uniforms;
       map.setSize(size, size);
       const target = renderer.getRenderTarget();

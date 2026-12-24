@@ -35,6 +35,7 @@ float lightAt(vec3 offset,float z,out float weight){
  weight=(1.-smoothstep(.38,.5,max(abs(uv.x),abs(uv.y))))*
    smoothstep(${GRID_SUN.gone},${GRID_SUN.full},dot(vertical,sun))*smoothstep(.004,.012,abs(vertical.z))*
    (followColumn?1.:1.-smoothstep(19.,27.,heightKm));
+ if(weight<=0.)return 1.;
  return transmissionAt(textureLod(gulf,uv+.5,0.),z);
 }
 // Sun on the fog banks. Outside the grid assume broken cloud, as Flyby does.

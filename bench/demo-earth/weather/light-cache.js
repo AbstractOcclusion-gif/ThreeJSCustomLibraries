@@ -19,15 +19,21 @@ export function lightCache(shift) {
     refresh(u, size, replay, dt) {
       const up = u.vertical.value, sun = u.sun.value, clock = u.clockSeconds.value;
       const stamp = u.weatherTime.value, hybrid = u.fly17?.value;
-      const currentHeight = u.heightKm?.value ?? 0;
+      // A tracked map evaluates the blend at referenceKm, independent of
+      // eye height. The ordinary Flyby map still uses camera slant range.
+      const tracked = !!u.followColumn?.value;
+      const currentHeight = tracked ? 0 : u.heightKm?.value ?? 0;
       const currentLift = u.cloudLift?.value ?? 0;
       const currentCover = u.homeCover?.value ?? -1;
       const currentAmount = hybrid ? u.amount.value : u.nearCover?.value.x ?? 0;
       const next = [
         size, replay, u.unified22.value, hybrid, u.grouped.value, u.meteo?.value,
+        tracked, u.livingCells?.value, u.traceSky?.value, u.weatherCube?.value?.version,
         ...(u.formation?.value ?? []), ...(u.formationFrame?.value ?? []), stamp.x, stamp.y, currentCover >= 0,
       ].join('/');
-      age += Math.max(0, dt);
+      // Frozen route detail has no wall-time expiry. Keep all other
+      // checks, including movement, replay generation, wind and Sun.
+      age += tracked && clock === time && phase === stamp.w ? 0 : Math.max(0, dt);
       movement.subVectors(up, centre).multiplyScalar(RADIUS);
       const maxMove = SIDE_KM * MAX_TEXEL_SHIFT / size;
       // The tangent chart turns quickly at the poles. Also bound changes

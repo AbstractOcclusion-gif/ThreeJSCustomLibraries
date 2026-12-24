@@ -42,6 +42,31 @@ export function faceUV({x, y, z}) {
   if (b >= c) return [y >= 0 ? 2 : 3, -x / y, z / b];
   return [z >= 0 ? 4 : 5, x / c, y / z];
 }
+// Wind is in m/s. Keep each texture trace within one hour of its
+// reference, so changes in direction cannot stretch a whole day of noise.
+// A new texture origin enters at zero weight. Adjacent spans share the
+// exact same origin at the boundary, including the 24 h wrap.
+const ORBIT_BLOCK = 3600;
+const origins = Array.from({length: 24}, (_, h) => {
+  const angle = (h - 9) * Math.PI / 12;
+  return [240 * Math.sin(angle), 180 * (1 - Math.cos(angle))];
+});
+export function orbitalMotion(out, offsets, seconds, km, marine) {
+  // A tracked flight already moves its shared light grid and low cloud
+  // together. No extra offset there or in the volume below 205 km.
+  if (marine || !(km > 205)) {
+    offsets.set(0, 0, 0, 0);
+    return out.set(0, 0, 0);
+  }
+  const x = Math.min(1, (km - 205) / (400 - 205));
+  const scale = x * x * (3 - 2 * x);
+  const h = Math.floor(seconds / ORBIT_BLOCK);
+  const a = origins[h % 24], b = origins[(h + 1) % 24];
+  offsets.set(a[0], a[1], b[0], b[1]).multiplyScalar(scale);
+  const t = (seconds % ORBIT_BLOCK) / ORBIT_BLOCK;
+  return out.set(t * ORBIT_BLOCK * scale, (t - 1) * ORBIT_BLOCK * scale, t * t * (3 - 2 * t));
+}
+
 export function lookup(data, p, slot, group, channel) {
   const [face, u, v] = faceUV(p),
     s = group ? S : N;
@@ -192,6 +217,8 @@ export async function makeJune({prepare = false} = {}) {
     seasonalSurface: {value: new Vector3(0, 1, 1)},
     weatherCube: {value: texture},
     weatherTime: {value: stamp},
+    orbitMotion: {value: new Vector3()},
+    orbitOrigins: {value: new Vector4()},
     nearCover: {value: local},
     decks: {value: layers},
     upperWind: {value: breeze},
@@ -263,6 +290,7 @@ export async function makeJune({prepare = false} = {}) {
     layers.set(...(clouds && !testing ? s.decks || [1, 1, 1] : [0, 0, 0]));
     const phase = hour * 3600;
     stamp.set(a, b, w, phase);
+    orbitalMotion(uniforms.orbitMotion.value, uniforms.orbitOrigins.value, phase, s.km, s.marine57);
     local.set(s.sky?.amount ?? vals[0], vals[1], vals[2], storm ? 1 : 0);
     breeze.set(...mid, ...high);
     // Integrate small-scale structure in simulation seconds, separately from

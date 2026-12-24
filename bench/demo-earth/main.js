@@ -32,7 +32,7 @@ import './deck.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E57.0 could not start. ' + error.message;
+  loading.textContent = 'E57.1a could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -123,6 +123,12 @@ async function start() {
     lastLive = state.plane?.stream ? now : 0;
     if (probe?.step) dt = probe.step;
     const frozen = !lab.running && !forest.running && (document.getElementById('freeze22').checked || document.getElementById('sorties').open);
+    // A held One Sky viewpoint can run a time-lapse. Only pass wall time
+    // to the almanac here. The normal update below receives zero, keeping
+    // the tour, controls and aircraft parked and avoiding a second step.
+    if (frozen && state.marine57 && !state.pinForest && !view.living.active &&
+        !document.getElementById('sorties').open && document.getElementById('run').checked)
+      ui.advanceUTC(dt);
     if (frozen || state.pinForest) dt = 0;
     const pixels = resolution.pixels(budget, lab.running);
     state.cloudScale = bay.cloudScale = resolution.cloudScale;
@@ -252,6 +258,9 @@ async function start() {
         },
         cloudHistory: state.cloudHistory,
         cloudPass: state.cloudPass,
+        columnRefresh: state.columnRefresh,
+        detailSeconds: view.cloudSeconds,
+        orbitMotion: view.atlas.uniforms.orbitMotion.value.toArray(),
         cloudReport: state.cloudReport,
         frames: renderer.info.memory.geometries,
         textures: renderer.info.memory.textures,
