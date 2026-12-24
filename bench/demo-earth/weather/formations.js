@@ -123,11 +123,19 @@ export function makeFormations(size, seed = 77) {
 export const formationGLSL = `
 uniform vec4 formation;
 uniform vec4 formationFrame;
-uniform bool meteo;
+uniform bool meteo,livingCells;
 // Patterns turned in fixed steps. A continuous angle would swing distant
 // streets around the anchor whenever the wind changes.
 const float HEADINGS=8.;
 vec3 patternAt(vec2 p,float heading){
+ // Displace a whole cell before reading its rim. The two slow frequencies
+ // do not repeat with the 120 km tile. Apply the same warp to every heading,
+ // the local density, distant crowns, sunlight and the flight probe.
+ if(livingCells){
+   vec2 km=p;
+   p+=3.4*sin(km.yx*vec2(.042,.036)+km*vec2(.019,-.027));
+   p+=.74*sin(km*vec2(.23,.18)-km.yx*vec2(.14,.21));
+ }
  float a=heading*${(Math.PI / 8).toFixed(7)};
  vec2 axis=vec2(cos(a),sin(a));
  p-=vec2(${ANCHOR.join(',')});
@@ -137,6 +145,14 @@ vec3 patternAt(vec2 p,float heading){
 float layerShare(vec4 g){return 1.-clamp(g.w,0.,.9);}
 vec2 regimeAt(vec2 p,vec4 g){
  vec3 t=patternAt(p,0.);
+ if(livingCells){
+   // A smaller offset field breaks long smooth rims. Preserve the polarity
+   // of the cell and confine the change to its boundary.
+   vec3 fine=patternAt(mat2(1.87,1.36,-1.36,1.87)*p+vec2(17.,53.),0.);
+   float rim=1.-smoothstep(.06,.38,abs(t.g-.5));
+   t.g+=.23*rim*(fine.g-.5);
+   t.b=mix(t.b,fine.b,.26);
+ }
  float streets=length(g.xy),lane=.5;
  if(streets>.03){
    float a=atan(g.y,g.x)*.5*HEADINGS/3.14159265;

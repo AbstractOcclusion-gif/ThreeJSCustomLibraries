@@ -64,12 +64,6 @@ ${rangeGLSL}
 ${resolveGLSL}
 ${farDeckGLSL}
 uniform bool shaftsOn,renderCell;
-float sunInAir(vec3 point,float z){
- if(!projected||!shaftsOn||z>=lowBand.y)return 1.;
- float weight;
- float opening=lightAt(point-vertical*radius,z,weight);
- return 1.-.78*weight*(1.-opening);
-}
 uniform float zoneLines,inspectSea;
 uniform vec2 puffSize;
 uniform sampler2D puffImage;
@@ -129,7 +123,78 @@ vec3 skyColumn(vec3 ground,vec3 ray,float b,float h){
  return normalize(ground*radius-ray*path);
 }
 #define columnKm vec3(DECK,(midBand.x+midBand.y)*.5,(iceBand.x+iceBand.y)*.5)
+uniform bool skyBeams,traceSky;
+// Intersect the actual sun ray and the spherical deck. The quotient form
+// preserves precision when the receiver almost touches the shell.
+vec3 caster57(vec3 n,float z,float h){
+ float b=(radius+z)*dot(n,sun);
+ float c=max(0.,h-z)*(2.*radius+h+z);
+ float t=c/max(.001,b+sqrt(b*b+c));
+ return normalize(n*(radius+z)+sun*t);
+}
+vec2 wind57(vec3 n,int layer){
+ vec3 uv=cubeUV(n);
+ float off=layer==2?96.:0.;
+ vec4 flow=mix(flowAt(uv,weatherTime.x,off),flowAt(uv,weatherTime.y,off),weatherTime.z);
+ return layer==2?flow.xy/1.35:(layer==1?flow.zw:flow.xy)*.5;
+}
+float covered57(vec3 n,int layer){
+ return blendCloud(n,wind57(n,layer))[layer];
+}
+// Upper decks use fractional extinction. A low cell can cast a much
+// stronger shadow. This is a column estimate, not a second volume march.
+float upper57(vec3 n,float z){
+ float t=1.;
+ if(z<midBand.y&&decks.y>0.){
+   vec3 m=caster57(n,z,columnKm.y);
+   t-=.44*decks.y*(1.-smoothstep(midBand.x,midBand.y,z))*covered57(m,1);
+ }
+ if(z<iceBand.y&&decks.z>0.){
+   vec3 h=caster57(n,z,columnKm.z);
+   t*=1.-.13*decks.z*(1.-smoothstep(iceBand.x,iceBand.y,z))*covered57(h,2);
+ }
+ return t;
+}
+float low57(vec3 n,float z){
+ if(z>=lowBand.y||decks.x<=0.)return 0.;
+ vec3 hit=caster57(n,z,columnKm.x);
+ vec2 speed=wind57(hit,0);
+ float cover=blendCloud(hit,speed).r;
+ float shade=cover;
+ if(grouped&&cover>.02){
+   float pole=hit.z<0.?-1.:1.;
+   vec4 saved=regime;
+   readRegime(hit);
+   vec4 cells=regionalCells(plane(hit,pole)-windAt(hit,speed,pole)*clockSeconds*.001);
+   regime=saved;
+   float bank=bankCover(cover,cells,.42);
+   // Suppress unresolved cells on a whole-disk view and at the chart seam.
+   float resolved=(1.-smoothstep(950.,3200.,heightKm))*smoothstep(.004,.012,abs(hit.z));
+   shade=mix(cover,bank,resolved);
+ }
+ return decks.x*shade*(1.-smoothstep(lowBand.x,lowBand.y,z));
+}
+float sunInAir(vec3 point,float z){
+ float weight=0.,shadow=0.;
+ if(projected&&(shaftsOn||skyBeams)&&z<lowBand.y){
+   float opening=lightAt(point-vertical*radius,z,weight);
+   shadow=weight*(1.-opening);
+ }
+ if(!skyBeams||homeCover>=0.||z>=iceBand.y)return 1.-.78*shadow;
+ vec3 n=normalize(point);
+ float daylight=smoothstep(.002,.065,dot(n,sun));
+ if(daylight<=0.)return 1.;
+ if(weight<1.)shadow+=(1.-weight)*low57(n,z);
+ return mix(1.,(1.-.78*shadow)*upper57(n,z),daylight);
+}
 vec3 forecast(vec3 ground,vec3 ray,float b,vec3 p,out vec2 speed){
+ if(traceSky&&homeCover<0.){
+   vec3 low=skyColumn(ground,ray,b,min(heightKm,columnKm.x));
+   speed=wind57(low,0);
+   return vec3(blendCloud(low,speed).r,
+     covered57(skyColumn(ground,ray,b,min(heightKm,columnKm.y)),1),
+     covered57(skyColumn(ground,ray,b,min(heightKm,columnKm.z)),2));
+ }
  vec4 flow=mix(flowAt(p,weatherTime.x,0.),flowAt(p,weatherTime.y,0.),weatherTime.z)*.5;
  speed=flow.xy;
  vec2 jet=mix(flowAt(p,weatherTime.x,96.),flowAt(p,weatherTime.y,96.),weatherTime.z).xy/1.35;
@@ -154,7 +219,7 @@ vec3 overhead(vec3 color,vec3 origin,vec3 ray){
    float t=-b+sqrt(max(0.,b*b+(h-altitude)*(2.*radius+h+altitude)));
    vec3 n=normalize(origin+ray*max(t,0.));
    vec3 p=cubeUV(n);
-   float band=mix(measure(p,weatherTime.x)[layer],measure(p,weatherTime.y)[layer],weatherTime.z);
+   float band=traceSky&&homeCover<0.?covered57(n,layer):mix(measure(p,weatherTime.x)[layer],measure(p,weatherTime.y)[layer],weatherTime.z);
    vec2 q=n.xy*2./(1.+abs(n.z));
    vec4 d=fieldNoise(q*93.);
    float shape=clamp(band+sqrt(band)*(d.r+.37*d.g-.685),0.,1.);

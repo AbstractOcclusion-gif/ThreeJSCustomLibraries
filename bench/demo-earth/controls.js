@@ -1,3 +1,4 @@
+import {marinePose} from './flight/mediterranean.js';
 import {archiveButtons, orbitFrame, showAlmanac} from './almanac.js';
 import {bindFullscreen} from '../demo-flyby/fullscreen.js';
 import {pilotHome} from './inland/pilot.js';
@@ -103,6 +104,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     home?.cancel();
     guide.cancel();
     tour.stop();
+    if (state.marine57) { state.marine57 = null; state.restartClouds = true; $('freeze22').checked = false; }
     if (keepPass !== true) state.flybyPass = false;
     state.formationCover = null;
     state.roll = 0;
@@ -311,6 +313,43 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     tour.start((s, t) => path(s, seconds + t), VISIT.seconds - seconds);
     $('freeze22').checked = seconds > 0;
   }
+  for (const id of ['trace57', 'cells57', 'beams57']) {
+    $(id).onchange = () => {
+      state[id] = $(id).checked;
+      if (state.marine57) state.restartClouds = true;
+      state.cloudReplay = (state.cloudReplay || 0) + 1;
+    };
+  }
+  function marineFlight(start, still, sunset = false, fixed = false) {
+    manual();
+    show();
+    selectFlow(-1);
+    calendarDate(Date.UTC(2024, 0, 11, sunset ? 16 : 15), true);
+    for (const id of ['trace57','cells57','beams57']) state[id] = $(id).checked = true;
+    for (const id of ['puffs','banks','beams','shadows']) $(id).checked = true;
+    $('cloud22').value = 'hybrid';
+    $('fastWind').checked = false;
+    $('freeze22').checked = still;
+    state.sky.tweaks.manual = false;
+    state.sky.tweaks.realBase = true;
+    state.replayOffset = 0;
+    state.restartClouds = true;
+    const anchor = direction(43,5.25);
+    tour.start((camera, elapsed) => {
+      const t = start + elapsed;
+      camera.marine57 = t >= 72 ? null : {anchor, seconds: fixed ? 0 : t};
+      positionView(camera, sunset ? [43,5.25,85,66,235+elapsed*.45] : marinePose(t));
+    }, 72-start);
+  }
+  press('dive57', () => marineFlight(0, false));
+  press('still57', () => marineFlight(0, false, false, true));
+  press('orbit57', () => marineFlight(0, true));
+  press('rim57', () => marineFlight(30, true));
+  press('inside57', () => marineFlight(34, true));
+  press('gap57', () => marineFlight(54, true));
+  press('sea57', () => marineFlight(46, true));
+  press('rays57', () => marineFlight(0, true, true));
+  press('resume57', () => { $('freeze22').checked = false; show(); });
   press('visit26', () => visit(0));
   press('above26', () => visit(9));
   press('inside26', () => visit(34));
@@ -726,7 +765,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
     $('stats').textContent =
-      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E56.0') +
+      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E57.0') +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =

@@ -164,6 +164,10 @@ export async function makeShore(renderer, budget, signal) {
   const readout = {local: true, inside: 0, waves: 0};
   function safeAltitude(s, planetFloor) {
     const area = zone(s);
+    // The Lab camera stays over the known open water corridor. Keep the
+    // terrain clearance and the normal flight guard everywhere else.
+    if (s.marine57 && s.guided && !s.plane && s.up.dot(s.marine57.anchor) > 0.999997)
+      return Math.max(.4, planetFloor);
     if (!area) return Math.max(2, planetFloor);
     localPoint(s, spot);
     const land = scenery.clearance(spot.x, spot.z);

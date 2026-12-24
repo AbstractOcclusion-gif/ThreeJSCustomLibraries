@@ -172,7 +172,7 @@ export function createSkyState(atlas, states, localWeather) {
       }
       wait -= dt;
       const jumped = clockJump || seen.distanceTo(s.up) * RADIUS > JUMP_KM;
-      if (jumped || fresh || wait <= 0) {
+      if ((s.marine57 && seen.distanceToSquared(s.up) > 1e-14) || jumped || fresh || wait <= 0) {
         wait = READ_EVERY;
         here = atlas.explain(s.up);
         aim = juneWeights(here, sun.dot(s.up), eastAt(s.up).dot(sun) > 0);
@@ -188,7 +188,12 @@ export function createSkyState(atlas, states, localWeather) {
       const real = clamp(here.ground + here.above, BASE.lowest, BASE.highest),
         away = smoothstep(s.up.distanceTo(REGION_CENTER) * RADIUS, ...COAST_KM) * (1 - smoothstep(s.km, ...LIFT_KM)),
         base = s.storm || s.flybyPass ? BOTTOM : lerp(BOTTOM, tweaks.realBase ? real : tweaks.base, away);
-      sky.base = jumped ? base : damp(sky.base, base, 1 / FOLLOW, dt);
+      if (s.marine57 && tweaks.realBase) {
+        // Use one ASL base across this 7 km transect. Even a small lift
+        // evaluated at the moving eye displaces the entire sunset shadow.
+        const origin = atlas.explain(s.marine57.anchor);
+        sky.base = clamp(origin.ground + origin.above, BASE.lowest, BASE.highest);
+      } else sky.base = jumped ? base : damp(sky.base, base, 1 / FOLLOW, dt);
 
       if (COVER_BY_STATE[basePreset(source)] !== undefined) {
         weather.update(dt);

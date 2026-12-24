@@ -44,10 +44,25 @@ export function flybyFrame() {
     centre,
     wind,
     restoreWind(values) { pendingWind = values; },
-    move(up, seconds, velocity, replay) {
+    move(up, seconds, velocity, replay, marine = false) {
       delta.subVectors(up, previous);
       const reset =
         epoch !== replay || stamp === undefined || delta.length() * RADIUS > 40 || seconds < stamp;
+      if (marine) {
+        // This chart covers the short Lab route only. Keep the 8,960 m cache
+        // origin stable through camera cuts, turn-backs and replay starts.
+        const lat = Math.asin(up.z), lon = Math.atan2(up.y, up.x);
+        east.copy(eastAt(up));
+        south.crossVectors(east, up).normalize();
+        centre.set((lon - 5.25 * Math.PI / 180) * metres * Math.cos(43 * Math.PI / 180),
+                   (43 * Math.PI / 180 - lat) * metres);
+        wind.set(velocity[0] * seconds, -velocity[1] * seconds);
+        pendingWind = null;
+        previous.copy(up);
+        stamp = seconds;
+        epoch = replay;
+        return reset;
+      }
       if (reset) {
         east.copy(eastAt(up));
         if (east.lengthSq() < 0.5) east.set(0, 1, 0);

@@ -423,12 +423,18 @@ export function puffPass(uniforms, shore) {
       size.value.set(0, 0);
       s.cloudHistory = 0;
       renderCell.value = shaftsOn.value = projected.value = false;
+      // Keep just the existing 72 km solar grid attached to this route.
+      // The expensive local volume still stops at its original distance.
+      uniforms.followColumn.value = Boolean(s.marine57 && unified && supported && uniforms.traceSky.value);
+      uniforms.livingCells.value = Boolean(s.cells57 && !s.storm && !s.flybyPass);
+      uniforms.skyBeams.value = Boolean(s.beams57 && uniforms.cloudAmount.value &&
+        !uniforms.stormOn.value && document.getElementById('beams').checked);
       castShadows.value = document.getElementById('shadows').checked;
       uniforms.gulf.value = shore.field.region;
       if (
         !uniforms.cloudAmount.value ||
         !uniforms.decks.value.x ||
-        s.km > 205 ||
+        (s.km > 205 && !uniforms.followColumn.value) ||
         !document.getElementById('puffs').checked
       ) {
         columns.invalidate();
@@ -454,14 +460,20 @@ export function puffPass(uniforms, shore) {
         uniforms.stormOn.value,
       );
       shaftsOn.value = active && beams;
-      projected.value = active;
-      useGrid22.value = active && unified;
+      projected.value = active || (uniforms.followColumn.value &&
+        useShafts(true, 0, s.up.dot(uniforms.sun.value), s.up.z, uniforms.stormOn.value));
+      useGrid22.value = projected.value && unified;
       let lightRefresh = false;
-      if (active) {
+      if (projected.value) {
         airSteps.value = lightSteps[level];
-        lightRefresh = columns.draw(renderer, level, s.cloudReplay, dt, cloudScale);
+        lightRefresh = columns.draw(renderer, level, s.cloudReplay, dt, cloudScale, shore.atlas, s.marine57?.anchor);
         if (projected.value) uniforms.gulf.value = columns.texture;
       } else columns.invalidate();
+      if (s.km > 205) {
+        pose = viewKey = '';
+        document.getElementById('cost22').textContent = 'Orbital weather · Mediterranean';
+        return;
+      }
       const lab = document.getElementById('depthHistory22');
       if (lab) lab.disabled = !unified || near;
       const clipping = Boolean(

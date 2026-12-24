@@ -1,8 +1,8 @@
 import {lightCache} from './light-cache.js';
-import {localWeight} from './flyby-field.js';
+import {localCut, localWeight} from './flyby-field.js';
 import {flybyDensity} from './flyby-field.js';
 import {detail22} from './volume.js';
-import {GRID_SUN, lightBasis, visibilityGLSL} from './transmission.js';
+import {GRID_SUN, SIDE_KM, lightBasis, visibilityGLSL} from './transmission.js';
 import {Mesh, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget} from 'three';
 import {RADIUS} from '../navigation.js';
 import {cubeSampling} from './sampling.js';
@@ -66,6 +66,7 @@ varying vec2 vUv;
 uniform float homeCover;
 uniform highp sampler3D tower,eddy;
 uniform highp sampler2DArray weatherCube;
+uniform bool followColumn;
 uniform vec3 sun,vertical,site;uniform float heightKm;
 uniform vec4 weatherTime,nearCover;
 const float radius=${RADIUS}.;
@@ -105,11 +106,14 @@ void main(){
    }else cell=regionalCells(centre+shift*(z-referenceKm));
    float level=h*crownScale(cell);
    float portion=1.;
-   if(fly17){
+   if(fly17||followColumn){
      vec2 q=p+slope*(z-referenceKm);
-     vec3 offset=east*q.x+north*q.y;
-     float d=length(vec3(q,z-heightKm));
-     portion=mix(1.,smoothstep(8.4,11.9,d),${localWeight});
+     vec2 cameraFrame=q-(followColumn?columnShift*sunSpan:vec2(0.));
+     vec3 offset=east*cameraFrame.x+north*cameraFrame.y;
+     // Use the range from the centre of the transect at cloud height
+     // for the sunlight field. Camera distance only selects view detail.
+     float d=followColumn?length(vec3(q,z-referenceKm)):length(vec3(q,z-heightKm));
+     portion=mix(1.,smoothstep(8.4,11.9,d),followColumn?1.:${localWeight});
      if(portion<1.)opacity+=(1.-portion)*5.93*flyMass(offset,z*1000.,d*1000.);
    }
    if(level<1.&&portion>0.){
@@ -181,12 +185,31 @@ export function sunColumns(uniforms, camera, source) {
   quad.frustumCulled = false;
   scene.add(quad);
   const cache = lightCache(uniforms.columnShift.value);
+  const chartRegime = uniforms.regimeNear.value.clone();
   return {
     texture: map.texture,
     invalidate: cache.invalidate,
-    draw(renderer, level, replay, dt, scale) {
+    draw(renderer, level, replay, dt, scale, atlas, anchor) {
       const size = Math.round(resolution[level] * scale);
-      if (!cache.refresh(uniforms, size, replay, dt)) return false;
+      const refresh = cache.refresh(uniforms, size, replay, dt);
+      if (uniforms.followColumn.value) {
+        // Centre the map on the regional origin even as the camera moves.
+        const eye = uniforms.eye17.value;
+        uniforms.columnShift.value.set(eye.x, -eye.y).multiplyScalar(1 / (1000 * SIDE_KM));
+      }
+      if (!refresh) return false;
+      if (uniforms.followColumn.value) {
+        const cover = atlas.tracedLow(anchor);
+        // Keep these four values private to the grid. The flight readout
+        // and view samples still belong to the aircraft.
+        material.uniforms = {
+          ...uniforms,
+          vertical: {value: anchor},
+          amount: {value: cover},
+          cut: {value: localCut(cover)},
+          regimeNear: {value: chartRegime.fromArray(atlas.regime(anchor))},
+        };
+      } else material.uniforms = uniforms;
       map.setSize(size, size);
       const target = renderer.getRenderTarget();
       try {

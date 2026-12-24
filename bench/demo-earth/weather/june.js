@@ -16,7 +16,7 @@ import {
 } from 'three';
 import {loadPacked} from '../../demo-flyby/coast.js';
 import coast from '../maps/coast.json' with {type: 'json'};
-import {REGION_CENTER} from '../navigation.js';
+import {REGION_CENTER, RADIUS} from '../navigation.js';
 
 import {MIDNIGHT, sourceTime, WEATHER_DAYS} from './source-time.js';
 export {MIDNIGHT};
@@ -61,6 +61,26 @@ export function lookup(data, p, slot, group, channel) {
     (data[end] * (1 - dx) + data[end + 4] * dx) * dy
   );
 }
+// CPU counterpart of sampling.js shiftCloud / blendCloud. p is a unit
+// Earth direction. Preserve the shader's convention even at the poles.
+export function tracedCover(data, p, slots, [east, north], channel = 0) {
+  const [a, b, t] = slots;
+  const read = (point, slot) => lookup(data, point, slot, 0, channel) / 255;
+  if (t === 0 || t === 1) return read(p, t ? b : a);
+  const seconds = (HOURS[b] - HOURS[a]) * 3600;
+  const horizontal = Math.max(0.00001, Math.hypot(p.x, p.y));
+  const ex = -p.y / horizontal, ey = p.x / horizontal;
+  const dx = ex * east - p.z * ey * north;
+  const dy = ey * east + p.z * ex * north;
+  const dz = (p.x * ey - p.y * ex) * north;
+  function sample(slot, time) {
+    // Face coordinates are ratios, so normalization cancels out.
+    const d = time / (RADIUS * 1000);
+    return read({x: p.x + d * dx, y: p.y + d * dy, z: p.z + d * dz}, slot);
+  }
+  return (1 - t) * sample(a, -t * seconds) + t * sample(b, (1 - t) * seconds);
+}
+
 export function oceanAt(gulf, ocean, lon, lat, h) {
   const j = Math.round((lat - 41) / 0.04),
     i = Math.round((lon - 1.6) / 0.08);
@@ -164,6 +184,10 @@ export async function makeJune({prepare = false} = {}) {
   let hour = 9,
     slots = bracket(hour);
   const uniforms = {
+    livingCells: {value: false},
+    followColumn: {value: false},
+    skyBeams: {value: false},
+    traceSky: {value: false},
     datedWeather: {value: false},
     seasonalSurface: {value: new Vector3(0, 1, 1)},
     weatherCube: {value: texture},
@@ -200,6 +224,7 @@ export async function makeJune({prepare = false} = {}) {
   Object.assign(uniforms, formations.uniforms);
   const atBay = {};
   function update(utc, dt, s, clouds, testing, sun) {
+    uniforms.traceSky.value = Boolean(s.trace57 && !s.storm && !s.flybyPass);
     hour = clock.sample(utc);
     slots = bracket(hour);
     const changed = clock.day !== day;
@@ -246,7 +271,8 @@ export async function makeJune({prepare = false} = {}) {
     else if (jumped) drift.set(0, 0, 0, 0);
     const step = resumeDrift || changed ? 0 : Math.min(4, Math.max(dt, delta * 3600));
     resumeDrift = null;
-    drift.addScaledVector(breeze, step * 0.001);
+    if (s.marine57) drift.copy(breeze).multiplyScalar(s.marine57.seconds * .001);
+    else drift.addScaledVector(breeze, step * 0.001);
     for (let k = 0; k < 4; k++) drift.setComponent(k, drift.getComponent(k) % 1024);
     Object.assign(atBay, {
       hour,
@@ -286,11 +312,15 @@ export async function makeJune({prepare = false} = {}) {
           : typeof x === 'number'
             ? mix(x, to[key])
             : x;
+      if (uniforms.traceSky.value) c.low = tracedCover(data, p, slots, c.aloft);
       const regime = classify(c);
       return {...c, ...regime, snowWater: day === MIDNIGHT ? null : (read(p,3,1)/16)**2, name: nameRegime({...c, ...regime, fog: groundFog(c)})};
     },
     pressure: (p) => 900 + read(p, 3, 0) / 1.5,
-    coverage: (p) => [0, 1, 2].map((k) => read(p, 0, k) / 255),
+    tracedLow: (p, wind = vector(p, 1)) => tracedCover(data, p, slots, wind),
+    coverage: (p) => [0, 1, 2].map((k) => uniforms.traceSky.value
+      ? tracedCover(data, p, slots, vector(p, k + 1), k)
+      : read(p, 0, k) / 255),
     dispose() {
       texture.dispose();
     },

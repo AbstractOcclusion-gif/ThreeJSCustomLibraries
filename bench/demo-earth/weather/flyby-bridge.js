@@ -153,6 +153,7 @@ export function flybyBridge(u, shore, vertexShader) {
       formation: u.formation,
       formationFrame: u.formationFrame,
       meteo: u.meteo,
+      livingCells: u.livingCells,
       dusk: uniform(0),
       flash: uniform(0),
       front: uniform(new Vector4()),
@@ -207,7 +208,7 @@ export function flybyBridge(u, shore, vertexShader) {
   }
   // The fog follows the same frame and light, with or without clouds.
   function follow(s, time, wind) {
-    if (frame.move(s.up, time, wind, s.cloudReplay)) volume.revision++;
+    if (frame.move(s.up, time, wind, s.cloudReplay, s.marine57)) volume.revision++;
     project(u.sun.value, sun);
     updateFlightLight({sunDir: sun}, volume);
   }
@@ -219,13 +220,15 @@ export function flybyBridge(u, shore, vertexShader) {
       const time = u.clockSeconds.value,
         wind = shore.atlas.vector(s.up, 1);
       follow(s, time, wind);
-      if (!enabled) {
+      // A tracked solar column needs the same density uniforms from orbit.
+      // Only the local draw pass needs the full Flyby render targets.
+      if (!enabled && !u.followColumn.value) {
         if (common.fly17.value) volume.revision++;
         common.fly17.value = false;
         return;
       }
-      if (!common.fly17.value) volume.revision++;
-      common.fly17.value = true;
+      if (common.fly17.value !== enabled) volume.revision++;
+      common.fly17.value = enabled;
       volume.budget.tier.share = share;
       volume.budget.tier.steps = shore.volume.budget.tier.steps;
       // variation.js places the distant columns with the same product.
@@ -241,7 +244,9 @@ export function flybyBridge(u, shore, vertexShader) {
           ? s.sky.amount
           : cover >= 0
             ? MathUtils.clamp((cover - 0.05) * 0.8, 0, 0.98)
-            : shore.atlas.coverage(s.up)[0];
+            : s.trace57
+              ? shore.atlas.tracedLow(s.up, wind)
+              : shore.atlas.coverage(s.up)[0];
       if (Math.abs(amount - common.amount.value) > 0.015) volume.revision++;
       common.amount.value = amount;
       common.cut.value = localCut(amount);

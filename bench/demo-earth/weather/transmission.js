@@ -26,7 +26,7 @@ float transmissionAt(vec4 paths,float z){
 export const projectedLight = `
 ${lightBasis}
 ${visibilityGLSL}
-uniform bool castShadows,projected;
+uniform bool castShadows,projected,followColumn;
 float lightAt(vec3 offset,float z,out float weight){
  vec3 east,north;vec2 slope;
  lightFrame(east,north,slope);
@@ -34,7 +34,7 @@ float lightAt(vec3 offset,float z,out float weight){
  vec2 uv=p/sunSpan+columnShift;
  weight=(1.-smoothstep(.38,.5,max(abs(uv.x),abs(uv.y))))*
    smoothstep(${GRID_SUN.gone},${GRID_SUN.full},dot(vertical,sun))*smoothstep(.004,.012,abs(vertical.z))*
-   (1.-smoothstep(19.,27.,heightKm));
+   (followColumn?1.:1.-smoothstep(19.,27.,heightKm));
  return transmissionAt(textureLod(gulf,uv+.5,0.),z);
 }
 // Sun on the fog banks. Outside the grid assume broken cloud, as Flyby does.
@@ -54,6 +54,11 @@ float surfaceExtinction(vec3 n,float elevation,float mu,float r,float lod,vec2 s
   if(projected){
     float opening=lightAt((n-vertical)*(radius+elevation),elevation,weight);
     shade=1.-opening;
+  }
+  if(traceSky&&homeCover<0.){
+    if(weight<1.)shade=mix(low57(n,elevation),shade,weight);
+    float blocked=1.-(1.-clamp(shade,0.,1.))*upper57(n,elevation);
+    return blocked*mix(.53,.96,1.-smoothstep(27.,170.,heightKm))*smoothstep(.0,.095,mu);
   }
   if(weight<1.){
     // Beyond the local light grid use the planetary columns displaced
