@@ -32,8 +32,8 @@ Ultradense liquid metal, held by strings and electromagnetism, spinning as a gyr
 
 1. The liquid spins too fast to be tied, so the strings hold three nested rings, like a gyroscope's. The core floats inside them in a magnetic cage.
 2. The towers fire arcs at the core and keep it spinning. Plasma runs along the field lines and gathers at the poles, like an aurora.
-3. The metal mirrors the towers and the skeleton. The field raises slow spikes on it, like a ferrofluid.
-4. Pluck a string: the note runs down to the core, spikes rise, a tide changes on Earth.
+3. The metal mirrors the towers and the skeleton. Rings run over it where an arc strikes.
+4. Pluck a string: the note runs down to the core, a ring runs out, a tide changes on Earth.
 
 **Why the numbers fit**
 
@@ -159,7 +159,7 @@ Moon code goes in a new folder `bench/demo-moon/inside/`. A button in **Places**
 **Batch 2 as built** (`bench/demo-core`, one page for the core and the void)
 
 - **Skeleton** (`layout.js`, `steel.js`): 30 main ribs along the edges of an icosahedron, a finer net on its faces, 12 lattice towers and a still cage round the rings. 6,732 beams in one draw. A beam thinner than a pixel stays one pixel wide and grows fainter, so nothing shimmers.
-- **Strings** (`strings.js`): 84, in 12 bundles, from the foot of each tower to the cage. Tap one: it swings, a note of light runs down in 1.3 s, a ring and spikes rise where it lands. They vibrate in the vertex shader, because `src/cable` simulates ropes of at most 24 links.
+- **Strings** (`strings.js`): 84, in 12 bundles, from the foot of each tower to the cage. Tap one: it swings, a note of light runs down in 1.3 s, a ring runs out where it lands. They vibrate in the vertex shader, because `src/cable` simulates ropes of at most 24 links.
 - **Towers** (`towers.js`): copper heads that throw long arcs at the cage. No tower, rib or string stands before a crater; a test checks it.
 - **Tycho's beam** (`beam.js`): `volumetric.js` marches 10 km at most, so this is a lit shaft of its own.
 - **Reflections:** the far structure is one still picture, drawn again when the light changes. The rings and arcs are drawn live over it.

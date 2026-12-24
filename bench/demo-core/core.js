@@ -26,9 +26,7 @@ const TOUCH = {towers: RUN.many, strikes: RUN.many + 3, many: 3};   // who light
 const CRAWL = {capacity: 14, width: .0024, jaggedness: .34, perSecond: [5, 30], seconds: [.12, .42], span: [.2, .75], surface: 1.02};   // thin arcs that crawl over the metal; span: rad
 const DRIP = {perSecond: [6, 22], count: 3, speed: .12, seconds: 2.2};                                        // sparks that fall from the heads of the coils
 const SPARKS = {capacity: 900, strike: 34, snap: 60, land: 9, note: 90, speed: .75, spread: .75};           // how many fly up when an arc strikes, snaps, crackles, or a note arrives
-const POLES = {strength: .92, breath: .14, rate: .5};       // the field stands strongest at the poles: spikes that breathe
-const NORTH = 0, SOUTH = 1, FINGER = 2, NOTE = 3;           // the magnets of the metal
-const NOTE_SECONDS = 2.2;                                   // spikes stand where a note arrives for this long
+const METAL_DETAIL = [96, 64];                              // facets of the metal ball: it carries rings, no spikes
 const MIRROR = {size: 64, near: 1.02, far: 40, faces: 6};   // picture of the rings and arcs: small, the metal blurs it. One of its faces is drawn again each frame
 const POWER = {light: [.35, 1.15], spin: [.4, 1.3]};        // of the plasma and the rings, from the end of the night to full sunlight
 
@@ -38,7 +36,7 @@ const up = new Vector3(0, 1, 0);
 // light: createSteelLight().
 // The core is the lamp of the Moon: `lamp`, a point light whose colour and strength are set by whoever holds the core.
 export function createCore({renderer, scene, light: steelLight, backdrop = null}) {
-  const group = new Group(), metal = createLiquidMetal({room: .8}), plasma = createPlasma(), arcs = createPlasmaArcs({capacity: ARCS.capacity, width: ARCS.width, jaggedness: ARCS.jaggedness}), crawlers = createPlasmaArcs({capacity: CRAWL.capacity, width: CRAWL.width, jaggedness: CRAWL.jaggedness, glow: 1.5}), sparks = createPlasmaSparks({capacity: SPARKS.capacity, floor: 1});
+  const group = new Group(), metal = createLiquidMetal({room: .8, detail: METAL_DETAIL}), plasma = createPlasma(), arcs = createPlasmaArcs({capacity: ARCS.capacity, width: ARCS.width, jaggedness: ARCS.jaggedness}), crawlers = createPlasmaArcs({capacity: CRAWL.capacity, width: CRAWL.width, jaggedness: CRAWL.jaggedness, glow: 1.5}), sparks = createPlasmaSparks({capacity: SPARKS.capacity, floor: 1});
   const ringMaterial = createNearSteelMaterial(steelLight, {base: new Color(RING.paint), finish: RING.finish});
   const hoopMaterial = new MeshStandardMaterial({color: new Color(RING.paint).multiplyScalar(RING.cover), metalness: 0, roughness: RING.roughness, flatShading: true});
   const coilMaterial = createPowerMaterial(steelLight);
@@ -69,9 +67,9 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
   metal.setMirror(picture.texture, RINGS[0].radius);
 
   const axes = RINGS.map(() => new Vector3(0, 0, 1));         // of the rings as they turn now
-  const from = new Vector3(), to = new Vector3(), finger = new Vector3(0, 0, 1), noteAt = new Vector3(0, 1, 0), eyeAt = new Vector3(), ahead = new Vector3(), still = new Quaternion(), spray = new Vector3(), reachAt = new Vector3(), crawlFrom = new Vector3(), crawlTo = new Vector3();
-  let time = 0, wait = 0, flash = 0, frame = 0, looked = 0, note = 0, crawlIn = 0, dripIn = 0, strikes = 0;
-  const options = {power: .8, spikes: true, mirror: true};
+  const from = new Vector3(), to = new Vector3(), eyeAt = new Vector3(), ahead = new Vector3(), still = new Quaternion(), spray = new Vector3(), reachAt = new Vector3(), crawlFrom = new Vector3(), crawlTo = new Vector3();
+  let wait = 0, flash = 0, frame = 0, looked = 0, crawlIn = 0, dripIn = 0, strikes = 0;
+  const options = {power: .8, mirror: true};
   const headOf = (ring, index, out) => ring.ring.localToWorld(out.copy(ring.heads[index]));
   function showRings(real) {
     for (const {hoop, steel} of rings) { hoop.visible = !real; for (const mesh of steel.meshes) mesh.visible = real; }
@@ -135,23 +133,14 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
       to.copy(point).normalize();
       strike(ARCS.tap, ARCS.seconds[1]);
     },
-    // A note comes down a string: a ring runs out and spikes stand up where it lands.
+    // A note comes down a string: a ring runs out where it lands.
     note(direction, strength) {
       metal.ripple(direction, strength);
       sparks.burst(direction, direction, {count: SPARKS.note, speed: SPARKS.speed, spread: .5});
-      metal.setMagnet(NOTE, noteAt.copy(direction), 1);
       plasma.flash(1);
-      note = NOTE_SECONDS;
-    },
-    hold(point) {
-      if (point) finger.copy(point);
-      metal.setMagnet(FINGER, finger, point ? 1 : 0);
     },
     update(dt, camera) {
-      time += dt;
-      const {power} = options, pole = options.spikes ? POLES.strength - POLES.breath * (.5 + .5 * Math.sin(time * POLES.rate)) : 0;
-      metal.setMagnet(NORTH, up, pole);
-      metal.setMagnet(SOUTH, to.set(0, -1, 0), pole);
+      const {power} = options;
       plasma.setPower(MathUtils.lerp(...POWER.light, power));
       const pace = MathUtils.lerp(...POWER.spin, power);
       rings.forEach(({ring, turn, axis}, i) => { ring.rotateOnAxis(axis, turn * pace * dt); axes[i].set(0, 0, 1).applyQuaternion(ring.quaternion); });
@@ -167,7 +156,6 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
         strikeAnywhere();
       }
       flash *= Math.exp(-FLASH_FADE * dt);
-      if (note > 0 && (note -= dt) <= 0) metal.setMagnet(NOTE, noteAt, 0);
       metal.update(dt);
       plasma.update(dt, camera);
       crawlIn = often(crawlIn, dt, CRAWL.perSecond, crawl);

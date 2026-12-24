@@ -46,7 +46,7 @@ const inside = createVoid({renderer, scene}), {core} = inside;
 const life = new AbortController(), {signal} = life;
 let craft = null, flying = false, trip = null, touch = null;
 const ray = new Raycaster(), ball = new Sphere(new Vector3(), 1), hit = new Vector3();
-const unbindTouch = bindBallTouch({element: canvas, camera, orbit, radius: 1, onTap: point => core.strikeAt(point), onHold: point => { if (!flying) core.hold(point); }});
+const unbindTouch = bindBallTouch({element: canvas, camera, orbit, radius: 1, onTap: point => core.strikeAt(point)});
 const unbindTap = bindSceneTap(canvas, event => {
   aimRay(ray, event, canvas, camera);
   if (ray.ray.intersectSphere(ball, hit)) return;
@@ -126,7 +126,6 @@ function read() {
 
 const gui = createBenchPanel('Inside the Moon');
 gui.add(core.options, 'power', 0, 1, .01).name('Sunlight from Tycho');
-gui.add(core.options, 'spikes').name('Spikes at the poles');
 gui.add(core.options, 'mirror').name('Live reflections');
 gui.add(core.plasma.mesh, 'visible').name('Plasma');
 gui.add(orbit, 'autoRotate').name('Turn slowly');

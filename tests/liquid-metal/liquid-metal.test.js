@@ -11,6 +11,10 @@ test('wrong settings are refused by name', () => {
   assert.throws(() => createLiquidMetal({swell: 9}), /swell/);
   assert.throws(() => createLiquidMetal({colour: 1}), /colour/);
   assert.throws(() => createLiquidMetal({radius: 0}), /radius/);
+  assert.throws(() => createLiquidMetal({detail: [96, 2]}), /detail/);
+  const light = createLiquidMetal({detail: [96, 64]});
+  assert.equal(light.mesh.geometry.parameters.widthSegments, 96);
+  light.dispose();
 });
 test('a ring grows old and is forgotten, a magnet eases in', () => {
   const metal = createLiquidMetal(), {uRipples, uRippleStrength, uMagnets} = metal.mesh.material.uniforms;
