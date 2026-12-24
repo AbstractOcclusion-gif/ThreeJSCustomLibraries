@@ -1,3 +1,4 @@
+import {atlanticTime, atlanticCover, bakeAtlantic, FRAMES, siteDrift} from './atlantic.js';
 import {BANK_LAYER, makeBanks} from './banks.js';
 import {FORMATION_LAYER, createFormations, makeFormations} from './formations.js';
 import {fogLayer, FOG_LAYER} from './height-fog.js';
@@ -141,7 +142,7 @@ export async function makeJune({prepare = false} = {}) {
     global.byteLength !== 2 * 86 * 180 * 2
   )
     throw Error('June payload dimensions');
-  const data = new Uint8Array((SEA_LAYER + 1) * SLAB),
+  const data = new Uint8Array((SEA_LAYER + 1 + FRAMES) * SLAB),
     gulf = new Int16Array(bay),
     ocean = new Int16Array(global);
   const original = new Uint8Array(raw);
@@ -154,6 +155,7 @@ export async function makeJune({prepare = false} = {}) {
   data.set(makeBanks(N), BANK_LAYER * SLAB);
   const patterns = makeFormations(N);
   data.set(patterns, FORMATION_LAYER * SLAB);
+  bakeAtlantic(data.subarray((SEA_LAYER + 1) * SLAB), data, lookup, patterns, coverForRain);
   data.set(fogLayer(N), FOG_LAYER * SLAB);
   data.set(seaLayer(new Uint8Array(spectrum), N), SEA_LAYER * SLAB);
   // The archive leaves one quadrant of the wind slices empty. Fill it with
@@ -191,8 +193,8 @@ export async function makeJune({prepare = false} = {}) {
     }
   }
   selectRegimes();
-  const texture = new DataArrayTexture(data, N, N, SEA_LAYER + 1);
-  // The final five slices are periodic. Measured faces stay inside their edge texel centres.
+  const texture = new DataArrayTexture(data, N, N, SEA_LAYER + 1 + FRAMES);
+  // The five procedural slices are periodic. Measured faces stay inside their edge texel centres.
   texture.wrapS = texture.wrapT = RepeatWrapping;
   // Only the sea reads past the first mip level.
   texture.generateMipmaps = true;
@@ -208,7 +210,12 @@ export async function makeJune({prepare = false} = {}) {
   let resumeDrift = null;
   let hour = 9,
     slots = bracket(hour);
+  const atlantic = new Vector3();
+  const resolve = (p, k, base) => atlanticCover(data, atlantic, p, k, base);
+  const localFlow = new Vector3();
   const uniforms = {
+    atlanticTime: {value: atlantic},
+    siteFlow: {value: localFlow},
     livingCells: {value: false},
     followColumn: {value: false},
     skyBeams: {value: false},
@@ -255,6 +262,8 @@ export async function makeJune({prepare = false} = {}) {
     hour = clock.sample(utc);
     slots = bracket(hour);
     const changed = clock.day !== day;
+    const active = s.atlanticEnabled && clock.day === MIDNIGHT && !s.storm && !s.flybyPass && !testing;
+    atlanticTime(atlantic, SEA_LAYER + 1, hour, active);
     const dated = clock.day !== MIDNIGHT;
     if (changed) {
       // Install all fields before any observer sees this frame. Keep the
@@ -299,7 +308,13 @@ export async function makeJune({prepare = false} = {}) {
     else if (jumped) drift.set(0, 0, 0, 0);
     const step = resumeDrift || changed ? 0 : Math.min(4, Math.max(dt, delta * 3600));
     resumeDrift = null;
-    if (s.marine57) drift.copy(breeze).multiplyScalar(s.marine57.seconds * .001);
+    localFlow.set(0,0,0);
+    if (s.atlanticView && clock.day === MIDNIGHT && hour >= 8 && hour <= 16) {
+      // Fixed Lab cameras share a deterministic phase, including after a seek.
+      const [x,y] = siteDrift(windOf, hour, 0);
+      localFlow.set(x, y, (hour - 9)*3600);
+      drift.set(...siteDrift(windOf,hour,1), ...siteDrift(windOf,hour,2)).multiplyScalar(.001);
+    } else if (s.marine57) drift.copy(breeze).multiplyScalar(s.marine57.seconds * .001);
     else drift.addScaledVector(breeze, step * 0.001);
     for (let k = 0; k < 4; k++) drift.setComponent(k, drift.getComponent(k) % 1024);
     Object.assign(atBay, {
@@ -341,14 +356,15 @@ export async function makeJune({prepare = false} = {}) {
             ? mix(x, to[key])
             : x;
       if (uniforms.traceSky.value) c.low = tracedCover(data, p, slots, c.aloft);
+      c.low = resolve(p, 0, c.low);
       const regime = classify(c);
       return {...c, ...regime, snowWater: day === MIDNIGHT ? null : (read(p,3,1)/16)**2, name: nameRegime({...c, ...regime, fog: groundFog(c)})};
     },
     pressure: (p) => 900 + read(p, 3, 0) / 1.5,
-    tracedLow: (p, wind = vector(p, 1)) => tracedCover(data, p, slots, wind),
-    coverage: (p) => [0, 1, 2].map((k) => uniforms.traceSky.value
+    tracedLow: (p, wind = vector(p, 1)) => resolve(p, 0, tracedCover(data, p, slots, wind)),
+    coverage: (p) => [0, 1, 2].map((k) => resolve(p, k, uniforms.traceSky.value
       ? tracedCover(data, p, slots, vector(p, k + 1), k)
-      : read(p, 0, k) / 255),
+      : read(p, 0, k) / 255)),
     dispose() {
       texture.dispose();
     },

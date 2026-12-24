@@ -27,6 +27,7 @@ import {createFog} from '../../demo-flyby/fog.js';
 import {bindFog} from '../../demo-flyby/fog-panel.js';
 import {mapCover, mapScene, weatherPoint} from './weather-field.js';
 import {sunlight} from '../../demo-flyby/light.js';
+import {SITE} from '../weather/atlantic.js';
 import {createFlightPost} from '../../demo-flyby/post.js';
 import {bindWavePanel} from '../../demo-flyby/wave-panel.js';
 import {Atmosphere} from '../../demo-flyby/air.mjs';
@@ -167,6 +168,8 @@ export async function makeShore(renderer, budget, signal) {
     const area = zone(s);
     // The Lab camera stays over the known open water corridor. Keep the
     // terrain clearance and the normal flight guard everywhere else.
+    if (s.atlanticView === 'atlSea' && !s.plane && s.up.dot(SITE) > .999997)
+      return Math.max(.35, planetFloor);
     if (s.marine57 && s.guided && !s.plane && s.up.dot(s.marine57.anchor) > 0.999997)
       return Math.max(.4, planetFloor);
     if (!area) return Math.max(2, planetFloor);

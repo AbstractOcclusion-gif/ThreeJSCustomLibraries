@@ -217,9 +217,10 @@ export function flybyBridge(u, shore, vertexShader) {
     volume,
     sun,
     prepare(s, enabled, share) {
-      const time = u.clockSeconds.value,
-        wind = shore.atlas.vector(s.up, 1);
+      const time = u.clockSeconds.value;
+      const wind = shore.atlas.vector(s.up, 1);
       follow(s, time, wind);
+      if (s.atlanticView) frame.wind.set(u.siteFlow.value.x, -u.siteFlow.value.y);
       // A tracked solar column needs the same density uniforms from orbit.
       // Only the local draw pass needs the full Flyby render targets.
       if (!enabled && !u.followColumn?.value) {
@@ -232,7 +233,9 @@ export function flybyBridge(u, shore, vertexShader) {
       volume.budget.tier.share = share;
       volume.budget.tier.steps = shore.volume.budget.tier.steps;
       // variation.js places the distant columns with the same product.
-      a.copy(eastAt(s.up)).multiplyScalar(wind[0]).addScaledVector(northAt(s.up), wind[1]);
+      const flow = u.siteFlow?.value;
+      const speed = s.atlanticView && flow.z ? [flow.x / flow.z, flow.y / flow.z] : wind;
+      a.copy(eastAt(s.up)).multiplyScalar(speed[0]).addScaledVector(northAt(s.up), speed[1]);
       chartPoint(s.up, common.chart17.value).addScaledVector(chartVector(s.up, a, moved), -time * 0.001);
       chartVector(s.up, frame.east, common.chartEast17.value);
       chartVector(s.up, frame.south, common.chartSouth17.value);

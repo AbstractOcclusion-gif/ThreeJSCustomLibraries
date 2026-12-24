@@ -1,3 +1,4 @@
+import {SITE_GLSL} from './atlantic.js';
 import {mosaicGLSL} from './mosaic.js';
 import {formationGLSL} from './formations.js';
 import {localBase, localTop} from './flyby-field.js';
@@ -10,11 +11,16 @@ ${mosaicGLSL}
 ${formationGLSL}
 uniform bool grouped;
 uniform float clockSeconds;
+uniform vec3 siteFlow;
 vec2 plane(vec3 n,float pole){
  // Conformal charts preserve circular lobes. The two charts overlap around the equator.
  return 2.*radius*n.xy/(1.+pole*n.z);
 }
 vec2 windAt(vec3 n,vec2 velocity,float pole){
+ // Lab time-lapse uses the integrated local wind. Keep distant charts
+ // on their own instantaneous wind, never the observing camera's.
+ if(siteFlow.z!=0. && abs(clockSeconds-siteFlow.z)<.01)
+   velocity=mix(velocity,siteFlow.xy/siteFlow.z,1.-smoothstep(.012,.036,length(n-${SITE_GLSL})));
  vec3 e=normalize(vec3(-n.y,n.x,.000001));
  vec3 v=e*velocity.x+cross(n,e)*velocity.y;
  float scale=2./(1.+pole*n.z);

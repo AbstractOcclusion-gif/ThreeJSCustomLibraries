@@ -32,7 +32,7 @@ import './deck.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E57.1a could not start. ' + error.message;
+  loading.textContent = 'E57.2 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -260,6 +260,9 @@ async function start() {
         cloudPass: state.cloudPass,
         columnRefresh: state.columnRefresh,
         detailSeconds: view.cloudSeconds,
+        atlantic: view.atlas.uniforms.atlanticTime.value.toArray(),
+        banks: view.atlas.coverage(state.up),
+        fxaa: view.post.antialias,
         orbitMotion: view.atlas.uniforms.orbitMotion.value.toArray(),
         cloudReport: state.cloudReport,
         frames: renderer.info.memory.geometries,

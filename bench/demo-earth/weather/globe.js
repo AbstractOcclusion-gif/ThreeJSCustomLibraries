@@ -240,7 +240,11 @@ vec3 overhead(vec3 color,vec3 origin,vec3 ray){
    float t=-b+sqrt(max(0.,b*b+(h-altitude)*(2.*radius+h+altitude)));
    vec3 n=normalize(origin+ray*max(t,0.));
    vec3 p=cubeUV(n);
-   float band=traceSky&&homeCover<0.?covered57(n,layer):mix(measure(p,weatherTime.x)[layer],measure(p,weatherTime.y)[layer],weatherTime.z);
+   vec2 uv;
+   float w=atlanticWeight(n,uv);
+   float band=mix(measure(p,weatherTime.x)[layer],measure(p,weatherTime.y)[layer],weatherTime.z);
+   if(traceSky&&homeCover<0.)band=covered57(n,layer);
+   else if(w>0.)band=mix(band,atlanticField(uv)[layer],w);
    vec2 q=n.xy*2./(1.+abs(n.z));
    vec4 d=fieldNoise(q*93.);
    float shape=clamp(band+sqrt(band)*(d.r+.37*d.g-.685),0.,1.);
@@ -289,6 +293,8 @@ vec3 weatherLight(vec3 result,vec3 direct,vec3 n,vec3 ray,float cosine,float day
   float detail=cells.x;
   vec3 variation=vec3(2.22*detail,1.53*detail,.77*detail);
   variation+=vec3(.65,.38,.17)*(cells.y-.42);
+  vec2 chartUV;
+  variation*=1.-.65*atlanticWeight(lowCentre,chartUV)*smoothstep(4.,6.8,lod);
   vec3 c=amounts+variation*sqrt(max(vec3(0.),amounts));
   vec3 density=smoothstep(vec3(.225,.245,.14),vec3(.91,.97,.99),c);
 

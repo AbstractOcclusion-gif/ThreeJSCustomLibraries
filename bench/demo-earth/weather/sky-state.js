@@ -175,7 +175,7 @@ export function createSkyState(atlas, states, localWeather) {
       }
       wait -= dt;
       const jumped = clockJump || seen.distanceTo(s.up) * RADIUS > JUMP_KM;
-      if ((s.marine57 && seen.distanceToSquared(s.up) > 1e-14) || jumped || fresh || wait <= 0) {
+      if (s.atlanticView || (s.marine57 && seen.distanceToSquared(s.up) > 1e-14) || jumped || fresh || wait <= 0) {
         wait = READ_EVERY;
         here = atlas.explain(s.up);
         aim = juneWeights(here, sun.dot(s.up), eastAt(s.up).dot(sun) > 0);
@@ -203,7 +203,7 @@ export function createSkyState(atlas, states, localWeather) {
           anchoredBase = clamp(origin.ground + origin.above, BASE.lowest, BASE.highest);
         }
         sky.base = anchoredBase;
-      } else sky.base = jumped ? base : damp(sky.base, base, 1 / FOLLOW, dt);
+      } else sky.base = jumped || s.atlanticView ? base : damp(sky.base, base, 1 / FOLLOW, dt);
 
       if (COVER_BY_STATE[basePreset(source)] !== undefined) {
         weather.update(dt);

@@ -1,4 +1,6 @@
+import {atlanticGLSL} from './atlantic.js';
 export const cubeSampling = `
+${atlanticGLSL}
 vec3 cubeUV(vec3 n){
  vec3 a=abs(n);
  if(a.x>=a.y && a.x>=a.z)return vec3(n.y/n.x,n.z/a.x,n.x>=0.?0.:1.);
@@ -17,11 +19,16 @@ vec3 shiftCloud(vec3 n,vec2 velocity,float dt){
  return normalize(n+(e*velocity.x+cross(n,e)*velocity.y)*(dt/6371000.));
 }
 vec3 blendCloud(vec3 n,vec2 speed){
+ vec2 uv;
+ float weight=atlanticWeight(n,uv);
+ if(weight>=1.)return atlanticField(uv);
  float f=weatherTime.z;
  float seconds=weatherTime.y==2.||weatherTime.y==3.?10800.:21600.;
  // Trace both fields to their respective observation times on the sphere.
  vec3 a=cubeUV(shiftCloud(n,speed,-seconds*f));
  vec3 b=cubeUV(shiftCloud(n,speed,seconds*(1.-f)));
- return mix(measure(a,weatherTime.x).rgb,measure(b,weatherTime.y).rgb,f);
+ vec3 base=mix(measure(a,weatherTime.x).rgb,measure(b,weatherTime.y).rgb,f);
+ if(weight>0.)return mix(base,atlanticField(uv),weight);
+ return base;
 }
 `;

@@ -1,3 +1,4 @@
+import {SITE_LAT, SITE_LON} from './weather/atlantic.js';
 import {marinePose} from './flight/mediterranean.js';
 import {archiveButtons, orbitFrame, showAlmanac} from './almanac.js';
 import {bindFullscreen} from '../demo-flyby/fullscreen.js';
@@ -42,6 +43,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
   let transfer = false;
   const keys = new Set(),
     pointers = new Map();
+  let endAtlantic = 0;
   let marineAdvance = 0, lastMarineTime = 0;
   let utc = epoch,
     panel = '',
@@ -105,6 +107,11 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     home?.cancel();
     guide.cancel();
     tour.stop();
+    if (state.atlanticView) {
+      state.atlanticView = null;
+      state.restartClouds = true;
+      endAtlantic = 0;
+    }
     if (state.marine57) { state.marine57 = null; state.restartClouds = true; $('freeze22').checked = false; }
     if (keepPass !== true) state.flybyPass = false;
     state.formationCover = null;
@@ -321,6 +328,45 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
       state.cloudReplay = (state.cloudReplay || 0) + 1;
     };
   }
+  state.atlanticEnabled = $('atlanticEnabled').checked;
+  $('atlanticEnabled').onchange = () => {
+    state.atlanticEnabled = $('atlanticEnabled').checked;
+    state.restartClouds = true;
+  };
+  const views = {
+    atlEarth: [42.5256, 3.0848, ORBIT, 0, 0],
+    atlOrbit: [56, -26, 3500, 0, 0],
+    atlMid: [SITE_LAT, SITE_LON, 6.6, 68, 110],
+    atlSea: [SITE_LAT, SITE_LON, .35, 104, 110],
+  };
+  function atlanticView(id, play = false) {
+    const keep = state.atlanticView && !play && utc >= epoch && utc <= epoch + 6*HOUR;
+    const running = keep && $('run').checked, stop = endAtlantic;
+    manual();
+    show();
+    selectFlow(-1);
+    if (!keep) calendarDate(epoch, true);
+    for (const name of ['puffs','banks','beams','shadows']) $(name).checked = true;
+    $('cloud22').value = 'hybrid';
+    $('fastWind').checked = $('freeze22').checked = false;
+    state.sky.tweaks.manual = false;
+    state.sky.tweaks.realBase = true;
+    state.replayOffset = 0;
+    state.restartClouds = true;
+    state.atlanticView = id;
+    positionView(state, views[id]);
+    if (play) $('duration').value = 180;
+    endAtlantic = play ? epoch + 6*HOUR : keep ? stop : 0;
+    $('run').checked = play || running;
+  }
+  for (const id of Object.keys(views)) press(id, () => atlanticView(id));
+  press('atlPlay', () => atlanticView(state.atlanticView || 'atlEarth', true));
+  press('atlPause', () => {
+    if (!state.atlanticView || utc >= epoch + 6*HOUR) return atlanticView(state.atlanticView || 'atlEarth', true);
+    $('run').checked = !$('run').checked;
+    if ($('run').checked) endAtlantic = epoch + 6*HOUR;
+    show();
+  });
   function marineFlight(start, still, sunset = false, fixed = false) {
     manual();
     show();
@@ -612,8 +658,9 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     Object.assign($(id), {min, max, step});
   }
   function hold(value) {
-    dawnEnd = 0;
+    dawnEnd = endAtlantic = 0;
     utc = value;
+    if (state.atlanticView && (utc < epoch - HOUR || utc > epoch + 7*HOUR)) manual();
     $('run').checked = false;
     nextHUD = 0;
   }
@@ -701,6 +748,8 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if ($('run').checked) {
       const elapsed = (dt * DAY) / MathUtils.clamp($('duration').valueAsNumber || 720, 1, 86400);
       utc += elapsed;
+      if (endAtlantic && utc >= endAtlantic) hold(endAtlantic);
+      if (state.atlanticView && utc > epoch + 7*HOUR) manual();
       // The moving route already adds its own real seconds. A held
       // viewpoint gets only the elapsed archive time. Date selections
       // do not inject years of travel into the regional wind.
@@ -788,7 +837,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
     $('stats').textContent =
-      ($('freeze22').checked ? (state.marine57 && $('run').checked ? 'TIME-LAPSE' : 'FROZEN') : state.cloudPass?.model || 'E57.1a') +
+      ($('freeze22').checked ? (state.marine57 && $('run').checked ? 'TIME-LAPSE' : 'FROZEN') : state.cloudPass?.model || 'E57.2') +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =

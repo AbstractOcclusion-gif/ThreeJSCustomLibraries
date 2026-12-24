@@ -28,7 +28,7 @@ export function lightCache(shift) {
       const currentAmount = hybrid ? u.amount.value : u.nearCover?.value.x ?? 0;
       const next = [
         size, replay, u.unified22.value, hybrid, u.grouped.value, u.meteo?.value,
-        tracked, u.livingCells?.value, u.traceSky?.value, u.weatherCube?.value?.version,
+        tracked, u.atlanticTime?.value.z > 0, u.livingCells?.value, u.traceSky?.value, u.weatherCube?.value?.version,
         ...(u.formation?.value ?? []), ...(u.formationFrame?.value ?? []), stamp.x, stamp.y, currentCover >= 0,
       ].join('/');
       // Frozen route detail has no wall-time expiry. Keep all other
