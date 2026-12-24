@@ -26,7 +26,7 @@ import './weather/overlay.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E50.0 could not start. ' + error.message;
+  loading.textContent = 'E51.0 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
