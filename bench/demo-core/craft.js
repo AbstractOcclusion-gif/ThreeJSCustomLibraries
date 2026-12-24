@@ -15,7 +15,8 @@ const PROBE = {resolution: 64, near: 1e-4, far: 12, cooldown: 2.5};
 const LIGHT = {core: 0x9fbcff, strength: [2.5, 6], sky: 0x9fb0cc, ground: 0xa9c0ff, faint: 2.6};
 const {clamp, damp, lerp} = MathUtils;
 
-// paceAt(position): the pace of a place that has its own (as PACE), or null: a shaft is flown slower than the void.
+// paceAt(position, lift): the pace of a place that has its own, or null: PACE, with `dive`, its speed up and down in m/s,
+// in place of `climb`, and the pilot's `response` there.
 export async function createVoidCraft({renderer, scene: around, nearest, paceAt = () => null}) {
   const {craft} = await loadCraft();
   const scene = new Scene(), camera = new PerspectiveCamera(), key = new DirectionalLight(LIGHT.core);
@@ -86,10 +87,11 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     zoom(change) { chase.distance = clamp(chase.distance * Math.exp(change), CHASE.near, CHASE.far); },
     advance(dt, {x, y, lift}, view) {
       if (!dt) return;
-      const {share, least, most, climb} = paceAt(position) ?? PACE, pace = clamp(gap / METRE * share, least, most);
+      const {share, least, most, climb, dive, response} = paceAt(position, lift) ?? PACE, pace = clamp(gap / METRE * share, least, most);
       Object.assign(input, {roll: x, pitch: y, power: .5 + .5 * lift});
       handling.speed = pace;
-      handling.climb = pace * climb;
+      handling.climb = dive ?? pace * climb;
+      handling.response = response ?? craft.response;
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
       before.copy(position);

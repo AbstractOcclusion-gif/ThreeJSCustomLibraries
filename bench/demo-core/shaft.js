@@ -3,7 +3,7 @@
 // The same shaft from outside is demo-moon/hole.js, in kilometres: both lay the same plates.
 import {BackSide, CircleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, RingGeometry, ShaderMaterial, Vector3} from 'three';
 import {FINISH_GLSL} from '../../src/core/surface-finish.js';
-import {CRATERS, HULL, MOUTH, SHAFT_KM, UNIT_KM} from './layout.js';
+import {CLEARANCE_KM, CRATERS, DIVE, diveSpeed, HULL, MOUTH, SHAFT_KM, UNIT_KM} from './layout.js';
 import {LIGHT_GLSL} from './steel.js';
 
 const SIDES = 96;
@@ -26,14 +26,16 @@ float plated(vec2 at) {
 const STEEL = {wall: [.33, .33, .345], iris: [.27, .27, .285], metal: .4, rough: .5};
 const IRIS_SECONDS = 3;                    // from shut to wholly open
 const DAY = {tone: [1, .94, .82], level: 6, edge: .6};   // the sky in the mouth, at full sunlight; how much fainter at its rim
-// A shaft is flown slower than the void, as craft.js paces it: 29 km of it in half a minute.
-const PACE = Object.freeze({share: .8, least: 300, most: 1200, climb: .8});
+// Across, a shaft is flown slower than the void, as craft.js paces it: the nearer the wall, the slower. Up and down, the
+// wall beside the craft slows nothing: only the iris or the mouth ahead does (DIVE in layout.js).
+const PACE = Object.freeze({share: .8, least: 300, most: 1200});
 const RADIUS = SHAFT_KM.radius / UNIT_KM, FOOT = Math.sqrt(HULL * HULL - RADIUS * RADIUS);   // FOOT: along the axis, where the wall meets the hull
 const glsl = values => `vec3(${values.map(f).join(', ')})`;
 
 // The shaft as a pilot reads it. `open`: the iris, from 0 (shut) to 1.
 export function createShaftSpace() {
   const axis = CRATERS.tycho.direction, radial = new Vector3(), spare = new Vector3(1, 0, 0).cross(axis).normalize();
+  const pace = {...PACE, response: DIVE.response, dive: 0};
   const along = p => p.dot(axis), off = (p, h) => Math.sqrt(Math.max(0, p.lengthSq() - h * h));
   const space = {
     open: 1,
@@ -41,7 +43,13 @@ export function createShaftSpace() {
     holds(p) { const h = along(p); return h > FOOT && off(p, h) < RADIUS; },
     // km under the crater's floor, for a craft in the shaft; -Infinity elsewhere.
     depth: p => (space.holds(p) ? (MOUTH - p.length()) * UNIT_KM : -Infinity),
-    pace: p => (space.holds(p) ? PACE : null),
+    // lift: which way the pilot asks for, below 0 is down. dive: m/s up or down.
+    pace(p, lift) {
+      if (!space.holds(p)) return null;
+      const left = lift > 0 ? MOUTH - p.length() : space.open < 1 ? along(p) - FOOT : Infinity;
+      pace.dive = diveSpeed((left * UNIT_KM - CLEARANCE_KM) * 1000);
+      return pace;
+    },
     // For createNearest (layout.js): in the shaft and under it there is no hull. How far the wall, the iris and the
     // mouth are, and into `out` the nearest place on them; null where the hull is whole.
     opening(p, out) {

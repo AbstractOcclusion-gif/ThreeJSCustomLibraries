@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
-import {ANCHORS, CLEARANCE_KM, CRATERS, createNearest, createStrands, EDGES, HULL, MOUTH, pullAt, SHAFT_KM, sideways, UNIT_KM} from '../../bench/demo-core/layout.js';
+import {ANCHORS, CLEARANCE_KM, CRATERS, createNearest, createStrands, DIVE, diveSpeed, EDGES, HULL, MOUTH, pullAt, SHAFT_KM, sideways, UNIT_KM} from '../../bench/demo-core/layout.js';
 import {createShaftSpace} from '../../bench/demo-core/shaft.js';
 import {createRingCoil, createTowerPower, TOWER_SPARK} from '../../bench/demo-core/power-parts.js';
 import {createBeams, createSkeleton, METRE} from '../../bench/demo-core/skeleton.js';
@@ -61,7 +61,17 @@ test("in Tycho's shaft a pilot reads the wall, the iris and the mouth, and under
   assert.ok(shaft.holds(at(middle, 0)) && !shaft.holds(at(HULL - .01, 0)) && !shaft.holds(at(middle, radius * 1.01)));
   close(shaft.depth(at(MOUTH - 2 / UNIT_KM, 0)), 2, 'km under the floor');
   assert.equal(shaft.depth(at(4, 0)), -Infinity);
-  assert.ok(shaft.pace(at(middle, 0)).most < 3000 && shaft.pace(at(4, 0)) === null, 'slower than the void, in the shaft only');
+  assert.ok(shaft.pace(at(middle, 0), 0).most < 3000 && shaft.pace(at(4, 0), 0) === null, 'slower than the void, in the shaft only');
+  // Up and down, neither the wall nor an open iris slows a craft; a shut iris and the mouth stop it softly.
+  const dive = (along, off, lift) => shaft.pace(at(along, off), lift).dive, stop = CLEARANCE_KM / UNIT_KM;
+  assert.equal(dive(middle, radius * .97, -1), DIVE.most, 'along the wall');
+  assert.equal(dive(foot + stop, 0, -1), DIVE.most, 'through the open iris');
+  shaft.open = 0;
+  close(dive(foot + stop, 0, -1), DIVE.least, 'on the shut iris');
+  assert.equal(dive(foot + stop, 0, 1), DIVE.most, 'away from it');
+  close(dive(MOUTH - stop, 0, 1), DIVE.least, 'under the mouth');
+  shaft.open = 1;
+  for (let left = 0; left < 5000; left += 50) assert.ok(diveSpeed(left) <= diveSpeed(left + 50) && diveSpeed(left) <= Math.max(DIVE.least, 2 * left), 'slower and slower on the way to a door');
   // Under the opening the hull is not there: the rim of the shaft is the nearest steel.
   close(nearest(at(foot - .3, 0), out), Math.hypot(radius, .3), 'to the rim from below');
   close(nearest(at(HULL - .2, radius * 3), out), HULL - at(HULL - .2, radius * 3).length(), 'the hull beside the shaft');

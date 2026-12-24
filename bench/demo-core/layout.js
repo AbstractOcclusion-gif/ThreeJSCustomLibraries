@@ -24,6 +24,11 @@ export const toOutside = (units, out) => turnOutside(units, out).multiplyScalar(
 // and how far under that floor the mouth's rim hides all ground, where a craft going down passes from one world to the
 // other. One going up passes `back` higher, so that none ever flickers between the two.
 export const SHAFT_KM = Object.freeze({radius: 15, floor: -3.3, switch: 2.5, back: .4});
+// How a craft goes up and down the shaft: m/s at most and at least; the steady brake (m/s2) before something shut, and
+// the share of the way left (per second) that ends it softly; how fast the pilot's wish becomes speed (fleet.js, per second).
+export const DIVE = Object.freeze({most: 3500, least: 20, brake: 3000, ease: 2, response: 8});
+// m/s, with this many metres left before something shut.
+export const diveSpeed = left => Math.max(DIVE.least, Math.min(DIVE.most, Math.sqrt(2 * DIVE.brake * Math.max(0, left)), DIVE.ease * left));
 export const CLEARANCE_KM = .42;   // a craft inside keeps this far from every wall and beam
 export const MOUTH = (MOON_KM + SHAFT_KM.floor) / UNIT_KM;   // units from the centre: where the shaft opens on the surface
 // The holes, with their radius on the inner face. Tycho is the foot of a real shaft (shaft.js), the others are still shut or dark.

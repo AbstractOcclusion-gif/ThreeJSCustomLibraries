@@ -20,7 +20,7 @@ export const HOLE = Object.freeze({
   bottom: HULL * UNIT_KM - MOON.radius,   // km from the mean sphere: the inner face of the hull, where the shaft ends
   switch: SHAFT_KM.switch,   // km under the floor: a craft that sinks deeper passes to the inside of the Moon
   back: SHAFT_KM.back,       // km higher than that: where a craft from inside comes back to the surface
-  sink: 1,               // km under the switch: the floor a surface pilot reads, so that it is still sinking fast there
+  sink: 3,               // km under the switch: the floor a surface pilot reads, so that it is still sinking fast there
   ramp: 1.5,             // km from the wall over which that floor rises back to the real one
 });
 // The ring round the opening: it stands proud of the floor and its skirt goes into the ground, over the ground's edge.

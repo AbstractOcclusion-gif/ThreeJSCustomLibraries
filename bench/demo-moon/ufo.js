@@ -14,11 +14,13 @@ const {clamp, damp, smoothstep} = MathUtils;
 const R = MOON.radius * 1000; // metres
 const GAP = 1.88, // the craft's centre above the ground when it rests, as in Flyby's landing.js
   DISC = 5.7; // its radius, m
-// The craft goes faster the higher it is, from a careful hover to crossing the Moon in a minute.
-const PACE = {least: 48, perMetre: 9, cruise: 480, cruiseHeight: 250, climbFrom: 30, climbShare: 0.5, climbLeast: 4.4, careful: 40};
+// The craft goes faster the higher it is, from a careful hover to crossing the Moon in a minute. Up and down: climbShare of
+// its height above climbFrom, per second. response: how fast the pilot's wish becomes speed; below 4 x climbShare a craft
+// coming down at that pace would reach the ground before it has slowed. liftLeast: leaving the ground asks for no care.
+const PACE = {least: 48, perMetre: 9, cruise: 480, cruiseHeight: 250, climbFrom: 15, climbShare: 1, climbLeast: 4.4, liftLeast: 20, careful: 20, response: 4};
 const FOLLOW = [200, 1200]; // m: below the first the craft follows the ground, above the second it keeps its altitude
 const CHASE = {distance: 21, near: 13, far: 120, pitch: 0.24, least: -0.05, most: 1.35, aim: 0.13, recentre: 1.1, follow: 5, clear: 1.4};
-const ARRIVAL = {height: 60, gain: 0.03}; // m: where the craft comes to a stop on its own after boarding
+const ARRIVAL = {height: 60, gain: 0.02}; // m: where the craft comes to a stop on its own after boarding
 
 // relief: the relief as the pilots read it (view.js): its `ground` is what they fly over, `soil(up)` whether dust lies there.
 export async function createUfo(renderer, flight, relief, rig) {
@@ -37,7 +39,7 @@ export async function createUfo(renderer, flight, relief, rig) {
     pilot = makeHoverPilot(),
     still = {vel: new Vector3(), mean: new Vector3()},
     sim = {q: new Quaternion(), pos: new Vector3(), vel: new Vector3(), rate: new Vector3(), rpm: 0.4, time: 0, speed: 0};
-  const handling = {...craft},
+  const handling = {...craft, response: PACE.response},
     input = {power: 0.5, pitch: 0, roll: 0, yaw: 0, strafe: false, precision: false};
   const chase = {yaw: 0, pitch: CHASE.pitch, distance: CHASE.distance, heading: 0},
     travelled = new Vector3(),
@@ -139,9 +141,9 @@ export async function createUfo(renderer, flight, relief, rig) {
       input.roll = x;
       input.pitch = y;
       input.power = 0.5 + 0.5 * lift;
-      input.precision = height < PACE.careful;
+      input.precision = height < PACE.careful && lift <= 0;
       handling.speed = clamp(PACE.least + height * PACE.perMetre, PACE.least, PACE.cruise) * Math.max(1, height / PACE.cruiseHeight);
-      handling.climb = Math.max(PACE.climbLeast, (height - PACE.climbFrom) * PACE.climbShare);
+      handling.climb = Math.max(lift > 0 ? PACE.liftLeast : PACE.climbLeast, (height - PACE.climbFrom) * PACE.climbShare);
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
       base.move(sim.pos.x / R, -sim.pos.z / R);
