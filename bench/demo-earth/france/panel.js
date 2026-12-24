@@ -199,7 +199,7 @@ export function france(state, tour, aircraft, manual, show) {
     const f = active();
     if (f) f.options.store = $('store18').checked;
   };
-  async function launch(route) {
+  async function launch(route, preview = false) {
     const options = {
       ...position(),
       jet: $('air20').value === 'jet',
@@ -258,6 +258,11 @@ export function france(state, tour, aircraft, manual, show) {
       tilt: state.tilt,
       roll: state.roll,
     };
+    if (preview) {
+      f.high = true;
+      f.begin(null);
+      f.stream.update(f);
+    }
     state.plane = f;
     state.relocate = true;
     setView(state, f, 0);
@@ -303,6 +308,24 @@ export function france(state, tour, aircraft, manual, show) {
   $('full19').onclick = run(() => launch('full'));
   $('border19').onclick = run(() => launch('border'));
   $('go18').onclick = run(() => launch(false));
+  $('jetPreview').onclick = async () => {
+    const button = $('jetPreview'), note = $('previewNote');
+    button.disabled = true;
+    try {
+      $('offline18').checked = true;
+      $('offline18').onchange();
+      $('air20').value = 'jet';
+      $('air20').onchange();
+      $('speed20').value = '1800';
+      $('adapt20').value = 'full';
+      $('manual18').checked = false;
+      await launch(false, true);
+    } catch (error) {
+      note.textContent = text.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
   $('beyond18').onclick = run(() => launch(true));
   $('legacy18').onclick = () => {
     close();

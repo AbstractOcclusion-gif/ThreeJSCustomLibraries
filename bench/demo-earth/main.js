@@ -1,3 +1,5 @@
+import {bindChase, lensSettings} from './aviation/chase.js';
+import './aviation/chase.css';
 import {canopyLab} from './forest/canopy.js';
 import {forestComparison} from './forest/benchmark.js';
 import './forest/lab.css';
@@ -29,7 +31,7 @@ import './weather/overlay.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E54.3 could not start. ' + error.message;
+  loading.textContent = 'E55.0 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -65,6 +67,7 @@ async function start() {
     lab29 = weatherPanel(state, view, signal, ui);
   const record = recorder(signal);
   const lab = comparison(state, ui, view.terrain, budget, signal);
+  bindChase(signal);
   const forest = forestComparison(state, ui, view, budget, canvas, signal);
   const meter = (state.cloudMeter = cloudMeter(renderer, state, signal));
   // Opt-in deterministic poses and same-frame readbacks for offline regression.
@@ -238,6 +241,7 @@ async function start() {
           xyz: state.plane.sim.pos.toArray(),
           bank: state.plane.bank,
           cam: state.plane.cabin,
+          lens: {...state.plane.chase, mode: lensSettings.mode, fov: state.plane.fov, arm: state.plane.offset.length()},
           remaining: state.plane.remaining,
           block: state.plane.block,
           finished: state.plane.arrived,

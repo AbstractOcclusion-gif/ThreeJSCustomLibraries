@@ -1,3 +1,4 @@
+import {lensSettings} from '../aviation/chase.js';
 import {download} from './storage.js';
 import {quantile} from './stream.js';
 const summary = (a) => [0.5, 0.95, 0.99].map((q) => Math.round(quantile(a, q) * 10) / 10);
@@ -97,7 +98,8 @@ export function measure(f, state, seconds, trace) {
       imageryPct: imagery / (10 * elapsed),
       detailPct: detail / (10 * elapsed),
       targetKmh: f.aim * 3.6,
-      release: 'E54.3 Valley Flight',
+      release: 'E55.0 Valley Flight',
+      chase: {...lensSettings, fov: f.fov, armMetres: f.offset?.length()},
       ground: {
         settings,
         endSettings: state.groundRun?.(),
@@ -188,5 +190,5 @@ export function measure(f, state, seconds, trace) {
 }
 export function report(f) {
   if (!f?.result) throw Error('Finish a timed flight test first');
-  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E54.3-results.json');
+  download(new Blob([JSON.stringify(f.result, null, 2)], {type: 'application/json'}), 'E55.0-results.json');
 }

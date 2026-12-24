@@ -5,7 +5,7 @@ import {sunRayShader} from '../../src/weather/three/sun-ray-shader.js';
 const shaftShader = sunRayShader({steps: 19, falloff: 0.94, sample: 'skyAt(uv)'});
 // Share the kit's output transform and radial sun gather, with a small buffer
 // for both the bright pass and the rays. Keep the aircraft in native MSAA.
-export function createFlightPost(renderer) {
+export function createFlightPost(renderer, filter = null) {
   const target = new T.WebGLRenderTarget(1, 1, {depthBuffer: false, type: T.HalfFloatType});
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2));
@@ -15,6 +15,7 @@ export function createFlightPost(renderer) {
     size = new T.Vector2();
   const settings = {...ORIGINAL};
   const u = {
+    ...filter?.uniforms,
     softenEdges: {value: false},
     tClouds: {value: null},
     hasClouds: {value: false},
@@ -114,10 +115,11 @@ export function createFlightPost(renderer) {
  }`,
   );
   const output = shader(
-    sky(true) +
+    sky(true) + (filter?.glsl ?? '') +
       `uniform sampler2D tGlow,tAir;uniform vec2 texel;uniform bool hasAir;uniform float uNight,uRadius,uNightGlow;
  vec3 background(vec2 p){
    vec3 col=skyAt(p);
+   ${filter ? 'col=sceneFilter(col,p);' : ''}
    if(hasAir){vec4 air=texture2D(tAir,p);col=col*air.a+air.rgb;}
    return col;
  }

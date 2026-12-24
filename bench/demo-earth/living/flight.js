@@ -1,3 +1,4 @@
+import {createChase, updateChase} from '../aviation/chase.js';
 import {worldContact, recover} from './contact.js';
 import {coastPanel} from '../coast/panel.js';
 import {localPractice} from './practice.js';
@@ -57,6 +58,7 @@ export async function livingFlight({
     crossing = null,
     skip = null;
   let incident;
+  const chase = createChase();
   function cross(f) {
     if (!f || active) return;
     if (!f.contact && (!f.jet || aircraft.available.includes('jet')))
@@ -200,7 +202,7 @@ export async function livingFlight({
   $('baySave').onclick = () =>
     download(
       new Blob([JSON.stringify(result, null, 2)], {type: 'application/json'}),
-      'E54.3-flight-timing.json',
+      'E55.0-flight-timing.json',
     );
   function sample(now) {
     if (!record) return;
@@ -261,6 +263,7 @@ export async function livingFlight({
   }
   let coastStart;
   function launch(key, craft = id) {
+    chase.amount = chase.blur = 0;
     coastStart = null;
     cancelTest();
     coast.close();
@@ -516,10 +519,12 @@ export async function livingFlight({
     },
     {signal},
   );
-  function position(debris) {
+  function position(debris, dt) {
     const {orbit, lift: elevation, cockpit} = control;
     camera.aspect = innerWidth / innerHeight;
-    camera.fov = cockpit ? 78 : 54;
+    updateChase(chase, id, sim.vel, dt, !cockpit && !look && !crash.active, 54);
+    if (world) world.plane.chase = chase;
+    camera.fov = cockpit ? 78 : chase.fov;
     camera.near = cockpit ? 0.04 : id === 'drone' ? 0.07 : 0.32;
     camera.updateProjectionMatrix();
     camera.up.set(0, 1, 0);
@@ -540,7 +545,7 @@ export async function livingFlight({
       return;
     }
     const yaw = angle.setFromQuaternion(sim.q, 'YXZ').y + orbit;
-    const dist = (aircraft.craft?.frame?.flight ?? 20) * Math.max(1, 0.85 / camera.aspect);
+    const dist = (aircraft.craft?.frame?.flight ?? 20) * Math.max(1, 0.85 / camera.aspect) * chase.scale;
     const arm = dist * Math.cos(elevation);
     camera.position
       .copy(sim.pos)
@@ -595,7 +600,7 @@ export async function livingFlight({
     fill.visible = true;
     if (!crash.active)
       aircraft.update(tick * rotor.speed, sim, flight.input, false, system.day.daylight, control.cockpit);
-    position(debris);
+    position(debris, tick);
     $('landAction').hidden = crash.active;
     $('hoverBay').hidden = crash.active || !lift() || landing.grounded;
     $('landAction').textContent = flight.final ? 'Take control' : (landing.action ?? 'Landings');
@@ -671,6 +676,7 @@ export async function livingFlight({
         $('bayMessage').textContent = 'Survey edge · Retry or return to Earth';
       }
     },
+    get edgeMotion() { return paused ? 0 : chase.blur; },
     get world() {
       return world;
     },

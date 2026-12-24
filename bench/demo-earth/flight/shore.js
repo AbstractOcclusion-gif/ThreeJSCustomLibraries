@@ -1,3 +1,4 @@
+import {periphery} from '../aviation/periphery.js';
 import {basePreset, mixtures} from '../weather/mixtures.js';
 import {createHarbourWeather} from '../../demo-flyby/shower-panel.js';
 import {loadColours} from '../../demo-flyby/true-colours.js';
@@ -121,7 +122,7 @@ export async function makeShore(renderer, budget, signal) {
     },
   });
   const rays = sunlight(renderer, view, volume, mapCover),
-    post = createFlightPost(renderer);
+    post = createFlightPost(renderer, periphery);
   const survey = surveys(renderer, DecodeWorker, PageWorker);
   const networks = await collioureNetworks(survey);
   const foreground = new T.Scene();
@@ -252,6 +253,7 @@ export async function makeShore(renderer, budget, signal) {
       night = 1 - smoothstep(sun.y, -0.19, 0.03);
     renderer.toneMappingExposure = 1 + 0.43 * night;
     const image = rays.draw(scene, camera, budget.tier, daylight, inside, clouds && $('beams').checked);
+    periphery.uniforms.uEdgeMotion.value = flying ? living.edgeMotion : 0;
     post.draw(
       image,
       camera,

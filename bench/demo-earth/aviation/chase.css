@@ -1,0 +1,49 @@
+#chaseTools {
+  border-bottom: 1px solid var(--hair);
+  padding: 0 0 12px;
+  margin-bottom: 12px;
+}
+#chaseTools small {
+  color: #97eac9;
+  letter-spacing: 0.12em;
+}
+#chaseTools p {
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 4px 0;
+}
+#chaseTools select {
+  min-height: 40px;
+  max-width: 62%;
+}
+#chaseTools input {
+  accent-color: #9ce8ce;
+}
+#chaseTools input:disabled {
+  opacity: 0.38;
+}
+#flightDeck #chaseToggle {
+  min-width: 66px;
+  padding: 0 7px;
+}
+#flightDeck .airButtons {
+  justify-content: center;
+}
+@media (max-width: 740px) {
+  #flightDeck .airButtons button {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  #flightDeck #chaseToggle {
+    min-width: 54px;
+  }
+}
+#jetPreview {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  margin: 8px 0;
+  background: #9ce8ce;
+  color: #0c3034;
+  font-weight: 650;
+}
