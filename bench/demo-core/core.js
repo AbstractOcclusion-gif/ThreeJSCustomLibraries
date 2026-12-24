@@ -19,7 +19,9 @@ const RING_DETAIL = [{detail: 'full', most: 2, range: .45}, {detail: 'joints', m
 const RING_EVERY = 6;                                       // frames between two choices of detail
 const COIL_DETAIL = [{detail: 'full', most: 10, range: 1.2}, {detail: 'plain', most: Infinity, range: Infinity}];
 const COIL = {count: 24};                                                               // round each ring, where the arcs leave
-const FLASH_FADE = 5;                                       // 1/s: how fast the flash of a strike dies
+// Where an arc enters the metal it lights a pool, and that pool lights the steel round it. light: of the lamp at full
+// glow, and the most of it; reach: units; lift: above the metal; cools: 1/s, as the glow of the metal does.
+const POOL = {color: 0xe08cff, light: 1.2, most: 1.5, reach: 2.5, lift: .06, cools: 7};
 const ARCS = {capacity: 16, width: .0052, jaggedness: .24, perSecond: [1, 5], seconds: [.25, .6], spread: .35, ring: .5, tap: 1.4};
 const RUN = {many: 6, seconds: [2.5, 7], wait: [.1, .9], pace: .3, reach: .95, surface: 1, keep: .88};   // arcs that wander under the two inner rings; keep: another head takes one over when it is nearer by this share
 const TOUCH = {towers: RUN.many, strikes: RUN.many + 3, many: 3};   // who lights the metal where: the runners of the rings first, then those of the towers, then strikes in turn
@@ -69,7 +71,14 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
 
   const axes = RINGS.map(() => new Vector3(0, 0, 1));         // of the rings as they turn now
   const from = new Vector3(), to = new Vector3(), eyeAt = new Vector3(), ahead = new Vector3(), still = new Quaternion(), spray = new Vector3(), reachAt = new Vector3(), crawlFrom = new Vector3(), crawlTo = new Vector3();
-  let wait = 0, flash = 0, frame = 0, looked = 0, crawlIn = 0, dripIn = 0, strikes = 0;
+  let wait = 0, frame = 0, looked = 0, crawlIn = 0, dripIn = 0, strikes = 0;
+  const pools = Array.from({length: TOUCH.strikes + TOUCH.many}, () => new PointLight(POOL.color, 0, POOL.reach)), glow = pools.map(() => 0);
+  // index: TOUCH. point: on the metal. The metal glows there and the pool of that touch lights up.
+  function touch(index, point, strength) {
+    metal.touch(index, point, strength);
+    pools[index].position.copy(point).setLength(RUN.surface + POOL.lift);
+    glow[index] = Math.max(glow[index], strength);
+  }
   const options = {power: .8, mirror: true};
   const headOf = (ring, index, out) => ring.ring.localToWorld(out.copy(ring.heads[index]));
   function showRings(real) {
@@ -79,11 +88,10 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
   function land(point, strength, count = SPARKS.land) {
     metal.ripple(point, strength);
     plasma.flash(strength * .3);
-    flash = Math.max(flash, strength * .6);
     sparks.burst(point, spray.copy(point).normalize(), {count, speed: SPARKS.speed, spread: SPARKS.spread});
   }
   const snap = point => land(point, .4, SPARKS.snap);
-  const runners = createRunners({...RUN, arcs, onLand: (point, strength) => land(point, strength * .7), onSnap: snap, onTouch: metal.touch, source(foot, last) {
+  const runners = createRunners({...RUN, arcs, onLand: (point, strength) => land(point, strength * .7), onSnap: snap, onTouch: touch, source(foot, last) {
     let best = null, least = Infinity;
     for (let r = 0; r < 2; r++) for (let i = 0; i < COIL.count; i++) {
       const id = r * COIL.count + i, distance = headOf(rings[r], i, reachAt).distanceTo(foot) * (id === last ? RUN.keep : 1);
@@ -106,9 +114,8 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
     arcs.strike(from, to, seconds, {surface: 1});
     sparks.burst(to, spray.copy(to).normalize(), {count: SPARKS.strike, speed: SPARKS.speed, spread: SPARKS.spread});
     metal.ripple(to, strength);
-    metal.touch(TOUCH.strikes + strikes++ % TOUCH.many, to, strength);
+    touch(TOUCH.strikes + strikes++ % TOUCH.many, to, strength);
     plasma.flash(strength * .5);
-    flash = Math.max(flash, strength);
   }
   // From a head of the inner ring to the metal below it, a little to the side.
   function strikeAnywhere() {
@@ -121,9 +128,9 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
   }
   return {
     group, metal, plasma, arcs, sparks, options, axes, land, snap, lamp: light,
-    // How bright the last strike still is, 0 to 1.
-    get flash() { return flash; },
-    touchFromTower: (index, point, strength) => metal.touch(TOUCH.towers + index, point, strength),
+    // The pools where arcs enter the metal, as point lights: the host gives them to whatever they should light.
+    pools,
+    touchFromTower: (index, point, strength) => touch(TOUCH.towers + index, point, strength),
     // point on the metal, in the axes of the scene.
     strikeAt(point) {
       let nearest = Infinity;
@@ -156,7 +163,7 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
         wait = -Math.log(1 - Math.random()) / MathUtils.lerp(...ARCS.perSecond, power);
         strikeAnywhere();
       }
-      flash *= Math.exp(-FLASH_FADE * dt);
+      pools.forEach((pool, i) => { glow[i] *= Math.exp(-POOL.cools * dt); pool.intensity = POOL.light * Math.min(glow[i], POOL.most); });
       metal.update(dt);
       plasma.update(dt, camera);
       crawlIn = often(crawlIn, dt, CRAWL.perSecond, crawl);

@@ -13,8 +13,12 @@ import {createTowers} from './towers.js';
 
 const GLOW = {sun: 0xffdca8, haze: [0x04060c, 0x070d1a]};   // haze: at night, in full sunlight
 // The core as a lamp: the plasma, a ball of this radius (units) that shows this radiance at level 1, so its strength as a point
-// light follows: pi x radius2 x radiance. level: from the end of the night to full sunlight; flash: added by a strike.
-const LAMP = {color: 0xb9ccff, radiance: 1.6, radius: 1.6, level: [.55, 1.5], flash: 1.6, fade: 4};
+// light follows: pi x radius2 x radiance. level: from the end of the night to full sunlight. It holds what every
+// strike once added to the lamp for the whole Moon, a third more on average: the arcs now light only what is near them.
+const LAMP = {color: 0xb9ccff, radiance: 1.6, radius: 1.6, level: [.75, 2]};
+// Arcs and the pools they light on the metal are lamps too: how many of them the steel reads at once, those that
+// count most at the eye. best: at the quality steps above the share `from`.
+const ARC_LIGHTS = {auto: 4, best: 8, from: .4};
 const HULL_RETURNS = .45;   // share of the light that the hull sends back, bare plates and rust together
 const BOUNCE = HULL_RETURNS / (1 - HULL_RETURNS);   // a closed sphere: light sent back, over and over, per light that reaches the hull
 const SUN_LEVEL = 1.4;
@@ -69,11 +73,12 @@ export function createVoid({renderer, scene}) {
   const hull = createHull(light);
   // One lamp for everything: the kit's rig gives it to the steel shaders, Three to its own materials.
   const lamp = core.lamp, bounce = new HemisphereLight();
-  rig.add(lamp, {shadow: true});
+  rig.add(lamp, {shadow: true, keep: true});
   lamp.color.set(LAMP.color);
   bounce.color.set(LAMP.color);
   bounce.groundColor.set(LAMP.color);
   const towers = createTowers(light, skeleton.tower.matrices, {onLand: core.land, onSnap: core.snap, onTouch: core.touchFromTower});
+  for (const arc of [...core.pools, ...towers.lights]) rig.add(arc, {air: 0});
   // Drawn with the core, so that the metal mirrors them as they move.
   core.group.add(towers.arcs.mesh);
   const structure = [steel.mesh, ...Object.values(near).flatMap(({meshes}) => meshes), hull.mesh, strings.mesh, strings.current.mesh, towers.group, towers.streamers.mesh, beam.mesh];
@@ -87,14 +92,18 @@ export function createVoid({renderer, scene}) {
   const haze = GLOW.haze.map(value => new Color(value));
   const nearest = createNearest([...beams, ...strands]);
   const ahead = new Vector3(), falling = new Vector3();
-  let flash = 0, pictured = -1, frame = 0;
+  const focus = new Vector3();
+  let pictured = -1, frame = 0, arcLights = ARC_LIGHTS.auto;
   return {
     core, strings, towers, beam, near, options: core.options,
     nearest,
     counts: {beams: beams.length, strings: strands.length},
     pluck(bundle) { strings.pluck(bundle); },
     // share: of the best quality, 0 to 1.
-    detail(share) { for (const field of Object.values(near)) field.share = MathUtils.lerp(...NEAR_SHARE, share); },
+    detail(share) {
+      for (const field of Object.values(near)) field.share = MathUtils.lerp(...NEAR_SHARE, share);
+      arcLights = share > ARC_LIGHTS.from ? ARC_LIGHTS.best : ARC_LIGHTS.auto;
+    },
     // half: tangent of half the lens; height: of the picture, in pixels.
     lens(half, height) { pixel.value = 2 * half / height; },
     update(dt, camera) {
@@ -105,19 +114,18 @@ export function createVoid({renderer, scene}) {
         for (const name in fades) fades[name].value = near[name].reach;
       }
       light.uTime.value += dt;
-      flash *= Math.exp(-LAMP.fade * dt);
-      const radiance = LAMP.radiance * (MathUtils.lerp(...LAMP.level, power) + LAMP.flash * Math.max(flash, core.flash));
+      const radiance = LAMP.radiance * MathUtils.lerp(...LAMP.level, power);
       light.uCoreLight.value.set(LAMP.color).multiplyScalar(radiance);
       lamp.intensity = Math.PI * LAMP.radius ** 2 * radiance;
       // What reaches the hull comes back from all of it at once: the same light everywhere, from every side.
       bounce.intensity = lamp.intensity / HULL ** 2 * BOUNCE;
       syncLighting(light, {hemi: bounce});
-      rig.update(camera.position);
+      rig.update(focus.copy(camera.position), 1 + arcLights);
       light.uSunLight.value.set(GLOW.sun).multiplyScalar(SUN_LEVEL * power);
       light.uHaze.value.lerpColors(haze[0], haze[1], power);
       hull.open.set(power, OPEN.linne, OPEN.shackleton, OPEN.tsiolkovskiy);
       strings.update(dt, power, bundle => core.note(ANCHORS[bundle], NOTE_RING));
-      towers.update(dt, power, camera.position, point => { flash = 1; core.sparks.burst(point, falling.copy(point).normalize().negate(), {count: CAGE_SPARKS, speed: .35, spread: 1, seconds: 2.6}); });
+      towers.update(dt, power, camera.position, point => { core.sparks.burst(point, falling.copy(point).normalize().negate(), {count: CAGE_SPARKS, speed: .35, spread: 1, seconds: 2.6}); });
       beam.update(dt, power);
       core.update(dt, camera);
     },
@@ -127,6 +135,8 @@ export function createVoid({renderer, scene}) {
         core.group.visible = false;
         const wide = pixel.value;
         pixel.value = 2 / FAR_PICTURE.size;
+        // An arc caught in a still picture would shine on for ever: the lamp alone lights these two.
+        rig.update(focus, 1);
         // The steel cannot read its picture while it is drawn.
         light.uRoom.value = null;
         eye.update(renderer, scene);
@@ -141,6 +151,7 @@ export function createVoid({renderer, scene}) {
         light.uRoom.value = room.texture;
         pixel.value = wide;
         core.group.visible = true;
+        rig.update(focus, 1 + arcLights);
       }
       core.reflect();
     },

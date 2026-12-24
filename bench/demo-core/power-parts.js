@@ -144,13 +144,9 @@ export function createPowerMaterial(light, {sparks = [], charge = []} = {}) {
         vec3 n = normalize(transpose(mat3(viewMatrix)) * normal);
         vec3 color = finished(vAt, n, base, metal, rough);
         #if SPARKS > 0
-        // Corona: a violet breath round the electrode, bright only while an arc stands on it. Its light falls on the
-        // part as any light does: paint takes it, bare metal only mirrors its share.
-        vec3 takes = base * (1.0 - metal) + mix(vec3(DIELECTRIC), base, metal) * (1.0 - rough);
-        for (int i = 0; i < SPARKS; i++) {
-          float far_ = distance(vAt, uSparks[i]);
-          color += uGlow * uCharge[i] * (0.9 * exp(-far_ * 26.0) + takes * (0.12 + 0.5 * max(dot(n, normalize(uSparks[i] - vAt)), 0.0)) * exp(-far_ * 9.0));
-        }
+        // Corona: a violet breath round the electrode, bright only while an arc stands on it. Its light on the part
+        // is a lamp of the rig (towers.js).
+        for (int i = 0; i < SPARKS; i++) color += uGlow * uCharge[i] * 0.9 * exp(-distance(vAt, uSparks[i]) * 26.0);
         #endif
         gl_FragColor = vec4(hazed(color, vAt), 1.0);
       }`,

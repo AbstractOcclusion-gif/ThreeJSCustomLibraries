@@ -9,7 +9,7 @@ import {KIND} from './skeleton.js';
 
 const BEAM_SIDES = 4;
 const LEAST_PIXELS = .75;   // half width of the thinnest line drawn: a thinner beam stays that wide and grows fainter
-export const LAMPS = 1;     // lights of the rig that the steel reads at once: the core
+export const LAMPS = 9;     // lights of the rig that the steel reads at once: the core, and the arcs and pools that count most at the eye
 export const SHADOWS = 1;   // of those, the ones whose shadow it reads: the core
 export const SMOOTH_SHADOW = true;   // read with the kit's smooth light shadows: wide and soft, on a wall seen from close
 export const RINGS = 3;     // turning rings of the core, whose shadow sweeps over everything outside them

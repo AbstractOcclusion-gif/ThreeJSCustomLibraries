@@ -307,6 +307,7 @@ const rig = createLightRig();
 const stage = createBasicStage({scene, lights: rig.lights});   // or createLighting({lights: rig.lights})
 const remove = rig.add(pointLight); rig.add(spotLight);
 // each frame, after the lights moved: rig.update(camera.position);
+// rig.add(lamp, {keep: true}): never the one left out. rig.update(focus, most): the hook reads fewer than it can hold.
 ```
 
 The hook reads `capacity` lights at once (8 by default). With more in the rig, `update(focus)` keeps the ones that count
