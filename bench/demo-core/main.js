@@ -129,6 +129,7 @@ gui.add(core.options, 'power', 0, 1, .01).name('Sunlight from Tycho');
 gui.add(core.options, 'mirror').name('Live reflections');
 gui.add(core.plasma.mesh, 'visible').name('Plasma');
 gui.add(orbit, 'autoRotate').name('Turn slowly');
+gui.add(post, 'antialias').name('Antialiasing (FXAA)');
 liquidMetalControls(gui, core.metal.look).close();
 plasmaControls(gui, core.plasma.look).close();
 plasmaArcControls(gui, core.arcs.look).close();
@@ -200,7 +201,7 @@ if (!location.search.includes('core-test')) renderer.setAnimationLoop(now => {
   if (now - readout > STATUS_REFRESH_MS) { readout = now; report(); }
 });
 document.body.dataset.ready = 'true';
-window.coreTest = {core, inside, camera, orbit, draw, budget, PLACES, fly, land, keys, renderer, report, craft: () => craft};
+window.coreTest = {core, inside, camera, orbit, draw, budget, PLACES, fly, land, keys, renderer, report, post, craft: () => craft};
 onLeave(() => {
   renderer.setAnimationLoop(null);
   life.abort();
