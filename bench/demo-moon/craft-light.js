@@ -42,14 +42,18 @@ export function createCraftLight(renderer, scene, rig) {
     turn = new Matrix4(),
     euler = new Euler();
   environment.ambient.sky.setScalar(0);
+  const around = {texture: null, rotation: new Euler()};
   return {
     environment,
+    // What the craft mirrors of the world round it, for whoever draws it.
+    around,
+    // own: the share of the light on the craft that comes from this world and its own lamps: none in the lift.
     // direction: towards the sun. lit: its open share. level: exposure of the lunar shader. ambient: light without the sun, as a share
     // of sunlight (light.js). floor: height of the ground, m from the craft.
-    update({direction, lit, level, ambient, floor, height, dust, thrust, attitude}) {
+    update({direction, lit, level, ambient, floor, height, dust, thrust, attitude, own = 1}) {
       const shine = lit * level;
       sun.position.copy(direction).multiplyScalar(50);
-      sun.intensity = SUN.intensity * shine;
+      sun.intensity = SUN.intensity * shine * own;
       environment.sun.direction.copy(direction);
       environment.sun.color.copy(sun.color).multiplyScalar(sun.intensity);
       environment.light.copy(sun.color).multiplyScalar(GROUND_LIGHT * (ambient * level + shine) * 2);
@@ -58,7 +62,7 @@ export function createCraftLight(renderer, scene, rig) {
       for (const {light, slant, strength, least} of lamps) {
         const ray = Math.min(LAMP.most, Math.max(least, height * slant));
         light.distance = Math.max(ray, height * slant) * LAMP.past + least;
-        light.intensity = strength * ray ** LAMP.decay * (0.6 + 0.4 * thrust) * (1 - LAMP.daylight * lit);
+        light.intensity = strength * ray ** LAMP.decay * (0.6 + 0.4 * thrust) * (1 - LAMP.daylight * lit) * own;
       }
       rig.update();
       ground.w = -floor;
@@ -70,10 +74,10 @@ export function createCraftLight(renderer, scene, rig) {
     },
     // probe: the filtered surroundings, taken in Moon axes. frame: craft axes to Moon axes.
     surround(texture, frame) {
-      scene.environment = texture;
+      around.texture = texture;
       // three.js reads this rotation with its signs turned.
       euler.setFromRotationMatrix(turn.copy(frame));
-      scene.environmentRotation.set(-euler.x, -euler.y, -euler.z, euler.order);
+      around.rotation.set(-euler.x, -euler.y, -euler.z, euler.order);
     },
     shadow(camera) {
       receivers.update();

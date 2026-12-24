@@ -1,15 +1,16 @@
-import {Vector3, WebGLRenderer} from 'three';
+import {MathUtils, Vector3, WebGLRenderer} from 'three';
 import {onLeave} from '../kit/page-lifecycle.js';
 import {flightBudget} from '../demo-flyby/performance.js';
 import {createFlightPost} from '../demo-flyby/post.js';
-import {toInside, toOutside, turnInside, turnOutside} from '../demo-core/layout.js';
+import {SHAFT_KM, toInside, toOutside, turnInside, turnOutside} from '../demo-core/layout.js';
+import {createLift, LAYERS} from '../demo-core/lift.js';
 import {createInside} from '../demo-core/part.js';
 import {createControls} from './controls.js';
 import {createFlight, headingOf} from './flight.js';
-import {HOLE, sunk} from './hole.js';
+import {clearOfWall, HOLE, overPlate} from './hole.js';
 import {createSpeedTest} from './speed-test.js';
 import {createView, GPU_MB} from './view.js';
-import {createWorlds, DOOR, mountInside, PASSAGE_MS} from './worlds.js';
+import {createWorlds, DOOR, mountInside} from './worlds.js';
 import {openPack} from './pack.js';
 import {MOON, PLACES, whenSunAt} from './body.js';
 import makeWorker from './relief.worker.js?worker&inline';
@@ -17,6 +18,8 @@ import './style.css';
 
 const $ = (id) => document.getElementById(id);
 const LEAVE = {km: 0.5, tilt: 1.15};
+const DOOR_KM = 40; // from Tycho's mouth: its iris opens for a UFO that comes nearer
+const CATCH = {over: 700, under: 1100}; // m from the lift's hatch, over the plate and under the roof, where it takes a craft that comes to it
 const PREPARE_KM = 100; // from Tycho's mouth: the inside of the Moon is made ready while the eye is nearer
 const READOUT_MS = 250,
   START = Date.UTC(2020, 5, 28, 8, 16);
@@ -40,82 +43,106 @@ async function start() {
     post = createFlightPost(renderer);
   // One set of post effects for both worlds, their edges smoothed on the finished frame (FXAA).
   post.antialias = true;
-  const view = await createView(renderer, pack, () => new makeWorker(), START, post),
-    inside = createInside({renderer, budget, post});
+  const lift = createLift(renderer),
+    {ride} = lift;
+  const view = await createView(renderer, pack, () => new makeWorker(), START, post, lift),
+    inside = createInside({renderer, budget, post, lift});
   let ufo = null,
     summoned = null,
     stop, // height at which the UFO levels out, when a place asks for one
     boarding = false, // on the way to the spot where the UFO waits
-    passing = false, // a craft is changing world in Tycho's shaft
+    held = false, // the lift has the craft
     asked = false; // the inside was asked to make itself ready
   const mouth = HOLE.axis.clone().multiplyScalar(MOON.radius + HOLE.floor),
     at = new Vector3(),
     way = new Vector3(),
     speed = new Vector3();
   const flight = createFlight(view.ground, view.coverage),
-    // What the controls steer inside: the inside's own craft, whose chase view turns the other way.
-    pilot = {get active() { return inside.flying; }, look: (x, y) => inside.look(-x, y), zoom: inside.zoom},
+    // What the controls steer inside: the inside's own craft.
+    pilot = {get active() { return inside.flying; }, look: inside.look, zoom: inside.zoom},
     worlds = createWorlds({veil: $('veil'), enter, leave}),
     controls = createControls(canvas, flight, view, budget, signal, START, {craft: () => (worlds.inside ? pilot : ufo), travel, toggle, away: () => worlds.inside, doors: [DOOR]}),
-    shown = mountInside({inside, controls, budget, signal, visit, leave: () => worlds.leave().catch(fail)}),
+    shown = mountInside({inside, controls, budget, signal, visit, leave: () => ride.active || worlds.leave().catch(fail)}),
     test = createSpeedTest(flight, view);
   // Under the veil: the other world takes the canvas, the panels and the craft button.
   function enter() {
     inside.enter();
-    // Down the shaft: the inside's craft takes over where the UFO is, facing the same way.
-    if (passing) {
+    // In the lift: the inside's craft takes over where the UFO is, facing the same way and seen from the same side.
+    if (ride.active) {
+      const {view: seen} = ufo;
       toInside(ufo.position(at), at);
       turnInside(ufo.forward(way), way);
-      turnInside(ufo.velocity(speed), speed);
       ufo.leave();
-      inside.fly(at.clone(), way.clone(), speed.clone()).then(flown, fail);
+      inside.fly(at.clone(), way.clone(), seen).then(flown, fail);
     }
-    passing = false;
     arrive(true);
   }
   function leave() {
-    // Up the shaft: the UFO takes over.
-    const up = passing && inside.flying;
+    // In the lift: the UFO takes over.
+    const up = ride.active && inside.flying,
+      seen = up && inside.craft.view;
     if (up) {
-      toOutside(inside.craft.position, at);
+      clearOfWall(toOutside(inside.craft.position, at));
       turnOutside(inside.craft.forward(way), way);
-      turnOutside(inside.craft.velocity(speed), speed);
+      view.door.open = 0;
     }
-    passing = false;
     inside.leave();
     flown();
     arrive(false);
     if (!up) return;
     const km = at.length();
     at.divideScalar(km);
-    // Next to the wall the surface pilot's floor is a slope: a craft that comes up under it is put on it, under the veil.
     flight.put({up: at, km: km - MOON.radius - view.ground(at), tilt: flight.tilt, heading: headingOf(at, way)});
-    ufo.enter(0, speed);
+    ufo.enter(0, null, seen);
     controls.flew(true);
   }
-  // The real way between the two worlds, each frame: a craft that sinks into Tycho's shaft passes to the inside, one
-  // that climbs it comes back to the surface. Each side has its craft ready before the other lets go.
-  function passage() {
-    if (worlds.busy) return;
-    if (worlds.inside) {
-      if (inside.depth === -Infinity) return;
-      if (!ufo) {
-        if (!summoned) summon().catch(fail);
-      } else if (inside.depth < HOLE.switch - HOLE.back) pass(worlds.leave);
-      return;
-    }
-    if (!asked && at.copy(flight.up).multiplyScalar(MOON.radius + flight.km).distanceTo(mouth) < PREPARE_KM) {
+  // The real way between the two worlds, each frame. The iris over Tycho's chamber opens for the UFO. The lift takes a
+  // craft that sinks to the chamber's floor, or that climbs to the roof of the shaft from inside. The page changes world
+  // in the middle of the ride, where neither is in sight, once the other world is ready.
+  function passage(dt, lifting) {
+    const within = !worlds.inside && ufo?.active,
+      apart = worlds.inside ? Infinity : at.copy(flight.up).multiplyScalar(MOON.radius + flight.km).distanceTo(mouth);
+    if (!asked && apart < PREPARE_KM) {
       asked = true;
-      inside.prepare().catch(fail);
+      prepare().catch(fail);
     }
-    if (ufo?.active && inside.ready && sunk(ufo.position(at)) > HOLE.switch) pass(worlds.enter);
+    if (held !== ride.active) release();
+    // Shut behind a craft the lift takes down, and until the lift has let go of one it brought up.
+    view.door.want = !!within && apart < DOOR_KM && (!ride.active || (!ride.descending && ride.phase === 'free'));
+    if (ride.active) {
+      if (ride.between && !worlds.busy && (worlds.inside ? ufo : inside.ready)) {
+        ride.crossed();
+        (worlds.inside ? worlds.leave : worlds.enter)(null).catch(fail);
+      }
+    } else if (within && lifting < 0) {
+      const over = overPlate(ufo.position(at));
+      if (over < CATCH.over) caught(true, over, -ufo.velocity(speed).dot(at.normalize()));
+    } else if (worlds.inside && inside.flying && lifting > 0 && !worlds.busy) {
+      const under = inside.under * 1000;
+      if (under < CATCH.under) {
+        if (!summoned) summon().catch(fail);
+        caught(false, under, inside.craft.velocity(speed).dot(at.copy(inside.craft.position).normalize()));
+      }
+    }
+    const {foot, roof} = inside.inside.shaft;
+    lift.update(dt, ride.descending ? view.door.open === 0 : foot.open === 0 && roof.open === 0);
   }
-  function pass(change) {
-    passing = true;
-    change(PASSAGE_MS).catch(fail);
+  function caught(down, away, toward) {
+    lift.prepare();
+    ride.start(down, away, toward);
+    held = true;
+  }
+  // The lift has let go of the craft: the page shows the panels of the world it is in.
+  function release() {
+    held = ride.active;
+    if (!held) shown.show(worlds.inside);
+  }
+  async function prepare() {
+    lift.prepare();
+    await inside.prepare();
   }
   function arrive(on) {
-    shown.show(on);
+    if (!ride.active) shown.show(on);
     budget.reset();
     resized = true;
   }
@@ -130,6 +157,7 @@ async function start() {
     flown();
   }
   function visit(place) {
+    if (ride.active) return;
     if (inside.flying) inside.land();
     flown();
     inside.visit(place);
@@ -154,7 +182,7 @@ async function start() {
     if (boarding) flight.travel(target);
   }
   function toggle() {
-    if (worlds.busy) return;
+    if (worlds.busy || ride.active) return;
     if (worlds.inside) return flyInside().catch(fail);
     if (!boarding && !ufo?.active) {
       controls.flew(true);
@@ -170,7 +198,7 @@ async function start() {
   }
   // With the UFO out, a chosen place is reached near the ground, in front of its view.
   function travel(place) {
-    if (worlds.busy) return;
+    if (worlds.busy || ride.active) return;
     if (place.door) {
       test.stop();
       if (boarding || ufo?.active) toggle();
@@ -213,7 +241,7 @@ async function start() {
   $('test').addEventListener(
     'click',
     () => {
-      if (worlds.inside || worlds.busy) return;
+      if (worlds.inside || worlds.busy || ride.active) return;
       if (boarding || ufo?.active) toggle();
       $('options').hidden = true;
       test.start((r) => {
@@ -228,7 +256,7 @@ async function start() {
   );
   canvas.addEventListener('pointerdown', () => test.stop(), {signal});
   // Fixed poses for automated pictures and tests.
-  const probe = location.search.includes('moon-test') ? (window.moonTest = {flight, view, controls, toggle, inside, worlds, budget, post, craft: () => ufo, renderer, PLACES, sunAt: whenSunAt, hold: false}) : null;
+  const probe = location.search.includes('moon-test') ? (window.moonTest = {flight, view, controls, toggle, inside, worlds, lift, budget, post, craft: () => ufo, renderer, PLACES, sunAt: whenSunAt, hold: false}) : null;
   function resize() {
     const shape = innerWidth / innerHeight,
       pixels = Math.min(innerWidth * innerHeight * devicePixelRatio ** 2, probe?.pixels ?? budget.tier.pixels);
@@ -243,9 +271,10 @@ async function start() {
       level = budget.level;
       resize();
     }
+    const {lift: lifting} = controls.read();
     const stats = worlds.inside ? inside.draw(dt, controls.read()) : drawOutside(now, dt);
     worlds.drawn();
-    passage();
+    passage(dt, lifting);
     if (now - read > READOUT_MS) {
       read = now;
       if (worlds.inside) shown.label();
@@ -253,12 +282,21 @@ async function start() {
         controls.label();
         $('stats').textContent = `${budget.fps ? budget.fps.toFixed(0) : '–'} FPS · ${stats.tiles} tiles · ${Math.round(stats.triangles / 1000)}k tris · ${GPU_MB.toFixed(0)} MB`;
       }
+      if (ride.active) labelRide();
     }
     return stats;
+  }
+  // In the lift, the same in both worlds: how far under the crater, and through what.
+  function labelRide() {
+    $('where').textContent = 'The lift';
+    $('coords').textContent = ride.way < LAYERS.rock ? 'Rock' : 'Armour of the Moon';
+    $('height').textContent = MathUtils.lerp(SHAFT_KM.plate, SHAFT_KM.roof, ride.way).toFixed(1) + ' km';
+    $('mode').textContent = 'under the crater';
   }
   function drawOutside(now, dt) {
     view.relief.advance(now, flight.travelling);
     if (test.active) test.step(dt, now);
+    else if (ufo?.active && ride.active) ufo.ride(dt, HOLE.plate - ride.up / 1000, view.sky.sun);
     else if (ufo?.active) ufo.advance(dt, controls.read(), view.sky.sun);
     else {
       flight.advance(dt, controls.read());
@@ -279,13 +317,13 @@ async function start() {
     if (dt < 0) return;
     draw(now, dt);
     // The quality step holds while the page changes world: the first picture of one is no measure of it.
-    budget.sample(null, test.active || worlds.busy);
+    budget.sample(null, test.active || worlds.busy || ride.active);
   }
   draw(performance.now(), 0);
   // A browser that cannot compile shaders aside would stop the picture for them later, in flight: it does so now.
   if (!inside.load.parallel) {
     asked = true;
-    await inside.prepare();
+    await prepare();
   }
   renderer.setAnimationLoop(frame);
   $('loading').hidden = true;
@@ -296,6 +334,7 @@ async function start() {
     shown.dispose();
     view.dispose();
     inside.dispose();
+    lift.dispose();
     post.dispose();
     renderer.dispose();
   });

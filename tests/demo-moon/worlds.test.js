@@ -36,7 +36,15 @@ test('a second ask during a switch, or for the world on show, does nothing', asy
   assert.deepEqual(log.slice(3), ['shut', 'leave', 'open']);
   assert.equal(worlds.inside, false);
 });
-test('a craft in the shaft changes world under a veil of its own length', async () => {
+test('in the lift the world changes at once, with no veil', async () => {
+  const {log, veil, worlds} = page(), trip = worlds.enter(null);
+  assert.deepEqual(log, ['enter']);
+  assert.ok(worlds.inside && worlds.busy && !veil.shut);
+  worlds.drawn();
+  await trip;
+  assert.deepEqual(log, ['enter']);
+});
+test('a veil takes the length it is asked for', async () => {
   const {veil, worlds} = page(), trip = worlds.enter(7);
   assert.equal(veil.style.transitionDuration, '7ms');
   await soon();

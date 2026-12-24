@@ -7,7 +7,8 @@ import {MOON, moonSky} from './body.js';
 import {LAMPS} from './craft-light.js';
 import {createRelief, LAYERS, TILE_BYTES} from './relief.js';
 import {createFades} from './fades.js';
-import {createHole, HOLE, onSteel, pilotGround} from './hole.js';
+import {createHole, HOLE, irisDaylight, irisLid, onSteel, pilotGround, shutGround} from './hole.js';
+import {LOOK as INSIDE_LOOK} from '../demo-core/part.js';
 import {createSky, STAR_PICTURES} from './sky.js';
 import {createEye} from './eye.js';
 import {DAYLIGHT, EARTHLIGHT, earthOnGround, earthPhase, EYE, FAINTEST, fillShare, GALAXY, MODES, SOIL, starBrightness, STARLIGHT, wantedExposure} from './light.js';
@@ -45,8 +46,14 @@ async function cubeMap(pack, ranges, type, format) {
   Object.assign(t, {format, colorSpace: NoColorSpace, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true});
   return t;
 }
+// The post effects of one look on its way to another's: every number slides, the rest stays.
+function blend(settings, from, to, share) {
+  Object.assign(settings, from);
+  if (share > 0) for (const name in from) if (typeof from[name] === 'number') settings[name] = MathUtils.lerp(from[name], to[name], share);
+}
 // post: the page's post effects (createFlightPost of demo-flyby/post.js), which another world of the page may share.
-export async function createView(renderer, pack, makeWorker, ms, post) {
+// lift: createLift() of demo-core/lift.js, that takes the craft there.
+export async function createView(renderer, pack, makeWorker, ms, post, lift) {
   const [albedo, tint, earthPicture] = await Promise.all([
     cubeMap(pack, pack.directory.albedo, 'image/avif', RedFormat),
     cubeMap(pack, pack.directory.tint, 'image/webp', RGBAFormat),
@@ -82,8 +89,13 @@ export async function createView(renderer, pack, makeWorker, ms, post) {
     backdrop = createSky(earthMap, {stars, galaxy}),
     hole = createHole(surface.uniforms, rig.lights.glsl),
     // What the pilots fly over: the relief, and Tycho's opening in it.
-    ground = (up) => pilotGround(up, relief.ground),
-    flown = Object.create(relief, {ground: {value: ground}, soil: {value: (up) => !onSteel(up)}}),
+    ground = (up) => shutGround(up, relief.ground),
+    flown = Object.create(relief, {
+      ground: {value: (up) => pilotGround(up, relief.ground)},
+      soil: {value: (up) => !onSteel(up)},
+      lid: {value: (up, from, to) => irisLid(up, hole.door.open, from, to)},
+      daylight: {value: (up, km) => irisDaylight(up, hole.door.open, km)},
+    }),
     pupil = createEye(renderer),
     options = {exposure: 1, autoExposure: true, earthshine: 1, shadows: 1, detail: 1, bigSky: true, look: 'Moon', mode: 'Readable', stars: true};
   const gl = renderer.getContext(),
@@ -159,7 +171,7 @@ export async function createView(renderer, pack, makeWorker, ms, post) {
     surface.show(around);
     ufo.mark(surface.uniforms, stand);
     backdrop.set(sky, e, PROBE.sunless, softbox, stand);
-    hole.update(stand, holeLit());
+    hole.update(stand, holeLit(), 0);
     ufo.surround(probe.capture());
   }
   return {
@@ -167,11 +179,13 @@ export async function createView(renderer, pack, makeWorker, ms, post) {
     coverage: (place) => relief.coverage(destinationTiles(place)),
     // Loaded on first use.
     async ufo(flight) {
-      return (ufo ??= await createUfo(renderer, flight, flown, rig));
+      return (ufo ??= await createUfo(renderer, flight, flown, rig, lift));
     },
     uniforms: surface.uniforms,
     relief,
     ground,
+    // The iris over Tycho's chamber: `want` opens or shuts it.
+    door: hole.door,
     // After a lost context.
     async reset() {
       pupil?.reset();
@@ -186,7 +200,11 @@ export async function createView(renderer, pack, makeWorker, ms, post) {
     },
     // share: how much of the frame the tablet can spend on glow and rays, from the page's budget.
     draw(state, now, dt, share = 0.4) {
-      const rich = share > RICH;
+      const rich = share > RICH,
+        // In the lift, between the worlds, nothing of this one is in sight.
+        riding = ufo?.active && lift.ride.active,
+        sealed = riding && lift.ride.sealed;
+      hole.door.update(dt);
       relief.settle(now);
       const {width, height} = renderer.domElement,
         aspect = width / height,
@@ -212,25 +230,27 @@ export async function createView(renderer, pack, makeWorker, ms, post) {
       surface.uniforms.bounceLight.value = mode.bounce * options.shadows;
       if (ufo?.active) {
         // What reaches the craft and its dust without the sun, as a share of sunlight.
-        const ambient = mode.fill * options.shadows * fillShare(state.up.dot(sky.sun)) + earthOnGround(sky, state.up) * earthLift;
+        const ambient = (mode.fill * options.shadows * fillShare(state.up.dot(sky.sun)) + earthOnGround(sky, state.up) * earthLift) * irisDaylight(state.up, hole.door.open, state.km) * (riding ? 1 - lift.ride.share : 1);
         ufo.prepare(e, aspect, frame, rich, ambient);
-        surroundings(e, dt, mode.softbox);
+        if (!riding) surroundings(e, dt, mode.softbox);
       }
       surface.uniforms.groundLevel.value = level;
-      drawn = tiles.select(camera, eye, height / (2 * frame.half), options.detail * MathUtils.lerp(LOW.detail, 1, MathUtils.smoothstep(state.clearance, LOW.from, LOW.to)), level);
-      // Start work on landing terrain as soon as the trip starts. Protect
-      // the same data after arrival, even when looking away from the site.
-      const place = state.destination;
-      const support = place && place.km <= APPROACH_KM
-        ? destinationTiles(place)
-        : footprint(eye, state.clearance, tiles.horizonAt(eye));
-      surface.update(drawn, eye, now, undefined, support);
-      hole.update(eye, holeLit());
-      // Stars are drawn only once the eye is open enough to show them.
-      const starLight = options.stars ? starBrightness(mode, e) : 0,
-        seen = starLight > FAINTEST;
-      backdrop.set(sky, e, mode.bigSky && options.bigSky ? BIG_SKY : 1, 0, sky.sun, seen ? starLight : 0, seen ? (starLight * GALAXY) / STARLIGHT : 0);
-      ufo?.mark(surface.uniforms, eye);
+      if (!sealed) {
+        drawn = tiles.select(camera, eye, height / (2 * frame.half), options.detail * MathUtils.lerp(LOW.detail, 1, MathUtils.smoothstep(state.clearance, LOW.from, LOW.to)), level);
+        // Start work on landing terrain as soon as the trip starts. Protect
+        // the same data after arrival, even when looking away from the site.
+        const place = state.destination;
+        const support = place && place.km <= APPROACH_KM
+          ? destinationTiles(place)
+          : footprint(eye, state.clearance, tiles.horizonAt(eye));
+        surface.update(drawn, eye, now, undefined, support);
+        hole.update(eye, holeLit(), riding ? lift.ride.share : 0);
+        // Stars are drawn only once the eye is open enough to show them.
+        const starLight = options.stars ? starBrightness(mode, e) : 0,
+          seen = starLight > FAINTEST;
+        backdrop.set(sky, e, mode.bigSky && options.bigSky ? BIG_SKY : 1, 0, sky.sun, seen ? starLight : 0, seen ? (starLight * GALAXY) / STARLIGHT : 0);
+        ufo?.mark(surface.uniforms, eye);
+      }
       if (target.samples !== (rich ? SAMPLES : 0)) {
         target.samples = rich ? SAMPLES : 0;
         target.dispose();
@@ -244,7 +264,9 @@ export async function createView(renderer, pack, makeWorker, ms, post) {
       gl.depthRange(0, 1 / 3);
       if (ufo?.active) ufo.drawSolid();
       const isFar = (t) => t.apart > SPLIT.at;
-      if (state.clearance < SPLIT.below && drawn.some(isFar)) {
+      if (sealed) {
+        // Only the craft and the lift, drawn above.
+      } else if (state.clearance < SPLIT.below && drawn.some(isFar)) {
         // The hole is drawn with the ground round it, in that ground's share of the depth.
         const holeFar = hole.apart(eye) > SPLIT.at;
         surface.show(drawn, (t) => !isFar(t));
@@ -266,14 +288,15 @@ export async function createView(renderer, pack, makeWorker, ms, post) {
         renderer.render(scene, camera);
       }
       gl.depthRange(0, 1 / 3);
-      if (ufo?.active) ufo.drawDust();
+      if (ufo?.active && !sealed) ufo.drawDust();
       gl.depthRange(0, 1);
       const picture = {color: target.texture, depth: target.depthTexture},
-        lit = ufo?.active && rich ? ufo.addAir(picture) : picture;
+        lit = ufo?.active && rich && !riding ? ufo.addAir(picture) : picture;
       renderer.autoClear = true;
-      if (pupil && options.autoExposure) pupil.measure(lit, e);
-      Object.assign(post.settings, MOON_LOOKS[options.look]);
-      post.draw(lit, camera, sky.sun, 0, share, 1, 0, !rich);
+      // The eye keeps its opening in the lift: it needs it again on the way out.
+      if (pupil && options.autoExposure && !riding) pupil.measure(lit, e);
+      blend(post.settings, MOON_LOOKS[options.look], INSIDE_LOOK, riding ? lift.ride.share : 0);
+      post.draw(lit, camera, sky.sun, 0, share, riding ? 1 - lift.ride.share : 1, 0, !rich);
       return {tiles: drawn.length, triangles: drawn.length * TRIANGLES, resident: relief.resident, queue: relief.stats.queue};
     },
     levels: () => drawn.map((t) => t.z),

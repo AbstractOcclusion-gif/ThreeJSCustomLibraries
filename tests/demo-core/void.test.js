@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
-import {ANCHORS, CLEARANCE_KM, CRATERS, createNearest, createStrands, DIVE, diveSpeed, EDGES, HULL, MOUTH, pullAt, SHAFT_KM, sideways, UNIT_KM} from '../../bench/demo-core/layout.js';
+import {ANCHORS, CLEARANCE_KM, CRATERS, createNearest, createStrands, DIVE, diveSpeed, EDGES, HULL, MOUTH, pullAt, ROOF, SHAFT_KM, sideways, UNIT_KM} from '../../bench/demo-core/layout.js';
 import {createShaftSpace} from '../../bench/demo-core/shaft.js';
 import {createRingCoil, createTowerPower, TOWER_SPARK} from '../../bench/demo-core/power-parts.js';
 import {createBeams, createSkeleton, METRE} from '../../bench/demo-core/skeleton.js';
@@ -51,40 +51,39 @@ test('the high-voltage parts are sound, light far away, and their arcs leave fro
 test('the steel light refuses a rig that does not cast the lamp\'s shadow', () => {
   assert.throws(() => createSteelLight(createLightRig({capacity: LAMPS})), /shadows/);
 });
-test("in Tycho's shaft a pilot reads the wall, the iris and the mouth, and under it the rim instead of a hull", () => {
+test("in Tycho's shaft a pilot reads the wall, the iris and the roof, and under it the rim instead of a hull", () => {
   const shaft = createShaftSpace(), nearest = createNearest([], shaft.opening), out = new Vector3();
   const axis = CRATERS.tycho.direction, [side] = sideways(axis), radius = SHAFT_KM.radius / UNIT_KM, foot = Math.sqrt(HULL ** 2 - radius ** 2);
   const at = (along, off) => axis.clone().multiplyScalar(along).addScaledVector(side, off), close = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} is not ${b}`);
-  const middle = (HULL + MOUTH) / 2;
-  close(nearest(at(middle, radius / 3), out), radius * 2 / 3, 'to the wall');
+  const middle = (HULL + ROOF) / 2;
+  close(nearest(at(middle, radius * .8), out), radius * .2, 'to the wall');
   close(out.distanceTo(at(middle, radius)), 0, 'the place on the wall');
   assert.ok(shaft.holds(at(middle, 0)) && !shaft.holds(at(HULL - .01, 0)) && !shaft.holds(at(middle, radius * 1.01)));
-  close(shaft.depth(at(MOUTH - 2 / UNIT_KM, 0)), 2, 'km under the floor');
-  assert.equal(shaft.depth(at(4, 0)), -Infinity);
+  close(shaft.under(at(ROOF - 2 / UNIT_KM, 0)), 2, 'km under the roof');
+  assert.equal(shaft.under(at(4, 0)), Infinity);
   assert.ok(shaft.pace(at(middle, 0), 0).most < 3000 && shaft.pace(at(4, 0), 0) === null, 'slower than the void, in the shaft only');
-  // Up and down, neither the wall nor an open iris slows a craft; a shut iris and the mouth stop it softly.
+  // Up and down, neither the wall nor an open iris slows a craft; a shut iris and the roof stop it softly.
   const dive = (along, off, lift) => shaft.pace(at(along, off), lift).dive, stop = CLEARANCE_KM / UNIT_KM;
   assert.equal(dive(middle, radius * .97, -1), DIVE.most, 'along the wall');
   assert.equal(dive(foot + stop, 0, -1), DIVE.most, 'through the open iris');
-  shaft.open = 0;
+  shaft.foot.open = 0;
   close(dive(foot + stop, 0, -1), DIVE.least, 'on the shut iris');
   assert.equal(dive(foot + stop, 0, 1), DIVE.most, 'away from it');
-  close(dive(MOUTH - stop, 0, 1), DIVE.least, 'under the mouth');
-  shaft.open = 1;
+  close(dive(ROOF - stop, 0, 1), DIVE.least, 'under the roof');
+  shaft.foot.open = 1;
   for (let left = 0; left < 5000; left += 50) assert.ok(diveSpeed(left) <= diveSpeed(left + 50) && diveSpeed(left) <= Math.max(DIVE.least, 2 * left), 'slower and slower on the way to a door');
   // Under the opening the hull is not there: the rim of the shaft is the nearest steel.
   close(nearest(at(foot - .3, 0), out), Math.hypot(radius, .3), 'to the rim from below');
   close(nearest(at(HULL - .2, radius * 3), out), HULL - at(HULL - .2, radius * 3).length(), 'the hull beside the shaft');
   // A shut iris stops a craft on both sides; an open one lets it through.
-  shaft.open = 0;
+  shaft.foot.open = 0;
   close(nearest(at(foot + .01, radius / 2), out), .01, 'over the shut iris');
   close(nearest(at(foot - .01, 0), out), .01, 'under the shut iris');
-  shaft.open = .5;
+  shaft.foot.open = .5;
   close(nearest(at(foot, 0), out), radius / 2, 'in the half open iris');
-  shaft.open = 1;
+  shaft.foot.open = 1;
   close(nearest(at(foot, 0), out), radius, 'in the open iris');
-  // The mouth is a lid, well above where the page hands the craft to the surface.
-  const top = at(MOUTH - .001, 0);
-  close(nearest(top, out), MOUTH - top.length(), 'under the mouth');
-  assert.ok(SHAFT_KM.switch - SHAFT_KM.back > CLEARANCE_KM, 'a craft passes to the surface before the lid stops it');
+  const top = at(ROOF - .001, 0);
+  close(nearest(top, out), ROOF - top.length(), 'under the roof');
+  assert.ok(ROOF < MOUTH);
 });

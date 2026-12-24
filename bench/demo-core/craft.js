@@ -1,10 +1,10 @@
 // The UFO in the void. Up is away from the core. It flies with the Moon's hover pilot, slower the nearer it is to
 // something, and never into it. It has a scene of its own in metres; the void is in units of 330 km.
-import {DirectionalLight, HemisphereLight, MathUtils, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3} from 'three';
+import {DirectionalLight, Euler, HemisphereLight, MathUtils, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3} from 'three';
 import {createReflectionProbe} from '../../src/lighting/reflection-probe.js';
 import {makeHoverPilot} from '../demo-flyby/fleet.js';
 import {loadCraft} from '../demo-moon/craft-model.js';
-import {finishHull} from '../demo-moon/hull.js';
+import {ZOOM_MOST} from './lift.js';
 import {CLEARANCE_KM, CRADLE, pullAt, UNIT_KM} from './layout.js';
 
 const METRE = 1 / (UNIT_KM * 1000);
@@ -17,19 +17,21 @@ const {clamp, damp, lerp} = MathUtils;
 
 // paceAt(position, lift): the pace of a place that has its own, or null: PACE, with `dive`, its speed up and down in m/s,
 // in place of `climb`, and the pilot's `response` there.
-export async function createVoidCraft({renderer, scene: around, nearest, paceAt = () => null}) {
+// lift: the lift that takes it to the other world, or null where there is none.
+export async function createVoidCraft({renderer, scene: around, nearest, paceAt = () => null, lift = null}) {
   const {craft} = await loadCraft();
   const scene = new Scene(), camera = new PerspectiveCamera(), key = new DirectionalLight(LIGHT.core);
-  finishHull(craft.model);
   key.position.set(0, -1, 0);   // the core is always straight below
-  scene.add(craft.model, key, new HemisphereLight(LIGHT.sky, LIGHT.ground, LIGHT.faint));
+  const fill = new HemisphereLight(LIGHT.sky, LIGHT.ground, LIGHT.faint);
+  scene.add(craft.model, key, fill);
+  lift?.lamps(scene);
   const position = new Vector3(0, 3, 0), up = new Vector3(0, 1, 0), east = new Vector3(1, 0, 0), south = new Vector3(0, 0, 1);
   const probe = createReflectionProbe({renderer, scene: around, position, ...PROBE});
   const pilot = makeHoverPilot(), handling = {...craft}, still = {vel: new Vector3(), mean: new Vector3()};
   const input = {power: .5, pitch: 0, roll: 0, yaw: 0, strafe: false, precision: false};
   const sim = {q: new Quaternion(), pos: new Vector3(), vel: new Vector3(), rate: new Vector3(), rpm: .4, time: 0, speed: 0};
   const chase = {yaw: 0, pitch: CHASE.pitch, distance: CHASE.distance, heading: 0};
-  const before = new Vector3(), wall = new Vector3(), away = new Vector3(), aim = new Vector3(), basis = new Matrix4(), turn = new Quaternion();
+  const before = new Vector3(), wall = new Vector3(), away = new Vector3(), aim = new Vector3(), basis = new Matrix4(), turn = new Quaternion(), spin = new Euler();
   let gap = 1;
   // Carries the axes along with the craft, so that turning round the core never spins the view.
   function level() {
@@ -48,7 +50,9 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     chase.heading += Math.atan2(Math.sin(left), Math.cos(left)) * (dt ? 1 - Math.exp(-CHASE.follow * dt) : 1);
     const yaw = chase.heading + chase.yaw, flat = Math.cos(chase.pitch) * chase.distance;
     camera.position.set(Math.sin(yaw) * flat, Math.sin(chase.pitch) * chase.distance, Math.cos(yaw) * flat);
-    camera.lookAt(aim.set(0, chase.distance * CHASE.aim, 0));
+    // As the surface has it (demo-moon/ufo.js): a little over the craft.
+    const down = chase.pitch - CHASE.aim * Math.min(1, Math.cos(chase.pitch));
+    camera.lookAt(aim.set(-Math.sin(yaw) * Math.cos(down), -Math.sin(down), -Math.cos(yaw) * Math.cos(down)).add(camera.position));
     basis.makeBasis(east, up, south);
     turn.setFromRotationMatrix(basis);
     view.position.copy(camera.position).applyQuaternion(turn).multiplyScalar(METRE).add(position);
@@ -67,9 +71,10 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     velocity: out => out.copy(east).multiplyScalar(sim.vel.x).addScaledVector(up, sim.vel.y).addScaledVector(south, sim.vel.z),
     // Its shaders, made ready before its first picture, off the page's thread where the browser can. The caller has set
     // the picture it will be drawn into.
-    compile() { scene.environment = probe.texture; return renderer.compileAsync(scene, camera); },
+    compile() { scene.add(craft.model); scene.environment = probe.texture; return renderer.compileAsync(scene, camera); },
     // velocity: the speed it comes with, m/s in the axes of the void; none: it starts from rest.
-    enter(at, towards, view, velocity) {
+    // seen: how it was seen in the other world (view below); none: from above, looking down at the core.
+    enter(at, towards, view, velocity, seen) {
       position.copy(at);
       level();
       // Face along `towards`, as far as it is level.
@@ -78,13 +83,30 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
       sim.q.identity();
       pilot.reset(sim);
       if (velocity) sim.vel.set(velocity.dot(east), velocity.dot(up), velocity.dot(south));
-      Object.assign(chase, {yaw: 0, pitch: CHASE.start, distance: CHASE.distance, heading: 0});   // looking down at the core
+      Object.assign(chase, {yaw: 0, pitch: CHASE.start, distance: CHASE.distance, heading: 0}, seen);
       gap = nearest(position, wall);
       place(view, 0, false);
       probe.invalidate();
     },
+    // Its chase view, for whoever takes it over.
+    get view() { return {yaw: chase.yaw, pitch: chase.pitch, distance: chase.distance, heading: chase.heading - heading()}; },
     look(x, y) { chase.yaw += x; chase.pitch = clamp(chase.pitch + y, CHASE.least, CHASE.most); },
     zoom(change) { chase.distance = clamp(chase.distance * Math.exp(change), CHASE.near, CHASE.far); },
+    // In the lift: it stands level where the lift has it. high: units from the centre.
+    ride(dt, high, view) {
+      if (!dt) return;
+      Object.assign(input, {roll: 0, pitch: 0, power: .5});
+      sim.pos.setScalar(0);
+      pilot.advance(sim, dt, input, still, handling);
+      position.addScaledVector(east, sim.pos.x * METRE).addScaledVector(south, sim.pos.z * METRE).setLength(high);
+      sim.vel.y = 0;
+      chase.distance = damp(chase.distance, Math.min(chase.distance, ZOOM_MOST), CHASE.follow, dt);
+      gap = nearest(position, wall);
+      level();
+      craft.model.quaternion.copy(sim.q);
+      craft.update(dt, sim);
+      place(view, dt, false);
+    },
     advance(dt, {x, y, lift}, view) {
       if (!dt) return;
       const {share, least, most, climb, dive, response} = paceAt(position, lift) ?? PACE, pace = clamp(gap / METRE * share, least, most);
@@ -115,11 +137,15 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     },
     // Drawn over the void: nothing there is ever nearer than the craft. power: of the core, 0 to 1.
     draw(view, dt, power) {
-      if (probe.update(dt)) scene.environment = probe.texture;
-      probe.invalidate();
-      scene.environmentRotation.setFromQuaternion(turn.setFromRotationMatrix(basis).invert());
-      key.intensity = lerp(...LIGHT.strength, power) * Math.min(2, CRADLE.radius / position.length());
-      Object.assign(camera, {fov: view.fov, aspect: view.aspect, near: 1, far: 1000});
+      const own = 1 - (lift?.ride.share ?? 0);
+      if (craft.model.parent !== scene) scene.add(craft.model);
+      if (own > 0) { probe.update(dt); probe.invalidate(); }
+      spin.setFromQuaternion(turn.setFromRotationMatrix(basis).invert());
+      if (lift) lift.dress(scene, probe.texture, spin);
+      else { scene.environment = probe.texture; scene.environmentRotation.copy(spin); }
+      fill.intensity = LIGHT.faint * own;
+      key.intensity = own * lerp(...LIGHT.strength, power) * Math.min(2, CRADLE.radius / position.length());
+      Object.assign(camera, {fov: view.fov, aspect: view.aspect, near: 1, far: 2000});
       camera.updateProjectionMatrix();
       renderer.render(scene, camera);
     },

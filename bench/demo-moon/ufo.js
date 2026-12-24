@@ -6,10 +6,9 @@ import {createCraftLight} from './craft-light.js';
 import {loadCraft} from './craft-model.js';
 import {createLunarDust, DUST_LAYER} from './dust.js';
 import {HIGHEST} from './flight.js';
-import {finishHull} from './hull.js';
 import {createWhale} from './whale.js';
+import {ZOOM_MOST} from '../demo-core/lift.js';
 
-const TRIM_GLOW = 3.2;
 const {clamp, damp, smoothstep} = MathUtils;
 const R = MOON.radius * 1000; // metres
 const GAP = 1.88, // the craft's centre above the ground when it rests, as in Flyby's landing.js
@@ -23,17 +22,16 @@ const CHASE = {distance: 21, near: 13, far: 120, pitch: 0.24, least: -0.05, most
 const ARRIVAL = {height: 60, gain: 0.02}; // m: where the craft comes to a stop on its own after boarding
 
 // relief: the relief as the pilots read it (view.js): its `ground` is what they fly over, `soil(up)` whether dust lies there.
-export async function createUfo(renderer, flight, relief, rig) {
+// lift: the lift that takes it to the other world (demo-core/lift.js).
+export async function createUfo(renderer, flight, relief, rig, lift) {
   const {craft, original} = await loadCraft();
   // The craft's own space: metres, y up, -z ahead at heading 0, its centre at the origin.
   const scene = new Scene(),
     camera = new PerspectiveCamera(),
     light = createCraftLight(renderer, scene, rig),
     dust = await createLunarDust(scene, light.environment);
-  finishHull(craft.model);
-  // The lamps outshine sunlit ground, so the post pass gives them their glow.
-  craft.model.traverse((m) => m.userData.trim && m.material.color.multiplyScalar(TRIM_GLOW));
   scene.add(craft.model);
+  lift.lamps(scene);
   const whale = await createWhale(scene, relief, dust);
   const base = nav(), // carried along without turning: the pilot holds the heading
     pilot = makeHoverPilot(),
@@ -58,7 +56,8 @@ export async function createUfo(renderer, flight, relief, rig) {
     back.set(0, 0, -1).applyQuaternion(sim.q);
     return Math.atan2(-back.x, -back.z);
   };
-  function aimCamera(dt, moving) {
+  // held: in the lift there is no ground to keep the eye above.
+  function aimCamera(dt, moving, held = false) {
     if (moving) {
       chase.yaw = damp(chase.yaw, 0, CHASE.recentre, dt);
       chase.pitch = damp(chase.pitch, CHASE.pitch, CHASE.recentre * 0.6, dt);
@@ -75,11 +74,15 @@ export async function createUfo(renderer, flight, relief, rig) {
     flight.turn(yaw);
     flight.move(0, -away / R);
     const floor = relief.ground(flight.up) * 1000,
-      rise = Math.max(chase.distance * Math.sin(chase.pitch), floor + CHASE.clear - base.km * 1000);
+      rise = Math.max(chase.distance * Math.sin(chase.pitch), held ? -Infinity : floor + CHASE.clear - base.km * 1000);
     flight.km = base.km + rise / 1000;
     flight.clearance = flight.km - floor / 1000;
     flight.tilt = Math.PI / 2 - Math.atan2(rise, away) + CHASE.aim * Math.min(1, Math.cos(chase.pitch));
     offset.set(Math.sin(yaw) * away, rise, Math.cos(yaw) * away);
+  }
+  function lightUp(sun) {
+    localSun.set(sun.dot(base.east), sun.dot(base.up), -sun.dot(base.north));
+    lit = relief.sunlit(base.up, localSun.y) * relief.daylight(base.up, base.km);
   }
   return {
     original,
@@ -102,7 +105,8 @@ export async function createUfo(renderer, flight, relief, rig) {
     },
     // stop: height above ground, m, at which the craft levels out unless the pilot takes over; 0: it stays where it is.
     // velocity: the speed it comes with, m/s in the Moon's axes; none: it starts from rest.
-    enter(stop = ARRIVAL.height, velocity) {
+    // seen: how it was seen in the other world (view below); none: from behind.
+    enter(stop = ARRIVAL.height, velocity, seen) {
       active = true;
       arriving = stop;
       base.up.copy(flight.up);
@@ -115,10 +119,14 @@ export async function createUfo(renderer, flight, relief, rig) {
       sim.pos.setScalar(0);
       pilot.reset(sim);
       if (velocity) sim.vel.set(velocity.dot(base.east), velocity.dot(base.up), -velocity.dot(base.north));
-      Object.assign(chase, {yaw: 0, pitch: CHASE.pitch, heading: 0});
+      Object.assign(chase, {yaw: 0, pitch: CHASE.pitch, heading: 0}, seen);
       travelled.setScalar(0);
       dust.clear();
       aimCamera(0, false);
+    },
+    // Its chase view, for whoever takes it over.
+    get view() {
+      return {yaw: chase.yaw, pitch: chase.pitch, distance: chase.distance, heading: chase.heading - heading()};
     },
     leave() {
       active = false;
@@ -130,6 +138,23 @@ export async function createUfo(renderer, flight, relief, rig) {
     },
     zoom(change) {
       chase.distance = clamp(chase.distance * Math.exp(change), CHASE.near, CHASE.far);
+    },
+    // In the lift: it stands level where the lift has it. km: from the mean sphere.
+    ride(dt, km, sun) {
+      if (!dt) return;
+      Object.assign(input, {roll: 0, pitch: 0, power: 0.5, precision: false});
+      sim.pos.setScalar(0);
+      pilot.advance(sim, dt, input, still, handling);
+      base.move(sim.pos.x / R, -sim.pos.z / R);
+      sim.vel.y = arriving = 0;
+      base.km = km;
+      lastGround = ground();
+      height = km * 1000 - lastGround;
+      chase.distance = damp(chase.distance, Math.min(chase.distance, ZOOM_MOST), CHASE.follow, dt);
+      craft.model.quaternion.copy(sim.q);
+      craft.update(dt, sim);
+      aimCamera(dt, false, true);
+      lightUp(sun);
     },
     advance(dt, {x, y, lift}, sun) {
       if (!dt) return;
@@ -151,7 +176,7 @@ export async function createUfo(renderer, flight, relief, rig) {
       travelled.z += sim.pos.z;
       const floor = ground(),
         hold = 1 - smoothstep(height, ...FOLLOW);
-      let altitude = base.km * 1000 + sim.pos.y + (floor - settled) * hold;
+      let altitude = relief.lid(base.up, base.km, base.km + (sim.pos.y + (floor - settled) * hold) / 1000) * 1000;
       if (altitude < floor + GAP) {
         altitude = floor + GAP;
         sim.vel.y = Math.max(0, sim.vel.y);
@@ -164,8 +189,7 @@ export async function createUfo(renderer, flight, relief, rig) {
       craft.model.quaternion.copy(sim.q);
       craft.update(dt, sim);
       aimCamera(dt, !!(x || y));
-      localSun.set(sun.dot(base.east), sun.dot(base.up), -sun.dot(base.north));
-      lit = relief.sunlit(base.up, localSun.y);
+      lightUp(sun);
       dust.update(dt, {origin: travelled, floor, height: height - GAP, thrust: sim.rpm, resting: !relief.soil(base.up) || (height < GAP + 0.05 && lift <= 0), drift: sim.vel});
       whale.update(dt, base, base.km * 1000, sim.vel, dust.power);
     },
@@ -202,12 +226,14 @@ export async function createUfo(renderer, flight, relief, rig) {
     // level: exposure of the ground, so that both are lit by one sun. ambient: light without the sun, as a share of sunlight.
     // Everything that draws into other buffers comes before the picture: a tablet pays for each switch.
     prepare(level, aspect, frameView, air, ambient) {
-      light.update({direction: localSun, lit, level, ambient, floor: lastGround - base.km * 1000, height, dust: dust.power, thrust: sim.rpm, attitude: sim.q});
+      if (craft.model.parent !== scene) scene.add(craft.model);
+      light.update({direction: localSun, lit, level, ambient, own: 1 - lift.ride.share, floor: lastGround - base.km * 1000, height, dust: dust.power, thrust: sim.rpm, attitude: sim.q});
       camera.fov = (Math.atan(frameView.half) * 360) / Math.PI;
       camera.aspect = aspect;
       camera.near = 1;
       camera.far = 2000;
       camera.position.copy(offset);
+      lift.dress(scene, light.around.texture, light.around.rotation);
       // From Moon axes to the craft's: east, up, south.
       frame.makeBasis(base.east, base.up, back.copy(base.north).negate()).invert();
       camera.up.copy(frameView.top).transformDirection(frame);

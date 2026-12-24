@@ -20,10 +20,11 @@ export const turnInside = (way, out) => out.set(way.x, way.z, -way.y);
 export const turnOutside = (way, out) => out.set(way.x, -way.z, way.y);
 export const toInside = (km, out) => turnInside(km, out).multiplyScalar(1 / UNIT_KM);
 export const toOutside = (units, out) => turnOutside(units, out).multiplyScalar(UNIT_KM);
-// Tycho's shaft, in km: its radius, the crater's flat floor from the mean sphere (read from the relief, within 150 m),
-// and how far under that floor the mouth's rim hides all ground, where a craft going down passes from one world to the
-// other. One going up passes `back` higher, so that none ever flickers between the two.
-export const SHAFT_KM = Object.freeze({radius: 15, floor: -3.3, switch: 2.5, back: .4});
+// Tycho's shaft, in km: its radius and the crater's flat floor from the mean sphere (read from the relief, within 150 m).
+// Under that floor, counted down from it: the iris in the crater; the plate that is the floor of the chamber; and the
+// roof of the shaft proper, an iris too. A lift goes through the steel between plate and roof (ride.js). blades: how
+// high the blades of an iris are stacked.
+export const SHAFT_KM = Object.freeze({radius: 15, floor: -3.3, iris: .4, plate: 1.6, roof: 6.4, blades: .02});
 // How a craft goes up and down the shaft: m/s at most and at least; the steady brake (m/s2) before something shut, and
 // the share of the way left (per second) that ends it softly; how fast the pilot's wish becomes speed (fleet.js, per second).
 export const DIVE = Object.freeze({most: 3500, least: 20, brake: 3000, ease: 2, response: 8});
@@ -31,6 +32,7 @@ export const DIVE = Object.freeze({most: 3500, least: 20, brake: 3000, ease: 2, 
 export const diveSpeed = left => Math.max(DIVE.least, Math.min(DIVE.most, Math.sqrt(2 * DIVE.brake * Math.max(0, left)), DIVE.ease * left));
 export const CLEARANCE_KM = .42;   // a craft inside keeps this far from every wall and beam
 export const MOUTH = (MOON_KM + SHAFT_KM.floor) / UNIT_KM;   // units from the centre: where the shaft opens on the surface
+export const ROOF = MOUTH - SHAFT_KM.roof / UNIT_KM;         // and where its roof is
 // The holes, with their radius on the inner face. Tycho is the foot of a real shaft (shaft.js), the others are still shut or dark.
 export const CRATERS = Object.freeze({
   tycho: {direction: moonDirection(-43.3, -11.4), radius: SHAFT_KM.radius / UNIT_KM},

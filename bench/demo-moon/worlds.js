@@ -1,18 +1,17 @@
 // The Moon page shows one world at a time: the surface, or the inside of the hollow Moon (bench/demo-core/part.js).
-// The real way from one to the other is Tycho's shaft, with the UFO (hole.js, demo-core/shaft.js); a door in Places
-// leads there too. Either way the world changes under a black veil.
+// The real way from one to the other is the lift in Tycho's shaft, with the UFO (hole.js, demo-core/lift.js): the world
+// changes there out of sight. A door in Places leads there too, under a black veil.
 import GUI from 'lil-gui';
 import {PLACES as ROOMS} from '../demo-core/part.js';
 
 const FADE_MS = 400;
-export const PASSAGE_MS = 150;   // the veil of a craft that changes world in the shaft: a blink
 export const DOOR = {name: 'Inside the Moon', note: "A door. The real way in: fly the UFO down Tycho's shaft", door: true};
 const BACK = {name: 'Back outside', note: 'To the surface, where you left it'};
 const QUALITY_STEPS = 7;   // of demo-flyby/performance.js
 
 // Which world is on show, and the switch. veil: an element that hides the picture while it has the class `shut`.
 // enter(), leave(): the page changes world, hidden by the veil. Returns {inside, busy, enter(ms), leave(ms), drawn()};
-// ms: how long the veil takes to shut and to lift, `fade` if not given.
+// ms: how long the veil takes to shut and to lift, `fade` if not given; null: no veil, the world changes at once.
 export function createWorlds({veil, enter, leave, fade = FADE_MS}) {
   let inside = false, busy = false, shown = null;
   const turn = (shut, ms) => new Promise(done => { veil.style.transitionDuration = ms + 'ms'; veil.classList.toggle('shut', shut); setTimeout(done, ms); });
@@ -20,12 +19,12 @@ export function createWorlds({veil, enter, leave, fade = FADE_MS}) {
     if (busy || to === inside) return;
     busy = true;
     try {
-      await turn(true, ms);
+      if (ms !== null) await turn(true, ms);
       inside = to;
       (to ? enter : leave)();
       // The first picture of a world may take seconds, for its shaders: the veil lifts once it is drawn.
       await new Promise(done => { shown = done; });
-      await turn(false, ms);
+      if (ms !== null) await turn(false, ms);
     } catch (error) {
       veil.classList.remove('shut');
       throw error;

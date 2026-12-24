@@ -230,5 +230,16 @@ Study of 24 December 2026 *(Bert: all recommended)*. `bench/demo-moon` hosts bot
 
 **The airlock, batch 1 as built: a faster dive** *(Bert: "make ufo able to move up down faster")*
 
-- **In the shaft** (`DIVE`, `diveSpeed` in `layout.js`): the wall beside the craft no longer slows it up or down. Only what is shut ahead does, the iris or the mouth: a steady brake, then a soft end at 20 m/s.
+- **In the shaft** (`DIVE`, `diveSpeed` in `layout.js`): the wall beside the craft no longer slows it up or down. Only what is shut ahead does, the iris or the roof: a steady brake, then a soft end at 20 m/s.
 - **Outside, everywhere** (`PACE` in `ufo.js`): the craft climbs and sinks at its height above the ground per second, twice as fast as before. The last 20 m of a landing stay at 4.4 m/s; leaving the ground starts at 20 m/s.
+
+**The airlock, batch 2 as built: the lift** *(Bert: arcs hold the UFO, an elevator closes round it, "descend a bit like in halo with light and inner ground we can look during descent")*. It replaces the passage at 2.5 km and its veil, described under batch 3 above.
+
+- **The way** (`SHAFT_KM` in `layout.js`, km under the crater's floor): an iris at 0.4, the plate that is the floor of the chamber at 1.6, the roof of the shaft at 6.4, which is an iris too, and the iris at the foot, 31.7. The lift goes from the plate to the roof.
+- **The ride** (`ride.js`, plain numbers with their tests): a craft that goes down to the plate, or up to the roof, is caught, the lift closes round it, a hatch opens, it rides about 8 s and is let go. Between the hatches nothing of either world is in sight; there the page changes world, once the other one is ready. Until then the well simply goes on.
+- **The look** (`lift.js`): one mesh, one light and one reflection picture in the craft's own space, in metres, shared by both worlds. While the lift has the craft, the light of the world, the UFO's lamps and the post numbers of the outside slide to the lift's. There is one UFO model for both worlds (`craft-model.js`), and its chase view goes with it.
+- **Same pixels:** headless, the last picture of one world and the first of the other differ by more than 4 of 255 in 0.35% of the pixels.
+- **Iris doors** (`iris.js`): twelve blades that swing in from the wall, for the crater, the roof, the foot and, small, the hatches of the lift. Light-tight when shut (tested).
+- **When they open:** the crater's for a UFO within 40 km; the foot's for a craft within 12 km. With no craft in the shaft, roof and foot are open and Tycho's beam comes down; it goes while a craft is in the shaft.
+- **Not drawn while sealed:** ground, sky, hole, void, core and their pictures.
+- **Not yet:** real steel on the shaft's wall and the plate (still flat plates); the crater's iris and collar in the Moon's own colour.
