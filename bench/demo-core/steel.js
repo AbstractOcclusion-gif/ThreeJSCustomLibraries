@@ -2,12 +2,20 @@
 import {BackSide, Color, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, SphereGeometry, Vector3, Vector4} from 'three';
 import {createLightingUniforms, lightingGLSL} from '../../src/core/lighting.js';
 import {FINISH_GLSL} from '../../src/core/surface-finish.js';
+import {lightShadowGLSL} from '../../src/lighting/light-shadows.js';
 import {lightRigGLSL} from '../../src/lighting/rig.js';
-import {CRATERS, HULL} from './layout.js';
+import {CRADLE, CRATERS, HULL} from './layout.js';
+import {KIND} from './skeleton.js';
 
 const BEAM_SIDES = 4;
 const LEAST_PIXELS = .75;   // half width of the thinnest line drawn: a thinner beam stays that wide and grows fainter
 export const LAMPS = 1;     // lights of the rig that the steel reads at once: the core
+export const SHADOWS = 1;   // of those, the ones whose shadow it reads: the core
+export const SMOOTH_SHADOW = true;   // read with the kit's smooth light shadows: wide and soft, on a wall seen from close
+export const RINGS = 3;     // turning rings of the core, whose shadow sweeps over everything outside them
+// What a turning ring takes from the light behind it, and the half width of that shadow as a share of the distance to
+// the centre: the core is a wide lamp, so it is soft. from: units from the centre where it sets in, past the rings.
+const RING_SHADOW = {shade: .5, half: .085, from: [CRADLE.radius - .3, CRADLE.radius]};
 export const PAINT = {chord: 0x9b9894, lace: 0x7d7268, cradle: 0x9a8d80};   // of the truss, near and far
 const ROOM_MIPS = 6;        // of the far picture: the mip a wholly rough face mirrors
 const glsl = values => `vec${values.length}(${values.map(v => v.toFixed(4)).join(', ')})`;
@@ -15,8 +23,8 @@ const linear = hex => glsl(new Color(hex).toArray());
 // One light for every steel shader of the Moon: the library's lighting hook, fed by the light rig (the core is its lamp)
 // and by what the hull sends back. Standard materials under the same Three lights match it.
 export const LIGHT_GLSL = /* glsl */`
-${lightingGLSL(undefined, lightRigGLSL(LAMPS))}
-uniform vec3 uCoreLight, uSunLight, uHaze, uTycho;
+${lightingGLSL(undefined, lightRigGLSL(LAMPS, lightShadowGLSL(SHADOWS, false, SMOOTH_SHADOW)))}
+uniform vec3 uCoreLight, uSunLight, uHaze, uTycho, uRings[${RINGS}];
 uniform samplerCube uRoom;
 uniform float uTime;
 const float DIELECTRIC = 0.04;   // what paint, glaze and rust mirror when looked at head-on
@@ -31,17 +39,27 @@ float seams(vec2 at) {
   }
   return dark;
 }
+// The rings turn between the lamp and all that stands outside them: the share of the light they let through.
+float ringReach(vec3 p) {
+  float far_ = length(p), reached = 1.0, outside = smoothstep(${RING_SHADOW.from[0].toFixed(3)}, ${RING_SHADOW.from[1].toFixed(3)}, far_);
+  for (int i = 0; i < ${RINGS}; i++) { float off = dot(p, uRings[i]) / (far_ * ${RING_SHADOW.half.toFixed(3)}); reached *= 1.0 - ${RING_SHADOW.shade.toFixed(2)} * outside * exp(-off * off); }
+  return reached;
+}
 // The light a matte face takes: the lamps of the rig and what the hull sends back, and a little of Tycho's beam on what is near it.
-vec3 lit(vec3 p, vec3 n, vec3 base) {
+vec3 matte(vec3 p, vec3 n, vec3 base) {
   float along = max(dot(p, uTycho), 0.0);
   return shadeAt(base, n, 0.0, 1.0, 0.0, p) + base * uSunLight * exp(-length(p - uTycho * along) * 1.6) * 0.5;
 }
+vec3 lit(vec3 p, vec3 n, vec3 base) { return matte(p, n, base) * ringReach(p); }
 // What a glossy face mirrors: the core, a ball at the origin with its glow round it, and behind it the rest of the Moon
 // from the still picture taken at its centre. rough: 0 to 1. n and the way to the eye in the axes of the Moon.
 vec3 mirrored(vec3 p, vec3 n, float rough) {
   vec3 ray = reflect(normalize(p - cameraPosition), n);
   float ahead = dot(-p, ray), off = length(p + ray * max(ahead, 0.0)), wide = 0.35 + 5.0 * rough * rough;
   float ball = (1.0 - smoothstep(1.15 - 0.3 * rough, 1.15 + wide, off)) * step(0.0, ahead);
+  // The lamp's shadow hides its mirror image too. Block 0 of the atlas is the lamp's, the only one; one tap, as the
+  // matte light has taken its own.
+  if (ball > 0.0) ball *= lightShadowRead(0, p, n, 0).r;
   // The picture was taken from the centre: aim at the place on the hull that the ray meets.
   float b = dot(p, ray), reach = sqrt(max(b * b - dot(p, p) + ${(HULL * HULL).toFixed(4)}, 0.0)) - b;
   vec3 room = textureLod(uRoom, p + ray * reach, rough * ${ROOM_MIPS.toFixed(1)}).rgb;
@@ -52,22 +70,40 @@ vec3 mirrored(vec3 p, vec3 n, float rough) {
 vec3 finished(vec3 p, vec3 n, vec3 base, float metal, float rough) {
   vec3 gloss = mix(vec3(DIELECTRIC), base, metal);
   gloss += (max(vec3(1.0 - rough), gloss) - gloss) * pow(1.0 - max(dot(n, normalize(cameraPosition - p)), 0.0), 5.0);
-  return lit(p, n, base * (1.0 - metal)) + mirrored(p, n, rough) * gloss;
+  return (matte(p, n, base * (1.0 - metal)) + mirrored(p, n, rough) * gloss) * ringReach(p);
 }
 vec3 hazed(vec3 color, vec3 p) { return mix(uHaze, color, exp(-distance(p, cameraPosition) * 0.11)); }`;
 
-// rig: a light rig of the lighting library that holds LAMPS lights. uCoreLight: what a mirror shows of the core.
-// uRoom: the cube picture of the far structure, null while that picture is taken.
+// rig: a light rig of the lighting library that holds LAMPS lights, SHADOWS of them with a shadow. uCoreLight: what a
+// mirror shows of the core. uRoom: the cube picture of the far structure, null while that picture is taken.
+// uRings: the axes of the turning rings, [Vector3] x RINGS, live: whoever holds the rings sets them.
 export function createSteelLight(rig) {
   if (rig.capacity !== LAMPS) throw new RangeError(`The steel reads ${LAMPS} lamps, the rig holds ${rig.capacity}`);
+  if (rig.shadows?.capacity !== SHADOWS || Boolean(rig.shadows.settings.smooth) !== SMOOTH_SHADOW) throw new RangeError(`The steel reads ${SHADOWS} ${SMOOTH_SHADOW ? 'smooth' : 'plain'} shadows, the rig casts ${rig.shadows?.capacity ?? 0}`);
   return {
     ...createLightingUniforms({sunIntensity: 0}), ...rig.lights.uniforms,
     uCoreLight: {value: new Color()}, uSunLight: {value: new Color()}, uHaze: {value: new Color()}, uRoom: {value: null},
-    uTycho: {value: CRATERS.tycho.direction}, uTime: {value: 0},
+    uTycho: {value: CRATERS.tycho.direction}, uTime: {value: 0}, uRings: {value: Array.from({length: RINGS}, () => new Vector3(0, 0, 1))},
   };
 }
+// Where a corner of a beam stands. A beam thinner than `least` pixels stays that wide; cover: the share of that width
+// that is steel.
+const BEAM_GLSL = /* glsl */`
+attribute vec4 from, to;
+uniform float uPixel;
+vec3 beamCorner(float least, out vec3 facing, out float cover) {
+  vec3 axis = normalize(to.xyz - from.xyz), side = normalize(cross(axis, abs(axis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  facing = side * position.x + cross(axis, side) * position.y;
+  vec3 middle = mix(from.xyz, to.xyz, position.z);
+  float wide = max(from.w, least * uPixel * max(-(viewMatrix * vec4(middle, 1.0)).z, 0.0));
+  cover = from.w / wide;
+  return middle + facing * wide;
+}`;
+const SHADOW_LEAST = .75;   // half width of the thinnest beam in the lamp's shadow, in its texels: one that the shadow cannot miss
 // beams: createBeams(). light: createSteelLight(), shared. pixel: {value}, the size of a pixel at a distance of 1.
-export function createBeamMesh(beams, light, pixel) {
+// shadowTexel: the same for a texel of the lamp's shadow. The ribs and towers cast it, whole: their lacing is no finer
+// there than a chord. The slim girders of the cage are too far from any wall to leave a shadow of that lamp.
+export function createBeamMesh(beams, light, pixel, shadowTexel) {
   const geometry = new InstancedBufferGeometry(), corners = [], index = [];
   for (let i = 0; i <= BEAM_SIDES; i++) for (const end of [0, 1]) corners.push(Math.cos(i / BEAM_SIDES * Math.PI * 2), Math.sin(i / BEAM_SIDES * Math.PI * 2), end);
   for (let i = 0; i < BEAM_SIDES; i++) { const v = i * 2; index.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); }
@@ -80,18 +116,12 @@ export function createBeamMesh(beams, light, pixel) {
   const material = new ShaderMaterial({
     uniforms: {...light, uPixel: pixel}, side: DoubleSide,
     vertexShader: /* glsl */`
-      attribute vec4 from, to;
-      uniform float uPixel;
+      ${BEAM_GLSL}
       varying vec3 vAt, vNormal;
       varying vec2 vPlate;
       varying float vCover, vKind, vSeed;
       void main() {
-        vec3 axis = normalize(to.xyz - from.xyz), side = normalize(cross(axis, abs(axis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-        vNormal = side * position.x + cross(axis, side) * position.y;
-        vec3 middle = mix(from.xyz, to.xyz, position.z);
-        float least = ${LEAST_PIXELS.toFixed(2)} * uPixel * max(-(viewMatrix * vec4(middle, 1.0)).z, 0.0), wide = max(from.w, least);
-        vCover = from.w / wide;
-        vAt = middle + vNormal * wide;
+        vAt = beamCorner(${LEAST_PIXELS.toFixed(2)}, vNormal, vCover);
         // Plates are measured in beam widths, so a thick chord and a thin brace look made by the same hands.
         vPlate = vec2(distance(from.xyz, to.xyz) * position.z / from.w * 0.25, atan(position.y, position.x) * 0.95493);
         vKind = to.w;
@@ -117,6 +147,18 @@ export function createBeamMesh(beams, light, pixel) {
   });
   const mesh = new Mesh(geometry, material), from = geometry.getAttribute('from');
   mesh.frustumCulled = false;
+  mesh.castShadow = true;
+  mesh.customDepthMaterial = new ShaderMaterial({
+    uniforms: {uPixel: {value: shadowTexel}}, side: DoubleSide,
+    vertexShader: /* glsl */`
+      ${BEAM_GLSL}
+      void main() {
+        vec3 facing; float cover;
+        vec3 at = beamCorner(${SHADOW_LEAST.toFixed(2)}, facing, cover);
+        gl_Position = from.w > 0.0 && to.w < ${(KIND.cradle - .5).toFixed(1)} ? projectionMatrix * viewMatrix * vec4(at, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+      }`,
+    fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }',   // the atlas has a colour side, which wants an answer
+  });
   return {
     mesh,
     show(first, count, on) {
@@ -136,22 +178,20 @@ const PLATES = {
   // Rolled plate keeps its mill scale: a dark oxide skin, half way between paint and metal. Only the rivet crowns are
   // worn bare: they mirror in their own colour and take no light. Rust is matte.
   scale: [.36, .36, .37], metal: .4, bare: [.56, .57, .58], rust: [.15, .085, .05], rough: [.34, .9],
-  shade: .5, shadow: .085,                     // the shadow a ring throws, and its half width: the core is a wide lamp, so it is soft
 };
-// rings: the axes of the turning rings, [Vector3], live. open: {value: vec4} light in Tycho, Linne, Shackleton, Tsiolkovskiy.
-export function createHull(light, rings) {
+// open: {value: vec4} light in Tycho, Linne, Shackleton, Tsiolkovskiy.
+export function createHull(light) {
   const holes = ['tycho', 'linne', 'shackleton', 'tsiolkovskiy'].map(name => CRATERS[name]);
   const open = {value: new Vector4()};
   const material = new ShaderMaterial({
     side: BackSide,
-    uniforms: {...light, uHoles: {value: holes.map(({direction, radius}) => new Vector4(...direction, radius))}, uOpen: open, uRings: {value: rings}},
+    uniforms: {...light, uHoles: {value: holes.map(({direction, radius}) => new Vector4(...direction, radius))}, uOpen: open},
     vertexShader: /* glsl */`
       varying vec3 vAt, vViewPosition;
       void main() { vAt = position; vec4 seen = viewMatrix * vec4(position, 1.0); vViewPosition = -seen.xyz; gl_Position = projectionMatrix * seen; }`,
     fragmentShader: /* glsl */`
       ${LIGHT_GLSL}
       uniform vec4 uHoles[4], uOpen;
-      uniform vec3 uRings[${rings.length}];
       varying vec3 vAt, vViewPosition;
       ${FINISH_GLSL}
       // at: the place on a grid of plates; size: of one plate, units; pixel: units.
@@ -192,10 +232,7 @@ export function createHull(light, rings) {
         float grain = mix(0.5, valueNoise(vAt * 70.0), 1.0 - smoothstep(0.004, 0.015, length(fwidth(vAt)))), cloud = valueNoise(vAt * 2.3) * 0.55 + valueNoise(vAt * 9.0) * 0.3 + grain * 0.15, rust = smoothstep(0.5, 0.95, cloud);
         vec3 steel = mix(mix(${glsl(PLATES.scale)} * (0.82 + 0.22 * cell(plateId + 5.0) + 0.16 * (cell(panelId + 5.0) - 0.5) + 0.2 * (grain - 0.5)), ${glsl(PLATES.bare)}, rivet), ${glsl(PLATES.rust)}, 0.8 * rust);
         float rough = mix(${PLATES.rough[0].toFixed(2)} + 0.2 * cell(plateId + 7.0), ${PLATES.rough[1].toFixed(2)}, rust);
-        // The rings turn between the lamp and the wall.
-        float reached = 1.0;
-        for (int i = 0; i < ${rings.length}; i++) { float off = dot(up, uRings[i]) / ${PLATES.shadow.toFixed(3)}; reached *= 1.0 - ${PLATES.shade.toFixed(2)} * exp(-off * off); }
-        vec3 color = finished(vAt, n, steel, mix(${PLATES.metal.toFixed(2)}, 1.0, rivet) * (1.0 - rust), rough) * (1.0 - 0.7 * dark) * reached;
+        vec3 color = finished(vAt, n, steel, mix(${PLATES.metal.toFixed(2)}, 1.0, rivet) * (1.0 - rust), rough) * (1.0 - 0.7 * dark);
         vec3 glow = vec3(0.0);
         for (int i = 0; i < 4; i++) {
           float off = distance(vAt, uHoles[i].xyz * ${HULL.toFixed(4)}) / uHoles[i].w, wide = fwidth(off);

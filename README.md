@@ -319,6 +319,9 @@ Hook materials get the shadows with the lights; lit Three materials with `rig.ap
 `rig.update(focus)`: `rig.renderShadows(scene)`. A new caster is drawn at once, the others `perFrame` (1) at a time in
 turn. `rig.shadows.settings` is live (`strength`, `softness`, `normalOffset`, `depthBias`, `perFrame`, `range`: how far the
 shadow of a light without a cutoff distance is drawn). The flag is the rig's own: Three's `castShadow` is left alone.
+A light and casters that never move need `renderShadows` once only. `smooth: true` (set at creation) reads the atlas
+through the GPU's depth compare: an edge is a ramp a texel wide, never a step, for a wide soft shadow seen from close
+on small tiles; a shader written by hand takes the same read with `lightShadowGLSL(casters, translucent, true)`.
 
 ### Sun shadows
 

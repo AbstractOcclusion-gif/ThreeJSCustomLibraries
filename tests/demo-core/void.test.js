@@ -4,6 +4,8 @@ import {Vector3} from 'three';
 import {ANCHORS, CRATERS, createNearest, createStrands, EDGES, HULL, pullAt} from '../../bench/demo-core/layout.js';
 import {createRingCoil, createTowerPower, TOWER_SPARK} from '../../bench/demo-core/power-parts.js';
 import {createBeams, createSkeleton, METRE} from '../../bench/demo-core/skeleton.js';
+import {createSteelLight, LAMPS} from '../../bench/demo-core/steel.js';
+import {createLightRig} from '../../src/lighting/rig.js';
 
 const skeleton = createSkeleton(), {beams, ranges} = createBeams(skeleton), strands = createStrands();
 test('twelve anchors, thirty ribs, every beam inside the hull and outside the metal', () => {
@@ -44,4 +46,7 @@ test('the high-voltage parts are sound, light far away, and their arcs leave fro
   const tower = createTowerPower();
   tower.computeBoundingBox();
   assert.ok(Math.abs(tower.boundingBox.max.y * METRE - TOWER_SPARK) < .001);
+});
+test('the steel light refuses a rig that does not cast the lamp\'s shadow', () => {
+  assert.throws(() => createSteelLight(createLightRig({capacity: LAMPS})), /shadows/);
 });

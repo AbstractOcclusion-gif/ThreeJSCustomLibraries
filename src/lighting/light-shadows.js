@@ -15,6 +15,8 @@ export const LIGHT_SHADOW_DEFAULTS = Object.freeze({
   normalOffset: 1.5,  // texels a surface is read away from itself, along its normal
   depthBias: 1.5,     // texels a surface is read nearer the light
   translucent: false, // transparent meshes cast too, as coloured glass (the atlas then holds colour: more memory)
+  smooth: false,      // each read of the atlas blends the four texels around it (the GPU's own depth compare): an edge is a ramp
+                      // a texel wide, never a step. For a wide, soft shadow that is seen from close, drawn on small tiles
 });
 export const LIGHT_SHADOW_LIMITS = Object.freeze({
   casters: [1, 8], resolution: [64, 2048], perFrame: [1, 8], range: [1, 10000], strength: [0, 1], softness: [0, 8], normalOffset: [0, 16], depthBias: [0, 16],
@@ -35,8 +37,8 @@ const FACES = Object.freeze([[1, 0, 0, UP], [-1, 0, 0, UP], [0, 1, 0, SIDE], [0,
 // facing n, per colour, and `vec3 lightShadowNear(vec3 lightViewPosition, ...)`: the same for the light standing at a
 // place, for Three's own light loop; `vec3 lightShadowRead(caster, worldPosition, n, kernel)` is the read itself, with
 // `kernel` taps on each side of the centre (0 = one tap, for the air). Written once per shader, whoever brings it. translucent: the light is also
-// tinted by the transparent casters it went through.
-export const lightShadowGLSL = (casters, translucent = false) => /* glsl */`
+// tinted by the transparent casters it went through. smooth: as the setting of that name, which it must match.
+export const lightShadowGLSL = (casters, translucent = false, smooth = false) => /* glsl */`
 #ifndef LIGHT_SHADOWS
 #define LIGHT_SHADOWS
 ${translucent ? `#define LIGHT_SHADOW_GLASS
@@ -47,7 +49,7 @@ uniform sampler2D uLightShadowGlass;   // rgb: light let through by the glass, a
 #define LIGHT_SHADOW_NEAR ${NEAR.toFixed(4)}
 // Metres within which a light of Three's loop is the caster drawn at that place (a moving light is drawn a few frames late).
 #define LIGHT_SHADOW_SAME_PLACE 0.5
-uniform highp sampler2D uLightShadowAtlas;
+uniform highp ${smooth ? 'sampler2DShadow' : 'sampler2D'} uLightShadowAtlas;
 uniform mat4 uLightShadowMatrix[LIGHT_SHADOW_CASTERS];     // spot light: world -> clip space of its tile
 uniform vec4 uLightShadowPlace[LIGHT_SHADOW_CASTERS];      // position of the light when drawn, far plane (0 = no caster)
 uniform vec4 uLightShadowBlock[LIGHT_SHADOW_CASTERS];      // first tile of the caster in the atlas: min uv, size in uv
@@ -97,7 +99,7 @@ vec3 lightShadowRead(int caster, vec3 worldPosition, vec3 n, int kernel) {
   vec3 through = vec3(0.0);
   for (int y = -kernel; y <= kernel; y++) for (int x = -kernel; x <= kernel; x++) {
     vec2 tap = clamp(uv + vec2(float(x), float(y)) * uLightShadowLook.z * uLightShadowTexel.xy, low, high);
-    lit += step(depth, textureLod(uLightShadowAtlas, tap, 0.0).r);
+    lit += ${smooth ? 'texture(uLightShadowAtlas, vec3(tap, depth))' : 'step(depth, textureLod(uLightShadowAtlas, tap, 0.0).r)'};
     #if defined(LIGHT_SHADOW_GLASS) && !defined(LIGHT_SHADOW_CLEAR)
     vec4 glass = textureLod(uLightShadowGlass, tap, 0.0);
     through += away - LIGHT_SHADOW_GLASS_BIAS > glass.a ? glass.rgb : vec3(1.0);
@@ -125,7 +127,7 @@ function validate(settings) {
   }
 }
 
-// renderer: the THREE.WebGLRenderer the shadows are drawn with. casters, resolution and translucent are fixed at creation, the
+// renderer: the THREE.WebGLRenderer the shadows are drawn with. casters, resolution, translucent and smooth are fixed at creation, the
 // other settings are live. Returns {settings, glsl, uniforms, atlas, set(name, value), assign(lights) -> block of each,
 // blockOf(light), focus(light, {center, radius} | null), render(scene) -> lights drawn, dispose()}.
 export function createLightShadows({renderer, ...overrides} = {}) {
@@ -133,12 +135,13 @@ export function createLightShadows({renderer, ...overrides} = {}) {
   if (renderer.capabilities?.reversedDepthBuffer) throw Error('Light shadows do not read a reversed depth buffer');
   const settings = {...LIGHT_SHADOW_DEFAULTS, ...overrides};
   validate(settings);
-  const {casters: capacity, resolution} = settings, translucent = Boolean(settings.translucent);
+  const {casters: capacity, resolution} = settings, translucent = Boolean(settings.translucent), smooth = Boolean(settings.smooth);
   // Blocks side by side, in as square an atlas as they allow.
   const columns = Math.ceil(Math.sqrt(capacity * BLOCK[1] / BLOCK[0])), rows = Math.ceil(capacity / columns);
   const blockWidth = BLOCK[0] * resolution, blockHeight = BLOCK[1] * resolution, width = columns * blockWidth, height = rows * blockHeight;
   const depth = new THREE.DepthTexture(width, height, THREE.UnsignedIntType);
-  depth.minFilter = depth.magFilter = THREE.NearestFilter;
+  depth.minFilter = depth.magFilter = smooth ? THREE.LinearFilter : THREE.NearestFilter;
+  if (smooth) depth.compareFunction = THREE.LessEqualCompare;   // lit where the surface is no further than the caster, as step() in the plain read
   const target = shadowAtlasTarget(width, height, depth, translucent);
   const each = make => Array.from({length: capacity}, make);
   const look = new THREE.Vector4();
@@ -193,9 +196,9 @@ export function createLightShadows({renderer, ...overrides} = {}) {
   }
 
   const shadows = {
-    settings, glsl: lightShadowGLSL(capacity, translucent), uniforms, atlas: depth, capacity,
+    settings, glsl: lightShadowGLSL(capacity, translucent, smooth), uniforms, atlas: depth, capacity,
     set(name, value) {
-      if (name === 'casters' || name === 'resolution' || name === 'translucent') throw Error(`Light shadow ${name} is fixed at creation`);
+      if (name === 'casters' || name === 'resolution' || name === 'translucent' || name === 'smooth') throw Error(`Light shadow ${name} is fixed at creation`);
       if (!(name in LIGHT_SHADOW_DEFAULTS)) throw Error(`Unknown light shadow setting ${name}`);
       validate({...settings, [name]: value}); settings[name] = value;
       return shadows;

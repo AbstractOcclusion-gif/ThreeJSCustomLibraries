@@ -347,6 +347,16 @@ test('light shadows give each caster a block of the atlas, draw a spot once and 
  rig.dispose(); assert.equal(rig.renderShadows(scene), 0);
 });
 
+test('smooth light shadows read the atlas through the depth compare of the GPU, a choice made at creation', () => {
+ const renderer = recordingRenderer(), plain = createLightRig({shadows: {renderer}}), smooth = createLightRig({shadows: {renderer, smooth: true}});
+ assert.ok(plain.lights.glsl.includes('uniform highp sampler2D uLightShadowAtlas;') && plain.lights.glsl.includes('step(depth, textureLod(uLightShadowAtlas, tap, 0.0).r)'));
+ assert.ok(smooth.lights.glsl.includes('uniform highp sampler2DShadow uLightShadowAtlas;') && smooth.lights.glsl.includes('texture(uLightShadowAtlas, vec3(tap, depth))'));
+ assert.deepEqual([plain.shadows.atlas.compareFunction, plain.shadows.atlas.magFilter], [null, THREE.NearestFilter]);
+ assert.deepEqual([smooth.shadows.atlas.compareFunction, smooth.shadows.atlas.magFilter], [THREE.LessEqualCompare, THREE.LinearFilter]);
+ assert.throws(() => smooth.shadows.set('smooth', false), /fixed at creation/);
+ plain.dispose(); smooth.dispose();
+});
+
 test('with translucent shadows a transparent caster tints the light: a second draw behind the opaque depth, into the colour of the atlas', () => {
  const renderer = recordingRenderer(), shadows = createSunShadows({renderer, cascades: 1, resolution: 64, translucent: true});
  const rig = createLightRig({shadows: {renderer, casters: 1, resolution: 64, translucent: true}});

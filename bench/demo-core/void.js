@@ -7,7 +7,7 @@ import {createCore} from './core.js';
 import {ANCHORS, createNearest, createStrands, HULL} from './layout.js';
 import {createNearModules, createNearSteelMaterial, createSocketSteel} from './near-steel.js';
 import {createBeams, createSkeleton, METRE} from './skeleton.js';
-import {createBeamMesh, createHull, createSteelLight, LAMPS, PAINT} from './steel.js';
+import {createBeamMesh, createHull, createSteelLight, LAMPS, PAINT, RINGS, SHADOWS, SMOOTH_SHADOW} from './steel.js';
 import {createStrings} from './strings.js';
 import {createTowers} from './towers.js';
 
@@ -18,6 +18,11 @@ const LAMP = {color: 0xb9ccff, radiance: 1.6, radius: 1.6, level: [.55, 1.5], fl
 const HULL_RETURNS = .45;   // share of the light that the hull sends back, bare plates and rust together
 const BOUNCE = HULL_RETURNS / (1 - HULL_RETURNS);   // a closed sphere: light sent back, over and over, per light that reaches the hull
 const SUN_LEVEL = 1.4;
+// The shadow of the lamp, in the kit's light shadows. The lamp is wide: only what stands close to a wall leaves a shadow
+// on it, and a soft one. So its tiles are small and their texels as wide as that softness. For the same reason one
+// girder of a truss hardly darkens the next: depthBias is large, the steel within some 3 texels behind the first is lit.
+// strength: a rib is a lattice, about half of it is steel.
+const SHADOW = {casters: SHADOWS, smooth: SMOOTH_SHADOW, resolution: 128, range: HULL * 1.2, softness: 1, strength: .5, normalOffset: .5, depthBias: 3};
 const FAR_PICTURE = {size: 192, near: 1.5, far: HULL * 1.2, power: .05};    // drawn again when the light has changed this much
 const ROOM_PICTURE = {size: 96};            // the same view for the steel to mirror: only light that looks the same from everywhere
 // Modules near the eye, as real steel: {detail, most: how many, range: in units}.
@@ -34,9 +39,9 @@ const CAGE_SPARKS = 90;                    // that rain down when a tower strike
 const NOTE_RING = 2.2, OPEN = {linne: 0, shackleton: .05, tsiolkovskiy: .5};
 
 export function createVoid({renderer, scene}) {
-  const group = new Group(), rig = createLightRig({capacity: LAMPS}), light = createSteelLight(rig), pixel = {value: .001};
+  const group = new Group(), rig = createLightRig({capacity: LAMPS, shadows: {renderer, ...SHADOW}}), light = createSteelLight(rig), pixel = {value: .001};
   const skeleton = createSkeleton(), {beams, ranges} = createBeams(skeleton), strands = createStrands();
-  const steel = createBeamMesh(beams, light, pixel), strings = createStrings(strands, light, pixel);
+  const steel = createBeamMesh(beams, light, pixel, 2 / SHADOW.resolution), strings = createStrings(strands, light, pixel);
   const beam = createTychoBeam();
   const paint = name => new Color(PAINT[name]), fades = {cradle: {value: 1}};
   const solid = createNearSteelMaterial(light, {base: paint('chord'), lace: paint('lace'), lamps: 1, finish: AGED});
@@ -59,10 +64,12 @@ export function createVoid({renderer, scene}) {
   const room = new WebGLCubeRenderTarget(ROOM_PICTURE.size, {type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter});
   const roomEye = new CubeCamera(FAR_PICTURE.near, FAR_PICTURE.far, room), shine = new Color();
   const core = createCore({renderer, scene, light, backdrop: {texture: picture.texture, show: on => { for (const part of structure) part.visible = on; }}});
-  const hull = createHull(light, core.axes);
+  if (core.axes.length !== RINGS) throw new RangeError(`The steel takes the shadow of ${RINGS} rings, the core turns ${core.axes.length}`);
+  light.uRings.value = core.axes;
+  const hull = createHull(light);
   // One lamp for everything: the kit's rig gives it to the steel shaders, Three to its own materials.
   const lamp = core.lamp, bounce = new HemisphereLight();
-  rig.add(lamp);
+  rig.add(lamp, {shadow: true});
   lamp.color.set(LAMP.color);
   bounce.color.set(LAMP.color);
   bounce.groundColor.set(LAMP.color);
@@ -73,6 +80,10 @@ export function createVoid({renderer, scene}) {
   const flickering = [towers.group, towers.streamers.mesh, strings.current.mesh];
   group.add(...structure, bounce);
   scene.add(group);
+  // The lamp never moves and what stands between it and the walls stands still: its shadow is drawn once, now, while
+  // every beam is still a line.
+  rig.update();
+  rig.renderShadows(scene);
   const haze = GLOW.haze.map(value => new Color(value));
   const nearest = createNearest([...beams, ...strands]);
   const ahead = new Vector3(), falling = new Vector3();
@@ -137,7 +148,7 @@ export function createVoid({renderer, scene}) {
       core.dispose();
       rig.dispose();
       for (const part of [strings, towers, beam, picture, room, solid, ...Object.values(slim), ...Object.values(near)]) part.dispose();
-      for (const mesh of [steel.mesh, hull.mesh]) { mesh.geometry.dispose(); mesh.material.dispose(); }
+      for (const mesh of [steel.mesh, hull.mesh]) { mesh.geometry.dispose(); mesh.material.dispose(); mesh.customDepthMaterial?.dispose(); }
       group.removeFromParent();
     },
   };
