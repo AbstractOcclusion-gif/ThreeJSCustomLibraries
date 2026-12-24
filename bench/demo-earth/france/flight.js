@@ -1,3 +1,4 @@
+import {direct} from '../aviation/free-flight.js';
 import {Vector3, Euler, Quaternion} from 'three';
 import {overlayKey} from './overlays.js';
 import {stepJet, limits} from '../aviation/jet.js';
@@ -145,6 +146,8 @@ export class Journey extends Leg {
     const delta = Math.atan2(this.frame.east.dot(next.south), this.frame.east.dot(next.east));
     const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -delta);
     q.premultiply(turn);
+    this.flybyRig?.previous.applyQuaternion(turn);
+    this.flybyRig?.vertical.applyQuaternion(turn);
     v.applyQuaternion(turn);
     this.heading += delta;
     this.hover?.align(this.sim);
@@ -248,11 +251,11 @@ export class Journey extends Leg {
       this.holds += dt;
       return;
     }
-    if (Math.abs(stick.x) + Math.abs(stick.y) > 0.03 || (this.hover && stick.throttle)) {
+    if (Math.abs(stick.x) + Math.abs(stick.y) + Math.abs(stick.yaw || 0) > 0.03 || (this.hover && stick.throttle)) {
       this.auto = false;
       this.circle = false;
     }
-    if (!this.hover) {
+    if (!this.hover && !direct(this)) {
       this.aim = this.jet
         ? clamp(
             this.aim + stick.throttle * dt * limits.throttle,

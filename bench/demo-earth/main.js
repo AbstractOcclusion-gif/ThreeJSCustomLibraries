@@ -7,7 +7,7 @@ import {earthResolution} from './resolution.js';
 import {atSite} from './flight/track.js';
 import {skyAt} from './sky.js';
 import {cloudMeter} from './weather/meter.js';
-import {aircraftView} from './aviation/aircraft.js';
+import {aircraftView, setView} from './aviation/aircraft.js';
 import {probePose} from './horizon/route.js';
 import {homePose} from './inland/tour.js';
 import {guard} from './inland/clearance.js';
@@ -31,7 +31,7 @@ import './weather/overlay.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E55.0 could not start. ' + error.message;
+  loading.textContent = 'E55.2 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -67,7 +67,10 @@ async function start() {
     lab29 = weatherPanel(state, view, signal, ui);
   const record = recorder(signal);
   const lab = comparison(state, ui, view.terrain, budget, signal);
-  bindChase(signal);
+  bindChase(signal, () => {
+    const f = state.plane;
+    if (state.hold && f && !f.orbit && !view.living.active) setView(state, f, 0);
+  });
   const forest = forestComparison(state, ui, view, budget, canvas, signal);
   const meter = (state.cloudMeter = cloudMeter(renderer, state, signal));
   // Opt-in deterministic poses and same-frame readbacks for offline regression.

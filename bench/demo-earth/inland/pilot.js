@@ -175,7 +175,11 @@ export function pilotHome(s, survey, tour, {aircraft, manual, show, hold, epoch,
     for (const page of core.pages.values()) {
       if (Math.hypot(page.x * 500 + 250 - x, page.z * 500 + 250 - z) < 1900) nearby++;
     }
-    return nearby >= 10;
+    // A small render buffer can request only nine pages at staging altitude.
+    if (nearby >= 10) return true;
+    const h = s.surveyStats.horizon;
+    return h?.ready && !h.failed && h.wanted?.length > 0 && h.wanted.length < 10 &&
+      h.wanted.every((id) => core.pages.has(id));
   }
   homePose(s, 0);
   hold(epoch);

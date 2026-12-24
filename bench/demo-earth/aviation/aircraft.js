@@ -1,3 +1,5 @@
+import {direct} from './free-flight.js';
+import {flybyCamera} from './flyby-camera.js';
 import {createChase, updateChase, frameTilt} from './chase.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -27,23 +29,31 @@ export function setView(s, f, dt) {
   // Vertical lift in a hover must not swing the chase camera overhead.
   const climb = f.hover ? 0 : Math.atan2(sim.vel.y, Math.hypot(sim.vel.x, sim.vel.z));
   f.climb = damp(f.climb || 0, climb, 3, dt);
-  const bearing = f.heading + f.look;
+  let bearing = f.heading + f.look;
   const chase = updateChase(f.chase ??= createChase(), f.jet ? 'jet' : f.hover ? 'helicopter' : 'cessna',
-    sim.vel, dt, !f.cabin && !f.orbit && (!f.stream || f.started));
-  if (f.block?.includes('Hold') || s.hold) chase.blur = 0;
+    sim.vel, dt, !f.cabin && !f.orbit && (!f.stream || f.started), 52, undefined, s.hold && dt === 0);
+  if (f.block?.includes('Hold')) chase.blur = 0;
   f.fov = f.cabin ? 76 : chase.fov;
   let tilt = (f.cabin ? f.pitch - (f.jet ? 0.075 : 0.125) : f.climb - (f.jet ? 0.247 : 0.174)) + f.lift;
-  const bank = f.cabin ? f.bank : Math.sin(f.bank) * 0.27;
+  let bank = f.cabin ? f.bank : Math.sin(f.bank) * 0.27;
   const offset = f.offset;
   if (f.cabin) offset.copy(f.jet ? jetCabin : cabin).applyQuaternion(sim.q);
-  else if (f.jet) {
+  const free = direct(f) && !f.orbit && !f.orbitTarget;
+  if (free) {
+    flybyCamera(f, dt);
+    axes.setFromQuaternion(f.rotation, 'YXZ');
+    tilt = axes.x;
+    bearing = -axes.y;
+    bank = -axes.z;
+  } else f.flybyRig = null;
+  if (!f.cabin && !free && f.jet) {
     // Leave room beneath the nozzles for both plumes and the touch deck.
     const distance = Math.max(32, Math.min(64, (20 * innerHeight) / innerWidth)) * chase.scale;
     const elevation = (innerHeight < 480 ? 0.16 : 0.191) - f.climb - f.lift;
     tilt = frameTilt(tilt, elevation, f.fov);
     const arm = distance * Math.cos(elevation);
     offset.set(-Math.sin(bearing) * arm, distance * Math.sin(elevation), Math.cos(bearing) * arm);
-  } else {
+  } else if (!f.cabin && !free) {
     const trail = Math.max(f.hover ? 26 : 21, (17 * innerHeight) / innerWidth) * chase.scale;
     const rise = (innerHeight < 480 ? 0.216 : 0.255) - f.climb - f.lift;
     tilt = frameTilt(tilt, Math.atan(rise), f.fov);
@@ -68,7 +78,7 @@ export function setView(s, f, dt) {
   }
   s.routeTime = f.time;
   s.future = {x: sim.pos.x + sim.vel.x * 6, z: sim.pos.z + sim.vel.z * 6};
-  f.rotation.setFromEuler(axes.set(tilt, -bearing, -bank));
+  if (!free) f.rotation.setFromEuler(axes.set(tilt, -bearing, -bank));
 }
 export function aircraftView(renderer, signal, helicopter) {
   const scene = new T.Scene(),

@@ -1,3 +1,4 @@
+import {direct, freeJet, releaseLever} from './free-flight.js';
 import {jetAttitude} from './handling.js';
 import {Euler, MathUtils} from 'three';
 import {STEP} from '../../demo-flyby/physics.mjs';
@@ -21,6 +22,8 @@ const bankLimit = 1.32;
 export function stepJet(f, stick) {
   const sim = f.sim;
   f.air.step(sim, STEP, f.time);
+  if (direct(f)) return freeJet(f, stick, limits);
+  releaseLever(f, f.contactEnabled ? limits.approach : limits.min, limits.max);
   const error = f.aim - sim.speed;
   const boost = Math.max(smoothstep(f.aim, 235, 425), smoothstep(error, 6, 40));
   sim.burn = damp(sim.burn, boost, 4.2, STEP);

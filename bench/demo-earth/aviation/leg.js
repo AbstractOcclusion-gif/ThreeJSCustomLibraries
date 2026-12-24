@@ -1,3 +1,4 @@
+import {direct, freeProp, releaseLever} from './free-flight.js';
 import {rollInput} from './handling.js';
 import {FlightAir} from './turbulence.js';
 import {Euler, MathUtils, Vector3} from 'three';
@@ -74,6 +75,7 @@ export class Leg {
     this.block = '';
     this.auto = true;
     this.lag = 0;
+    this.lever = this.flybyRig = null;
     this.arrived = false;
     this.read();
   }
@@ -121,6 +123,8 @@ export class Leg {
       p = sim.pos,
       c = this.controls;
     this.air.step(sim, STEP, this.time);
+    if (direct(this)) return freeProp(this, stick);
+    releaseLever(this, 45, 68);
     angle.setFromQuaternion(sim.q, 'YXZ');
     this.bank = -angle.z;
     this.pitch = angle.x;
@@ -162,8 +166,8 @@ export class Leg {
   }
   advance(dt, stick, core) {
     if (this.arrived || this.contact?.pending) return;
-    if (Math.abs(stick.x) + Math.abs(stick.y) > 0.03) this.auto = false;
-    this.aim = clamp(this.aim + stick.throttle * dt * 9, 45, 68);
+    if (Math.abs(stick.x) + Math.abs(stick.y) + Math.abs(stick.yaw || 0) > 0.03) this.auto = false;
+    if (!direct(this)) this.aim = clamp(this.aim + stick.throttle * dt * 9, 45, 68);
     const sim = this.sim,
       p = sim.pos;
     const ahead = core.maximum(p.x + sim.vel.x * 0.8, p.z + sim.vel.z * 0.8, 24);

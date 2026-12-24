@@ -91,12 +91,12 @@ test('jet framing, terrain and aircraft use the same camera across mode, cockpit
     close(arm, Math.max(32, Math.min(64, (20 * h) / w)));
     lensSettings.mode = 'speed';
     for (let i = 0; i < 200; i++) setView(s, f, 1 / 30);
-    close(f.fov, 42);
-    close(f.offset.length(), 1.37 * arm);
+    close(f.fov, 40);
+    close(f.offset.length(), 1.45 * Math.tan(26 * Math.PI / 180) / Math.tan(20 * Math.PI / 180) * arm);
     close(vertical(), old);
     s.magnification =
       Math.tan(MathUtils.degToRad(25)) / Math.min(1, w / h) / Math.tan(MathUtils.degToRad(f.fov / 2));
-    close(cameraFrame(s, w / h).half, Math.tan(MathUtils.degToRad(21)));
+    close(cameraFrame(s, w / h).half, Math.tan(MathUtils.degToRad(20)));
     f.cabin = true;
     setView(s, f, 0);
     assert.equal(f.fov, 76);

@@ -67,7 +67,7 @@ export function createEarthPost(renderer, u, pass, light = AIR_TWEAKS) {
         dip = Math.sqrt(1 - r * r);
       // Eyes adapt to the dark as they do at Collioure.
       renderer.toneMappingExposure = 1 + 0.43 * night;
-      periphery.uniforms.uEdgeMotion.value = state.hold || state.plane?.orbit ? 0 : (state.plane?.chase?.blur ?? 0);
+      periphery.uniforms.uEdgeMotion.value = state.plane?.orbit ? 0 : (state.plane?.chase?.blur ?? 0);
       pass.draw(
         {color, depth: target.depthTexture},
         camera,

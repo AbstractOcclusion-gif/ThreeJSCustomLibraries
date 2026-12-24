@@ -1,3 +1,5 @@
+import {limits} from '../aviation/jet.js';
+import {direct} from '../aviation/free-flight.js';
 import './style.css';
 import {beyond, Journey} from './flight.js';
 import {pick} from './picker.js';
@@ -240,6 +242,7 @@ export function france(state, tour, aircraft, manual, show) {
       if (ticket !== generation) return;
       stream = new Stream(options);
       f = new Journey(options, stream, options.helicopter ? aircraft.helicopter : null);
+      f.freeFlight = !f.hover && $('handlingMode').value === 'free';
     } catch (error) {
       stream?.dispose();
       if (ticket === generation) {
@@ -407,6 +410,10 @@ export function france(state, tour, aircraft, manual, show) {
   action('apply20', (f) => {
     if (!f.jet || $('air20').value !== 'jet') throw Error('Choose F-14 or relocate to change aircraft');
     f.aim = jetSpeed();
+    if (direct(f)) {
+      const min = f.contactEnabled ? limits.approach : limits.min;
+      f.lever = (f.aim - min) / (limits.max - min);
+    }
     f.options.adapt = adaptive();
     f.stream.update(f);
   });
@@ -498,7 +505,8 @@ export function france(state, tour, aircraft, manual, show) {
       $('world20').hidden = !m.osm || f.orbit > 0 || !$('attribution').hidden;
       $('jet20').hidden = !f.jet || f.orbit > 0;
       if (f.jet) {
-        $('target20').textContent = 'SET ' + Math.round(f.aim * 3.6);
+        $('target20').textContent = direct(f) && f.lever != null
+          ? 'PWR ' + Math.round(100 * f.lever) + '%' : 'SET ' + Math.round(f.aim * 3.6);
         $('burn20').textContent = f.sim.burn > 0.45 ? 'AFTERBURNER' : s.regional ? 'REGIONAL' : 'CRUISE';
         $('burn20').classList.toggle('hot', f.sim.burn > 0.45);
       }
@@ -522,7 +530,7 @@ export function france(state, tour, aircraft, manual, show) {
                 : !f.auto
                 ? f.contactEnabled
                   ? 'Manual · Contact'
-                  : 'Manual · Assist'
+                  : direct(f) ? 'Free Flight' : 'Manual · Assist'
                 : f.destination + (f.remaining ? ' · ' + (f.remaining / 1000).toFixed(1) + ' km' : ''));
       $('flyHeight').textContent = Number.isFinite(f.ground) ? Math.round(f.sim.pos.y - f.ground) : '–';
       $('data18').textContent = [

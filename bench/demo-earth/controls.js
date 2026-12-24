@@ -650,7 +650,9 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     const x = -touch.move.x + held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft');
     const y = touch.move.y + held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown');
     const climb = held('Equal', 'NumpadAdd', 'KeyE') - held('Minus', 'NumpadSubtract', 'KeyQ');
-    home.deck.steer(x, y, climb);
+    const rudder = state.plane?.freeFlight && !state.plane.hover;
+    const power = held('Equal', 'NumpadAdd') - held('Minus', 'NumpadSubtract');
+    home.deck.steer(x, y, rudder ? power : climb, rudder ? held('KeyQ') - held('KeyE') : 0);
     if (!state.plane && (x || y || climb)) {
       manual();
       const arc =
@@ -720,7 +722,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
     $('stats').textContent =
-      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E55.0') +
+      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E55.2') +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =

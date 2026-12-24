@@ -137,6 +137,7 @@ export function recover(f) {
   s.rate.setScalar(0);
   s.aileron = s.rudder = 0;
   s.elevator = 0.145;
+  f.lever = f.flybyRig = null;
   f.path = f.climb = f.bank = f.lag = f.nextScan = 0;
   f.block = '';
   f.hover?.reset(s);

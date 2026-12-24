@@ -1,3 +1,4 @@
+import {direct} from './free-flight.js';
 import {compass} from './compass.js';
 import {france} from '../france/panel.js';
 import {Vector3, Quaternion, MathUtils} from 'three';
@@ -9,6 +10,29 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
     stick = {x: 0, y: 0, throttle: 0};
   const updateCompass = compass();
   const national = france(s, tour, planeView, manual, show);
+  const mode = $('handlingMode');
+  const handling = $('handlingToggle');
+  function selectHandling() {
+    const f = s.plane;
+    if (!f || f.hover) return;
+    f.freeFlight = mode.value === 'free';
+    showHandling(f);
+    setView(s, f, 0);
+  }
+  function showHandling(f) {
+    handling.textContent = f.freeFlight ? 'Free Flight' : 'Assisted';
+    handling.classList.toggle('on', f.freeFlight);
+    handling.setAttribute('aria-pressed', String(f.freeFlight));
+    handling.title = 'Switch manual handling and chase camera';
+  }
+  mode.onchange = selectHandling;
+  handling.onclick = () => {
+    const f = s.plane;
+    if (!f || f.hover || f.orbit || f.arrived) return;
+    mode.value = f.freeFlight ? 'assisted' : 'free';
+    f.auto = f.circle = false;
+    selectHandling();
+  };
   function close() {
     national.stop();
     ticket++;
@@ -36,6 +60,7 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
             offset: new Vector3(),
             eye: new Vector3(),
           });
+        f.freeFlight = mode.value === 'free';
         if (!restore) f.auto = !$('manual18').checked;
         const pose = () => setView(s, f, 0);
         fly(
@@ -95,6 +120,10 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
   }
   $('launchHome').onclick = () => launch(Boolean(survey.destinations.find((e) => e.horizon?.full)));
   $('flyPlane').onclick = $('launchHome').onclick;
+  $('cessnaPreview').onclick = () => {
+    $('manual18').checked = false;
+    $('launchHome').click();
+  };
   $('viewPlane').onclick = () => {
     const f = s.plane;
     if (f) {
@@ -136,11 +165,12 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
   return {
     close,
     travel: national.travel,
-    steer(x, y, throttle) {
+    steer(x, y, throttle, yaw = 0) {
       if (s.plane?.stream) s.plane.input = stick;
       stick.x = x;
       stick.y = y;
       stick.throttle = throttle;
+      stick.yaw = yaw;
     },
     drag(dx, dy) {
       const f = s.plane;
@@ -157,6 +187,9 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
       if (!f) return;
       const sim = f.sim;
       const h = survey.field?.core?.level(sim.pos.x, sim.pos.z);
+      handling.hidden = !!(f.hover || f.orbit || f.arrived);
+      if (!handling.hidden && handling.getAttribute('aria-pressed') !== String(f.freeFlight))
+        showHandling(f);
       $('flyMode').textContent = f.arrived
         ? 'Again'
         : f.block === 'Coverage'
@@ -169,6 +202,11 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
       $('viewPlane').textContent = f.cabin ? 'Chase' : f.jet || f.hover ? 'Nose' : 'Cockpit';
       $('flyHold').textContent = tour.paused ? 'Resume' : 'Pause';
       $('flyHold').hidden = f.arrived;
+      const lensButton = $('chaseToggle');
+      lensButton.disabled = !!(f.cabin || f.orbit);
+      const optics = f.cabin ? 'Cockpit' : f.orbit ? 'Orbit'
+        : Math.round(f.offset.length()) + ' m · ' + Math.round(f.fov) + '°';
+      if (lensButton.dataset.optics !== optics) lensButton.dataset.optics = optics;
       $('flightLabel').textContent = f.arrived
         ? 'Lacabarède  ·  Arrived'
         : f.block === 'Coverage'
@@ -180,6 +218,8 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
       $('flySpeed').textContent = Math.round(sim.speed * 3.6);
       $('flyHeight').textContent = Number.isFinite(h) ? Math.round(sim.pos.y - h) : '–';
       if (f.stream) national.hud(f);
+      if (direct(f) && !f.jet && !f.block && f.lever != null)
+        $('flightLabel').textContent = 'Cessna · Power ' + Math.round(f.lever * 100) + '%';
       if (!f.block && f.air.mass > 0.06)
         $('flightLabel').textContent = 'In cloud · ' + Math.round(100 * f.air.mass) + '%';
       updateCompass(f);
