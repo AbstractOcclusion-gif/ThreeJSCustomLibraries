@@ -1,3 +1,5 @@
+import {canopyLab} from '../forest/canopy.js';
+import {restoreIndex} from '../forest/geometry.js';
 import {pageVisibility, selectTerrain, selectTrees, terrainBounds, townBounds} from './visibility.js';
 import {detailWeights} from './detail.js';
 import {backdrop} from './backdrop.js';
@@ -230,6 +232,7 @@ function make(p, scene, common, fallback, ancestor, grand) {
       const g = crowns(trees, 0);
       g.instanceCount = 0;
       view.trees = mesh(g, {TREES: 1});
+      canopyLab.streamSources.set(view.trees, view.trees.material);
       view.trees.frustumCulled = false;
     }
     if (lights.length) {
@@ -253,6 +256,12 @@ function make(p, scene, common, fallback, ancestor, grand) {
   }
   p.release = () => {
     group.removeFromParent();
+    if (view.trees) {
+      // The original material owns the card variant and its depth material.
+      view.trees.material = canopyLab.streamSources.get(view.trees);
+      restoreIndex(view.trees.geometry);
+      canopyLab.streamSources.delete(view.trees);
+    }
     for (const m of group.children) {
       if (!m.geometry) continue;
       m.geometry.dispose();
@@ -463,7 +472,9 @@ export function liveView(scene, u, renderer, fallback, camera) {
         if (view.lamps) view.lamps.visible = on && m.localSun.value.y < 0.08;
         if (view.trees) {
           const count = treesOn && group.visible
-            ? selectTrees(view.trees.geometry, p.map.trees, visibility.page(group.matrix), stream.stats) : 0;
+            ? canopyLab.stream(view.trees, p.map.trees, visibility.page(group.matrix), stream.stats,
+                p, pages.get(id(14, p.x >> shift, p.y >> shift)), selectTrees)
+            : 0;
           view.trees.visible = count > 0;
           crowns += count;
         }

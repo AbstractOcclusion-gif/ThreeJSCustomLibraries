@@ -1,3 +1,5 @@
+import {canopyLab} from '../forest/canopy.js';
+import {selectValley} from '../forest/stands.js';
 import {surveyCrowns} from '../inland/crown-buffer.js';
 import {surveyFrontages} from '../inland/frontages.js';
 import * as T from 'three';
@@ -150,6 +152,7 @@ export function valleyView(scene, core, u, camera) {
       const limit = low ? 940 : 1250;
       const cone = Math.sin(Math.atan(frame.half * Math.hypot(1, width / height)));
       const coneCos = Math.sqrt(1 - cone * cone);
+      const selection = {x, z, alt, forward, coneCos, limit, near: low ? 153 : 245};
       const opacity = (a, b) => core.pages.get(key(a, b))?.fade ?? 0;
       for (const p of core.pages.values()) {
         const a = p.x * 500,
@@ -208,27 +211,10 @@ export function valleyView(scene, core, u, camera) {
           wires.visible = townOn && wires.material.uniforms.wireOpacity.value > 0;
         }
         if (!trees.length) continue;
-        const r = p.trees;
-        if (treesOn && Math.hypot(dx, dz) < limit + 360) {
-          for (let i = 0; i < r.length; i += 6) {
-            const tx = r[i] / 32 + a,
-              tz = r[i + 2] / 32 + b,
-              ty = r[i + 1] / 32;
-            // Cheap rejection outside the draw radius. Keep E52's exact
-            // hypot at the fade and LOD boundaries.
-            const rx = tx - x, rz = tz - z, ry = ty - alt;
-            if (rx * rx + rz * rz + ry * ry > (limit + 1) ** 2) continue;
-            const distance = Math.hypot(rx, rz, ry);
-            if (
-              distance > limit ||
-              forward.x * rx + forward.z * rz + forward.y * ry < distance * coneCos - 55
-            )
-              continue;
-            const k = +(distance < (low ? 153 : 245));
-            trees[k].append(r, i, tx, ty, tz, T.MathUtils.smoothstep(limit - distance, 0, 230));
-          }
-        }
+        const startSelection = canopyLab.measuring ? performance.now() : 0;
+        if (treesOn && Math.hypot(dx, dz) < limit + 360) selectValley(p.trees, a, b, trees, selection);
         count += trees[0].finish() + trees[1].finish();
+        if (canopyLab.measuring) canopyLab.selectionMs += performance.now() - startSelection;
       }
       finish.update(nearest, nearest?.view?.houses, s, forward, level);
       Object.assign(s.surveyStats, {cells, crowns: count, town, coreMs: performance.now() - start});

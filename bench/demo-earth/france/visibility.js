@@ -1,3 +1,4 @@
+import {buildStands} from '../forest/stands.js';
 import {markCrowns} from '../inland/crown-buffer.js';
 import {Box3, DynamicDrawUsage, Frustum, Matrix4, Sphere} from 'three';
 
@@ -28,10 +29,10 @@ export function townBounds(geometry) {
 // A crown's vertex displacement includes the taper, lobes and wind sway
 // from inland/material.js. Keep an extra metre for camera and float error.
 const tree = new Sphere();
-function crownAt(records, i) {
+function crownAt(records, i, target = tree) {
   const height = records[i + 3], radius = records[i + 4];
-  tree.center.set(records[i], records[i + 1] + .65 * height, records[i + 2]);
-  tree.radius = Math.max(.38 * height, 1.5 * radius) + 1;
+  target.center.set(records[i], records[i + 1] + .65 * height, records[i + 2]);
+  target.radius = Math.max(.38 * height, 1.5 * radius) + 1;
 }
 
 // Points belong to one immutable decoded page. Bound the exact test spheres,
@@ -70,10 +71,20 @@ export function selectTrees(g, records, frustum, stats) {
   if (stats) stats.treePages++;
   if (result < 0) return (g.instanceCount = 0);
   if (result > 0 && page.complete) return (g.instanceCount = records.length / 6);
-  if (stats && !result) stats.treeTests += records.length / 6;
+  const stands = !result && records.length >= 128 * 6
+    ? (page.stands ??= buildStands(records, {sphereAt: crownAt})) : null;
+  if (stands) {
+    for (let i = 0; i < stands.cells.length; i++) {
+      const cell = stands.cells[i];
+      stands.flags[i] = classify(cell.box, frustum.planes);
+      if (stats && !stands.flags[i]) stats.treeTests += cell.count;
+    }
+  } else if (stats && !result) stats.treeTests += records.length / 6;
   let count = 0, first = target.length, end = 0;
   for (let i = 0; i < records.length; i += 6) {
-    if (!result) {
+    const flag = stands ? stands.flags[stands.ids[i / 6]] : result;
+    if (flag < 0) continue;
+    if (!flag) {
       crownAt(records, i);
       if (!frustum.intersectsSphere(tree)) continue;
     }

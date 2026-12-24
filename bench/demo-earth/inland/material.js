@@ -1,3 +1,4 @@
+import {colourGLSL, cardVertex, cardFragment} from '../forest/shaders.js';
 import {seasonalGround} from '../weather/ground.js';
 import {freshwaterGLSL, freshLightGLSL} from '../networks/freshwater.js';
 import {fogTapGLSL} from '../weather/height-fog.js';
@@ -34,10 +35,16 @@ varying vec2 regionUV;
 varying vec3 world,relativePosition,paint,slope;
 varying vec2 tile;
 varying float kind;
+#ifdef CANOPY_CARD
+varying vec3 canopyUp;
+uniform float winterPreview;
+uniform sampler2D canopyFits;
+#endif
 `;
 export const vertexShader =
   common +
   `
+${colourGLSL}
 #ifdef LAND
 attribute vec2 cell;
 uniform vec3 vertical,packUp,packEast,packSouth;
@@ -102,6 +109,9 @@ void main(){
  kind=typeId;tile=uv/32.;
  #endif
  #ifdef TREES
+ #ifdef CANOPY_CARD
+ ${cardVertex}
+ #else
  float high=tree.w;
  float pine=step(form.y,0.);
  float r=form.x;
@@ -123,6 +133,7 @@ void main(){
    greens=seasonalPaint(greens,seasonalSurface,smoothstep(-.1,.85,normal.y)*.65);
  }
  paint=mix((greens+f*vec3(.043,.027,.008))*abs(form.y)*(.9+.16*t),vec3(.30,.225,.158),trunk);
+ #endif
  #endif
  #ifdef HORIZON
  #ifndef LAND
@@ -267,9 +278,13 @@ vec3 localColor(){
  }
  #endif
  #ifdef TREES
+ #ifdef CANOPY_CARD
+ ${cardFragment}
+ #else
  n=normalize(slope);
  c*=.93+.18*noise2(floor(world.xz*1.6)+floor(world.y*1.7));
  c*=.95+.08*sin(world.z*2.+world.x)*cos(world.y*3.);
+ #endif
  #endif
  float daylight=smoothstep(-.05,.24,localSun.y);
  float cosine=max(0.,dot(n,localSun));
