@@ -175,6 +175,8 @@ It turns to a screen showing the entire universe.
 
 **Proposed: clues along the way.** A crater that appears twice, a star that blinks like a cursor, a whale that always falls the same way.
 
+**Easter egg: the same stars** *(proposed, then validated by Bert)*. The stars of the hollow Earth are holes in a cover, those of the flat Earth are lights on a dome. In both worlds, somebody made them. One constellation is the same in both skies, and nobody points it out. Whoever notices it knows that the same hand built both worlds, looks up at our own sky, and is on the way to the Architects.
+
 ## Reuse
 
 Moon, UFO, whale and lunar light come from `bench/demo-moon`. The Earths start from `bench/demo-earth`, on the branch `experiment/earth-to-space-unified`. The threads could use the swirling air in `src/particles/swirl.js` and the bloom of the Flyby post pass.
