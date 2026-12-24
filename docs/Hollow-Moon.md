@@ -165,6 +165,15 @@ Moon code goes in a new folder `bench/demo-moon/inside/`. A button in **Places**
 - **Reflections:** the far structure is one still picture, drawn again when the light changes. The rings and arcs are drawn live over it.
 - **UFO** (`craft.js`): the Moon's hover pilot. Up is away from the core. Speed follows the distance to the nearest thing, from 3 to 62 km/s, and it slides along what it touches. `demo-moon/ufo.js` keeps its lunar dust, whale and lamps; only the loading of the model moved to `craft-model.js`, which both use.
 
+**Skeleton from real trusses** (after batch 2; replaces the skeleton above)
+
+- **Library** (`src/destruction/truss-library.js`, `three/truss.js`): five steel modules that bolt together along any path into an ordinary structure of the destruction tool. Bench: `bench/trusses`, where a tap fires at them.
+- **Skeleton** (`skeleton.js`): 240 rib modules, 12 towers, 1,680 net girders, 120 cage girders and 81 ring modules, all from that library at one scale: 0.0582 units, 19 km of Moon, for each metre of the module.
+- **Near and far** (`near-steel.js`): modules near the eye show plates, angles and rivets; the rest are lines, 13,224 in one draw. The near ranges shrink with the quality step.
+- Nothing in the Moon breaks yet. The modules are the pieces it would break into.
+
+**Idea, not planned yet: a Moon that breaks and mends itself.** Bert, 24 December 2026: a destructible Moon that a secret technology rebuilds within one or two turns of the Earth.
+
 The button in **Places** of the Moon demo moves to batch 3, where Linné opens the way in. Until then the page is a file of its own, under 1 MB. The hum moves there too, with the bell.
 
 **Done when** (batch 1: the first line and a core that looks heavy, liquid and alive)

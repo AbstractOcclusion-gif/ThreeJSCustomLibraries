@@ -486,6 +486,13 @@ or accepts a driver created with `createJoltDriver(J)` or `createJoltClusterDriv
 Serve the files in `assets/structures/` together and pass the manifest URL to `loadPartLibrary(url)` from
 `destruction/three`. The catalogue includes 88 authored parts, their GLBs and fracture definitions, and the shared
 atlases. The library owns loaded asset resources. Dispose views and debris bindings before the asset library.
+**Trusses.** `createTrussAssembly({module, count, path})` bolts steel modules together along a path and returns an ordinary
+structure definition in metres, so the simulation, its drivers and its views take it as it is. `TRUSS_MODULES` holds the
+modules (box girder, bridge girder, pierced plate girder, tower section, light girder), `straightPath`, `archPath`,
+`ringPath` and `towerPath` the usual paths. `createTrussGeometry(definition, {detail})` draws the real steel: riveted
+chords, paired angles, gussets, sleeves at the splices, pierced plates. `createThreeTrussView({system, scene})` puts that
+steel on a running simulation. Bench: `bench/trusses/`.
+
 Run `npm run build:catalogue` to validate exports and regenerate the manifest after authoring changes.
 
 Open `/bench/destruction/parts.html?house=brick-cottage` for the catalogue, house, and staircase bench.

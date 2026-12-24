@@ -152,6 +152,7 @@ function resize() {
   camera.fov = 2 * Math.atan(half) * 180 / Math.PI;
   camera.updateProjectionMatrix();
   inside.lens(half, canvas.height);
+  inside.detail(share);
   core.plasma.setSteps(PLASMA_STEPS.least + Math.round(PLASMA_STEPS.perShare * share));
   level = budget.level;
   resized = false;

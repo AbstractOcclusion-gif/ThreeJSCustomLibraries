@@ -2,9 +2,9 @@
 import {BackSide, Color, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, SphereGeometry, Vector3, Vector4} from 'three';
 import {CRATERS, HULL} from './layout.js';
 
-const BEAM_SIDES = 6;
+const BEAM_SIDES = 4;
 const LEAST_PIXELS = .75;   // half width of the thinnest line drawn: a thinner beam stays that wide and grows fainter
-const LIGHT_GLSL = /* glsl */`
+export const LIGHT_GLSL = /* glsl */`
 uniform vec3 uCoreLight, uSunLight, uHaze, uFaint, uTycho;
 uniform float uTime;
 float cell(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -64,7 +64,8 @@ export function createBeamMesh(beams, light, pixel) {
         vPlate = vec2(distance(from.xyz, to.xyz) * position.z / from.w * 0.25, atan(position.y, position.x) * 0.95493);
         vKind = to.w;
         vSeed = from.x * 7.0 + from.y * 13.0 + to.z * 5.0;
-        gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
+        // A beam with no width is hidden: its module is drawn as real steel.
+        gl_Position = from.w > 0.0 ? projectionMatrix * viewMatrix * vec4(vAt, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: /* glsl */`
       ${LIGHT_GLSL}
@@ -82,9 +83,16 @@ export function createBeamMesh(beams, light, pixel) {
         gl_FragColor = vec4(mix(uHaze, hazed(color, vAt), vCover), 1.0);
       }`,
   });
-  const mesh = new Mesh(geometry, material);
+  const mesh = new Mesh(geometry, material), from = geometry.getAttribute('from');
   mesh.frustumCulled = false;
-  return mesh;
+  return {
+    mesh,
+    show(first, count, on) {
+      for (let i = first; i < first + count; i++) from.setW(i, on ? beams[i].radius : 0);
+      from.addUpdateRange(first * from.itemSize, count * from.itemSize);
+      from.needsUpdate = true;
+    },
+  };
 }
 // The armour from inside, nearly black, with the four holes. open: {value: vec4} light in Tycho, Linne, Shackleton, Tsiolkovskiy.
 export function createHull(light) {

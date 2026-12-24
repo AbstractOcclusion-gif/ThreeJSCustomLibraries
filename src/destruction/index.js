@@ -21,3 +21,5 @@ export {createCable,createCablePolesDefinition,CABLE_PRESETS,CABLE_BUDGET} from 
 export {createCableRigDefinition,createCableRig,CABLE_RIGS,CABLE_RIG_BUDGET} from './cable-rigs.js';
 
 export {createTransmissionTowerDefinition,TRANSMISSION_BUDGET,TRANSMISSION_REFERENCE} from './transmission-tower.js';
+
+export {createTrussAssembly,TRUSS_MODULES,TRUSS_SECTIONS,straightPath,archPath,ringPath,towerPath} from './truss-library.js';
