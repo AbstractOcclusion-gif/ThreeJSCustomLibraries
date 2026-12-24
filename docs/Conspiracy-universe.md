@@ -2,11 +2,12 @@
 
 A playful, explorable solar system in which every conspiracy theory is true. It is fiction and says so: the theories are scenery, not claims.
 
-**Status:** idea only, 23 December 2026. Nothing is built.
+**Status:** updated 24 December 2026. The [hollow Moon](Hollow-Moon.md) is being built. The two Earths are ideas only, with no code yet.
 
 ## Bert's worlds
 
-- Flat **and** hollow Earth, with an entry in Antarctica and an inner world
+- Flat Earth, with an ice wall and lands behind it (see below)
+- Hollow Earth, a separate model, with an inner world (see below)
 - Artificial hollow Moon
 - Moon cities
 - Ancient Martian civilisation
@@ -23,9 +24,48 @@ Found or proposed while searching. Not decided.
 - **Further out:** Face and pyramids of Cydonia, Phobos monolith, Nibiru, Saturn's hexagon, Iapetus as a battle station
 - **Near the Sun, three versions:** the refuelling sphere of 2012, the black cube, the turning orb of December 2026
 
-**Proposed shape of the Earth:** a thick disc. Our world on top, the inner world inside, the Antarctic hole at the rim as the way in.
-
 **Proposed to leave out:** secret Nazi bases and lizard rulers, because of the hate attached to them.
+
+## Two Earths
+
+Two separate models. *(Bert, 24 December 2026. This replaces the single thick disc, flat and hollow at once.)*
+
+**Tone:** people who question facts are welcome. The trouble starts when they are blind to the evidence. *(Bert)* So we let them test, without mocking. *(proposed)*
+
+### Flat Earth
+
+**The Moon fills the voids.** The dark patches of the real Moon, mirrored, become the unknown lands behind the ice wall. Look up, and the Moon is the map. *(Bert's idea to link the Moon and an image of the Earth; the use for the outer lands proposed, then validated by him)*
+
+**Mercator's map of the Arctic, 1595, is the reference for how it works.** *(Bert)* It shows a tall black magnetic rock at the North Pole, four lands around it, and four rivers that carry the oceans to a whirlpool. Mercator knew that the Earth is a globe: the map is legend, not proof of a flat Earth.
+
+From the centre outwards *(layout proposed)*:
+
+| Part | What it is | From |
+|---|---|---|
+| Centre | Black magnetic rock and whirlpool | Mercator |
+| Around it | Four lands and four rivers flowing inwards | Mercator |
+| Known world | The real continents and ocean, unrolled round the North Pole | Earth to Space data |
+| Ice wall | One ring, Antarctica stretched all round. It holds the ocean in | The usual flat-Earth map |
+| Outer lands | The mirrored dark patches of the Moon | The real Moon |
+| Dome | Closes the world, with the Sun and Moon circling under it | The usual flat-Earth model |
+
+**Water** *(proposed)*: the rivers pull the sea into the whirlpool. It comes up again as springs in the outer lands, feeds the ice and melts back into the ocean. Nothing pours over the edge.
+
+**Names** *(proposed)*: the dark patches of the Moon are already called seas, so an outer land can keep its real name, such as the Sea of Tranquility.
+
+**Check it yourself.** Showing that the flat model fails is a bonus. *(Bert)* Visitors run the same test in both models and see which one matches reality *(tests proposed)*:
+
+- **Sunset:** does the Sun reach the horizon, or only shrink?
+- **Sydney to Santiago:** about 11,300 km on the globe and 25,700 km on the disc. A flight of about 12.5 hours would need 2,050 km/h on the disc.
+- **December daylight:** the whole ice wall is lit while the North Pole is dark. One spotlight cannot do that.
+- **Mirror:** if the Moon were a mirror, France and Sydney would see different pictures in it.
+- **Relief:** crater shadows on the Moon move with the Sun. Those of a flat picture would not.
+
+### Hollow Earth
+
+The globe of Earth to Space as its base, working like the hollow Moon tests. *(Bert)*
+
+*Proposed:* the whirlpool of Mercator's map as the way in, so that the sea falls into the inner world, and an inner sun that sends it back as cloud. The entry in Antarctica from the first idea is still possible.
 
 ## The Architects
 
@@ -86,8 +126,8 @@ It turns to a screen showing the entire universe.
 
 ## Reuse
 
-Moon, UFO, whale and lunar light come from `bench/demo-moon`. The threads could use the swirling air in `src/particles/swirl.js` and the bloom of the Flyby post pass.
+Moon, UFO, whale and lunar light come from `bench/demo-moon`. The Earths start from `bench/demo-earth`, on the branch `experiment/earth-to-space-unified`. The threads could use the swirling air in `src/particles/swirl.js` and the bloom of the Flyby post pass.
 
 ## Next
 
-Choose the first world, hollow Moon or flat Earth, and write its prompt.
+The hollow Moon is under way. *Proposed:* the flat Earth after it, with its design agreed before any code.
