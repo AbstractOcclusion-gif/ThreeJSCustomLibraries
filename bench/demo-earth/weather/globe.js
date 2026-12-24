@@ -91,6 +91,14 @@ uniform vec4 orbitOrigins;
 uniform bool smoothOrbit;
 float bankGrain(vec2 p,vec2 levels,out vec4 a,out vec4 b){
  a=textureLod(weatherCube,vec3(p/2320.,72.),levels.x);
+ if(yearTime.x>0.){
+   // The old 397 km tile left the same dark core in every repeat.
+   // Warp a wider, rotated tile with the broad field. Use the finer
+   // channels so no single low-frequency trough can punch through a deck.
+   vec2 fine=mat2(.8,.6,-.6,.8)*p/1327.+.29*(a.gb-.5)+.17*(a.ra-.5);
+   b=textureLod(weatherCube,vec3(fine,72.),levels.y);
+   return dot(a.rgb-.5,vec3(.27,.19,.12))+dot(b.gba-.5,vec3(.15,.21,.25));
+ }
  vec2 q=mat2(.6,-.8,.8,.6)*p/397.+(grouped?.29:.068)*a.rg;
  b=textureLod(weatherCube,vec3(q,72.),levels.y);
  return dot(a.rgb,vec3(.27,.19,.12))+dot(b.rgb,vec3(.26,.26,.23))-.66;
@@ -102,6 +110,9 @@ vec4 cloudDetail(vec3 n,float pole,float lod,vec2 velocity,float cover){
  float span=lod+log2(2./(1.+pole*n.z));
  vec2 levels=filterWeight*clamp(vec2(span-6.1,span-3.35),0.,4.5);
  if(yearTime.x>0.){
+   // The wider year texture covers fewer texels per screen pixel.
+   // Keep filtering at the limb where the pixel footprint grows rapidly.
+   levels.y=filterWeight*clamp(span-5.25,0.,5.5);
    // The fine layer circles independently of the observer's westward pass.
    float angle=6.2831853*yearTime.w*8.;
    p=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*p;
