@@ -33,6 +33,12 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
  // of the four adjacent fade weights and both material paths there.
  if(mask.r>.90 && mask.g>.85)return base;
  vec2 edge=mask.rg*15.-10.;
+ #ifdef BAY_STREETS
+ // A 3.91 m texel can span a narrow street. Restore part of the signed
+ // width lost to bilinear filtering, tapering out above the rooftops.
+ float closeRoad=1.-smoothstep(1.6,5.,footprint);
+ edge.x-=.72*closeRoad;
+ #endif
  float aa=clamp(footprint*.42,.45,2.);
  vec2 coverage=1.-smoothstep(vec2(-aa),vec2(aa+.68),edge);
  float asphalt=coverage.x*visibleNetworks.x;
@@ -72,7 +78,14 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
    }
    #endif
    vec3 verge=mix(base,vec3(.16,.131,.094),.16*shoulder);
-   result=mix(base,mix(verge,roadPaint(base,tint,wetness),asphalt),strength);
+   vec3 pavement=roadPaint(base,tint,wetness);
+   #ifdef BAY_STREETS
+   // Sunlit aerial imagery washes out the asphalt. Retain its grain
+   // and a narrow pale kerb, using the existing road sample only.
+   pavement=mix(pavement,tint*.78,closeRoad*.78);
+   verge=mix(verge,vec3(.32,.30,.255),closeRoad*.68*shoulder);
+   #endif
+   result=mix(base,mix(verge,pavement,asphalt),strength);
    asphalt*=strength;
  }
  ink=fade*max(asphalt,river);
@@ -128,7 +141,7 @@ vec3 paintRegion(vec3 base,vec2 q,float footprint){
 }
 `;
 
-export const networkGLSL = corridorGLSL + `
+export const networkGLSL = '#define BAY_STREETS\n' + corridorGLSL + `
 vec3 surveySurface(vec3 base,vec2 p,vec2 uv,float footprint){
  float ink;
  return paintWays(base,p,uv,footprint,detailWeight(uv),.14,0.,ink);

@@ -1,4 +1,3 @@
-#franceStart,
 #signal18 {
   position: fixed;
   z-index: 5;
@@ -22,9 +21,8 @@
   color: #ffd69c;
   border-color: #ffc66d99;
 }
-:is(.guiding, .flying, .clean, .preparing) #franceStart,
 .clean #signal18,
-body:has(#panel:not([hidden])) :is(#signal18, #franceStart) {
+body:has(#panel:not([hidden])) #signal18 {
   display: none;
 }
 #france {
@@ -103,8 +101,7 @@ body:has(#panel:not([hidden])) :is(#signal18, #franceStart) {
   height: 19px;
   accent-color: #7be3ca;
 }
-#france button,
-#franceView {
+#france button {
   border: 1px solid #b2fff733;
   border-radius: 10px;
   justify-content: center;
@@ -113,13 +110,11 @@ body:has(#panel:not([hidden])) :is(#signal18, #franceStart) {
   background: #1a3b49;
   color: white;
 }
-#france section button,
-#franceView {
+#france section button {
   width: 100%;
   margin: 6px 0 0;
 }
-#france button.primary,
-#franceView {
+#france button.primary {
   background: #9eead6;
   color: #0c2930;
 }
@@ -182,7 +177,6 @@ body:has(#panel:not([hidden])) :is(#signal18, #franceStart) {
   #france header {
     margin: 0;
   }
-  #franceStart,
   #signal18 {
     top: 57px;
     min-height: 32px;
@@ -448,6 +442,6 @@ body.flying #attribution {
   border-color: #b2fff7;
 }
 .clean #flyHere,
-body:has(#flyHere:not([hidden])) #launchHome {
+body:has(#panel:not([hidden])) #flyHere {
   display: none;
 }

@@ -550,7 +550,6 @@ details {
     display: none;
   }
 }
-#launchHome,
 #homeInfo {
   position: fixed;
   z-index: 4;
@@ -562,21 +561,6 @@ details {
   padding: 12px 19px;
   border-radius: 15px;
   color: #f6fffe;
-}
-#launchHome {
-  bottom: max(118px, 22%);
-  display: block;
-  font-size: 16px;
-  height: auto;
-  white-space: nowrap;
-  font-weight: 600;
-}
-#launchHome small {
-  display: block;
-  font-size: 10px;
-  letter-spacing: 2px;
-  margin-bottom: 6px;
-  color: #87e9dc;
 }
 #homeInfo {
   pointer-events: none;
@@ -602,8 +586,8 @@ details {
   border-radius: 8px;
   padding: 7px;
 }
-.clean :is(#launchHome, #homeInfo),
-body:has(#panel:not([hidden])) :is(#launchHome, #homeInfo) {
+.clean #homeInfo,
+body:has(#panel:not([hidden])) #homeInfo {
   display: none;
 }
 #viewPane button:disabled {
@@ -633,9 +617,6 @@ body:has(#panel:not([hidden])) :is(#launchHome, #homeInfo) {
 }
 .clean #inset,
 body:has(#panel:not([hidden])) #inset {
-  display: none;
-}
-#launchHome[hidden] {
   display: none;
 }
 

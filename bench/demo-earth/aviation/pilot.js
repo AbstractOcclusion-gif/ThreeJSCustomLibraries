@@ -113,16 +113,15 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
       })
       .catch((e) => {
         if (current === ticket) {
-          $('depart').textContent = 'Aircraft unavailable · open Views to retry';
+          $('depart').textContent = 'Aircraft unavailable · open Flights to retry';
           console.error(e);
         }
       });
   }
-  $('launchHome').onclick = () => launch(Boolean(survey.destinations.find((e) => e.horizon?.full)));
-  $('flyPlane').onclick = $('launchHome').onclick;
+  $('flyPlane').onclick = () => launch(Boolean(survey.destinations.find((e) => e.horizon?.full)));
   $('cessnaPreview').onclick = () => {
     $('manual18').checked = false;
-    $('launchHome').click();
+    $('flyPlane').click();
   };
   $('viewPlane').onclick = () => {
     const f = s.plane;
@@ -160,7 +159,7 @@ export function flightDeck(s, survey, tour, planeView, fly, show, manual) {
   };
   $('leavePlane').onclick = () => {
     manual();
-    show('viewPane');
+    show();
   };
   return {
     close,

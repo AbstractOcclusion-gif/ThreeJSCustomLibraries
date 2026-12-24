@@ -36,8 +36,11 @@ export async function collioureNetworks(survey) {
   );
   const sync = () =>
     uniforms.visibleNetworks.value.set(+options[0].checked, +options[1].checked, +options[2].checked);
-  // The valley and coast panels control the same two layers in every view.
+  // Share each map layer between the globe, local practice and streamed flights.
   const bindings = [
+    ['bayRoads', options[0]],
+    ['bayRivers', options[1]],
+    ['bayBridges', options[3]],
     ['worldRoads', options[0]],
     ['worldRivers', options[1]],
     ['routes', options[0]],

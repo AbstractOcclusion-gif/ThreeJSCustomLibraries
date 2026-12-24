@@ -66,7 +66,7 @@ def run(p):
     )
     sample("initial")
     if mode == "dev":
-        act("launchHome")
+        act("cessnaPreview")
         sample("launch", 12)
         wait("surveyTest.frame.routeTime>0")
         sample("boundary", 15)
@@ -91,7 +91,7 @@ def run(p):
     if mode in ("Cube", "NASA"):
         act(mode)
         mount(folder / "E15-Thore.zip")
-        act("launchHome")
+        act("cessnaPreview")
         wait("surveyTest.frame.routeTime>0")
         sample("departure", 5)
         change("surveyTest.step=1;surveyTest.read=true")
@@ -149,7 +149,8 @@ def run(p):
                 act("homeChurch")
             return
         change("surveyTest.delay=80")
-        p.locator("#launchHome").tap()
+        p.locator("#flights").tap()
+        p.locator("#cessnaPreview").tap()
         wait("surveyTest.frame.routeTime>0")
         sample("launch", 4)
         act("dive")

@@ -1,0 +1,248 @@
+/* One entry for the Earth bench. All panes share the same touch scroll area. */
+body > header nav #flights {
+  padding: 0 17px;
+  min-height: 44px;
+  color: #112333;
+  background: #ffd190;
+  font-weight: 720;
+}
+#flights svg {
+  transform: rotate(38deg);
+  width: 18px;
+}
+#panel {
+  --sea: #9bead6;
+  width: min(386px, calc(100vw - var(--pad) * 2));
+  border: 1px solid #a7dfec45;
+  background: linear-gradient(145deg, #102c3efa, #061320fa 70%);
+  box-shadow: 0 16px 46px #0006;
+  border-radius: 21px;
+  padding: 0 17px 16px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #92dace50 transparent;
+}
+#panel > .heading {
+  margin: 4px 0 0 3px;
+}
+#panel > .heading b {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: #d9ecf8;
+}
+#deckTabs {
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 4px;
+  gap: 3px;
+  margin: 0 0 12px;
+  background: #061625;
+  border-radius: 15px;
+}
+#panel button,
+#living #hangar button {
+  border-radius: 12px;
+  min-height: 44px;
+}
+#deckTabs button {
+  flex: 1;
+  background: transparent;
+  color: #acc6d8;
+  border: 0;
+}
+#deckTabs button.active {
+  background: var(--sea);
+  color: #082434;
+}
+#panel :is(#labPane, #flyPane) > small {
+  margin: 16px 0 9px 3px;
+  color: var(--sea);
+  letter-spacing: 0.14em;
+}
+#flyPane .trip {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 65px;
+  margin-bottom: 7px;
+  padding: 8px 14px;
+  background: linear-gradient(105deg, #24465399, #ffffff07);
+  border: 1px solid #ace0ed30;
+  font-size: 15px;
+  font-weight: 650;
+  gap: 15px;
+}
+#flyPane .trip:after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border: solid currentColor;
+  border-width: 1.6px 1.6px 0 0;
+  transform: rotate(45deg);
+  color: var(--a);
+}
+#flyPane .trip svg {
+  width: 37px;
+  height: 37px;
+  color: var(--a);
+  flex: none;
+}
+#flyPane .trip small {
+  font: 400 12px system-ui;
+  color: #bed3e1;
+  letter-spacing: 0;
+  margin-top: 3px;
+}
+#flyPane .trip:hover,
+#flyPane .trip:focus-visible {
+  border-color: var(--a);
+}
+#flyPane .grid button,
+#viewPane #coastStart {
+  background: #143644;
+  color: #cbf7ec;
+}
+#viewPane #coastStart {
+  width: 100%;
+  min-height: 50px;
+}
+#panel :is(summary, button):focus-visible {
+  outline: 2px solid var(--a);
+  outline-offset: 1px;
+}
+#panel :is(button, input):disabled {
+  opacity: 0.48;
+}
+#panel :is(#labPane, #viewPane, #setupPane) > details,
+#living #hangar details {
+  border-top: 1px solid #c1e3ff21;
+  padding: 0;
+  margin: 0;
+}
+#panel details > summary,
+#living #hangar details > summary {
+  color: #e4eff7;
+  padding: 15px 3px;
+  font: 600 14px system-ui;
+  letter-spacing: 0;
+}
+#panel summary::marker,
+#living #hangar summary::marker {
+  color: #8cdac9;
+}
+#panel details[open] > summary {
+  color: var(--sea);
+}
+#previewNote:empty {
+  display: none;
+}
+#panel p {
+  color: #b4cad9;
+  line-height: 1.55;
+  font-size: 12px;
+}
+#panel .grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#panel .grid.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#panel .grid button {
+  padding: 5px 8px;
+  overflow-wrap: anywhere;
+}
+#terrainTools #lab {
+  display: block;
+  position: static;
+  width: 100%;
+  max-width: none;
+  padding: 8px;
+  margin-bottom: 12px;
+}
+#terrainTools #lab button {
+  padding: 0 9px;
+}
+#labPane details button:not(.grid button) {
+  width: 100%;
+  margin-bottom: 10px;
+}
+#panel #measure {
+  font-size: 11px;
+}
+#panel #clean {
+  background: #183c49;
+  color: var(--sea);
+}
+@media (max-width: 520px) {
+  body > header nav #flights {
+    padding: 0 10px;
+  }
+  #flights svg,
+  #clock span {
+    display: none;
+  }
+  #clock svg {
+    display: block;
+    width: 18px;
+  }
+  body > header nav {
+    gap: 4px;
+  }
+  body > header nav button {
+    min-width: 40px;
+  }
+  .brand {
+    min-width: 0;
+  }
+  .brand b {
+    letter-spacing: 0.08em;
+  }
+  #panel {
+    padding: 0 12px 12px;
+  }
+  #terrainTools #lab button {
+    min-width: 0;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  #terrainTools #runAB {
+    min-width: 64px;
+  }
+}
+@media (min-width: 1000px) and (max-width: 1070px) {
+  #flightCompass {
+    width: 218px;
+  }
+}
+#france button,
+#france select {
+  min-height: 44px;
+}
+#france .flightGrid section > small {
+  margin: 12px 0;
+}
+#france #go18 {
+  background: var(--a);
+  min-height: 50px;
+}
+#france summary {
+  min-height: 44px;
+}
+#france #close18 {
+  min-width: 44px;
+}
+#living #hangar > label {
+  min-height: 44px;
+}
+#living #hangar details[open] {
+  padding-bottom: 10px;
+}
+#living #hangar details[open] > summary {
+  color: var(--mint);
+}
+#living #hangar [data-choose='crash'] {
+  margin-bottom: 8px;
+}

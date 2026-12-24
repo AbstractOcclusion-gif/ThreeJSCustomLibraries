@@ -40,7 +40,7 @@ export function comparison(state, ui, terrain, budget, signal) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {type: 'application/json'}));
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'Earth-E55.2-results.json';
+    a.download = 'Earth-E56.0-results.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
@@ -48,6 +48,7 @@ export function comparison(state, ui, terrain, budget, signal) {
     const keep = test;
     test = null;
     document.body.classList.remove('testing');
+    $('terrainTools').append($('lab'));
     state.preload = false;
     budget.limit(keep.limited);
     budget.reset();
@@ -94,6 +95,8 @@ export function comparison(state, ui, terrain, budget, signal) {
     };
     budget.limit(false);
     state.preload = true;
+    // Keep Stop and progress reachable while the sheet is closed.
+    document.body.append($('lab'));
     document.body.classList.add('testing');
     $('runAB').textContent = 'Stop';
     $('readout').textContent = 'Preparing both runs…';
@@ -125,7 +128,7 @@ export function comparison(state, ui, terrain, budget, signal) {
         test.summary[name] = summarize(test.log[name]);
         if (test.index === 1) {
           report = {
-            version: 'E55.2',
+            version: 'E56.0',
             route: 'E02',
             order: test.order,
             resolution: test.resolution,

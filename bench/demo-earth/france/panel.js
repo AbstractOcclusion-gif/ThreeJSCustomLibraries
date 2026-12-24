@@ -112,6 +112,7 @@ export function france(state, tour, aircraft, manual, show) {
     paused = !!f && !tour.paused;
     if (paused) tour.toggle();
     $('session18').hidden = !f;
+    $('test20').hidden = !f?.jet;
     $('go18').textContent =
       (f ? 'Relocate' : 'Fly here') + ($('offline18').checked ? ' · cached →' : ' · online →');
     $('beyond18').textContent =
@@ -146,7 +147,7 @@ export function france(state, tour, aircraft, manual, show) {
     e.preventDefault();
     close();
   };
-  $('franceStart').onclick = $('franceView').onclick = status.onclick = open;
+  $('franceStart').onclick = status.onclick = open;
   $('close18').onclick = close;
   const run = (fn) => async () => {
     try {

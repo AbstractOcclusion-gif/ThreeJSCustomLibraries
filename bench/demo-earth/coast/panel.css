@@ -1,8 +1,4 @@
-#coastStart{position:fixed;right:var(--pad);top:134px;z-index:5;height:46px;min-width:146px;
- padding:0 20px;font:650 14px system-ui;color:#082330;background:#93efdb;
- border:1px solid #fff4;border-radius:22px;box-shadow:0 4px 18px #011b3055}
-:is(.clean,.testing,.preparing,.flying) #coastStart,body:has(#panel:not([hidden])) #coastStart,
- body:not(.surveying) #coastPanel,body.surveying #living :is(#weatherTrack,#bayMap,#bayBottom,#bayMenu,#bayCam),
+body:not(.surveying) #coastPanel,body.surveying #living :is(#weatherTrack,#bayMap,#bayBottom,#bayMenu,#bayCam),
 body.piloting.surveying .touch-controls,body.surveying #coastPanel [hidden]{display:none!important}
 body.surveying #living #coastPanel{display:block!important;position:absolute;bottom:15px;left:50%;transform:translateX(-50%);
  width:min(610px,96vw);pointer-events:auto;background:#061b29eb;border-radius:19px;
@@ -22,6 +18,5 @@ body.surveying #living #coastPanel{display:block!important;position:absolute;bot
  #living #coastPanel #coastFly{flex-basis:65px}
  #coastPanel .sliders{flex-wrap:wrap}
  #coastPanel .sliders label{min-width:95px}
- #coastStart{top:183px}
 }
-@media(max-height:550px){#coastStart{top:174px}#coastPanel{bottom:4px!important}}
+@media(max-height:550px){#coastPanel{bottom:4px!important}}

@@ -69,7 +69,7 @@ export function pick(places) {
     const name = region(lat, lon);
     $('provider19').textContent =
       name === 'Fr' ? 'France · IGN' : name === 'Sp' ? 'Spain · PNOA' : 'World · Mapzen + EOX';
-    $('map19').textContent = local ? 'World map ↗' : 'Route map ↗';
+    $('map19').textContent = local ? 'World map' : 'Route map';
   }
   function set(a, b) {
     $('lat18').value = a;

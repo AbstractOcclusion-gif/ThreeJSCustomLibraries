@@ -193,7 +193,6 @@ export function pilotHome(s, survey, tour, {aircraft, manual, show, hold, epoch,
       climb = 0;
       pending = null;
       waiting = false;
-      $('launchHome').hidden = true;
     },
     vertical(sign) {
       manual();

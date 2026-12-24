@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const titles = {fleet: 'Aircraft', landing: 'Landings', crash: 'Crashes'};
+const titles = {fleet: 'Aircraft', landing: 'Landings', crash: 'Impact tests'};
 const roofs = ['01', 'clear', '02', '03', 'ordinary', 'live'];
 
 export function choices({names, available, vertical, current, mapped, nearby, start, input, signal}) {
@@ -7,13 +7,12 @@ export function choices({names, available, vertical, current, mapped, nearby, st
     fleet = $('fleet'),
     pace = $('pace');
   const controls = [...$('launches').children];
-  const cap = $('capFlight');
-  const sync = () => {
-    cap.textContent = pace.checked ? '30 FPS · On' : '30 FPS · Off';
-    cap.setAttribute('aria-pressed', String(pace.checked));
-  };
+  const cap = $('bayPace');
+  const sync = () => (cap.checked = pace.checked);
   pace.addEventListener('change', sync, {signal});
-  cap.onclick = () => pace.click();
+  cap.onchange = () => {
+    if (cap.checked !== pace.checked) pace.click();
+  };
   sync();
   let selected, mode;
   function paint() {
@@ -42,7 +41,7 @@ export function choices({names, available, vertical, current, mapped, nearby, st
     $('sortieHelp').textContent =
       mode === 'fleet'
         ? $('chooseWorld').hidden
-          ? 'Fly over Collioure or choose Landings or Crashes to practise a specific approach.'
+          ? 'Fly over Collioure or choose Landings to practise an approach.'
           : 'Choose Fly World for a mapped departure or fly over Collioure for local practice.'
         : mode === 'crash'
           ? 'Start seconds before impact. Steer to recover, or watch the wreck settle and tap Retry.'
@@ -65,6 +64,7 @@ export function choices({names, available, vertical, current, mapped, nearby, st
     if (!box.open) {
       selected = current() || (tab === 'landing' && available.includes('helicopter') ? 'helicopter' : 'cessna');
       if ($('france').open) $('close18').click();
+      if (!$('panel').hidden) $('close').click();
       $('hangar').hidden = true;
       input.reset();
       box.showModal();
@@ -97,10 +97,5 @@ export function choices({names, available, vertical, current, mapped, nearby, st
     },
     {signal},
   );
-  return {
-    open,
-    move(active) {
-      $(active ? 'quickBay' : 'quickHome').append($('quickFlight'));
-    },
-  };
+  return {open};
 }

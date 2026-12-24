@@ -31,7 +31,7 @@ t.wait_for_function(
 )
 print(t.title())
 t.evaluate(
-    """()=>{window.press=id=>document.getElementById(id).click();surveyTest.step=.033; document.querySelector("#quality button").click();press('launchHome')}"""
+    """()=>{window.press=id=>document.getElementById(id).click();surveyTest.step=.033; document.querySelector("#quality button").click();press('cessnaPreview')}"""
 )
 t.wait_for_function(
     'surveyTest.frame.depthWeather && surveyTest.frame.plane && document.body.classList.contains("flying")'

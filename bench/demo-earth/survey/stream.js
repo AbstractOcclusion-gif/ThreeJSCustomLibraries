@@ -417,14 +417,9 @@ export function surveys(renderer, DecodeWorker, PageWorker) {
         ? 'FULL SURVEY   /   MAZAMET ↔ LACABARÈDE'
         : 'Included · 4 × 3 km   /   Add E15-Thore.zip for Mazamet';
       for (const id of ['saint', 'arrival', 'returnValley']) $(id).disabled = !full;
-      if ($('launchHome').querySelector) {
-        $('launchHome').querySelector('small').textContent = full
-          ? 'MAZAMET   →   LACABARÈDE'
-          : 'LACABARÈDE   /   SHORT FLIGHT';
-        $('launchHome').disabled = !entries.some((e) => e.pack.m.horizon);
-        $('flyPlane').disabled = $('launchHome').disabled;
-        $('flyPlane').textContent = full ? 'Fly from Mazamet →' : 'Fly the east meadow →';
-      }
+      const unavailable = !entries.some((e) => e.pack.m.horizon);
+      $('cessnaPreview').disabled = $('flyPlane').disabled = unavailable;
+      $('flyPlane').textContent = full ? 'Fly from Mazamet →' : 'Fly the east meadow →';
       const src = source ? source.label + ' · ' + source.pack.m.name : 'Survey off';
       $('packStatus').textContent = [
         src + ' · ' + entries.length + (entries.length === 1 ? ' file' : ' files'),

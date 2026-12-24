@@ -27,11 +27,12 @@ import './terrain/panel.css';
 import {instruments} from './weather/instruments.js';
 import {weatherPanel} from './weather/weather-panel.js';
 import './weather/overlay.css';
+import './deck.css';
 
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E55.2 could not start. ' + error.message;
+  loading.textContent = 'E56.0 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {

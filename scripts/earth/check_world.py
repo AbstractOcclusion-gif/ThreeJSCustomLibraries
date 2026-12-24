@@ -16,20 +16,26 @@ def check(page):
         worldRoads.click();
         worldRivers.click();
         Cube.click();
+        flights.click();
+        views.click();
         coastStart.click();
         coastShots.children[5].click();
     }""")
     state = """() => [showRoads.checked, worldRoads.checked, routes.checked,
                        showRivers.checked, worldRivers.checked, homeWater.checked,
+                       bayRoads.checked, bayRivers.checked, bayBridges.checked === showSpans.checked,
                        ...Array.from(waysRow.children).slice(0, 2).map(b => b.ariaPressed)]"""
-    assert page.evaluate(state) == [False] * 6 + ['false', 'false']
+    assert page.evaluate(state) == [False] * 8 + [True, 'false', 'false']
     page.evaluate("""() => {
         leaveBay.click();
-        routes.click();
+        bayRoads.click();
+        bayBridges.click();
+        if (showSpans.checked) throw Error('Bridge layer did not follow aircraft');
+        showSpans.click();
         homeWater.click();
         NASA.click();
     }""")
-    assert page.evaluate(state) == [True] * 6 + ['true', 'true']
+    assert page.evaluate(state) == [True] * 9 + ['true', 'true']
     print('Layer controls agree across Fly World, coast, valley and engine swaps.', flush=True)
 
     # No scenery download required. The high fallback still renders multiple

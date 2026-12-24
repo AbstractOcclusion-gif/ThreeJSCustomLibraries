@@ -202,7 +202,7 @@ export async function livingFlight({
   $('baySave').onclick = () =>
     download(
       new Blob([JSON.stringify(result, null, 2)], {type: 'application/json'}),
-      'E55.2-flight-timing.json',
+      'E56.0-flight-timing.json',
     );
   function sample(now) {
     if (!record) return;
@@ -305,7 +305,9 @@ export async function livingFlight({
     look = '';
     control.cockpit = key === 'rain';
     control.orbit = control.cockpit ? 0 : rooftop ? 0.92 : 0.26;
-    control.lift = control.cockpit ? 0 : 0.215;
+    // Look across the harbour junction instead of into the apartment façades.
+    if (key === '01' || key === 'clear') control.orbit = 0.31 - pad.angle;
+    control.lift = control.cockpit ? 0 : rooftop ? 0.54 : 0.215;
     shower.leave();
     if (['01', '02', '03', 'rain'].includes(key)) shower.start();
     if (key === 'rain') shower.field.place(30);
@@ -352,7 +354,6 @@ export async function livingFlight({
     document.body.classList.add('piloting');
     $('living').hidden = false;
     $('bayFull').append(full);
-    menu.move(true);
     $('sound').onchange?.();
     $('bayLightning').checked = $('strikes').checked;
     $('flightGust').checked = $('gusts').checked;
@@ -400,7 +401,6 @@ export async function livingFlight({
     active = false;
     $('living').hidden = true;
     home.insertBefore(full, next);
-    menu.move(false);
     document.body.classList.remove('piloting');
     rig.visible = fill.visible = false;
     shadow.update(sim, id, 0, true);
@@ -712,8 +712,11 @@ export async function livingFlight({
         coast.open();
       };
       $('harbourStart').disabled = false;
-      if (!firstLift) $('harbourStart').textContent = 'Fly Collioure · Cessna';
-      $('harbourStart').onclick = () => enter();
+      if (firstLift !== 'helicopter') {
+        $('harbourStart').querySelector('span').textContent = firstLift ? names[firstLift] + ' · Harbour 01' : 'Cessna · Collioure';
+        $('harbourStart').querySelector('svg').remove();
+      }
+      $('harbourStart').onclick = () => firstLift ? enter() : enter(null, 'bay', 'cessna');
     },
     step(dt) {
       return paused || $('sorties').open ? 0 : Math.min(dt, 0.12);

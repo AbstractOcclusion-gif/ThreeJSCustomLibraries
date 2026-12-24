@@ -165,7 +165,7 @@ def test(browser, mode):
             act("dive")
             wait("surveyTest.frame.km>10000")
         return
-    act("launchHome")
+    act("cessnaPreview")
     record("opening", [None] * 5)
     act("dive")
     act("homeChurch")
