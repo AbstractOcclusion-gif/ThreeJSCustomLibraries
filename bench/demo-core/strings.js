@@ -8,7 +8,7 @@ import {ANCHORS} from './layout.js';
 import {METRE} from './skeleton.js';
 import {LIGHT_GLSL} from './steel.js';
 
-const SHAPE = {sides: 10, along: 40};
+const SHAPE = {sides: 8, along: 24};   // of a string's tube: the strands are drawn by its shader, and it bends little
 const NOTE = {seconds: 1.3, fade: .55, length: 9};   // s for a note to reach the core; 1/s the swing dies down; how short the note is
 const HUM = .004, SWING = .075;                       // units: how far a string moves at rest and when plucked
 const PACKET = {pace: [.16, .1], over: 1.5};           // lengths a second, and how much more for some; from one packet to the next, in lengths

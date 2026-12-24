@@ -18,7 +18,7 @@ import './style.css';
 const LOOK = {bloom: .42, threshold: .92, radius: 1.35, vignette: .3, contrast: 1.08, shafts: false};
 const VIEW = {fov: 50, near: .0012, orbitNear: .01, far: HULL * 2.3, least: .02, most: 4.4};
 const SMOOTH = {share: .32, samples: 4};   // quality steps above this share draw smooth edges by multisampling
-const PLASMA_STEPS = {least: 8, perShare: 14};
+const PLASMA_STEPS = {least: 6, perShare: 10};   // through the plasma: few, its dither hides them and the halo only grows softer
 const TRIP_SECONDS = 2.6, STRING_REACH = .035, LOOK_SPEED = .0042;
 const KEYS = {KeyW: [0, 1, 0], ArrowUp: [0, 1, 0], KeyS: [0, -1, 0], ArrowDown: [0, -1, 0], KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0], KeyD: [1, 0, 0], ArrowRight: [1, 0, 0], KeyE: [0, 0, 1], KeyQ: [0, 0, -1]};
 
