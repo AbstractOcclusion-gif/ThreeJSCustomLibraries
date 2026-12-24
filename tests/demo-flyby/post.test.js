@@ -101,3 +101,29 @@ test('Flyby 14 keeps the 13.1 grade, compares without losing edits and isolates 
     post.dispose();
   }
 });
+
+test('antialiasing draws the finished frame into a buffer of the size of the screen, then smooths it onto the screen', () => {
+  const targets = [], materials = [];
+  const post = createFlightPost({
+    toneMappingExposure: 1,
+    getDrawingBufferSize: (size) => size.set(901, 531),
+    setRenderTarget: (target) => targets.push(target),
+    render: (quad) => materials.push(quad.material),
+  });
+  try {
+    post.antialias = true;
+    post.draw({}, new PerspectiveCamera(), new Vector3(0, 0, -1), 0, 0.3, 1, 0, true);
+    const [, flat, screen] = targets, [, output, edges] = materials;
+    assert.equal(materials.length, 3);
+    assert.deepEqual([flat.width, flat.height, screen], [901, 531, null]);
+    assert.deepEqual([output.uniforms.uEncode.value, output.uniforms.softenEdges.value], [true, false]);
+    assert.equal(edges.uniforms.tDiffuse.value, flat.texture);
+    assert.deepEqual(edges.uniforms.resolution.value.toArray(), [1 / 901, 1 / 531]);
+    post.antialias = false;
+    materials.length = 0;
+    post.draw({}, new PerspectiveCamera(), new Vector3(0, 0, -1), 0, 0.3, 1, 0, true);
+    assert.deepEqual([materials.length, output.uniforms.uEncode.value, output.uniforms.softenEdges.value], [2, false, true]);
+  } finally {
+    post.dispose();
+  }
+});

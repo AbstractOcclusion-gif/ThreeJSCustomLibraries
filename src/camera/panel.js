@@ -177,6 +177,11 @@ function appendPostControls(content, post) {
     () => post.settings.ao,
     v => (post.settings.ao = v),
   );
+  check(
+    'Antialiasing (FXAA)',
+    () => post.settings.antialias,
+    v => (post.settings.antialias = v),
+  );
   for (const [name, min, max, step] of [
     ['aoStrength', 0, 1.5, 0.05],
     ['aoRadius', 0.1, 3, 0.05],
