@@ -82,6 +82,7 @@ export function pageCache(pack, core, renderer, PageWorker) {
     }
   }
   function tick(s, dt) {
+    if (s.pinForest) return stats;
     const now = performance.now(),
       p = core.point(s.up);
     if (pack.file.url && failed.size && now > retryAt) failed.clear();

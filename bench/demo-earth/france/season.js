@@ -23,36 +23,45 @@ export function monthsAt(day) {
 
 export function createSeason() {
   const tweaks = {...SEASON_TWEAKS};
-  let bake = null,
-    revision = 0,
-    drawn = '';
-  const months = [0, 0, 0];
-  let reference = null;
-  // One node against the reference day, so that 21 June is exactly the photograph.
-  function node(out, x, y) {
-    const edge = Math.min(x - bake.x0, y - bake.y0, bake.x0 + bake.w - 1 - x, bake.y0 + bake.h - 1 - y);
-    if (edge <= 0) return out.fill(1);
-    const read = ([a, b, t], c) =>
-      bakedGain(bake, setName(a), x, y)[c] * (1 - t) + bakedGain(bake, setName(b), x, y)[c] * t;
+  let bake, grid, months, lastDay, lastStrength, lastOn, revision = 0;
+  const reference = monthsAt(JUNE);
+  // One RGB triple per seasonal node, plus a neutral border sentinel.
+  // Compute only visited nodes. Positive gains make zero an unused entry.
+  function node(x, y) {
+    const i = x - bake.x0, j = y - bake.y0;
+    const edge = Math.min(i, j, bake.w - 1 - i, bake.h - 1 - j);
+    if (edge <= 0) return 0;
+    const at = 3 * (1 + j * bake.w + i);
+    if (grid[at]) return at;
+    const a = bakedGain(bake, setName(months[0]), x, y);
+    const b = bakedGain(bake, setName(months[1]), x, y);
+    const r = bakedGain(bake, setName(reference[0]), x, y);
+    const s = bakedGain(bake, setName(reference[1]), x, y);
+    if (!a || !b || !r || !s) return 0;
     const share = tweaks.strength * MathUtils.smoothstep(edge, 0, FADE);
-    for (let c = 0; c < out.length; c++) out[c] = (read(months, c) / read(reference, c)) ** share;
-    return out;
+    for (let c = 0; c < 3; c++) {
+      const current = a[c] * (1 - months[2]) + b[c] * months[2];
+      const june = r[c] * (1 - reference[2]) + s[c] * reference[2];
+      grid[at + c] = (current / june) ** share;
+    }
+    return at;
   }
-  const corners = [0, 1, 2, 3].map(() => [1, 1, 1]);
   return {
     tweaks,
     load(data) {
       bake = data;
-      reference = monthsAt(JUNE);
-      drawn = '';
+      grid = new Float64Array(3 * (1 + bake.w * bake.h));
+      grid.fill(1, 0, 3);
+      lastDay = undefined;
     },
-    // Changes when the ground has to be painted again.
     get revision() {
-      const day = Math.round(tweaks.day / DAY_STEP) * DAY_STEP,
-        key = [!!bake, tweaks.on, tweaks.strength, day].join();
-      if (key !== drawn) {
-        drawn = key;
-        months.splice(0, 3, ...monthsAt(day));
+      const day = Math.round(tweaks.day / DAY_STEP) * DAY_STEP;
+      if (day !== lastDay || tweaks.strength !== lastStrength || tweaks.on !== lastOn) {
+        lastDay = day;
+        lastStrength = tweaks.strength;
+        lastOn = tweaks.on;
+        months = monthsAt(day);
+        grid?.fill(0, 3);
         revision++;
       }
       return revision;
@@ -73,11 +82,10 @@ export function createSeason() {
             b = Math.floor(y),
             u = x - a,
             v = y - b;
-          corners.forEach((corner, k) => node(corner, a + (k & 1), b + (k >> 1)));
-          const [nw, ne, sw, se] = corners,
-            to = out[j * NODES + i];
+          const nw = node(a, b), ne = node(a + 1, b), sw = node(a, b + 1), se = node(a + 1, b + 1);
+          const to = out[j * NODES + i];
           for (let c = 0; c < 3; c++) {
-            const gain = (nw[c] * (1 - u) + ne[c] * u) * (1 - v) + (sw[c] * (1 - u) + se[c] * u) * v;
+            const gain = (grid[nw + c] * (1 - u) + grid[ne + c] * u) * (1 - v) + (grid[sw + c] * (1 - u) + grid[se + c] * u) * v;
             // Gains multiply a colour before it is squared, as in harmony.js.
             to.setComponent(c, to.getComponent(c) * Math.sqrt(gain));
           }

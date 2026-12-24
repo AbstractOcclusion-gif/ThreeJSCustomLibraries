@@ -1,3 +1,5 @@
+import {colourGLSL, cardVertex, cardFragment} from '../forest/shaders.js';
+import {seasonalGround} from '../weather/ground.js';
 import {freshwaterGLSL, freshLightGLSL} from '../networks/freshwater.js';
 import {fogTapGLSL} from '../weather/height-fog.js';
 import {AIR, airGLSL} from '../weather/sun-columns.js';
@@ -13,6 +15,7 @@ import {gradeShader} from '../../../src/camera/grade-shader.js';
 
 // Model matrix maps Lambert-93 metres to the same eye-relative km as the active engine.
 const common = `
+${seasonalGround}
 uniform vec3 localSun,localEye;
 uniform vec2 viewport;
 uniform float time,weatherMode,quality;
@@ -32,10 +35,16 @@ varying vec2 regionUV;
 varying vec3 world,relativePosition,paint,slope;
 varying vec2 tile;
 varying float kind;
+#ifdef CANOPY_CARD
+varying vec3 canopyUp;
+uniform float winterPreview;
+uniform sampler2D canopyFits;
+#endif
 `;
 export const vertexShader =
   common +
   `
+${colourGLSL}
 #ifdef LAND
 attribute vec2 cell;
 uniform vec3 vertical,packUp,packEast,packSouth;
@@ -100,12 +109,17 @@ void main(){
  kind=typeId;tile=uv/32.;
  #endif
  #ifdef TREES
+ #ifdef CANOPY_CARD
+ ${cardVertex}
+ #else
  float high=tree.w;
  float pine=step(form.y,0.);
  float r=form.x;
  float trunk=step(p.y,-1.5);
  float t=p.y+trunk*3.;
  float f=sin(tree.x*.7+tree.z);
+ // Preserve the conifer silhouette. The broadleaf tint follows the local
+ // vegetation ratio and keeps the existing roots, trunk and wind geometry.
  float lobes=(.97+.16*sin(6.7*p.x+f)*cos(p.z*4.8))*mix(1.,.75-.55*t,pine);
  vec3 leaf=vec3(p.x*r*lobes,high*(.65+t*.38),p.z*r*lobes);
  vec3 wood=vec3(p.x*.22*r*.24,high*(.34+t*.38),p.z*.22*r*.24);
@@ -113,7 +127,13 @@ void main(){
  p.x+=sin(time*1.35+tree.x*.07+tree.z*.05)*(.05+.1*step(3.,weatherMode))*max(t+.28,0.)*(1.-trunk);
  slope=normal;
  vec3 greens=mix(vec3(.29,.418,.164),vec3(.133,.284,.19),pine);
+ if(datedWeather){
+   float warm=smoothstep(.05,.4,seasonalSurface.y-seasonalSurface.z);
+   greens=mix(greens,vec3(.415,.31,.16),warm*(1.-pine));
+   greens=seasonalPaint(greens,seasonalSurface,smoothstep(-.1,.85,normal.y)*.65);
+ }
  paint=mix((greens+f*vec3(.043,.027,.008))*abs(form.y)*(.9+.16*t),vec3(.30,.225,.158),trunk);
+ #endif
  #endif
  #ifdef HORIZON
  #ifndef LAND
@@ -176,6 +196,10 @@ vec3 localColor(){
  #endif
  if(shoulder>0.)c=mix(c,texture2D(continent,regionUV).rgb*.92,shoulder);
  n=normalize(mix(vec3(grad.x*landDetail,1.,grad.y*landDetail),slope,shoulder));
+ if(datedWeather){
+   float support=smoothstep(.35,.8,n.y)*(1.-smoothstep(.15,.55,masks.r));
+   c=seasonalPaint(c,seasonalSurface,support);
+ }
  // Roads remain photoreal at distance. Only reinforce verified open road pixels.
  float line=showWays?masks.g*(1.-masks.b)*mix(.65,.26,smoothstep(.3,1.9,dist))*(1.-shoulder):0.;
  if(line>.001){
@@ -254,9 +278,13 @@ vec3 localColor(){
  }
  #endif
  #ifdef TREES
+ #ifdef CANOPY_CARD
+ ${cardFragment}
+ #else
  n=normalize(slope);
  c*=.93+.18*noise2(floor(world.xz*1.6)+floor(world.y*1.7));
  c*=.95+.08*sin(world.z*2.+world.x)*cos(world.y*3.);
+ #endif
  #endif
  float daylight=smoothstep(-.05,.24,localSun.y);
  float cosine=max(0.,dot(n,localSun));

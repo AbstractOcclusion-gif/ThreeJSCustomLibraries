@@ -1,3 +1,6 @@
+import {installCrownShape} from '../forest/geometry.js';
+import {selectInland} from '../forest/stands.js';
+import {surveyCrowns} from './crown-buffer.js';
 import {surveyFrontages} from './frontages.js';
 import {valleyView} from '../horizon/display.js';
 import * as T from 'three';
@@ -37,25 +40,13 @@ export function land(res) {
   return g;
 }
 export function crowns(values, detail) {
-  const crown = new T.IcosahedronGeometry(1, detail),
-    trunk = new T.CylinderGeometry(1, 1.3, 2, 4, 1, true).toNonIndexed();
-  trunk.translate(0, -3, 0);
   const g = new T.InstancedBufferGeometry();
-  for (const key of ['position', 'normal']) {
-    const a = crown.attributes[key].array,
-      b = trunk.attributes[key].array;
-    const both = new Float32Array(a.length + (detail ? b.length : 0));
-    both.set(a);
-    if (detail) both.set(b, a.length);
-    g.setAttribute(key, new T.BufferAttribute(both, 3));
-  }
+  installCrownShape(g, detail);
   const batch = new T.InstancedInterleavedBuffer(new Float32Array(values.length), 6).setUsage(
     T.DynamicDrawUsage,
   );
   g.setAttribute('tree', new T.InterleavedBufferAttribute(batch, 4, 0));
   g.setAttribute('form', new T.InterleavedBufferAttribute(batch, 2, 4));
-  crown.dispose();
-  trunk.dispose();
   return g;
 }
 export function townShape(data) {
@@ -123,6 +114,7 @@ function assemble(scene, core, data, shared, renderer) {
   const houses = add(townShape(data.town), 'HOUSES');
   const finish = surveyFrontages(group, u, false);
   const trees = [0, 1].map((n) => add(crowns(data.trees, n), 'TREES'));
+  const buffers = trees.map(surveyCrowns);
   const wires = new T.LineSegments(
     new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(data.cables, 3)),
     new T.ShaderMaterial({
@@ -194,8 +186,7 @@ function assemble(scene, core, data, shared, renderer) {
       wires.visible = houses.visible && s.km < 1.6;
       const low = level <= 1;
       const agl = alt - core.level(x, z);
-      const cells = [0, 0, 0, 0],
-        counts = [0, 0];
+      const cells = [0, 0, 0, 0];
       local(eyeRight, frame.right);
       local(eyeTop, frame.top);
       const fy = frame.half,
@@ -226,27 +217,12 @@ function assemble(scene, core, data, shared, renderer) {
         soils[k].visible = cells[k] > 0;
       }
       if (attr('homeTrees') && agl < 1750) {
-        for (let i = 0; i < records.length; i += 6) {
-          const dx = records[i] / 32 - x,
-            dz = records[i + 2] / 32 - z,
-            dy = records[i + 1] / 32 - alt;
-          const d = dx * dx + dz * dz + dy * dy;
-          if (d > (low ? 1150 : 1680) ** 2 || outside(dx, dy, dz, 38)) continue;
-          const k = +(d < (low ? 165 : 252) ** 2),
-            t = trees[k].geometry.attributes.tree.data.array;
-          const at = counts[k]++ * 6;
-          for (let j = 0; j < 6; j++) t[at + j] = records[i + j] / 32;
-          t[at + 3] *= T.MathUtils.smoothstep((low ? 1150 : 1680) - Math.sqrt(d), 0, 240);
-        }
+        selectInland(records, buffers, outside, x, z, alt, low);
       }
-      for (let k = 0; k < 2; k++) {
-        const g = trees[k].geometry;
-        g.instanceCount = counts[k];
-        g.attributes.tree.data.needsUpdate = true;
-      }
+      const count = buffers[0].finish() + buffers[1].finish();
       Object.assign(s.surveyStats, {
         town: houses.visible ? core.meta.buildings : 0,
-        crowns: counts[0] + counts[1],
+        crowns: count,
         cells,
         coreMs: performance.now() - start,
         readySince: built,

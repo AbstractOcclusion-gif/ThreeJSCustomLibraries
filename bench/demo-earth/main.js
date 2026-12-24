@@ -1,3 +1,6 @@
+import {canopyLab} from './forest/canopy.js';
+import {forestComparison} from './forest/benchmark.js';
+import './forest/lab.css';
 import {earthResolution} from './resolution.js';
 import {atSite} from './flight/track.js';
 import {skyAt} from './sky.js';
@@ -26,10 +29,11 @@ import './weather/overlay.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E52.0 could not start. ' + error.message;
+  loading.textContent = 'E54.3 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
+  await canopyLab.init();
   const renderer = new WebGLRenderer({
     depth: true,
     stencil: false,
@@ -55,11 +59,13 @@ async function start() {
   atSite(bay,208,811,.03,1.35,0);
   state.formations = view.atlas.formations;
   state.sky = view.sky;
+  state.calendar = view.atlas.clock;
   state.formations.choose(document.getElementById('formation').value, state.up);
   const flow = instruments(view.atlas, signal),
     lab29 = weatherPanel(state, view, signal, ui);
   const record = recorder(signal);
   const lab = comparison(state, ui, view.terrain, budget, signal);
+  const forest = forestComparison(state, ui, view, budget, canvas, signal);
   const meter = (state.cloudMeter = cloudMeter(renderer, state, signal));
   // Opt-in deterministic poses and same-frame readbacks for offline regression.
   const probe = location.search.includes('survey-test') ? (window.surveyTest = {}) : null;
@@ -109,8 +115,8 @@ async function start() {
     if (state.plane?.stream && lastLive && !state.hold) dt = (now - lastLive) / 1000;
     lastLive = state.plane?.stream ? now : 0;
     if (probe?.step) dt = probe.step;
-    const frozen = !lab.running && (document.getElementById('freeze22').checked || document.getElementById('sorties').open);
-    if (frozen) dt = 0;
+    const frozen = !lab.running && !forest.running && (document.getElementById('freeze22').checked || document.getElementById('sorties').open);
+    if (frozen || state.pinForest) dt = 0;
     const pixels = resolution.pixels(budget, lab.running);
     state.cloudScale = bay.cloudScale = resolution.cloudScale;
     if (resized || budget.level !== level || pixelLimit !== pixels) {
@@ -122,7 +128,7 @@ async function start() {
     }
     // Three normally resets on every render pass. Count the whole frame
     // for both flight monitors, from the first world pass through the aircraft.
-    const measuring = view.living.active ? probe || view.living.timing : state.plane?.monitor;
+    const measuring = forest.running || (view.living.active ? probe || view.living.timing : state.plane?.monitor);
     if (measuring) {
       renderer.info.autoReset = false;
       renderer.info.reset();
@@ -130,11 +136,12 @@ async function start() {
     if(view.living.active){
       lastLive=0;
       const t=view.living.step(probe?.bayStep??dt);
-      const utc=view.living.utc;
+      const linked = state.calendar.following || view.sky.replaying;
+      const utc = linked ? ui.advanceUTC(t) : view.living.utc;
       const world=view.living.world;
-      // Practice keeps its existing authored weather until a replay is active.
-      bay.sky = view.sky.replaying ? view.sky : undefined;
-      bay.decks = view.sky.replaying ? state.decks : undefined;
+      // Practice keeps its existing authored weather until the calendar or a replay is active.
+      bay.sky = linked ? view.sky : undefined;
+      bay.decks = linked ? state.decks : undefined;
       if(world){
         const basis=view.living.liveCamera(t);
         if (!basis) return;
@@ -152,7 +159,7 @@ async function start() {
       }
       return;
     }
-    const {sky, utc, clouds, motion} = lab.before(now, dt);
+    const {sky, utc, clouds, motion} = (forest.running && forest.before(now)) || lab.before(now, dt);
     if (Number.isFinite(probe?.time)) (probe.border ? border : vermeille)(state, probe.time);
     if (Number.isFinite(probe?.home)) homePose(state, probe.home);
     if (probe) {
@@ -199,6 +206,7 @@ async function start() {
     if (probe) {
       probe.flight = state.plane;
       probe.weather = {
+        conditions: view.atlas.explain(state.up), phase: sky.phase, light: sky.illuminated, declination: sky.sun.z,
         valid: view.atlas.clock.validUtcMs, generation: view.atlas.clock.generation,
         source: view.sky.source, rain: view.sky.rain, base: view.sky.base,
         amount: view.sky.amount, snowy: view.sky.weights.snowy, blending: view.sky.restoring,
@@ -259,12 +267,14 @@ async function start() {
       probe.image = canvas.toDataURL('image/jpeg', 0.94);
       probe.capture = false;
     }
+    if (forest.running) forest.after();
     lab.after(now, stats, count, canvas);
     record(state, now, canvas, level, stats);
     audio(state.km, motion, stats, state.hold ? null : state.plane?.sim);
     ui.hud(now, basis, count, stats);
     flow(state, basis, now, lab.running);
     lab29(now);
+    if (forest.running) return;
     if (!lab.running && !frozen) budget.sample(stats.local ? view.banks : undefined, resolution.active);
     resolution.sample(now, budget, lab.running || frozen);
     if(!lab.running&&!frozen&&!state.hold)view.living.cross(state.plane);
@@ -275,6 +285,7 @@ async function start() {
     lifetime.abort();
     state.plane?.stream?.dispose();
     view.dispose();
+    canopyLab.dispose();
     renderer.dispose();
   });
   startFrameLoop(

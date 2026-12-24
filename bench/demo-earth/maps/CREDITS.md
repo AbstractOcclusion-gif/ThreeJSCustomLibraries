@@ -158,3 +158,11 @@ The scattering of light inside the low clouds is adapted from [Tailfin](https://
 ## E49 · Seasons
 
 season.gz holds colour ratios between months from NASA's [Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/), world.200401 to world.200412, 5400 × 2700, by Reto Stöckli, NASA Earth Observatory (NASA Goddard Space Flight Center), public domain. The files were read on 23 December 2026 from the copies in [fhteagle/EarthNow](https://github.com/fhteagle/EarthNow). No image is included.
+
+## E53.1 · Dated weather and seasons
+
+The four 2024 archives for 11 January, 20 March, 18 September and 21 December contain modified Copernicus Climate Change Service information (2024). Hersbach et al., ERA5 hourly data on [single levels](https://doi.org/10.24381/cds.adbb2d47) and [pressure levels](https://doi.org/10.24381/cds.bd0915c6), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), via [Google Research ARCO-ERA5](https://github.com/google-research/arco-era5). Neither the European Commission nor ECMWF is responsible for any use of this information. Cloud classifications in calendar-clouds.gz also use the June archive credited above.
+
+The 00, 06, 09, 12, 18 and following 00 UTC samples are regridded to six faces and quantized. Winds aloft interpolate 12-hourly ERA5 winds. Snow is a regional estimate using snow water equivalent. The renderer estimates cloud depth from the other fields in these four archives. Ocean currents and the ocean mask remain the June reference. A custom date uses the nearest available calendar day with the year ignored. Solar and lunar geometry use the chosen UTC. Orbital elements and principal perturbations follow [Paul Schlyter](https://www.stjarnhimlen.se/comp/ppcomp.html).
+
+The global land gains use Reto Stöckli's NASA Earth Observatory Blue Marble Next Generation images for the corresponding months in 2004, retrieved from [EarthNow](https://github.com/fhteagle/EarthNow/tree/376930c94195296a752ad92a979049cc48b99c08). The ratios exclude water and bright snow. France retains its detailed monthly colour bake.

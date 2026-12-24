@@ -200,7 +200,7 @@ export async function livingFlight({
   $('baySave').onclick = () =>
     download(
       new Blob([JSON.stringify(result, null, 2)], {type: 'application/json'}),
-      'E52.0-flight-timing.json',
+      'E54.3-flight-timing.json',
     );
   function sample(now) {
     if (!record) return;
@@ -564,7 +564,7 @@ export async function livingFlight({
     }
     const tick = watch ? 0 : dt;
     shower.update(dt, sim.pos, weather, true);
-    if (host.sky.replaying || live || (crossing && !$('showerCheck').checked)) {
+    if (host.sky.replaying || (host.calendar?.following && !$('showerCheck').checked) || live || (crossing && !$('showerCheck').checked)) {
       shower.local.rain = host.sky.rain * (1 - (host.sky.weights.snowy || 0));
       shower.local.snow = host.sky.weights.snowy || 0;
     }

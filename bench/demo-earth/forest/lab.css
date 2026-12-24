@@ -1,0 +1,114 @@
+#forestTools {
+  border-bottom: 1px solid var(--hair);
+  padding-bottom: 13px;
+  margin-bottom: 8px;
+}
+#forestTools small {
+  color: #97eac9;
+  letter-spacing: 0.12em;
+}
+#forestTools p {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+#forestTools button,
+#forestResults button,
+#forestStop {
+  min-height: 42px;
+}
+#testColour,
+#forestStart {
+  width: 100%;
+  margin-top: 5px;
+}
+#forestReview {
+  width: 100%;
+  margin-top: 6px;
+}
+#testColour,
+#forestSave {
+  background: #9ce8ce;
+  color: #0c3034;
+  font-weight: 650;
+}
+#forestRun,
+#forestResults {
+  color: #edf7ff;
+  background: #081726f7;
+  border-radius: 18px;
+  border: 1px solid #cfeaff42;
+  width: min(390px, 94vw);
+  padding: 18px;
+  max-height: 94dvh;
+  overflow: auto;
+  touch-action: pan-y;
+  font-variant-numeric: tabular-nums;
+}
+#forestRun {
+  margin: auto auto max(16px, env(safe-area-inset-bottom));
+  padding: 12px 15px;
+}
+#forestRun[open] {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto;
+  gap: 5px 15px;
+}
+#forestRun::backdrop {
+  background: transparent;
+}
+#forestStop {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+#forestProgress {
+  height: 6px;
+  width: 100%;
+  accent-color: #9ce8ce;
+}
+#forestResults::backdrop {
+  background: #01091699;
+}
+#forestResults small {
+  color: #b7cde0;
+}
+#forestDelta {
+  color: #9ce8ce;
+  font-size: 17px;
+}
+#forestResults table {
+  width: 100%;
+  margin: 11px 0;
+  border-collapse: collapse;
+}
+#forestResults :is(td, th) {
+  font-size: 13px;
+  padding: 7px 3px;
+  border-bottom: 1px solid var(--hair);
+  text-align: right;
+}
+#forestResults :is(td, th):first-child {
+  text-align: left;
+}
+#forestResults :is(td, th):nth-child(3) {
+  color: #9ce8ce;
+  font-weight: 650;
+}
+#forestResults :is(td, th):last-child {
+  color: #f5d6b3;
+}
+#forestResults {
+  width: min(450px, 94vw);
+}
+@media (max-width: 440px) {
+  #forestResults {
+    padding: 10px;
+  }
+  #forestResults :is(td, th) {
+    font-size: 11px;
+    padding: 6px 2px;
+  }
+}
+#forestResults .grid {
+  margin-bottom: 0;
+}

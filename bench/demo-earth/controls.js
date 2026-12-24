@@ -1,3 +1,4 @@
+import {archiveButtons, orbitFrame, showAlmanac} from './almanac.js';
 import {bindFullscreen} from '../demo-flyby/fullscreen.js';
 import {pilotHome} from './inland/pilot.js';
 import {here} from './inland/tour.js';
@@ -562,13 +563,35 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     $('run').checked = false;
     nextHUD = 0;
   }
+  function calendarDate(value, archived = false) {
+    state.calendar.follow();
+    state.cancelWeatherRead?.();
+    if (archived) {
+      cycle.reset();
+      state.sky.choose('june');
+      $('clouds').checked = true;
+      $('storm').checked = false;
+      layerButtons.forEach((b,i) => layer(i,true));
+      $('formation').value = 'weather';
+      state.formations.choose('weather',state.up);
+      state.formationCover = null;
+    }
+    hold(value);
+  }
+  archiveButtons(value => calendarDate(value, true));
+  press('tiltedOrbit', () => {
+    reset(HOME, ORBIT);
+    tracking = 'orbit';
+  });
+  press('trackMoon', () => $('moon').click());
+  let chart;
   const midnight = () => Math.floor(utc / DAY) * DAY;
   $('hour').oninput = (e) => hold(midnight() + Math.min(23.9999, e.target.valueAsNumber) * HOUR);
   $('date').onchange = (e) => {
-    if (e.target.validity.valid && e.target.value) hold(e.target.valueAsNumber + utc - midnight());
+    if (e.target.validity.valid && e.target.value) calendarDate(e.target.valueAsNumber + utc - midnight());
   };
   press('now', () => {
-    hold(Date.now());
+    calendarDate(Date.now());
     $('duration').value = 86400;
     $('run').checked = true;
   });
@@ -610,14 +633,19 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     currentUTC: () => utc,
   });
   const travel = travelPanel(canvas, state, show, home.deck.travel);
-  function update(dt) {
-    home.update(dt);
+  function advanceUTC(dt) {
     if ($('run').checked) dawnEnd = 0;
     if (dawnEnd) {
       utc = Math.min(dawnEnd, utc + (dt * 4 * HOUR) / 36);
       if (utc === dawnEnd) dawnEnd = 0;
     }
     if ($('run').checked) utc += (dt * DAY) / MathUtils.clamp($('duration').valueAsNumber || 720, 1, 86400);
+    state.weatherUTC = utc;
+    return utc;
+  }
+  function update(dt) {
+    home.update(dt);
+    advanceUTC(dt);
     const held = (...codes) => Number(codes.some((code) => keys.has(code)));
     const x = -touch.move.x + held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft');
     const y = touch.move.y + held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown');
@@ -646,11 +674,12 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     tour.advance(dt);
     state.hold = guide.paused || tour.paused;
     document.body.classList.toggle('guiding', (tour.active || Boolean(guide.active)) && !state.hold);
-    state.weatherUTC = utc;
     state.storm = $('clouds').checked && $('storm').checked;
     cycle.step(dt);
+    if (tracking === 'orbit') orbitFrame(state, skyAt(utc, state.up, state.km));
     const sky = skyAt(utc, state.up, state.km);
-    if (tracking) state.aim(sky[tracking]);
+    chart = sky;
+    if (tracking && tracking !== 'orbit') state.aim(sky[tracking]);
     state.magnification = state.plane
       ? Math.tan((25 * Math.PI) / 180) /
         Math.min(1, innerWidth / innerHeight) /
@@ -685,12 +714,13 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     const label = state.storm ? 'COLLIOURE · STORM' : 'COLLIOURE';
     if ($('targetName').textContent !== label) $('targetName').textContent = label;
     const iso = new Date(utc).toISOString();
+    showAlmanac(state, chart, utc);
     $('utc').textContent = iso.slice(11, 16) + ' UTC';
     $('time').textContent = iso.slice(11, 19);
     if (document.activeElement !== $('date')) $('date').value = iso.slice(0, 10);
     if (!$('hour').matches(':active')) $('hour').value = (utc - midnight()) / HOUR;
     $('stats').textContent =
-      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E52.0') +
+      ($('freeze22').checked ? 'FROZEN' : state.cloudPass?.model || 'E54.3') +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =
@@ -744,6 +774,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
   return {
     touch,
     update,
+    advanceUTC,
     hud,
     restoreWeatherTime(r) {
       hold(r.sunUtcMs);

@@ -1,6 +1,6 @@
 // A weather checkpoint references the embedded archive. No geographic track,
 // aircraft state, remote URLs, imagery or executable fields are accepted.
-import {MIDNIGHT, END} from './source-time.js';
+import {MIDNIGHT, archiveOf} from './source-time.js';
 import {FORMATIONS} from './formations.js';
 import {RULES, RULE_CONTROLS} from './regime.js';
 import {FOG_TWEAKS} from './height-fog.js';
@@ -29,6 +29,15 @@ const format = {
   source,
   units: {utc: 'ms', base: 'm MSL', drift: 'km', wind: 'm', fog: 'm', time: 's', rain: 'fraction'},
 };
+const datedFormat = {...format, version: 2, source: {...source, provider: 'Earth E53.1 / ERA5 + June HYCOM',
+  revision: {...ARCHIVE,
+    'calendar-clouds.gz': '6670f7fb19a66a890cdaaba4dfbee4c5a4c50580',
+    '2024-01-11.gz': '6c576f5fe9a30edfd217cc7b13ac098b05508909',
+    '2024-03-20.gz': 'e4244b64e21241eb28a605feadbd0b705f2e4ccc',
+    '2024-09-18.gz': '47439f0464e700d9c3e4ed4e6096966573429e20',
+    '2024-12-21.gz': '06ec551e3651a417cc0013a1dc177ebf990d05f2',
+  }}};
+const schema = utc => archiveOf(utc) === MIDNIGHT ? format : datedFormat;
 const fogRanges = {amount: [0, 4], lift: [-100, 400], haze: [0, 3]};
 const limits = {
   cover: [0, 100],
@@ -62,7 +71,7 @@ function same(o, model) {
 // Only editable weather fields are persisted. Display, camera and quality
 // stay with the current flight. Store a copy even for in-memory Restore.
 export function checkpoint(data) {
-  return structuredClone({...format, ...data});
+  return structuredClone({...schema(data.validUtcMs), ...data});
 }
 export function validateReplay(r, sky) {
   requireField(
@@ -85,9 +94,9 @@ export function validateReplay(r, sky) {
     ]),
     'schema',
   );
-  for (const [k, v] of Object.entries(format)) requireField(same(r[k], v), k);
+  for (const [k, v] of Object.entries(schema(r.validUtcMs))) requireField(same(r[k], v), k);
   for (const t of [r.savedUtcMs, r.sunUtcMs]) requireField(inRange(t, Date.UTC(1900, 0), Date.UTC(2101, 0) - 1), 'UTC');
-  requireField(inRange(r.validUtcMs, MIDNIGHT, END) && inRange(r.daySeconds, 1, 86400), 'archive time');
+  requireField(Number.isFinite(r.validUtcMs) && archiveOf(r.validUtcMs) !== undefined && inRange(r.daySeconds, 1, 86400), 'archive time');
   requireField(
     [r.advance, r.clouds, r.fastWind].every((x) => typeof x === 'boolean') &&
       array(r.layers, 3, (x) => x === 1 || x === 0),

@@ -12,7 +12,7 @@ export function pilotHome(s, survey, tour, {aircraft, manual, show, hold, epoch,
   s.homeTime = 0;
   let visit = {utc: epoch, clouds: true, run: false};
   function restoreWeather() {
-    if (here(s)) return;
+    if (here(s) || s.calendar?.following || s.calendar?.replaying) return;
     june();
     hold(visit.utc);
     $('clouds').checked = visit.clouds;

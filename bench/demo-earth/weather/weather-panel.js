@@ -36,6 +36,7 @@ export function weatherPanel(state, view, signal, ui) {
     gui?.controllersRecursive().forEach(c => c.updateDisplay());
     next = 0;
   });
+  state.cancelWeatherRead = () => replay.cancel();
   function choose(name) {
     replay.cancel();
     state.homeTime = 0;
@@ -124,7 +125,7 @@ export function weatherPanel(state, view, signal, ui) {
     ground.add(harmony.tweaks, 'on').name('Match map colours');
     ground.add(harmony.tweaks, 'strength', 0, 1, 0.05).name('Matching');
     ground.add(season.tweaks, 'on').name('Season colours · France');
-    ground.add(season.tweaks, 'day', 1, 365, 1).name('Day of the year');
+    ground.add(season.tweaks, 'day', 1, 365, 1).name('Day of the year').listen();
     ground.add(season.tweaks, 'strength', 0, 1.5, 0.05).name('Season strength ×');
     ground.add(detail.tweaks, 'on').name('Close-up detail');
     ground.add(detail.tweaks, 'strength', 0, 2, 0.05).name('Detail strength ×');

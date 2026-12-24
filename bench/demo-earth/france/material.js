@@ -1,3 +1,4 @@
+import {seasonalGround} from '../weather/ground.js';
 import {wayAtlasSize, wayBorder, waySize} from './ways.js';
 import {liveShelfGLSL} from '../coast/optics.js';
 import {corridorGLSL, regionGLSL} from '../networks/surface.js';
@@ -148,6 +149,7 @@ void main(){${cellClip}`;
 export const fragment =
   shared +
   `
+${seasonalGround}
 uniform float heightKm,cloudAmount,fade,hasParent,photoSize,parentSize,baseHeight;
 // West, east, north, south: how far the photograph next door has faded in.
 uniform vec4 edges,parentEdges,photoCorners,parentPhotoCorners;
@@ -292,6 +294,10 @@ ${cellClip}
    c=groundDetail(c,groundMetres,pixel,1.-standsOut,detailMix,n);
  }
  c=clamp((c-vec3(.053,.065,.09))*1.19+vec3(.029,.039,.017),.037,.98);
+ if(datedWeather && world.y>.1){
+   float dry=1.-smoothstep(.015,.085,raw.b-raw.r);
+   c=mix(c,seasonalPaint(c,vec3(seasonalSurface.x,1.,1.),smoothstep(.35,.8,n.y)),dry);
+ }
  float ink=0.;
  if(roadUV.z>0. && d<4. && world.y>0.1){
    vec2 routeUV=roadUV.z==1.?tile:roadUV.xy+tile*roadUV.z;

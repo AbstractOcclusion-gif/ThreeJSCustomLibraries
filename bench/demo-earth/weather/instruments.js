@@ -21,10 +21,11 @@ export function why(c) {
     c.wind.toFixed(0) +
     ' m/s · shear ' +
     c.shear.toFixed(0) +
-    ' m/s · rain ' +
+    ' m/s · precipitation ' +
     c.rain.toFixed(1) +
     ' mm/h\n' +
     `${c.temperature.toFixed(0)} °C · dew point ${(c.temperature - c.spread).toFixed(0)} °C` +
+    (c.snowWater != null && !c.sea ? ` · snow ${c.snowWater.toFixed(1)} mm water equivalent` : '') +
     (c.sea ? ` · water ${c.water.toFixed(0)} °C` : '') +
     `\nCloud base ${tens(c.above)} m above ground` +
     (c.low > 0.05 && c.depth > 100 ? ` · ${tens(c.depth)} m deep` : '')
@@ -45,7 +46,7 @@ function probe(s, atlas, elapsed) {
   const read = $('wxRead');
   if (!$('weatherPane').hidden) {
     read.textContent =
-      (s.storm ? 'Simulation over June fields\n' : '') +
+      (s.storm ? 'Simulation over archive\n' : '') +
       'Face ' +
       ['+X', '−X', '+Y', '−Y', '+Z', '−Z'][faceUV(p)[0]] +
       ' · ' +
