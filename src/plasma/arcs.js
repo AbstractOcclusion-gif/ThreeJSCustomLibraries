@@ -1,7 +1,7 @@
 // Electric arcs, as a Tesla coil throws them. A leader crosses, strikes and flashes; then the same hot channel is lit
 // again and again: its large bends drift slowly while the fine ones jump. It forks into branches and those into twigs,
-// which die first. An arc can also be held: its ends move with the host's and it follows, as in a plasma ball, with
-// roots that spread over the surface where it lands. White core, wide glow, ribbons that face the camera, one draw.
+// which die first. An arc can also be held, as in a plasma ball: a smooth filament that snakes between its two ends as
+// the host moves them, forks on the way, and turns pink and flares where each fork enters the ball. White core, wide glow, ribbons that face the camera, one draw.
 // The path began as LightningArcs of Bert's ParallaxWallpaper.
 import {AdditiveBlending, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, MathUtils, Mesh, ShaderMaterial, Vector3} from 'three';
 import {assertFrameTime} from '../core/validate.js';
@@ -15,18 +15,26 @@ export const PLASMA_ARC_FIELDS = Object.freeze({
   glow: {label: 'Glow', min: 0, max: 3, step: .05},
   branches: {label: 'Branches', min: 0, max: 6, step: 1},
   drift: {label: 'Drift of the bends (1/s)', min: 0, max: 4, step: .05},
+  snake: {label: 'Snaking of held arcs', min: 0, max: .4, step: .005},   // share of the arc's length
+  slither: {label: 'Snaking speed', min: 0, max: 4, step: .05},
 });
-export const PLASMA_ARC_DEFAULTS = Object.freeze({width: .02, brightness: 2.5, jaggedness: .3, flicker: .045, glow: 1, branches: 6, drift: .7});
+export const PLASMA_ARC_DEFAULTS = Object.freeze({width: .02, brightness: 2.5, jaggedness: .3, flicker: .045, glow: 1, branches: 6, drift: .7, snake: .12, slither: 1});
 // Points along the strands of an arc (the main one: a power of two and one), and twigs on each branch.
-const POINTS = 33, BRANCH_POINTS = 9, TWIG_POINTS = 5, BRANCHES = PLASMA_ARC_FIELDS.branches.max, TWIGS = 2;
+const POINTS = 33, BRANCH_POINTS = 25, TWIG_POINTS = 5, BRANCHES = PLASMA_ARC_FIELDS.branches.max, TWIGS = 2;
 const LEAST_WIDTH = .0011;                                                   // share of the distance: a far arc stays about this wide on screen, and does not break up
 const GLOW_WIDTH = 9, THIN = {branch: .5, twig: .28};                        // widths, in cores
-const LEADER_SECONDS = .07, RESTRIKE = .3, FLASH = 2.2, HELD = {level: .8, out: .25, calm: .45};   // chance at each redraw to flash up again; strength of the first flash; a held arc: its light, s it dies in, share of the fine jumps
+const LEADER_SECONDS = .07, RESTRIKE = .3, FLASH = 2.2, HELD = {level: .42, out: .25, calm: .07, flash: [.05, .2]};   // chance at each redraw to flash up again; strength of the first flash; a held arc: its light, s it dies in, share of the fine jumps, its later flashes
 const ROUGHNESS = .56, FINE_FROM = 3;                                        // how much smaller each halving bends; halvings from this one on jump, the larger ones drift
 const FORK = {from: [.12, .8], length: [.12, .36], aside: .8, life: .6}, TWIG = {from: [.3, .85], length: [.35, .75], aside: 1.1};
-const ROOTS = {many: 4, from: [.72, .92], spread: [.05, .16], tint: .84};    // of a held arc on a surface: where they leave it, how far they reach (share of its length), where it begins to turn pink
+// Of a held arc on a ball: its forks all land. Where they leave it, how far from its foot they land (rad), how wide and
+// strong they are beside it, how many of the waves they take, how far their feet sway (rad round the main foot) and how fast (rad/s).
+const ROOTS = {many: 4, from: [.35, .88], spread: [.08, .32], width: 1.3, strength: .8, waves: 2, sway: .7, pace: .6};
+// Where a filament turns pink and where it widens into a foot (shares of its length), and how much wider and dimmer it gets.
+const FOOT = {tint: [.72, 1], flare: [.88, 1], wide: 2.6, dim: .35};
+// It comes down onto the ball straight: how early it turns (share of its length). Waves run along it: how many, their share, rad/s.
+const UPRIGHT = .4, WAVES = [[1.15, .62, 1.3], [2.4, .3, 2.6], [3.7, .08, 4.1]], CALM_ENDS = {start: .22, foot: .66};
 const LIFT = 1.012;                                                          // of the radius of the surface: nothing of an arc lies deeper
-const COLOR = 0x7f8dff, WARM = 0xff4f9a;
+const COLOR = 0x7f8dff, WARM = 0xf545bd;
 const VERTEX = /* glsl */`
 attribute vec3 along;
 attribute vec4 ribbon;   // side -1 or 1, strength, width in cores, 1 for the glow
@@ -70,6 +78,7 @@ export function createPlasmaArcs({capacity = 16, random = Math.random, ...overri
   const arcs = Array.from({length: capacity}, () => ({
     start: new Vector3(), end: new Vector3(), aside: new Vector3(1, 0, 0), left: 0, seconds: 1, wait: 0, flash: 0, turn: 0, held: false, free: false, surface: 0,
     // Bends to either side, as shares of the length: two sets of large ones to drift between, and the fine ones.
+    phase: new Float32Array(WAVES.length * 2),   // where its waves begin
     now: new Float32Array(POINTS * 2), later: new Float32Array(POINTS * 2), fine: new Float32Array(POINTS * 2),
     paths: strands.map(({points}) => vectors(points)), forks: strands.map(({points}) => ({node: 0, way: new Vector3(), length: 0, root: false, bends: new Float32Array(points * 2), jumps: new Float32Array(points * 2)})),
   }));
@@ -92,7 +101,7 @@ export function createPlasmaArcs({capacity = 16, random = Math.random, ...overri
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.visible = false;
-  const line = new Vector3(), one = new Vector3(), two = new Vector3(), target = new Vector3();
+  const line = new Vector3(), one = new Vector3(), two = new Vector3(), target = new Vector3(), foot = new Vector3(), bow = new Vector3(), leave = new Vector3();
   let next = 0;
   // Halves every stretch and bends its middle aside: a stretch half as long bends a little over half as far.
   function bend(bends, from, to) {
@@ -107,11 +116,12 @@ export function createPlasmaArcs({capacity = 16, random = Math.random, ...overri
     bend(arc.now, 0, FINE_FROM);
     bend(arc.later, 0, FINE_FROM);
     arc.turn = 0;
+    arc.phase.forEach((_, i) => { arc.phase[i] = random() * Math.PI * 2; });
     arc.forks.forEach((f, s) => {
       const {kind, parent, order} = strands[s];
       if (parent === undefined) return;
       const {from, length, aside} = kind === 'branch' ? FORK : TWIG, points = strands[parent].points - 1;
-      f.root = arc.held && arc.surface > 0 && kind === 'branch' && order < ROOTS.many;
+      f.root = filament(arc) && kind === 'branch' && order < ROOTS.many;
       f.node = Math.round(between(...(f.root ? ROOTS.from : from)) * points);
       f.length = between(...length);
       // Shares of along, one and two; for a root, how far to either side of the end it lands.
@@ -120,6 +130,14 @@ export function createPlasmaArcs({capacity = 16, random = Math.random, ...overri
       f.bends.forEach((_, i) => { f.bends[i] = either(); });
     });
     jump(arc);
+  }
+  const filament = arc => arc.held && arc.surface > 0;
+  // How far a filament is aside at t: waves that run from its start to its foot, and die out at both.
+  function snake(arc, t, axis, offset = 0, waves = WAVES.length) {
+    const time = (arc.seconds - arc.left) * look.slither.value, held = MathUtils.smoothstep(t, 0, CALM_ENDS.start) * (1 - MathUtils.smoothstep(t, CALM_ENDS.foot, 1));
+    let sum = 0;
+    for (let i = 0; i < waves; i++) { const [many, share, speed] = WAVES[i]; sum += share * Math.sin(Math.PI * 2 * many * t - speed * time + arc.phase[i * 2 + axis] + offset); }
+    return sum * held * look.snake.value;
   }
   const lift = (p, radius) => { if (radius > 0 && p.lengthSq() < (radius * LIFT) ** 2) p.setLength(radius * LIFT); };
   // From bends to places, for the ends as they are now.
@@ -132,22 +150,42 @@ export function createPlasmaArcs({capacity = 16, random = Math.random, ...overri
     two.crossVectors(line, one).normalize();
     const main = paths[0], halo = paths[1];
     main.forEach((p, k) => {
+      if (filament(arc)) {
+        const t = k / (POINTS - 1), aside = i => (snake(arc, t, i) + fine[k * 2 + i] * calm * look.jaggedness.value) * length;
+        bow.copy(end).multiplyScalar(1 + UPRIGHT * length / surface);
+        p.copy(start).multiplyScalar((1 - t) ** 2).addScaledVector(bow, 2 * t * (1 - t)).addScaledVector(end, t * t).addScaledVector(one, aside(0)).addScaledVector(two, aside(1));
+        if (k > 0 && k < POINTS - 1) lift(p, surface);
+        return;
+      }
       const big = i => now[k * 2 + i] + (later[k * 2 + i] - now[k * 2 + i]) * blend;
       p.copy(start).addScaledVector(line, k / (POINTS - 1)).addScaledVector(one, (big(0) + fine[k * 2] * calm) * reach).addScaledVector(two, (big(1) + fine[k * 2 + 1] * calm) * reach);
       if (k > 0 && k < POINTS - 1) lift(p, surface);
     });
     // The glow follows the large bends only: a wide ribbon would fold on the fine ones.
-    halo.forEach((p, k) => { p.set(0, 0, 0); const from = Math.max(0, k - 3), to = Math.min(POINTS - 1, k + 3); for (let i = from; i <= to; i++) p.add(main[i]); p.divideScalar(to - from + 1); });
+    halo.forEach((p, k) => { if (filament(arc)) { p.copy(main[k]); return; } p.set(0, 0, 0); const from = Math.max(0, k - 3), to = Math.min(POINTS - 1, k + 3); for (let i = from; i <= to; i++) p.add(main[i]); p.divideScalar(to - from + 1); });
     halo[0].copy(start);
     halo[POINTS - 1].copy(end);
     strands.forEach(({parent, points}, s) => {
       if (parent === undefined) return;
       const {node, way, root, bends, jumps} = forks[s], base = paths[parent][node], own = parent ? forks[parent].length * length : length;
-      if (root) { target.copy(end).addScaledVector(one, way.y * length).addScaledVector(two, way.z * length); lift(target, surface); target.setLength(surface * LIFT).sub(base); }
-      else target.copy(line).normalize().multiplyScalar(way.x).addScaledVector(one, way.y).addScaledVector(two, way.z).multiplyScalar(forks[s].length * own);
+      if (root) {
+        // From the filament, along it at first, and straight down into the ball beside its foot.
+        const main = paths[0], turn = ROOTS.sway * Math.sin((arc.seconds - arc.left) * ROOTS.pace * look.slither.value + bends[0] * Math.PI), c = Math.cos(turn), sn = Math.sin(turn);
+        foot.copy(end).addScaledVector(one, (way.y * c - way.z * sn) * surface).addScaledVector(two, (way.y * sn + way.z * c) * surface).setLength(surface);
+        const own = target.subVectors(foot, base).length();
+        leave.subVectors(main[Math.min(POINTS - 1, node + 1)], main[node - 1]).setLength(own * UPRIGHT).add(base);
+        bow.copy(foot).multiplyScalar(1 + UPRIGHT * own / surface);
+        paths[s].forEach((p, k) => {
+          const t = k / (points - 1), u = 1 - t, aside = i => (snake(arc, t, i, bends[1] * Math.PI, ROOTS.waves)) * own;
+          p.copy(base).multiplyScalar(u ** 3).addScaledVector(leave, 3 * u * u * t).addScaledVector(bow, 3 * u * t * t).addScaledVector(foot, t ** 3).addScaledVector(one, aside(0)).addScaledVector(two, aside(1));
+          if (t < 1) lift(p, surface);
+        });
+        return;
+      }
+      target.copy(line).normalize().multiplyScalar(way.x).addScaledVector(one, way.y).addScaledVector(two, way.z).multiplyScalar(forks[s].length * own);
       const wide = look.jaggedness.value * target.length() * .45;
       paths[s].forEach((p, k) => {
-        const t = k / (points - 1), far = wide * Math.sqrt(t) * (root ? 1 - t : 1) * (k > 0);
+        const t = k / (points - 1), far = wide * Math.sqrt(t);
         p.copy(base).addScaledVector(target, t).addScaledVector(one, (bends[k * 2] + jumps[k * 2] * .4 * calm) * far).addScaledVector(two, (bends[k * 2 + 1] + jumps[k * 2 + 1] * .4 * calm) * far);
         lift(p, surface);
       });
@@ -171,15 +209,15 @@ export function createPlasmaArcs({capacity = 16, random = Math.random, ...overri
     const main = arc.left <= 0 ? 0 : struck ? steady + arc.flash * FLASH * (arc.held ? Math.min(1, arc.left / HELD.out) : (1 - age) ** .7) : .35;
     strands.forEach(({kind, first, points, width, parent, order}, s) => {
       const {node, root} = arc.forks[s], forked = parent !== undefined, from = kind === 'branch' ? node / (POINTS - 1) : forked ? arc.forks[parent].node / (POINTS - 1) + .1 : 0;
-      const shown = !forked || order < look.branches.value || root, rooted = arc.held && arc.surface > 0;
-      const strength = !shown ? 0 : !forked ? main : main * (kind === 'branch' ? .62 : .42) * (root ? 1.1 : arc.held ? .55 : Math.max(0, 1 - age / FORK.life));
+      const rooted = filament(arc), shown = !forked || (rooted ? root : order < look.branches.value);
+      const strength = !shown ? 0 : !forked ? main : main * (root ? ROOTS.strength : (kind === 'branch' ? .62 : .42) * (arc.held ? .55 : Math.max(0, 1 - age / FORK.life)));
       for (let k = 0; k < points; k++) {
         const t = k / (points - 1), v = (a * perArc + first + k) * 2, place = forked ? from + t * .3 : t;
         const reached = struck ? 1 : Math.min(1, Math.max(0, (grown - place) * 12)), tip = struck ? 1 : 1 + 2 * Math.exp(-(((place - grown) * 14) ** 2));
         const thin = forked && !root ? 1 - .65 * t : arc.free ? 1 - .7 * t : 1, value = strength * reached * tip * (forked && !root ? 1 - t : arc.free ? (1 - t) ** .6 : 1);
-        const pink = !rooted ? 0 : root ? .35 + .65 * t : MathUtils.smoothstep(t, ROOTS.tint, 1) * .8;
+        const pink = rooted ? MathUtils.smoothstep(t, ...FOOT.tint) : 0, flare = rooted ? MathUtils.smoothstep(t, ...FOOT.flare) : 0;
         for (const side of [0, 1]) {
-          ribbon.setXYZW(v + side, side * 2 - 1, value, width * thin, kind === 'glow' ? 1 : 0);
+          ribbon.setXYZW(v + side, side * 2 - 1, value * (1 - (1 - FOOT.dim) * flare), width * thin * (root ? ROOTS.width : 1) * (kind === 'glow' ? 1 : 1 + FOOT.wide * flare), kind === 'glow' ? 1 : 0);
           tint.setX(v + side, pink);
         }
       }
@@ -190,7 +228,7 @@ export function createPlasmaArcs({capacity = 16, random = Math.random, ...overri
     mesh, look, color, warm,
     get active() { return arcs.filter(arc => arc.left > 0).length; },
     // held: it stays lit for its seconds and follows its ends. free: its end hangs in the air, it thins out towards it.
-    // surface: the radius of a ball round the origin that no part of the arc enters; a held arc spreads its roots on it.
+    // surface: the radius of a ball round the origin that no part of the arc enters; a held arc forks into feet on it.
     // Returns the arc: move its `start` and `end` while `left` is above 0, or let it die sooner by lowering `left`.
     strike(start, end, seconds = .5, {held = false, free = false, surface = 0} = {}) {
       if (!(seconds > 0)) throw new RangeError('An arc lives for more than 0 seconds');
@@ -222,7 +260,7 @@ export function createPlasmaArcs({capacity = 16, random = Math.random, ...overri
         const again = arc.wait >= look.flicker.value;
         if (again) {
           arc.wait = 0;
-          if (random() < RESTRIKE) arc.flash = Math.max(arc.flash, between(.15, arc.held ? .4 : .9));
+          if (random() < RESTRIKE) arc.flash = Math.max(arc.flash, between(...(arc.held ? HELD.flash : [.15, .9])));
           jump(arc);
         }
         if (arc.left > 0 && (again || arc.held)) lay(arc, a);

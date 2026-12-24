@@ -10,11 +10,12 @@ import {createRunners} from './runners.js';
 const FLARE = 3;                                                     // 1/s a strike fades from the head
 const TIERS = [{detail: 'full', most: 3, range: 3.2}, {detail: 'plain', most: Infinity, range: Infinity}];
 const ARC = {capacity: 6, width: .0095, jaggedness: .2, perSecond: [.1, .7], seconds: [.35, .8], spread: .5};
-const RUN = {many: 2, seconds: [4, 8], wait: [.3, 1.6], pace: .13, reach: 3.2, surface: 1, keep: .04};   // keep: how much nearer (cosine) another tower must be to take an arc over
+const RUN = {many: 3, seconds: [4, 8], wait: [.3, 1.6], pace: .13, reach: 3.2, surface: 1, keep: .04};   // keep: how much nearer (cosine) another tower must be to take an arc over
 const STREAMER = {capacity: 20, width: .0034, jaggedness: .42, tries: 4, perSecond: [10, 60], seconds: [.1, .3], length: [.14, .5]};
-// matrices: where the towers of the skeleton stand. onLand(foot, strength), onSnap(foot): an arc touches the metal, lets go.
+// matrices: where the towers of the skeleton stand. onLand(foot, strength), onSnap(foot): an arc touches the metal, lets go;
+// onTouch: runners.js.
 // The arcs are the host's to add: the metal mirrors them live.
-export function createTowers(light, matrices, {onLand, onSnap}) {
+export function createTowers(light, matrices, {onLand, onSnap, onTouch}) {
   const group = new Group(), arcs = createPlasmaArcs({capacity: ARC.capacity, width: ARC.width, jaggedness: ARC.jaggedness}), streamers = createPlasmaArcs({capacity: STREAMER.capacity, width: STREAMER.width, jaggedness: STREAMER.jaggedness, glow: 1.6});
   const charge = ANCHORS.map(() => 0);
   const sparks = ANCHORS.map(up => up.clone().multiplyScalar(HULL - TOWER_SPARK));
@@ -22,7 +23,7 @@ export function createTowers(light, matrices, {onLand, onSnap}) {
   const heads = createNearModules({matrices, material, tiers: TIERS.map(tier => ({...tier, geometry: createTowerPower(tier.detail)}))});
   group.add(...heads.meshes);
   const from = new Vector3(), to = new Vector3(), way = new Vector3(), across = ANCHORS.map(sideways);
-  const runners = createRunners({...RUN, arcs, onLand, onSnap, source(foot, last) {
+  const runners = createRunners({...RUN, arcs, onLand, onSnap, onTouch, source(foot, last) {
     const near = i => ANCHORS[i].dot(foot);
     let best = 0;
     for (let i = 1; i < ANCHORS.length; i++) if (near(i) > near(best)) best = i;

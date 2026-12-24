@@ -48,6 +48,9 @@ test('a held arc follows its ends, keeps out of the ball it lands on and is not 
   }
   assert.ok(arc.left > 2 && p.fromBufferAttribute(at, 32 * 2).distanceTo(arc.end) < 1e-5);
   assert.ok(at.array.every(Number.isFinite));
+  // Its forks land too: the last point of each of the four that show lies on the ball.
+  const forks = 33 * 2;
+  for (let b = 0; b < 4; b++) assert.ok(Math.abs(p.fromBufferAttribute(at, (forks + b * 25 + 24) * 2).length() - 1) < 1e-5);
   arcs.dispose();
 });
 test('sparks live their time, and a current needs a line', () => {

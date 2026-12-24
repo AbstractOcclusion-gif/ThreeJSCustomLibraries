@@ -22,7 +22,8 @@ const COIL_DETAIL = [{detail: 'full', most: 10, range: 1.2}, {detail: 'plain', m
 const COIL = {count: 24};                                                               // round each ring, where the arcs leave
 const LIGHT = {color: 0xa9c2ff, intensity: 6, flash: 14, fade: 5, distance: 9};          // of the plasma, on the rings
 const ARCS = {capacity: 16, width: .0052, jaggedness: .24, perSecond: [1, 5], seconds: [.25, .6], spread: .35, ring: .5, tap: 1.4};
-const RUN = {many: 4, seconds: [2.5, 7], wait: [.1, .9], pace: .3, reach: .95, surface: 1, keep: .88};   // arcs that wander under the two inner rings; keep: another head takes one over when it is nearer by this share
+const RUN = {many: 6, seconds: [2.5, 7], wait: [.1, .9], pace: .3, reach: .95, surface: 1, keep: .88};   // arcs that wander under the two inner rings; keep: another head takes one over when it is nearer by this share
+const TOUCH = {towers: RUN.many, strikes: RUN.many + 3, many: 3};   // who lights the metal where: the runners of the rings first, then those of the towers, then strikes in turn
 const CRAWL = {capacity: 14, width: .0024, jaggedness: .34, perSecond: [5, 30], seconds: [.12, .42], span: [.2, .75], surface: 1.02};   // thin arcs that crawl over the metal; span: rad
 const DRIP = {perSecond: [6, 22], count: 3, speed: .12, seconds: 2.2};                                        // sparks that fall from the heads of the coils
 const SPARKS = {capacity: 900, strike: 34, snap: 60, land: 9, note: 90, speed: .75, spread: .75};           // how many fly up when an arc strikes, snaps, crackles, or a note arrives
@@ -70,7 +71,7 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
 
   const axes = RINGS.map(() => new Vector3(0, 0, 1));         // of the rings as they turn now
   const from = new Vector3(), to = new Vector3(), finger = new Vector3(0, 0, 1), noteAt = new Vector3(0, 1, 0), eyeAt = new Vector3(), ahead = new Vector3(), still = new Quaternion(), spray = new Vector3(), reachAt = new Vector3(), crawlFrom = new Vector3(), crawlTo = new Vector3();
-  let time = 0, wait = 0, flash = 0, frame = 0, looked = 0, note = 0, crawlIn = 0, dripIn = 0;
+  let time = 0, wait = 0, flash = 0, frame = 0, looked = 0, note = 0, crawlIn = 0, dripIn = 0, strikes = 0;
   const options = {power: .8, spikes: true, mirror: true};
   const headOf = (ring, index, out) => ring.ring.localToWorld(out.copy(ring.heads[index]));
   function showRings(real) {
@@ -84,7 +85,7 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
     sparks.burst(point, spray.copy(point).normalize(), {count, speed: SPARKS.speed, spread: SPARKS.spread});
   }
   const snap = point => land(point, .4, SPARKS.snap);
-  const runners = createRunners({...RUN, arcs, onLand: (point, strength) => land(point, strength * .7), onSnap: snap, source(foot, last) {
+  const runners = createRunners({...RUN, arcs, onLand: (point, strength) => land(point, strength * .7), onSnap: snap, onTouch: metal.touch, source(foot, last) {
     let best = null, least = Infinity;
     for (let r = 0; r < 2; r++) for (let i = 0; i < COIL.count; i++) {
       const id = r * COIL.count + i, distance = headOf(rings[r], i, reachAt).distanceTo(foot) * (id === last ? RUN.keep : 1);
@@ -107,6 +108,7 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
     arcs.strike(from, to, seconds, {surface: 1});
     sparks.burst(to, spray.copy(to).normalize(), {count: SPARKS.strike, speed: SPARKS.speed, spread: SPARKS.spread});
     metal.ripple(to, strength);
+    metal.touch(TOUCH.strikes + strikes++ % TOUCH.many, to, strength);
     plasma.flash(strength * .5);
     flash = Math.max(flash, strength);
   }
@@ -121,6 +123,7 @@ export function createCore({renderer, scene, light: steelLight, backdrop = null}
   }
   return {
     group, metal, plasma, arcs, sparks, options, axes, land, snap,
+    touchFromTower: (index, point, strength) => metal.touch(TOUCH.towers + index, point, strength),
     // point on the metal, in the axes of the scene.
     strikeAt(point) {
       let nearest = Infinity;

@@ -49,7 +49,7 @@ export function createVoid({renderer, scene}) {
   const eye = new CubeCamera(FAR_PICTURE.near, FAR_PICTURE.far, picture);
   const core = createCore({renderer, scene, light, backdrop: {texture: picture.texture, show: on => { for (const part of structure) part.visible = on; }}});
   const hull = createHull(light, core.axes);
-  const towers = createTowers(light, skeleton.tower.matrices, {onLand: core.land, onSnap: core.snap});
+  const towers = createTowers(light, skeleton.tower.matrices, {onLand: core.land, onSnap: core.snap, onTouch: core.touchFromTower});
   // Drawn with the core, so that the metal mirrors them as they move.
   core.group.add(towers.arcs.mesh);
   const structure = [steel.mesh, ...Object.values(near).flatMap(({meshes}) => meshes), hull.mesh, strings.mesh, strings.current.mesh, towers.group, towers.streamers.mesh, beam.mesh];
