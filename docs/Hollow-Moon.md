@@ -1,0 +1,175 @@
+# Hollow Moon · design note
+
+First world of the [conspiracy universe](Conspiracy-universe.md). Fiction, and it says so. The real Moon is solid.
+
+**Status:** design, 24 December 2026. Nothing is built. **Bert** = asked for or validated by him. **Proposed** = Claude's call, open to change.
+
+## The idea
+
+From space it is our real Moon. Inside a few craters there are holes. They lead into a machine that keeps Earth alive.
+
+It was not made by people, so it should never feel like a base. Keep the feeling of a dam: cold, hum, crushing scale. Drop what is made for human bodies: floors, stairs, doors, screens. *(Bert: a dam is "too Earth"; the rest proposed)*
+
+## Structure
+
+| Part | Size | What it is | From |
+|---|---|---|---|
+| Rock | 5 km | The real relief, unchanged | Vasin and Shcherbakov, 1970 |
+| Armour | 30 km | Black metal. Meteorites stop here | Same |
+| Skeleton | On the inner face | Spherical metal truss | **Bert** |
+| Towers | 12, about 120 km tall | Tesla-like, hanging from the hull and pointing at the core | **Bert** (type), proposed (number, size) |
+| Void | 1,372 km | Nothing but strings, arcs and light | **Bert** (hollow) |
+| Strings | 12 bundles | Hold the core and carry the signals | **Bert** |
+| Core | 330 km radius | Spinning ultradense liquid metal | **Bert** (type), proposed (size, the usual estimate for the real core) |
+
+No loose plates and no open side. *(Bert)*
+
+## The core
+
+Ultradense liquid metal, held by strings and electromagnetism, spinning as a gyroscope, with plasma around it. *(Bert)*
+
+**How it works** *(proposed)*
+
+1. The liquid spins too fast to be tied, so the strings hold three nested rings, like a gyroscope's. The core floats inside them in a magnetic cage.
+2. The towers fire arcs at the core and keep it spinning. Plasma runs along the field lines and gathers at the poles, like an aurora.
+3. The metal mirrors the towers and the skeleton. The field raises slow spikes on it, like a ferrofluid.
+4. Pluck a string: the note runs down to the core, spikes rise, a tide changes on Earth.
+
+**Why the numbers fit**
+
+- A hollow Moon would be far too light. Put its whole mass in a 330 km core and the pull on the surface is the real 1.62 m/s². That takes 488 g/cm³, about 22 times osmium. Hence *ultradense*.
+- A hollow shell does not pull on what is inside it, so nothing would keep the core centred. Hence the *strings*.
+
+| Place | Pull |
+|---|---|
+| Surface and inner face of the hull | 0.17 g |
+| 1,000 km from the centre | 0.5 g |
+| Surface of the core | 4.6 g |
+
+So the void is not weightless: it is a fall. Let go at the hull and you reach the core in 18 minutes, at 4.9 km/s.
+
+## Reaching the core
+
+Gravity becomes something to play with near the core. In place of the plain metal, or hidden inside it: a mini black hole or a wormhole, with gravitational lens distortion. *(Bert, idea to explore)*
+
+*Proposed, so that the liquid metal and its reflections stay the star:*
+
+- From far away the core is the metal ball. As you come close, the light around it starts to bend: skeleton, strings and arcs curve into a ring.
+- Hold the right chord and the metal parts. Behind it is the **wormhole**: a ball that shows another place, bent all around its edge. The place is the Architects' room. It is the way out of the Moon and of the simulation.
+- Gravity changes on the way in: the pull grows, slows to a hover at the rings, then swaps sides as you go through.
+- A true black hole with the mass of the Moon would be 0.1 mm in radius. So a black hole could be the *seed* of the core, too small to see and betrayed only by its lens.
+
+The lens is a pass over the finished picture, so it works with whatever is in the void. It comes after the void exists (batch 2), as there is nothing to bend before that.
+
+## Energy: Tycho, the Eye
+
+Sunlight enters through Tycho and feeds the core. *(Bert)*
+
+The Moon always shows the same face to **Earth**, not to the Sun. Each place gets about two weeks of day, then two weeks of night. This gives the machine a breath *(proposed)*:
+
+- **Day at Tycho:** the beam enters, the core speeds up, the arcs are bright, the hum rises.
+- **Night at Tycho:** no beam. The core lives on its spin, like a flywheel. The void is dark, the plasma is all the light there is, the hum is low.
+
+The existing date slider drives it, with the real position of the Sun.
+
+## The four entries
+
+Real craters. The rim and walls stay, part of the floor is missing. *(Bert: crater holes; these four validated)*
+
+| Crater | Organ | What you find |
+|---|---|---|
+| **Linné**, 2.4 km | Memory | A small iris door that opens when you ring the Moon. 220 km from the whale |
+| **Tycho**, 85 km | Eye | A wide well of sunlight |
+| **Shackleton**, south pole | Ear | Cold, dark, silent. It listens to deep space |
+| **Tsiolkovskiy**, far side | Grip | The engine that holds the Moon in place |
+
+Linné opens with the bell. The other three open from inside, one by one. *(proposed)*
+
+## Memory
+
+An encyclopedia and genetic bank of life on Earth, with a voice or a text that lets you understand it is working hard these days, in case of planetary extinction. *(Bert)*
+
+*Proposed:* one glowing cell per species, each with its own note. Cells keep lighting up while you watch: it is copying in a hurry. One cell is open, empty and whale-shaped. The voice never explains. It reports. Clues, never a full explanation. *(Bert, validated)*
+
+> Copy complete. Copy complete. Copy complete.
+>
+> This work used to take one night in a thousand years. It now takes every night.
+>
+> You are not in the collection. You are too noisy to sleep.
+>
+> One specimen left without permission. It is large. It is on the roof.
+>
+> If the blue one goes quiet, I will begin again. I have done it before.
+
+Text on screen first, with a tone for each line. A spoken voice can follow once the text is right.
+
+## Story
+
+- **The secret** *(Bert, validated)*: the Moon drifts away by about 3.8 cm a year. The machine is not failing. It is letting go, because Earth is learning to live without it.
+- **Someone was here before** *(Bert, validated)*: one small human camp bolted inside a vein, with ladders, cables, a door handle and cold coffee. The Architects.
+- **Veins instead of corridors** *(proposed)*: smooth tunnels in the hull, from 3 km wide to too small for you. The camp is the only place with human corridors.
+- **The final twist** *(open)*: the wormhole above, or an echo of the small living Earth: with the right chord, the spikes of the core draw Earth's continents for a few seconds.
+
+## Batches
+
+Each one is tested on the tablet before the next.
+
+1. **The core:** liquid metal, plasma, rings, spin and arcs, on its own against black.
+2. **The void:** skeleton, towers, strings, Tycho's beam. Flown in the UFO.
+3. **Linné:** hole, shaft, iris, bell. Then the same hole at the other three craters.
+4. **Memory** with its text, and the veins.
+5. **Ear, Grip, the camp** and the way out to the Architects.
+
+The core comes first because the kit has a fueled fluid but no plasma and no liquid metal *(Bert)*. They are the two unknowns of the whole Moon.
+
+## Plasma and liquid metal · missing from the kit
+
+**What the fueled fluids give.** `src/fire/fluid.js` (flames) and `demo-blast/plume-fluid.js` (blast) are both upright slices of air: hot gas rises from a floor and burns out. Neither fits a ball held by magnets. Their scheme does: ping-pong passes, pressure projection, vorticity, `createFixedStep`, `createRenderScope`.
+
+**Proposed: one flow, two looks.** A small fluid wrapped around the core, longitude by latitude. In place of buoyancy and a floor: spin, a magnetic field and the arcs that strike it. The poles, where such a map pinches, sit under the aurora.
+
+| Look | Built from the flow |
+|---|---|
+| **Liquid metal** | Ripples and slow swells from the flow. Spikes where the field is strong. A mirror fed by the reflection probe. Rings spread where an arc lands |
+| **Plasma** | A thin glowing shell, a few steps per ray. Threads stretched along the field lines, carried by the flow. Colour from temperature |
+
+**Where they live** *(Bert, validated)*: in the kit, as two tools with their own bench pages, like the other modules.
+
+**Look of the metal** *(Bert)*: the Liquid Mercury scene of his ParallaxWallpaper, smooth and soft.
+
+## Contract for batches 1 and 2
+
+Moon code goes in a new folder `bench/demo-moon/inside/`. A button in **Places** goes straight inside, until Linné opens the real way in. Under `src/`, only the two new tools. Existing modules there stay as they are.
+
+**Reused as is**
+
+| Need | Existing code |
+|---|---|
+| Glow and film look | `demo-flyby/post.js` with `MOON_LOOKS` |
+| Exposure that adapts to the dark | `eye.js` |
+| Core mirroring its surroundings | `src/lighting/reflection-probe.js` |
+| Shape of an arc | `src/weather/three/lightning.js`, turned into one strip as `demo-flyby/harbour-lightning.js` does |
+| Noise | `src/core/volume-noise.js` |
+| Position of the Sun, date slider | `moonSky` in `body.js`, **Light** panel |
+| Frame budget | `demo-flyby/performance.js` |
+| Hum | `src/sound` |
+
+**Changed in batch 2:** `ufo.js`. It flies on a sphere with a speed that follows its height, which suits the void with the core as ground. Its sideways motion and chase camera assume the radius of the surface, though. Near the core that would be five times too large, so the radius becomes an input. Its upper limit becomes the hull.
+
+**Written new, because the kit has no equivalent**
+
+- **Skeleton and towers:** `steel-shapes.js` stops at 30 m radius and `transmission-tower.js` is a destructible structure in metres. Instanced beams instead: real beams near the eye, thin lines far away.
+- **Strings:** `src/cable` simulates ropes of at most 24 links. These are 1,372 km long, so they vibrate in the vertex shader.
+- **Liquid metal and plasma:** see above.
+- **Tycho's beam:** `volumetric.js` marches 10 km at most. A simple cone in the shader instead.
+
+While inside, the ground tiles, sky and dust are not drawn, so the whole frame is free for the void.
+
+**Done when** (batch 1: the first line and a core that looks heavy, liquid and alive)
+
+- 30 FPS on the Galaxy Tab A9 at Auto quality. If not, first fewer far beams, then shorter arcs.
+- No shimmer on far beams, no jump when they change detail.
+- You can fly from the hull to the rings without the craft or camera jumping.
+- Day and night at Tycho look clearly different.
+
+**Risks:** the fluid, the mirror and the plasma share one tablet frame, and each has to be able to drop in quality alone; thin beams shimmer at distance; sizes run from metres to 1,700 km in one picture, so the depth is split in ranges as the ground already does; tablet speed is unknown until tested.
