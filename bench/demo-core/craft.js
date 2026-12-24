@@ -4,14 +4,16 @@ import {DirectionalLight, Euler, HemisphereLight, MathUtils, Matrix4, Perspectiv
 import {createReflectionProbe} from '../../src/lighting/reflection-probe.js';
 import {makeHoverPilot} from '../demo-flyby/fleet.js';
 import {loadCraft} from '../demo-moon/craft-model.js';
-import {LIFT_VIEW} from './lift.js';
+import {createSaucer} from '../demo-moon/saucer.js';
 import {createPlasmaArcs} from '../../src/plasma/index.js';
 import {CRADLE, HIT, pullAt, UNIT_KM} from './layout.js';
 
 const METRE = 1 / (UNIT_KM * 1000);
 // Speed (m/s) per metre of free space, and its bounds; climb: share of it up and down; how fast it follows more room, and
 // less (per second): coming fast to a beam the craft still has its speed when it gets there.
-const PACE = {share: 1.6, least: 500, most: 62000, climb: 1, quicken: 4, slow: .8};
+const PACE = {share: 3, least: 900, most: 150000, climb: 1, quicken: 6, slow: 1, response: 6};
+// So fast, it looks ahead: how many times in a frame, and the units it goes at least each time: less than any beam is thick.
+const AHEAD = {looks: 4, step: .003};
 // A craft and what it runs into: m from its middle to where it touches; share of its speed it bounces off with; m/s below
 // which it only slides along, and at which it is hit hardest; s between two hits.
 const TOUCH = {reach: 14, bounce: .5, felt: 60, hard: 9000, rest: .2};
@@ -19,7 +21,7 @@ const TOUCH = {reach: 14, bounce: .5, felt: 60, hard: 9000, rest: .2};
 const HIT_LOOK = {rock: .5, dies: 2.6, swing: 11, shake: 2.2, shakes: 47, arcs: [2, 6], hull: 5.4, spread: 1.1, seconds: [.25, .7]};
 const LONG_AGO = 1e3;   // s: no hit shows any more
 const HIT_ARCS = {capacity: 6, width: .05, jaggedness: .3, branches: 2};
-const CHASE = {distance: 44, near: 13, far: 400, ease: 1.1, pitch: .45, start: 1.08, least: -1.2, most: 1.35, aim: .13, recentre: 1.1, follow: 5};
+const START = 1.08;     // rad: it is first seen from above, looking down at the core
 const PROBE = {resolution: 64, near: 1e-4, far: 12, cooldown: 2.5};
 const LIGHT = {core: 0x9fbcff, strength: [2.5, 6], sky: 0x9fb0cc, ground: 0xa9c0ff, faint: 2.6};
 const {clamp, damp, lerp} = MathUtils;
@@ -42,10 +44,10 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
   const pilot = makeHoverPilot(), handling = {...craft}, still = {vel: new Vector3(), mean: new Vector3()};
   const input = {power: .5, pitch: 0, roll: 0, yaw: 0, strafe: false, precision: false};
   const sim = {q: new Quaternion(), pos: new Vector3(), vel: new Vector3(), rate: new Vector3(), rpm: .4, time: 0, speed: 0};
-  const chase = {yaw: 0, pitch: CHASE.pitch, distance: CHASE.distance, heading: 0};
-  const before = new Vector3(), wall = new Vector3(), away = new Vector3(), aim = new Vector3(), basis = new Matrix4(), turn = new Quaternion(), spin = new Euler();
+  const saucer = createSaucer(), {view: chase} = saucer, motion = new Vector3();
+  const wall = new Vector3(), away = new Vector3(), aim = new Vector3(), basis = new Matrix4(), turn = new Quaternion(), spin = new Euler();
   const tilt = new Quaternion(), rockAxis = new Vector3(1, 0, 0), arcFrom = new Vector3(), arcTo = new Vector3();
-  let gap = 1, room = PACE.least, since = LONG_AGO, hard = 0, easing = true;   // room: the pace it has; since: s since the last hit, hard: how hard it was; easing: the eye goes to its own distance until the pilot sets one
+  let gap = 1, room = PACE.least, since = LONG_AGO, hard = 0, lifting = 0;   // room: the pace it has; since: s since the last hit, hard: how hard it was; lifting: up or down as asked, -1 to 1
   // It touches something, `away` from it. push: units it has to go to be clear.
   function touch(push, dt) {
     position.addScaledVector(away, push);
@@ -76,18 +78,9 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     east.applyQuaternion(turn).addScaledVector(up, -east.dot(up)).normalize();
     south.crossVectors(east, up);
   }
-  const heading = () => { away.set(0, 0, -1).applyQuaternion(sim.q); return Math.atan2(-away.x, -away.z); };
-  function place(view, dt, moving) {
-    if (moving) {
-      chase.yaw = damp(chase.yaw, 0, CHASE.recentre, dt);
-      chase.pitch = damp(chase.pitch, CHASE.pitch, CHASE.recentre * .6, dt);
-    }
-    const left = heading() - chase.heading;
-    chase.heading += Math.atan2(Math.sin(left), Math.cos(left)) * (dt ? 1 - Math.exp(-CHASE.follow * dt) : 1);
-    const yaw = chase.heading + chase.yaw, flat = Math.cos(chase.pitch) * chase.distance;
-    camera.position.set(Math.sin(yaw) * flat, Math.sin(chase.pitch) * chase.distance, Math.cos(yaw) * flat);
-    // As the surface has it (demo-moon/ufo.js): a little over the craft.
-    const down = chase.pitch - CHASE.aim * Math.min(1, Math.cos(chase.pitch));
+  function place(view) {
+    const {yaw} = chase, {down} = saucer;
+    saucer.eye(camera.position);
     camera.lookAt(aim.set(-Math.sin(yaw) * Math.cos(down), -Math.sin(down), -Math.cos(yaw) * Math.cos(down)).add(camera.position));
     basis.makeBasis(east, up, south);
     turn.setFromRotationMatrix(basis);
@@ -103,8 +96,10 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     get gap() { return gap * UNIT_KM; },           // km to the nearest thing
     get height() { return (position.length() - 1) * UNIT_KM; },   // km above the metal
     get pull() { return pullAt(position.length()); },
-    // Which way it faces, in the axes of the void.
-    forward(out) { away.set(0, 0, -1).applyQuaternion(sim.q); return out.copy(east).multiplyScalar(away.x).addScaledVector(up, away.y).addScaledVector(south, away.z); },
+    // Up or down, as the pilot asks for it with the buttons or by looking there: -1 to 1.
+    get lifting() { return lifting; },
+    // Which way the eye looks, level, in the axes of the void.
+    forward(out) { saucer.ahead(away); return out.copy(east).multiplyScalar(away.x).addScaledVector(up, away.y).addScaledVector(south, away.z); },
     // Its speed, m/s, in the same axes.
     velocity: out => out.copy(east).multiplyScalar(sim.vel.x).addScaledVector(up, sim.vel.y).addScaledVector(south, sim.vel.z),
     // Its shaders, made ready before its first picture, off the page's thread where the browser can. The caller has set
@@ -122,53 +117,61 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
       pilot.reset(sim);
       since = LONG_AGO;
       hard = 0;
-      easing = true;
+      lifting = 0;
+      saucer.reset(seen);
+      if (!seen) chase.pitch = START;
       if (velocity) sim.vel.set(velocity.dot(east), velocity.dot(up), velocity.dot(south));
-      Object.assign(chase, {yaw: 0, pitch: CHASE.start, distance: CHASE.distance, heading: 0}, seen);
       gap = nearest(position, wall);
       room = clamp(gap / METRE * PACE.share, PACE.least, PACE.most);
-      place(view, 0, false);
+      place(view);
       probe.invalidate();
     },
-    // Its chase view, for whoever takes it over.
-    get view() { return {yaw: chase.yaw, pitch: chase.pitch, distance: chase.distance, heading: chase.heading - heading()}; },
-    look(x, y) { chase.yaw += x; chase.pitch = clamp(chase.pitch + y, CHASE.least, CHASE.most); },
-    zoom(change) { easing = false; chase.distance = clamp(chase.distance * Math.exp(change), CHASE.near, CHASE.far); },
+    // How it is seen, for whoever takes it over.
+    get view() { return saucer.carry(); },
+    look: saucer.look,
+    zoom: saucer.zoom,
     // In the lift: it stands level where the lift has it. high: units from the centre.
     ride(dt, high, view) {
       if (!dt) return;
-      Object.assign(input, {roll: 0, pitch: 0, power: .5});
+      saucer.rest(dt, input);
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
       position.addScaledVector(east, sim.pos.x * METRE).addScaledVector(south, sim.pos.z * METRE).setLength(high);
       sim.vel.y = 0;
       arcs.update(dt);
-      chase.distance = damp(chase.distance, LIFT_VIEW, CHASE.follow, dt);
-      easing = true;
       gap = nearest(position, wall);
       level();
-      craft.model.quaternion.copy(sim.q);
+      saucer.pose(dt, sim.q, craft.model.quaternion);
       craft.update(dt, sim);
-      place(view, dt, false);
+      place(view);
     },
-    advance(dt, {x, y, lift}, view) {
+    // stick: {x, y, lift}.
+    advance(dt, stick, view) {
       if (!dt) return;
-      const own = paceAt(position, lift), {share, least, most, climb, dive, response} = own ?? PACE, wanted = clamp(gap / METRE * share, least, most);
+      lifting = saucer.steer(dt, stick, input, handling.turn);
+      const own = paceAt(position, lifting), {share, least, most, climb, dive, response} = own ?? PACE, wanted = clamp(gap / METRE * share, least, most);
       room = own ? wanted : damp(room, wanted, wanted > room ? PACE.quicken : PACE.slow, dt);
       const pace = room;
       since += dt;
-      if (easing) chase.distance = damp(chase.distance, CHASE.distance, CHASE.ease, dt);
-      Object.assign(input, {roll: x, pitch: y, power: .5 + .5 * lift});
       handling.speed = pace;
       handling.climb = dive ?? pace * climb;
-      handling.response = response ?? craft.response;
+      handling.response = response;
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
-      before.copy(position);
-      position.addScaledVector(east, sim.pos.x * METRE).addScaledVector(south, sim.pos.z * METRE);
       // Level flight keeps its height above the core.
-      position.setLength(before.length() + sim.pos.y * METRE);
-      gap = nearest(position, wall);
+      const high = position.length() + sim.pos.y * METRE;
+      motion.copy(position).negate();
+      motion.add(aim.copy(position).addScaledVector(east, sim.pos.x * METRE).addScaledVector(south, sim.pos.z * METRE).setLength(high));
+      // Never further at once than there is room, so that nothing is jumped over.
+      let left = motion.length();
+      if (left > 0) motion.multiplyScalar(1 / left);
+      for (let look = 0; look < AHEAD.looks && left > 0; look++) {
+        const step = Math.min(left, Math.max(gap - TOUCH.reach * METRE, AHEAD.step));
+        position.addScaledVector(motion, step);
+        left -= step;
+        gap = nearest(position, wall);
+        if (gap < TOUCH.reach * METRE) break;
+      }
       if (gap < TOUCH.reach * METRE) {
         // Out from the axis of a rod; from a face it went through, back.
         away.subVectors(position, wall).normalize();
@@ -176,10 +179,10 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
         touch(TOUCH.reach * METRE - gap, dt);
       }
       level();
-      craft.model.quaternion.copy(sim.q).premultiply(tilt.setFromAxisAngle(rockAxis, HIT_LOOK.rock * hard * Math.exp(-since * HIT_LOOK.dies) * Math.sin(since * HIT_LOOK.swing)));
+      saucer.pose(dt, sim.q, craft.model.quaternion).premultiply(tilt.setFromAxisAngle(rockAxis, HIT_LOOK.rock * hard * Math.exp(-since * HIT_LOOK.dies) * Math.sin(since * HIT_LOOK.swing)));
       craft.update(dt, sim);
       arcs.update(dt);
-      place(view, dt, !!(x || y));
+      place(view);
     },
     // Drawn over the void: nothing there is ever nearer than the craft. power: of the core, 0 to 1.
     draw(view, dt, power) {

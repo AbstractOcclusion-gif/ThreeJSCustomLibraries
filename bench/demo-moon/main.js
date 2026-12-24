@@ -8,6 +8,7 @@ import {createInside} from '../demo-core/part.js';
 import {createControls} from './controls.js';
 import {createFlight, headingOf} from './flight.js';
 import {clearOfWall, HOLE, overPlate} from './hole.js';
+import {SAUCER_VIEW} from './saucer.js';
 import {createSpeedTest} from './speed-test.js';
 import {createView, GPU_MB} from './view.js';
 import {createWorlds, DOOR, mountInside} from './worlds.js';
@@ -18,6 +19,7 @@ import './style.css';
 
 const $ = (id) => document.getElementById(id);
 const LEAVE = {km: 0.5, tilt: 1.15};
+const PAGE_LENS = 50; // degrees, of cameraFrame() in demo-earth/navigation.js
 const DOOR_KM = 200; // from Tycho's mouth: its iris opens for whoever comes nearer, long before they are there
 const CATCH = {over: 700, under: 1100}; // m from the lift's hatch, over the plate and under the roof, where it takes a craft that comes to it
 const PREPARE_KM = 100; // from Tycho's mouth: the inside of the Moon is made ready while the eye is nearer
@@ -52,6 +54,7 @@ async function start() {
     stop, // height at which the UFO levels out, when a place asks for one
     boarding = false, // on the way to the spot where the UFO waits
     held = false, // the lift has the craft
+    lens = PAGE_LENS, // degrees: it opens for the UFO
     asked = false; // the inside was asked to make itself ready
   const mouth = HOLE.axis.clone().multiplyScalar(MOON.radius + HOLE.floor),
     at = new Vector3(),
@@ -94,12 +97,13 @@ async function start() {
     at.divideScalar(km);
     flight.put({up: at, km: km - MOON.radius - view.ground(at), tilt: flight.tilt, heading: headingOf(at, way)});
     ufo.enter(0, null, seen);
+    lens = SAUCER_VIEW.lens;
     controls.flew(true);
   }
   // The real way between the two worlds, each frame. The iris over Tycho's chamber opens for whoever comes near. The lift takes a
   // craft that sinks to the chamber's floor, or that climbs to the roof of the shaft from inside. The page changes world
   // in the middle of the ride, where neither is in sight, once the other world is ready.
-  function passage(dt, lifting) {
+  function passage(dt) {
     const within = !worlds.inside && ufo?.active,
       apart = worlds.inside ? Infinity : at.copy(flight.up).multiplyScalar(MOON.radius + flight.km).distanceTo(mouth);
     if (!asked && apart < PREPARE_KM) {
@@ -114,10 +118,10 @@ async function start() {
         ride.crossed();
         (worlds.inside ? worlds.leave : worlds.enter)(null).catch(fail);
       }
-    } else if (within && lifting < 0) {
+    } else if (within && ufo.lifting < 0) {
       const over = overPlate(ufo.position(at));
       if (over < CATCH.over) caught(true, over, -ufo.velocity(speed).dot(at.normalize()));
-    } else if (worlds.inside && inside.flying && lifting > 0 && !worlds.busy) {
+    } else if (worlds.inside && inside.flying && inside.craft.lifting > 0 && !worlds.busy) {
       const under = inside.under * 1000;
       if (under < CATCH.under) {
         if (!summoned) summon().catch(fail);
@@ -271,10 +275,9 @@ async function start() {
       level = budget.level;
       resize();
     }
-    const {lift: lifting} = controls.read();
     const stats = worlds.inside ? inside.draw(dt, controls.read()) : drawOutside(now, dt);
     worlds.drawn();
-    passage(dt, lifting);
+    passage(dt);
     if (now - read > READOUT_MS) {
       read = now;
       if (worlds.inside) shown.label();
@@ -295,6 +298,9 @@ async function start() {
   }
   function drawOutside(now, dt) {
     view.relief.advance(now, flight.travelling);
+    const wide = ufo?.active ? SAUCER_VIEW.lens : PAGE_LENS;
+    lens += MathUtils.clamp(wide - lens, -SAUCER_VIEW.opens * dt, SAUCER_VIEW.opens * dt);
+    flight.magnification = Math.tan(MathUtils.degToRad(PAGE_LENS / 2)) / Math.tan(MathUtils.degToRad(lens / 2));
     if (test.active) test.step(dt, now);
     else if (ufo?.active && ride.active) ufo.ride(dt, HOLE.plate - ride.up / 1000, view.sky.sun);
     else if (ufo?.active) ufo.advance(dt, controls.read(), view.sky.sun);

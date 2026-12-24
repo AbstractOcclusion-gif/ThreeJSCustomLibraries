@@ -73,7 +73,7 @@ const HATCH_LIGHT = [1.3, 1.4, 1.5];          // on white steel right beside the
 const DAY = {tone: [1, .94, .82], level: 6, edge: .6};   // the sky in the mouth, at full sunlight; how much fainter at its rim
 // Across, a shaft is flown slower than the void, as craft.js paces it: the nearer the wall, the slower. Up and down, the
 // wall beside the craft slows nothing: only the iris or the mouth ahead does (DIVE in layout.js).
-const PACE = Object.freeze({share: .8, least: 300, most: 3000});
+const PACE = Object.freeze({share: 1.5, least: 500, most: 6000});
 const RADIUS = SHAFT_KM.radius / UNIT_KM, FOOT = Math.sqrt(HULL * HULL - RADIUS * RADIUS);   // FOOT: along the axis, where the wall meets the hull
 
 // The shaft as a pilot reads it. `open`: the iris, from 0 (shut) to 1.

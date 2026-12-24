@@ -250,3 +250,10 @@ Study of 24 December 2026 *(Bert: all recommended)*. `bench/demo-moon` hosts bot
 - **Rings of light** down the shaft and one round the chamber (`RINGS`). The core's light comes up the shaft only while its foot is open, and Tycho's beam is faint from inside it.
 - **Free flight** (`PACE` in `craft.js`): faster near things, as fast up and down as along, and it slows late, so it can run into something at speed. The lens opens from 50 to 72 degrees (`VIEW` in `part.js`), the eye stands 44 m behind instead of 23; both go back for the lift.
 - **Collisions** (`createNearest` in `layout.js`, `TOUCH` in `craft.js`): beams, strings, tower heads, the turning rings, hull, core and shaft. The craft bounces off with half its speed, rocks, arcs jump; a string it hits sounds, the core ripples, a turning ring throws it. No physics engine. One look a frame at 8,500 rods.
+
+**The airlock, batch 4 as built: a saucer without a front** *(Bert: "it can get rid of gravity and go faster", "front should always be front no matter ufo orientation", the wide view at the surface too)*
+
+- **One way to fly in both worlds** (`bench/demo-moon/saucer.js`): the stick goes by the picture. Ahead is where the eye looks; beyond 0.2 rad from the usual pitch it leads down or up too. Only the pilot turns the view. The craft leans the way it goes and never turns first. It is still Flyby's hover pilot, its heading turned at once to where the stick points.
+- **One view** (`SAUCER_VIEW`): a lens of 72 degrees and 44 m from the craft, at the surface, in the lift (24 m) and inside.
+- **Faster:** outside three times along and twice up and down (`PACE` in `ufo.js`), the shaft at 7 km/s (`DIVE`), the void up to 150 km/s (`PACE` in `craft.js`). So fast, the inside's craft looks ahead up to four times in a frame, never further than there is room: nothing is jumped over.
+

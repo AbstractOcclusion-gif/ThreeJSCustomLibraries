@@ -22,7 +22,6 @@ const CLEAR = [7, 11];                    // m from the eye: nearer than that th
 const COME = {aside: 26, late: .45};      // m from the side that a part comes, and how much later the last one leaves (share)
 const ARC = {capacity: 9, width: .07, jaggedness: .2, branches: 2, from: [9, 17], seconds: [.5, 1.2], perSecond: 9, hull: 5.5, hullY: -.35, flash: 5};
 const PROBE = {resolution: 64, near: 1, far: REACH};
-export const LIFT_VIEW = 24;              // m from the eye to the craft: in the well, and well clear of its wall
 
 const {clamp, smoothstep, randFloat, randInt} = MathUtils;
 const f = value => value.toFixed(4), glsl = hex => `vec3(${new Color(hex).toArray().map(f).join(', ')})`;

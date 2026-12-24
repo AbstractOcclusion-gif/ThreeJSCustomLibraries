@@ -26,7 +26,7 @@ export const toOutside = (units, out) => turnOutside(units, out).multiplyScalar(
 export const SHAFT_KM = Object.freeze({radius: 15, floor: -3.3, iris: .4, plate: 1.6, roof: 6.4});
 // How a craft goes up and down the shaft: m/s at most and at least; the steady brake (m/s2) before something shut, and
 // the share of the way left (per second) that ends it softly; how fast the pilot's wish becomes speed (fleet.js, per second).
-export const DIVE = Object.freeze({most: 3500, least: 20, brake: 3000, ease: 2, response: 8});
+export const DIVE = Object.freeze({most: 7000, least: 20, brake: 8000, ease: 3, response: 12});
 // m/s, with this many metres left before something shut.
 export const diveSpeed = left => Math.max(DIVE.least, Math.min(DIVE.most, Math.sqrt(2 * DIVE.brake * Math.max(0, left)), DIVE.ease * left));
 export const CLEARANCE_KM = .42;   // where a craft in the shaft comes to rest before something shut

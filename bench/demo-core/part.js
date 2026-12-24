@@ -7,6 +7,7 @@ import {bindBallTouch} from '../kit/ball-touch.js';
 import {aimRay, bindSceneTap} from '../kit/input.js';
 import {liquidMetalControls} from '../liquid-metal/controls.js';
 import {plasmaArcControls, plasmaControls, plasmaCurrentControls, plasmaSparkControls} from '../plasma/controls.js';
+import {SAUCER_VIEW} from '../demo-moon/saucer.js';
 import {createVoidCraft} from './craft.js';
 import {ANCHORS, CRATERS, HULL, pullAt, ROOF, TOWER_TIP, UNIT_KM} from './layout.js';
 import {RIDE} from './ride.js';
@@ -14,7 +15,7 @@ import {createVoid} from './void.js';
 
 // The whole look: a page may show another world with the same post effects, and leave its own settings in them.
 export const LOOK = {...ORIGINAL, bloom: .42, threshold: .92, radius: 1.35, vignette: .3, contrast: 1.08, shafts: false};
-const VIEW = {fov: 50, flying: 72, opens: 22, near: .0012, liftNear: 2e-5, orbitNear: .01, clear: .3, far: HULL * 2.3, least: .02, most: 4.4};
+const VIEW = {fov: 50, near: .0012, liftNear: 2e-5, orbitNear: .01, clear: .3, far: HULL * 2.3, least: .02, most: 4.4};
 const SMOOTH = {share: .32, samples: 4};   // quality steps above this share draw smooth edges by multisampling
 const PLASMA_STEPS = {least: 6, perShare: 10};   // through the plasma: few, its dither hides them and the halo only grows softer
 const TRIP_SECONDS = 2.6, STRING_REACH = .035;
@@ -47,7 +48,7 @@ export function createInside({renderer, budget, post, lift = null}) {
   const started = performance.now(), inside = createVoid({renderer, scene}), {core} = inside;
   const load = {built: performance.now() - started, first: null, parallel: renderer.extensions.has('KHR_parallel_shader_compile'), ready: null};
 
-  let lens = VIEW.fov;   // degrees: it opens for a craft in flight, `opens` degrees a second, and closes again for the lift
+  let lens = VIEW.fov;   // degrees: it opens for a craft in flight
   function openLens(degrees) {
     lens = degrees;
     // It keeps its width on a tall screen.
@@ -152,6 +153,8 @@ export function createInside({renderer, budget, post, lift = null}) {
       orbit.enabled = false;
       camera.near = VIEW.near;
       camera.updateProjectionMatrix();
+      // From the other world it is seen through the same lens.
+      if (seen) lens = SAUCER_VIEW.lens;
       craft.enter(at ?? camera.position, towards ?? camera.getWorldDirection(hit), camera, null, seen);
       if (inside.shaft.holds(craft.position)) inside.shaft.shut();
     },
@@ -189,10 +192,10 @@ export function createInside({renderer, budget, post, lift = null}) {
         orbit.target.lerpVectors(trip.lookFrom, trip.look, s);
         if (trip.t === 1) trip = null;
       }
-      const riding = flying && lift?.ride.active, wide = flying && !riding ? VIEW.flying : VIEW.fov;
+      const riding = flying && lift?.ride.active, wide = flying ? SAUCER_VIEW.lens : VIEW.fov;
       // What the craft is about to touch is in the picture too: the nearer it is, the nearer the picture begins.
       if (flying) camera.near = riding ? VIEW.liftNear : MathUtils.clamp(craft.gap / UNIT_KM * VIEW.clear, VIEW.liftNear, VIEW.near);
-      if (flying || lens !== wide) openLens(lens + MathUtils.clamp(wide - lens, -VIEW.opens * dt, VIEW.opens * dt));
+      if (flying || lens !== wide) openLens(lens + MathUtils.clamp(wide - lens, -SAUCER_VIEW.opens * dt, SAUCER_VIEW.opens * dt));
       if (riding) craft.ride(dt, ROOF + lift.ride.down / (UNIT_KM * 1000), camera);
       else if (flying) craft.advance(dt, input, camera);
       else orbit.update();

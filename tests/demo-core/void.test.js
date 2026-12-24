@@ -71,7 +71,7 @@ test("in Tycho's shaft a pilot reads the wall, the iris and the roof, and under 
   assert.equal(dive(foot + stop, 0, 1), DIVE.most, 'away from it');
   close(dive(ROOF - stop, 0, 1), DIVE.least, 'under the roof');
   shaft.foot.open = 1;
-  for (let left = 0; left < 5000; left += 50) assert.ok(diveSpeed(left) <= diveSpeed(left + 50) && diveSpeed(left) <= Math.max(DIVE.least, 2 * left), 'slower and slower on the way to a door');
+  for (let left = 0; left < 5000; left += 50) assert.ok(diveSpeed(left) <= diveSpeed(left + 50) && diveSpeed(left) <= Math.max(DIVE.least, DIVE.ease * left), 'slower and slower on the way to a door');
   // Under the opening the hull is not there: the rim of the shaft is the nearest steel.
   close(nearest(at(foot - .3, 0), out), Math.hypot(radius, .3), 'to the rim from below');
   close(nearest(at(HULL - .2, radius * 3), out), HULL - at(HULL - .2, radius * 3).length(), 'the hull beside the shaft');
