@@ -7,7 +7,7 @@ import {MOON, moonSky} from './body.js';
 import {LAMPS} from './craft-light.js';
 import {createRelief, LAYERS, TILE_BYTES} from './relief.js';
 import {createFades} from './fades.js';
-import {createHole, HOLE, onSteel, pilotGround} from './hole.js';
+import {createPad, onSteel, PAD, pilotGround} from './pad.js';
 import {LOOK as INSIDE_LOOK} from '../demo-core/part.js';
 import {createSky, STAR_PICTURES} from './sky.js';
 import {createEye} from './eye.js';
@@ -87,8 +87,8 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
     rig = createLightRig({capacity: LAMPS}),
     surface = createSurface(relief, {albedo, tint, soil, rubble}, rig.lights),
     backdrop = createSky(earthMap, {stars, galaxy}),
-    hole = createHole(surface.uniforms, rig.lights.glsl),
-    // What the pilots fly over: the relief, and Tycho's opening in it.
+    pad = createPad(surface.uniforms, rig.lights.glsl),
+    // What the pilots fly over: the relief, and the made crater of the lift in it.
     ground = (up) => pilotGround(up, relief.ground),
     flown = Object.create(relief, {
       ground: {value: ground},
@@ -115,12 +115,12 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
   let stale = true,
     probedExposure = 1,
     wait = 0;
-  scene.add(surface.mesh, backdrop.mesh, hole.group);
+  scene.add(surface.mesh, backdrop.mesh, pad.group);
   let exposure = null,
     ufo = null,
     drawn = [];
-  // The share of the sun that Tycho's rim lets onto its floor, for the steel round the hole.
-  const holeLit = () => relief.sunlit(HOLE.axis, sky.sun.dot(HOLE.axis));
+  // The share of the sun that Tycho's rim lets onto its floor, for the pad there.
+  const padLit = () => relief.sunlit(PAD.axis, sky.sun.dot(PAD.axis));
   // How far the camera is from the ground, 0 to 1 at one Moon radius.
   const far = (state) => Math.min(1, state.clearance / MOON.radius);
   // Brightness of the ground on the light scale, from the height of the sun alone.
@@ -169,7 +169,7 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
     surface.show(around);
     ufo.mark(surface.uniforms, stand);
     backdrop.set(sky, e, PROBE.sunless, softbox, stand);
-    hole.update(stand, holeLit());
+    pad.update(stand, padLit());
     ufo.surround(probe.capture());
   }
   return {
@@ -239,7 +239,8 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
           ? destinationTiles(place)
           : footprint(eye, state.clearance, tiles.horizonAt(eye));
         surface.update(drawn, eye, now, undefined, support);
-        hole.update(eye, holeLit());
+        // The lift's own hatch stands for the pad's.
+        pad.update(eye, padLit(), !riding || lift.ride.phase === 'pull');
         // Stars are drawn only once the eye is open enough to show them.
         const starLight = options.stars ? starBrightness(mode, e) : 0,
           seen = starLight > FAINTEST;
@@ -262,21 +263,21 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
       if (sealed) {
         // Only the craft and the lift, drawn above.
       } else if (state.clearance < SPLIT.below && drawn.some(isFar)) {
-        // The hole is drawn with the ground round it, in that ground's share of the depth.
-        const holeFar = hole.apart(eye) > SPLIT.at;
+        // The pad is drawn with the ground round it, in that ground's share of the depth.
+        const padFar = pad.apart(eye) > SPLIT.at;
         surface.show(drawn, (t) => !isFar(t));
         backdrop.mesh.visible = false;
-        hole.group.visible = !holeFar;
+        pad.group.visible = !padFar;
         gl.depthRange(1 / 3, 2 / 3);
         renderer.render(scene, camera);
         backdrop.mesh.visible = true;
-        hole.group.visible = holeFar;
+        pad.group.visible = padFar;
         surface.show(drawn, isFar);
         gl.depthRange(2 / 3, 1);
         depthRange(SPLIT.at * 0.9, far);
         renderer.render(scene, camera);
         depthRange(near, far);
-        hole.group.visible = true;
+        pad.group.visible = true;
       } else {
         surface.show(drawn);
         gl.depthRange(1 / 3, 1);
@@ -298,7 +299,7 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
     dispose() {
       surface.dispose();
       backdrop.dispose();
-      hole.dispose();
+      pad.dispose();
       ufo?.dispose();
       relief.dispose();
       pupil?.dispose();

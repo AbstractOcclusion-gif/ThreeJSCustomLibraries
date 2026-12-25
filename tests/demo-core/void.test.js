@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
-import {ANCHORS, CLEARANCE_KM, CRATERS, createNearest, createStrands, DIVE, diveSpeed, EDGES, HIT, HULL, MOUTH, pullAt, ROOF, SHAFT_KM, sideways, UNIT_KM} from '../../bench/demo-core/layout.js';
-import {createShaftSpace} from '../../bench/demo-core/shaft.js';
+import {ANCHORS, CEILING, CRATERS, createNearest, createStrands, EDGES, HIT, HULL, MOUTH, PAD_KM, pullAt, sideways, UNIT_KM} from '../../bench/demo-core/layout.js';
+import {plateGap, underHatch} from '../../bench/demo-core/ceiling.js';
 import {createRingCoil, createTowerPower, TOWER_SPARK} from '../../bench/demo-core/power-parts.js';
 import {createBeams, createSkeleton, METRE} from '../../bench/demo-core/skeleton.js';
 import {createSteelLight, LAMPS} from '../../bench/demo-core/steel.js';
@@ -51,32 +51,20 @@ test('the high-voltage parts are sound, light far away, and their arcs leave fro
 test('the steel light refuses a rig that does not cast the lamp\'s shadow', () => {
   assert.throws(() => createSteelLight(createLightRig({capacity: LAMPS})), /shadows/);
 });
-test("in Tycho's shaft a pilot reads the wall and the roof, and under it the rim instead of a hull", () => {
-  const shaft = createShaftSpace(), nearest = createNearest([], shaft.opening), out = new Vector3();
-  const axis = CRATERS.tycho.direction, [side] = sideways(axis), radius = SHAFT_KM.radius / UNIT_KM, foot = Math.sqrt(HULL ** 2 - radius ** 2);
-  const at = (along, off) => axis.clone().multiplyScalar(along).addScaledVector(side, off), close = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} is not ${b}`);
-  const middle = (HULL + ROOF) / 2;
-  close(nearest(at(middle, radius * .8), out), radius * .2, 'to the wall');
-  close(out.distanceTo(at(middle, radius)), 0, 'the place on the wall');
-  assert.ok(shaft.holds(at(middle, 0)) && !shaft.holds(at(HULL - .01, 0)) && !shaft.holds(at(middle, radius * 1.01)));
-  close(shaft.under(at(ROOF - 2 / UNIT_KM, 0)), 2, 'km under the roof');
-  assert.equal(shaft.under(at(4, 0)), Infinity);
-  assert.ok(shaft.pace(at(middle, 0), 0).most < 10000 && shaft.pace(at(4, 0), 0) === null, 'slower than the void, in the shaft only');
-  // Up and down, the wall does not slow a craft; the roof, where the lift takes over, stops it softly.
-  const dive = (along, off, lift) => shaft.pace(at(along, off), lift).dive, stop = CLEARANCE_KM / UNIT_KM;
-  assert.equal(dive(middle, radius * .97, -1), DIVE.most, 'along the wall');
-  assert.equal(dive(foot + stop, 0, -1), DIVE.most, 'out through the foot');
-  close(dive(ROOF - stop, 0, 1), DIVE.least, 'under the roof');
-  for (let left = 0; left < 5000; left += 50) assert.ok(diveSpeed(left) <= diveSpeed(left + 50) && diveSpeed(left) <= Math.max(DIVE.least, DIVE.ease * left), 'slower and slower on the way to the roof');
-  // Under the opening the hull is not there: the rim of the shaft is the nearest steel.
-  close(nearest(at(foot - .3, 0), out), Math.hypot(radius, .3), 'to the rim from below');
-  close(nearest(at(HULL - .2, radius * 3), out), HULL - at(HULL - .2, radius * 3).length(), 'the hull beside the shaft');
-  close(nearest(at(foot, 0), out), Math.min(radius, ROOF - foot), 'nothing lies across the foot');
-  const top = at(ROOF - .001, 0);
-  close(nearest(top, out), ROOF - top.length(), 'under the roof');
-  assert.ok(ROOF < MOUTH);
+test('under the plate of the lift a pilot reads the plate, beside it the hull', () => {
+  const nearest = createNearest([], plateGap), out = new Vector3(), axis = CRATERS.tycho.direction, [side] = sideways(axis), [level, outer] = PAD_KM.plate;
+  const at = (along, off) => axis.clone().multiplyScalar(along).addScaledVector(side, off / UNIT_KM), close = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} is not ${b}`);
+  close(nearest(at(CEILING - .01, level * .9), out), .01, 'to the plate');
+  close(out.distanceTo(at(CEILING, level * .9)), 0, 'the place on it');
+  assert.equal(nearest.hit, HIT.opening);
+  close(nearest(at(HULL - .02, outer * 2), out), HULL - at(HULL - .02, outer * 2).length(), 'the hull beside it');
+  let last = plateGap(at(CEILING - .01, level), out);
+  for (let off = level; off < outer - .05; off += .1) { const gap = plateGap(at(CEILING - .01, off), out); assert.ok(gap >= last - 1e-6 && gap <= HULL - CEILING + .01 + 1e-6); last = gap; }
+  close(underHatch(at(CEILING - .5 / UNIT_KM, 1)), 500, 'm under the hatch');
+  for (const p of [at(CEILING - .001, level * 1.01), at(CEILING + .001, 0), at(-4, 0)]) assert.equal(underHatch(p), Infinity);
+  assert.ok(CEILING < HULL && HULL < MOUTH);
 });
-test('what a craft runs into is named: a rod, the hull, the metal, a turning ring, and rock beside the shaft', () => {
+test('what a craft runs into is named: a rod, the hull, the metal, a turning ring, and the plate of the lift', () => {
   const axis = new Vector3(0, 0, 1), rod = {a: new Vector3(3, -1, 0), b: new Vector3(3, 1, 0), radius: .1}, out = new Vector3();
   const nearest = createNearest([rod], null, [{axis, radius: 2, half: .05}]);
   const hit = (x, y, z) => { const gap = nearest(new Vector3(x, y, z), out); return [nearest.hit, +gap.toFixed(6)]; };
@@ -87,8 +75,7 @@ test('what a craft runs into is named: a rod, the hull, the metal, a turning rin
   assert.ok(out.distanceTo(new Vector3(0, 2, 0)) < 1e-9, 'the middle of the ring');
   axis.set(0, 1, 0);
   assert.notEqual(hit(0, 2.1, 0)[0], HIT.ring, 'the ring has turned away');
-  // Through the wall of the shaft: back into it, not down to the hull.
-  const shaft = createShaftSpace(), pilot = createNearest([], shaft.opening), up = CRATERS.tycho.direction, [side] = sideways(up), radius = SHAFT_KM.radius / UNIT_KM;
-  const gap = pilot(up.clone().multiplyScalar((HULL + ROOF) / 2).addScaledVector(side, radius * 1.05), out);
-  assert.ok(Math.abs(gap + radius * .05) < 1e-9 && pilot.hit === HIT.opening, `${gap}`);
+  // Through the plate: back under it.
+  const pilot = createNearest([], plateGap), gap = pilot(CRATERS.tycho.direction.clone().multiplyScalar(CEILING + .002), out);
+  assert.ok(Math.abs(gap + .002) < 1e-9 && pilot.hit === HIT.opening, `${gap}`);
 });

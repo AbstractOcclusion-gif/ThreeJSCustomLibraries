@@ -4,6 +4,7 @@ import {makeHoverPilot} from '../demo-flyby/fleet.js';
 import {MOON} from './body.js';
 import {ARC_LAYER} from '../demo-core/cabin.js';
 import {turnInside} from '../demo-core/layout.js';
+import {RIDE} from '../demo-core/ride.js';
 import {createCraftLight} from './craft-light.js';
 import {loadCraft} from './craft-model.js';
 import {createLunarDust, DUST_LAYER} from './dust.js';
@@ -49,7 +50,8 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
     offset = new Vector3(),
     offsetKm = new Vector3(),
     localSun = new Vector3(),
-    back = new Vector3();
+    back = new Vector3(),
+    middle = new Vector3();
   let active = false,
     height = 0,
     lastGround = 0,
@@ -57,7 +59,7 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
     lifting = 0, // up or down as the pilot asks for it, -1 to 1
     arriving = 0;
   const ground = () => relief.ground(base.up) * 1000;
-  // held: in the lift there is no ground to keep the eye above.
+  // held: down in the well there is no ground to keep the eye above.
   function aimCamera(held = false) {
     const {yaw} = chase,
       away = chase.distance * Math.cos(chase.pitch);
@@ -68,7 +70,8 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
     flight.turn(yaw);
     flight.move(0, -away / R);
     const floor = relief.ground(flight.up) * 1000,
-      rise = Math.max(chase.distance * Math.sin(chase.pitch), held ? -Infinity : floor + EYE_CLEAR - base.km * 1000);
+      clear = floor + EYE_CLEAR - base.km * 1000,
+      rise = Math.max(chase.distance * Math.sin(chase.pitch), held ? Math.min(clear, EYE_CLEAR - RIDE.rest) : clear);
     flight.km = base.km + rise / 1000;
     flight.clearance = flight.km - floor / 1000;
     flight.tilt = Math.PI / 2 - Math.atan2(rise, away) + chase.pitch - saucer.down;
@@ -133,11 +136,12 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
     },
     look: saucer.look,
     zoom: saucer.zoom,
-    // In the lift: it stands level where the lift has it. km: from the mean sphere; aside: m from `axis`, the tube's.
+    // In the lift: it stands level where the lift has it. km: from the mean sphere; aside: m from `axis`, the well's.
     ride(dt, km, aside, axis, sun) {
-      lift.face(turnInside(base.east, back));
+      turnInside(offsetKm.copy(axis).addScaledVector(base.up, -axis.dot(base.up)), middle);
+      lift.face(turnInside(base.east, back), middle);
       if (!dt) return;
-      saucer.rest(input);
+      saucer.rest(dt, input);
       input.precision = false;
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
@@ -150,7 +154,7 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
       height = km * 1000 - lastGround;
       saucer.pose(dt, sim.q, craft.model.quaternion);
       craft.update(dt, sim);
-      aimCamera(true);
+      aimCamera(lift.ride.phase === 'ride');
       lightUp(sun);
     },
     // stick: {x, y, lift}.

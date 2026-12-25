@@ -1,11 +1,11 @@
 // The Moon page shows one world at a time: the surface, or the inside of the hollow Moon (bench/demo-core/part.js).
-// The real way from one to the other is the lift in Tycho's shaft, with the UFO (hole.js, demo-core/lift.js): the world
+// The real way from one to the other is the lift under Tycho's floor, with the UFO (pad.js, demo-core/lift.js): the world
 // changes there out of sight. A door in Places leads there too, under a black veil.
 import GUI from 'lil-gui';
 import {PLACES as ROOMS} from '../demo-core/part.js';
 
 const FADE_MS = 400;
-export const DOOR = {name: 'Inside the Moon', note: "A door. The real way in: fly the UFO down Tycho's shaft", door: true};
+export const DOOR = {name: 'Inside the Moon', note: "A door. The real way in: fly the UFO to the ring of light on Tycho's floor and go down", door: true};
 const BACK = {name: 'Back outside', note: 'To the surface, where you left it'};
 const QUALITY_STEPS = 7;   // of demo-flyby/performance.js
 

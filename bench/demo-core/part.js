@@ -8,8 +8,9 @@ import {aimRay, bindSceneTap} from '../kit/input.js';
 import {liquidMetalControls} from '../liquid-metal/controls.js';
 import {plasmaArcControls, plasmaControls, plasmaCurrentControls, plasmaSparkControls} from '../plasma/controls.js';
 import {SAUCER_VIEW} from '../demo-moon/saucer.js';
+import {underHatch} from './ceiling.js';
 import {createVoidCraft} from './craft.js';
-import {ANCHORS, CRATERS, HULL, pullAt, ROOF, TOWER_TIP, UNIT_KM} from './layout.js';
+import {ANCHORS, CEILING, CRATERS, HULL, pullAt, TOWER_TIP, UNIT_KM} from './layout.js';
 import {RIDE} from './ride.js';
 import {createVoid} from './void.js';
 
@@ -28,7 +29,7 @@ export const PLACES = {
   'The core': {at: new Vector3(1.6, 1.1, 2.7), look: new Vector3()},
   'Under a tower': {at: tower.clone().multiplyScalar(TOWER_TIP - .75).addScaledVector(beside, .55), look: tower.clone().multiplyScalar(TOWER_TIP + .25)},
   'Along the strings': {at: tower.clone().multiplyScalar(4.0).addScaledVector(beside, .62), look: tower.clone().multiplyScalar(2.2)},
-  "Tycho's light": {at: tycho.clone().multiplyScalar(2.6).addScaledVector(beside, 1.7), look: tycho.clone().multiplyScalar(HULL * .8)},
+  'The lift': {at: tycho.clone().multiplyScalar(HULL - .055).addScaledVector(beside, .035), look: tycho.clone().multiplyScalar(CEILING)},
   'In the truss': {at: tower.clone().lerp(ANCHORS.find(a => a !== tower && a.angleTo(tower) < 1.2), .3).normalize().multiplyScalar(4.42), look: tower.clone().multiplyScalar(4.7)},
 };
 const km = value => (value < 10 ? value.toFixed(1) : Math.round(value).toLocaleString('en'));
@@ -36,7 +37,7 @@ const km = value => (value < 10 ? value.toFixed(1) : Math.round(value).toLocaleS
 // renderer: the page's. budget: flightBudget() of demo-flyby/performance.js. post: createFlightPost() of demo-flyby/post.js.
 // Returns the part; `load` holds what it cost to make: {built: ms of creation, first: ms of its first picture (null
 // before it), parallel: whether the browser compiles shaders without holding the page, ready: ms that prepare() took}.
-// lift: createLift() of lift.js, for a page that takes the craft to another world; none: the roof is the end of the way.
+// lift: createLift() of lift.js, for a page that takes the craft to another world; none: the ceiling is the end of the way.
 export function createInside({renderer, budget, post, lift = null}) {
   const canvas = renderer.domElement, scene = new Scene(), camera = new PerspectiveCamera(VIEW.fov, 1, VIEW.orbitNear, VIEW.far), noSun = new Vector3(0, 1, 0);
   const target = new WebGLRenderTarget(1, 1, {type: HalfFloatType, depthTexture: new DepthTexture(1, 1, FloatType)});
@@ -59,12 +60,13 @@ export function createInside({renderer, budget, post, lift = null}) {
   }
   let craft = null, loading = null, prepared = null, flying = false, shown = false, trip = null, unbind = [];
   // One craft, however often it is asked for while its model loads.
-  const summon = () => (loading ??= createVoidCraft({renderer, scene, nearest: inside.nearest, paceAt: inside.shaft.pace, lift, onHit: inside.struck}).then(made => (craft = made)));
+  const summon = () => (loading ??= createVoidCraft({renderer, scene, nearest: inside.nearest, lift, onHit: inside.struck}).then(made => (craft = made)));
   // The void, and the craft over it, into the part's own picture.
   function paint(dt, withCraft) {
     camera.updateMatrixWorld();
-    // Between the worlds only the lift is in sight.
-    const sealed = withCraft && lift?.ride.sealed;
+    // Between the worlds only the lift is in sight. Out of it, its own hatch stands for the one in the plate.
+    const riding = withCraft && lift?.ride.active, sealed = riding && lift.ride.sealed;
+    inside.ceiling.hatch.visible = !riding || lift.ride.phase === 'pull';
     if (!sealed) {
       inside.update(dt, camera, withCraft ? craft.position : null);
       inside.reflect();
@@ -87,8 +89,8 @@ export function createInside({renderer, budget, post, lift = null}) {
     get craft() { return craft; },
     // km above the metal.
     get height() { return flying ? craft.height : (camera.position.length() - 1) * UNIT_KM; },
-    // km under the roof of Tycho's shaft while the craft is in it, Infinity elsewhere.
-    get under() { return flying ? inside.shaft.under(craft.position) : Infinity; },
+    // m under the hatch of the lift while the craft is under its plate, Infinity elsewhere.
+    get under() { return flying ? underHatch(craft.position) : Infinity; },
     // Whether a craft can take over at once, with no wait for a model or a shader.
     get ready() { return load.ready !== null; },
     // Makes everything the first picture needs while another world is on show: the craft, the shaders, the buffers.
@@ -103,10 +105,10 @@ export function createInside({renderer, budget, post, lift = null}) {
         const compiled = Promise.all([renderer.compileAsync(scene, camera), craft.compile()]);
         renderer.setRenderTarget(null);
         await compiled;
-        // One picture nobody sees, from where a craft comes down the shaft. Not while the inside is on show: it has drawn.
+        // One picture nobody sees, from where a craft comes out of the lift. Not while the inside is on show: it has drawn.
         if (!shown) {
           const eye = camera.position.clone(), aim = camera.quaternion.clone();
-          craft.enter(hit.copy(tycho).multiplyScalar(ROOF - RIDE.rest / (UNIT_KM * 1000)), tycho, camera);
+          craft.enter(hit.copy(tycho).multiplyScalar(CEILING - RIDE.rest / (UNIT_KM * 1000)), tycho, camera);
           paint(0, true);
           camera.position.copy(eye);
           camera.quaternion.copy(aim);
@@ -194,7 +196,7 @@ export function createInside({renderer, budget, post, lift = null}) {
       // What the craft is about to touch is in the picture too: the nearer it is, the nearer the picture begins.
       if (flying) camera.near = riding ? VIEW.liftNear : MathUtils.clamp(craft.gap / UNIT_KM * VIEW.clear, VIEW.liftNear, VIEW.near);
       if (flying || lens !== wide) openLens(lens + MathUtils.clamp(wide - lens, -SAUCER_VIEW.opens * dt, SAUCER_VIEW.opens * dt));
-      if (riding) craft.ride(dt, ROOF - lift.ride.off / (UNIT_KM * 1000), lift.ride.aside / (UNIT_KM * 1000), tycho, camera);
+      if (riding) craft.ride(dt, CEILING - Math.max(-lift.ride.down, -RIDE.shutAfter) / (UNIT_KM * 1000), lift.ride.aside / (UNIT_KM * 1000), tycho, camera);
       else if (flying) craft.advance(dt, input, camera);
       else orbit.update();
       paint(dt, flying);
@@ -211,7 +213,8 @@ export function createInside({renderer, budget, post, lift = null}) {
     },
     // The inside's controls, in a lil-gui panel of the page.
     controls(gui) {
-      gui.add(core.options, 'power', 0, 1, .01).name('Sunlight from Tycho');
+      gui.add(core.options, 'power', 0, 1, .01).name('Core power');
+      gui.add(inside, 'beamOn').name('Light beam');
       gui.add(core.options, 'mirror').name('Live reflections');
       gui.add(core.plasma.mesh, 'visible').name('Plasma');
       gui.add(orbit, 'autoRotate').name('Turn slowly');

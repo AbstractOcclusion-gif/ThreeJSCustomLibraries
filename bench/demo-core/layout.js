@@ -20,27 +20,25 @@ export const turnInside = (way, out) => out.set(way.x, way.z, -way.y);
 export const turnOutside = (way, out) => out.set(way.x, -way.z, way.y);
 export const toInside = (km, out) => turnInside(km, out).multiplyScalar(1 / UNIT_KM);
 export const toOutside = (units, out) => turnOutside(units, out).multiplyScalar(UNIT_KM);
-// Tycho's shaft, in km: its radius and the crater's flat floor from the mean sphere (read from the relief, within 150 m).
-// It is open from end to end. Under that floor, counted down from it, is where the lift between the two worlds (ride.js)
-// takes a craft that comes down, and where it takes one that comes up: the inside's own roof, though nothing is there. The lift goes the way between the two.
-export const SHAFT_KM = Object.freeze({radius: 15, floor: -3.3, lift: 1.6, roof: 22});
-// How a craft goes up and down the shaft: m/s at most and at least; the steady brake (m/s2) before the lift, and
-// the share of the way left (per second) that ends it softly; how fast the pilot's wish becomes speed (fleet.js, per second).
-export const DIVE = Object.freeze({most: 7000, least: 20, brake: 8000, ease: 3, response: 12});
-// m/s, with this many metres left.
-export const diveSpeed = left => Math.max(DIVE.least, Math.min(DIVE.most, Math.sqrt(2 * DIVE.brake * Math.max(0, left)), DIVE.ease * left));
-export const CLEARANCE_KM = .42;   // under the roof, where a craft in the shaft comes to rest
-export const MOUTH = (MOON_KM + SHAFT_KM.floor) / UNIT_KM;   // units from the centre: where the shaft opens on the surface
-export const ROOF = MOUTH - SHAFT_KM.roof / UNIT_KM;         // and where its roof is
-// The holes, with their radius on the inner face. Tycho is the foot of a real shaft (shaft.js), the others are still shut or dark.
+// The way between the two worlds: a landing pad in a made crater on Tycho's floor, a well under it (well.js), and the plate in
+// the ceiling of the inside where that well ends. The floor is level there within 9 m, 12 km south of the crater's middle.
+// Metres. well: its radius; kerb: of the ring round a hatch, how far it reaches past the well.
+export const WELL = Object.freeze({radius: 52, kerb: 9});
+export const ARC_RING = 300;   // m from the axis: the ring of light, on the pad and on the plate, that the great arcs jump from
+// Kilometres. floor: of Tycho there, from the mean sphere; depth: of the pad under it; ceiling: how far the plate hangs under the
+// inner face of the hull, whose mesh has flat faces up to 1.4 km lower; plate: its radius, level, and with its slope up to the hull.
+export const PAD_KM = Object.freeze({floor: -3.368, depth: .03, ceiling: 2, plate: [5, 7.5]});
+export const MOUTH = (MOON_KM + PAD_KM.floor - PAD_KM.depth) / UNIT_KM; // units from the centre: the upper hatch
+export const CEILING = HULL - PAD_KM.ceiling / UNIT_KM;                 // and the lower one
+// The holes, with their radius on the inner face. In Tycho's hangs the plate of the lift (ceiling.js), the others are still shut or dark.
 export const CRATERS = Object.freeze({
-  tycho: {direction: moonDirection(-43.3, -11.4), radius: SHAFT_KM.radius / UNIT_KM},
+  tycho: {direction: moonDirection(-43.6957, -11.3773), radius: 5.2 / UNIT_KM},
   linne: {direction: moonDirection(27.7, 11.8), radius: .02},
   shackleton: {direction: moonDirection(-89.7, 129), radius: .055},
   tsiolkovskiy: {direction: moonDirection(-20.4, 129.1), radius: .11},
 });
 
-// From the axes of the inside to the shaft's own: up is y. The other world turns its axes to the inside's first (AXES_INSIDE,
+// From the axes of the inside to the well's own: up is y. The other world turns its axes to the inside's first (AXES_INSIDE,
 // the same turn as turnInside), so that every plate has one place.
 export const TO_SHAFT = new Quaternion().setFromUnitVectors(CRATERS.tycho.direction, new Vector3(0, 1, 0));
 export const AXES_INSIDE = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
@@ -76,7 +74,7 @@ export function createStrands() {
 // place, and in nearest.hit what it is: the index of a rod, or one of HIT. Of a rod and a ring the place is on its axis;
 // of the others on their face, and a distance below 0 means behind it.
 // rings: {axis (Vector3, live), radius, half}: hoops round the origin, half as thick as `half`.
-// opening(p, out): where the hull is open, how far the point is from what stands there instead, and that place; null
+// opening(p, out): where something stands before the hull, how far the point is from that, and that place; null
 // where the hull is whole.
 export const HIT = Object.freeze({hull: -1, metal: -2, opening: -3, ring: -4});
 export function createNearest(rods, opening = null, rings = []) {

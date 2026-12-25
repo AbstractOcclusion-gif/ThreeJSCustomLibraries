@@ -27,11 +27,9 @@ const PROBE = {resolution: 64, near: 1e-4, far: 12, cooldown: 2.5};
 const LIGHT = {core: 0x9fbcff, strength: [2.5, 6], sky: 0x9fb0cc, ground: 0xa9c0ff, faint: 2.6};
 const {clamp, damp, lerp} = MathUtils;
 
-// paceAt(position, lift): the pace of a place that has its own, or null: PACE, with `dive`, its speed up and down in m/s,
-// in place of `climb`, and the pilot's `response` there.
 // lift: the lift that takes it to the other world, or null where there is none.
 // onHit(hit, point, strength): it ran into something: nearest.hit, where, and how hard, 0 to 1.
-export async function createVoidCraft({renderer, scene: around, nearest, paceAt = () => null, lift = null, onHit = () => {}}) {
+export async function createVoidCraft({renderer, scene: around, nearest, lift = null, onHit = () => {}}) {
   const {craft} = await loadCraft();
   const scene = new Scene(), camera = new PerspectiveCamera(), key = new DirectionalLight(LIGHT.core);
   camera.layers.enable(ARC_LAYER);
@@ -132,11 +130,11 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     get view() { return saucer.carry(); },
     look: saucer.look,
     zoom: saucer.zoom,
-    // In the lift: it stands level where the lift has it. high: units from the centre; aside: units from `axis`, the shaft's.
+    // In the lift: it stands level where the lift has it. high: units from the centre; aside: units from `axis`, the well's.
     ride(dt, high, aside, axis, view) {
-      lift.face(east);
+      lift.face(east, away.copy(position).addScaledVector(axis, -position.dot(axis)).negate());
       if (!dt) return;
-      saucer.rest(input);
+      saucer.rest(dt, input);
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
       position.addScaledVector(east, sim.pos.x * METRE).addScaledVector(south, sim.pos.z * METRE);
@@ -155,12 +153,12 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
       if (!dt) return;
       lifting = stick.lift;
       saucer.steer(dt, stick, input, handling.turn);
-      const own = paceAt(position, lifting), {share, least, most, climb, dive, response} = own ?? PACE, wanted = clamp(gap / METRE * share, least, most);
-      room = own ? wanted : damp(room, wanted, wanted > room ? PACE.quicken : PACE.slow, dt);
+      const {share, least, most, climb, response} = PACE, wanted = clamp(gap / METRE * share, least, most);
+      room = damp(room, wanted, wanted > room ? PACE.quicken : PACE.slow, dt);
       const pace = room;
       since += dt;
       handling.speed = pace;
-      handling.climb = dive ?? pace * climb;
+      handling.climb = pace * climb;
       handling.response = response;
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);

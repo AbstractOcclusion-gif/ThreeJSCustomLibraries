@@ -3,6 +3,7 @@
 // (demo-flyby/fleet.js), whose heading is turned at once to wherever the stick points. Only the pilot turns the view; the craft leans the way it goes, and never has to turn first.
 // In the craft's own axes: metres, x east, y up, z south.
 import {MathUtils, Quaternion, Vector3} from 'three';
+import {WELL} from '../demo-core/layout.js';
 
 const {clamp, damp} = MathUtils;
 // lens: degrees; opens: degrees a second; distance, near, far: m from the eye to the craft; pitch: rad that the eye looks down.
@@ -12,6 +13,7 @@ const LEAN = 9;              // per second: how fast it leans the other way
 // Seconds from rest to all that the stick asks for, and back to rest: nothing jumps off, nothing stops dead.
 const GATHERS = 2.2, EASES = .8;
 const share = (dt, more) => dt / (more ? GATHERS : EASES);
+const HELD = WELL.radius - 5;   // m from the eye to the craft at most, in the lift: inside its well
 const WISH = .01;            // of the stick: below it nothing is asked for
 const UP = new Vector3(0, 1, 0);
 
@@ -49,8 +51,9 @@ export function createSaucer() {
       if (easing) view.distance = damp(view.distance, SAUCER_VIEW.distance, SAUCER_VIEW.ease, dt);
       return push.lift;
     },
-    // Held by the lift: it asks for nothing. The eye stays where the pilot has it.
-    rest(input) {
+    // Held by the lift: it asks for nothing. The eye stays where the pilot has it, if it fits in the well.
+    rest(dt, input) {
+      if (view.distance > HELD) view.distance = damp(view.distance, HELD, SAUCER_VIEW.ease, dt);
       Object.assign(input, {yaw: 0, pitch: 0, roll: 0, power: .5});
       Object.assign(push, {x: 0, y: 0, lift: 0});
     },

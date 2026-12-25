@@ -1,13 +1,13 @@
-// Tycho's light: a beam from the mouth of the crater's shaft to the core, made visible by what little floats in its way.
+// Tycho's light: a beam from under the crater to the core, made visible by what little floats in its way.
 import {AdditiveBlending, Color, CylinderGeometry, DoubleSide, MathUtils, Mesh, ShaderMaterial, Vector3} from 'three';
 import {createNoiseVolume} from '../../src/core/volume-noise.js';
-import {CRATERS, HULL, MOUTH} from './layout.js';
+import {CRATERS, HULL} from './layout.js';
 
 const END = {radius: .62, at: .7};   // it opens on its way and ends inside the metal
 const INSIDE = .05;                  // share of its strength from inside it
-const FILLS = .95;                   // of the opening in the hull: it never touches the wall of the shaft above
+const FILLS = .95;                   // of the opening in the hull
 export function createTychoBeam() {
-  const {direction, radius} = CRATERS.tycho, length = MOUTH - END.at, inShaft = (MOUTH - HULL) / length, top = (radius * FILLS - END.radius * inShaft) / (1 - inShaft), noise = createNoiseVolume({size: 32, period: 4, octaves: 3, seed: 41});
+  const {direction, radius} = CRATERS.tycho, length = HULL - END.at, top = radius * FILLS, noise = createNoiseVolume({size: 32, period: 4, octaves: 3, seed: 41});
   const strength = {value: 1}, time = {value: 0};
   const material = new ShaderMaterial({
     uniforms: {uNoise: {value: noise}, uStrength: strength, uTime: time, uColor: {value: new Color(0xffe2b4)}, uAxis: {value: direction}},

@@ -288,3 +288,15 @@ Study of 24 December 2026 *(Bert: all recommended)*. `bench/demo-moon` hosts bot
 - **From over the mouth the rings of light fade with depth** (`FADE` in `hole.js`); an eye inside the tube sees them in full.
 - **The UFO gathers speed** in 2.2 s and lets go of it in 0.8 s, sideways as up and down (`GATHERS`, `EASES` in `saucer.js`).
 - **A smooth glow** (`softGlow` in `demo-flyby/post.js`, off for Flyby): each pixel of the small glow picture now takes in the whole of the screen it stands for, and two small blur passes round it. FXAA had no part in the squares. Options has three sliders for it.
+
+**The airlock, batch 9 as built: a pad, a narrow well, and the way through the crust again** *(Bert: "we see the scenes fade to black and we lost crust journey", "a smaller tube like elevator and small tube", "from surface like a big pad or fake crater where ufo would be brought at center", "let's try without volumetric light beam inside, to see", "so we reintroduce irises")*. It replaces the wide open tube of batches 2 to 8 (`hole.js`, `shaft.js`) and its copy in the lift.
+
+- **The pad** (`demo-moon/pad.js`): a made crater, 1 km from crest to crest, on the most level part of Tycho's floor (within 9 m over 1.8 km), 12 km south of the central peak, which is back. Its rim is the ground's own soil (`SOIL_GLSL`), its bowl steel with three rings of light, an iris 104 m wide in the middle. From far the rings stay one pixel wide, so a pilot sees them from 100 km.
+- **The ground's mesh is as coarse as the crater** (424 m a square). From far the crater is drawn 2.5 % nearer to the eye, so that no ground lies over it (`CLOSER`); with the eye down in the bowl the ground's edge goes down too (`DEEP_EYE`).
+- **The ceiling** (`ceiling.js`): the same place from inside, a plate 10 km wide that hangs 2 km under the hull, with seven rings of light round its iris. The hull is whole elsewhere at Tycho.
+- **The well** (`well.js`): 104 m wide, just enough for the elevator and the eye 44 m from the UFO, which keeps its distance and lens. Rock in broken beds for the first half, then the Moon's armour, a ring of light every 42 m. The core shines up it as the lower iris opens.
+- **The ride** (`ride.js`), 23 s in all: arcs pull the UFO to the middle, the iris opens, the elevator comes up and closes, it sinks 1,700 m at up to 240 m/s, gathering speed at 55 m/s². The page changes world while both irises are shut and the well goes by: no fade. Until the other world is ready the well goes on.
+- **At the ceiling** the elevator comes and goes whole: its floor opens and it goes back up round the UFO.
+- **One iris** (`createHatch` in `well.js`): the pad's, the ceiling's and the lift's are the same steel in the same light, so nobody sees one take the place of the other.
+- **The beam** is off; *Light beam* in the Inside panel brings it back to compare.
+- **Same pixels:** headless, 0.3 to 0.6 % of the pixels differ at the change of world.

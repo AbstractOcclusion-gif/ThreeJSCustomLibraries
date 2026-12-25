@@ -219,8 +219,8 @@ Plated platesAt(vec2 plate, vec2 plateSize, vec3 plateId, float round_, vec3 sol
   float rough = mix(${PLATES.rough[0].toFixed(2)} + 0.2 * hash13(plateId + 7.0), ${PLATES.rough[1].toFixed(2)}, rust);
   return Plated(steel, lean, mix(${PLATES.metal.toFixed(2)}, 1.0, rivet) * (1.0 - rust), rough, 1.0 - 0.7 * dark);
 }`;
-// open: {value: vec4} light in Linne, Shackleton, Tsiolkovskiy (y, z, w; Tycho, x, is a real opening now).
-// Throws pixels away in that opening: the hull is the farthest thing, so little is drawn behind it in vain.
+// open: {value: vec4} light in Linne, Shackleton, Tsiolkovskiy (y, z, w; not in Tycho, x: the plate of the lift hangs there).
+// Throws pixels away behind that plate: the hull is the farthest thing, so little is drawn behind it in vain.
 export function createHull(light) {
   const holes = ['tycho', 'linne', 'shackleton', 'tsiolkovskiy'].map(name => CRATERS[name]);
   const open = {value: new Vector4()};
@@ -252,8 +252,8 @@ export function createHull(light) {
         for (int i = 0; i < 4; i++) {
           float off = distance(vAt, uHoles[i].xyz * ${HULL.toFixed(4)}) / uHoles[i].w, wide = fwidth(off);
           float shaft = 1.0 - smoothstep(1.0 - wide, 1.0 + wide, off), rim = exp(-pow((off - 1.12) / 0.07, 2.0));
-          // Tycho is a real opening: its shaft stands in it (shaft.js).
-          if (i == 0) { if (off < 1.0) discard; color += rim * vec3(0.10, 0.12, 0.16); continue; }
+          // In Tycho's hangs the plate of the lift (ceiling.js).
+          if (i == 0) { if (off < 1.0) discard; continue; }
           color *= 1.0 - shaft;
           color += rim * vec3(0.10, 0.12, 0.16);
           // Rings going down the shaft, with a light in each.

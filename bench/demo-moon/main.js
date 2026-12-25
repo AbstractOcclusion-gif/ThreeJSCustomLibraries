@@ -5,9 +5,11 @@ import {createFlightPost} from '../demo-flyby/post.js';
 import {CRATERS, toInside, toOutside, turnInside, turnOutside, UNIT_KM} from '../demo-core/layout.js';
 import {createLift} from '../demo-core/lift.js';
 import {createInside} from '../demo-core/part.js';
+import {RIDE} from '../demo-core/ride.js';
+import {LAYERS} from '../demo-core/well.js';
 import {createControls} from './controls.js';
 import {createFlight, headingOf} from './flight.js';
-import {HOLE, overLift} from './hole.js';
+import {overHatch, PAD} from './pad.js';
 import {SAUCER_VIEW} from './saucer.js';
 import {createSpeedTest} from './speed-test.js';
 import {createView, GPU_MB} from './view.js';
@@ -20,8 +22,8 @@ import './style.css';
 const $ = (id) => document.getElementById(id);
 const LEAVE = {km: 0.5, tilt: 1.15};
 const PAGE_LENS = 50; // degrees, of cameraFrame() in demo-earth/navigation.js
-const CATCH = {over: 700, under: 1100}; // m from the lift's hatch, over its depth and under the roof, where it takes a craft that comes to it
-const PREPARE_KM = 100; // from Tycho's mouth: the inside of the Moon is made ready while the eye is nearer
+const CATCH = {over: 250, under: 1500}; // m from the lift's hatch, over the pad and under the plate inside, where it takes a craft that comes to it
+const PREPARE_KM = 100; // from the pad: the inside of the Moon is made ready while the eye is nearer
 const READOUT_MS = 250,
   START = Date.UTC(2020, 5, 28, 8, 16);
 function fail(error) {
@@ -57,7 +59,7 @@ async function start() {
     held = false, // the lift has the craft
     lens = PAGE_LENS, // degrees: it opens for the UFO
     asked = false; // the inside was asked to make itself ready
-  const mouth = HOLE.axis.clone().multiplyScalar(MOON.radius + HOLE.floor),
+  const mouth = PAD.axis.clone().multiplyScalar(MOON.radius + PAD.floor),
     at = new Vector3(),
     way = new Vector3(),
     speed = new Vector3();
@@ -100,8 +102,8 @@ async function start() {
     lens = SAUCER_VIEW.lens;
     controls.flew(true);
   }
-  // The real way between the two worlds, each frame. In Tycho's tube the lift comes for a craft that sinks
-  // to its depth, or that climbs to it from inside. The page changes world
+  // The real way between the two worlds, each frame. The lift comes for a craft that sinks to its
+  // pad on Tycho's floor, or that climbs to its plate in the ceiling of the inside. The page changes world
   // in the middle of the ride, where neither is in sight, once the other world is ready.
   function passage(dt) {
     const within = !worlds.inside && ufo?.active,
@@ -117,11 +119,10 @@ async function start() {
         (worlds.inside ? worlds.leave : worlds.enter)(null).catch(fail);
       }
     } else if (within && ufo.lifting < 0) {
-      const over = overLift(ufo.position(at));
-      // By the wall a pilot does not get as deep (pilotGround in hole.js): it is caught where that ends.
-      if (over < CATCH.over || (over < Infinity && ufo.height < CATCH.over)) caught(true, over, ufo.position(at).multiplyScalar(1000), ufo.velocity(speed), HOLE.axis);
+      const over = overHatch(ufo.position(at));
+      if (over < CATCH.over) caught(true, over, ufo.position(at).multiplyScalar(1000), ufo.velocity(speed), PAD.axis);
     } else if (worlds.inside && inside.flying && inside.craft.lifting > 0 && !worlds.busy) {
-      const under = inside.under * 1000;
+      const {under} = inside;
       if (under < CATCH.under) {
         if (!summoned) summon().catch(fail);
         caught(false, under, at.copy(inside.craft.position).multiplyScalar(UNIT_KM * 1000), inside.craft.velocity(speed), CRATERS.tycho.direction);
@@ -289,12 +290,12 @@ async function start() {
     }
     return stats;
   }
-  // In the lift, the same in both worlds: how far under the crater.
+  // In the lift, the same in both worlds: how far under the pad, and through what.
   function labelRide() {
     $('where').textContent = 'The lift';
-    $('coords').textContent = "Tycho's tube";
+    $('coords').textContent = ride.way < LAYERS.rock ? 'Rock of the crust' : 'Armour of the Moon';
     $('height').textContent = ride.depth.toFixed(1) + ' km';
-    $('mode').textContent = 'under the crater';
+    $('mode').textContent = 'under the pad';
   }
   function drawOutside(now, dt) {
     view.relief.advance(now, flight.travelling);
@@ -302,7 +303,7 @@ async function start() {
     lens += MathUtils.clamp(wide - lens, -SAUCER_VIEW.opens * dt, SAUCER_VIEW.opens * dt);
     flight.magnification = Math.tan(MathUtils.degToRad(PAGE_LENS / 2)) / Math.tan(MathUtils.degToRad(lens / 2));
     if (test.active) test.step(dt, now);
-    else if (ufo?.active && ride.active) ufo.ride(dt, HOLE.lift + ride.off / 1000, ride.aside, HOLE.axis, view.sky.sun);
+    else if (ufo?.active && ride.active) ufo.ride(dt, PAD.hatch + Math.max(-ride.up, -RIDE.shutAfter) / 1000, ride.aside, PAD.axis, view.sky.sun);
     else if (ufo?.active) ufo.advance(dt, controls.read(), view.sky.sun);
     else {
       flight.advance(dt, controls.read());

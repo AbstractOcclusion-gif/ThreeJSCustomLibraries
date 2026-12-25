@@ -1,13 +1,13 @@
-// The inside of the hollow Moon round its core: hull, truss, towers, strings and Tycho's light, in one scene.
+// The inside of the hollow Moon round its core: hull, truss, towers, strings and the plate of the lift, in one scene.
 import {Color, CubeCamera, Matrix4, Quaternion, Vector3, Group, HalfFloatType, HemisphereLight, LinearMipmapLinearFilter, MathUtils, WebGLCubeRenderTarget} from 'three';
 import {syncLighting} from '../../src/core/lighting.js';
 import {createLightRig} from '../../src/lighting/rig.js';
 import {createTychoBeam} from './beam.js';
+import {createCeiling, plateGap} from './ceiling.js';
 import {createCore} from './core.js';
 import {ANCHORS, createNearest, createStrands, HIT, HULL, sideways} from './layout.js';
 import {TOWER_HEAD} from './power-parts.js';
 import {createNearModules, createNearSteelMaterial, createSocketSteel} from './near-steel.js';
-import {createShaft} from './shaft.js';
 import {createBeams, createSkeleton, METRE} from './skeleton.js';
 import {createBeamMesh, createHull, createSteelLight, LAMPS, PAINT, RINGS, SHADOWS, SMOOTH_SHADOW} from './steel.js';
 import {createStrings} from './strings.js';
@@ -49,6 +49,8 @@ export function createVoid({renderer, scene}) {
   const skeleton = createSkeleton(), {beams, ranges} = createBeams(skeleton), strands = createStrands();
   const steel = createBeamMesh(beams, light, pixel, 2 / SHADOW.resolution), strings = createStrings(strands, light, pixel);
   const beam = createTychoBeam();
+  let beamOn = false;
+  beam.mesh.visible = false;
   const paint = name => new Color(PAINT[name]), fades = {cradle: {value: 1}};
   const solid = createNearSteelMaterial(light, {base: paint('chord'), lace: paint('lace'), lamps: 1, finish: AGED});
   const slim = Object.fromEntries(Object.entries(fades).map(([name, fade]) => [name, createNearSteelMaterial(light, {base: paint(name), fade, finish: AGED})]));
@@ -69,10 +71,10 @@ export function createVoid({renderer, scene}) {
   // with the core's own mirror image off: paint, rust, lamps and glows, which look the same from any place.
   const room = new WebGLCubeRenderTarget(ROOM_PICTURE.size, {type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter});
   const roomEye = new CubeCamera(FAR_PICTURE.near, FAR_PICTURE.far, room), shine = new Color();
-  const core = createCore({renderer, scene, light, backdrop: {texture: picture.texture, show: on => { for (const part of structure) part.visible = on; }}});
+  const core = createCore({renderer, scene, light, backdrop: {texture: picture.texture, show: on => { for (const part of structure) part.visible = on && (part !== beam.mesh || beamOn); }}});
   if (core.axes.length !== RINGS) throw new RangeError(`The steel takes the shadow of ${RINGS} rings, the core turns ${core.axes.length}`);
   light.uRings.value = core.axes;
-  const hull = createHull(light), shaft = createShaft(light);
+  const hull = createHull(light), ceiling = createCeiling(light);
   // One lamp for everything: the kit's rig gives it to the steel shaders, Three to its own materials.
   const lamp = core.lamp, bounce = new HemisphereLight();
   rig.add(lamp, {shadow: true, keep: true});
@@ -83,7 +85,7 @@ export function createVoid({renderer, scene}) {
   for (const arc of [...core.pools, ...towers.lights]) rig.add(arc, {air: 0});
   // Drawn with the core, so that the metal mirrors them as they move.
   core.group.add(towers.arcs.mesh);
-  const structure = [steel.mesh, ...Object.values(near).flatMap(({meshes}) => meshes), hull.mesh, shaft.group, strings.mesh, strings.current.mesh, towers.group, towers.streamers.mesh, beam.mesh];
+  const structure = [steel.mesh, ...Object.values(near).flatMap(({meshes}) => meshes), hull.mesh, ceiling.group, strings.mesh, strings.current.mesh, towers.group, towers.streamers.mesh, beam.mesh];
   const flickering = [towers.group, towers.streamers.mesh, strings.current.mesh];
   group.add(...structure, bounce);
   scene.add(group);
@@ -97,12 +99,15 @@ export function createVoid({renderer, scene}) {
     const [one, two] = sideways(up), at = ([off, turn, down]) => up.clone().multiplyScalar(HULL - down).addScaledVector(one, off * Math.cos(turn)).addScaledVector(two, off * Math.sin(turn));
     return TOWER_HEAD.map(([a, b, radius]) => ({a: at(a), b: at(b), radius}));
   });
-  const nearest = createNearest([...strands, ...beams, ...heads], shaft.opening, core.hoops);
+  const nearest = createNearest([...strands, ...beams, ...heads], plateGap, core.hoops);
   const ahead = new Vector3(), falling = new Vector3();
   const focus = new Vector3();
   let pictured = -1, frame = 0, arcLights = ARC_LIGHTS.auto;
   return {
-    core, strings, towers, beam, near, shaft, options: core.options,
+    core, strings, towers, beam, near, ceiling, options: core.options,
+    // The beam that shone through Tycho while it was open, and its light on the steel. Off: the core lights this place.
+    get beamOn() { return beamOn; },
+    set beamOn(on) { beamOn = beam.mesh.visible = on; },
     nearest,
     counts: {beams: beams.length, strings: strands.length},
     pluck(bundle) { strings.pluck(bundle); },
@@ -121,7 +126,6 @@ export function createVoid({renderer, scene}) {
     // craft: where one flies, or null.
     update(dt, camera, craft = null) {
       const {power} = core.options;
-      shaft.update(power, camera.position);
       if (frame++ % NEAR_EVERY === 0) {
         camera.getWorldDirection(ahead);
         for (const field of [...Object.values(near), towers.heads]) field.update(camera.position, ahead);
@@ -135,13 +139,12 @@ export function createVoid({renderer, scene}) {
       bounce.intensity = lamp.intensity / HULL ** 2 * BOUNCE;
       syncLighting(light, {hemi: bounce});
       rig.update(focus.copy(camera.position), 1 + arcLights);
-      light.uSunLight.value.set(GLOW.sun).multiplyScalar(SUN_LEVEL * power);
+      light.uSunLight.value.set(GLOW.sun).multiplyScalar(beamOn ? SUN_LEVEL * power : 0);
       light.uHaze.value.lerpColors(haze[0], haze[1], power);
       hull.open.set(power, OPEN.linne, OPEN.shackleton, OPEN.tsiolkovskiy);
       strings.update(dt, power, bundle => core.note(ANCHORS[bundle], NOTE_RING));
       towers.update(dt, power, camera.position, point => { core.sparks.burst(point, falling.copy(point).normalize().negate(), {count: CAGE_SPARKS, speed: .35, spread: 1, seconds: 2.6}); });
-      beam.update(dt, power, camera.position);
-      beam.mesh.visible = power > 0;
+      if (beamOn) beam.update(dt, power, camera.position);
       core.update(dt, camera);
     },
     reflect() {
@@ -173,7 +176,7 @@ export function createVoid({renderer, scene}) {
     dispose() {
       core.dispose();
       rig.dispose();
-      for (const part of [strings, towers, beam, shaft, picture, room, solid, ...Object.values(slim), ...Object.values(near)]) part.dispose();
+      for (const part of [strings, towers, beam, ceiling, picture, room, solid, ...Object.values(slim), ...Object.values(near)]) part.dispose();
       for (const mesh of [steel.mesh, hull.mesh]) { mesh.geometry.dispose(); mesh.material.dispose(); mesh.customDepthMaterial?.dispose(); }
       group.removeFromParent();
     },

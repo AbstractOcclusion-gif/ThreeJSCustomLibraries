@@ -91,8 +91,8 @@ void main(){
   if(blend<1.&&own!=parentData)h=mix(heightAt(parentData,tileUV),h,blend);
   normalUp=up0+rise;
   ground=place.xyz+rise*${MOON.radius}+normalUp*(h-position.z*flatCentre.w*${(2 * MOON.radius * SKIRT).toFixed(3)});
-  // A hole in the ground (hole.js). What lies inside its rim stands aside onto the rim, under the collar, and all of it
-  // but the vertices next to the rim goes down under the hole's own floor. Heights and maps are untouched.
+  // A made crater in the ground (pad.js). What lies inside its rim stands aside onto the rim, under the crater's slope, and all of it
+  // but the vertices next to the rim goes down under it. Heights and maps are untouched.
   vec3 unit=normalize(normalUp),aside=unit-holeAxis*dot(unit,holeAxis);
   float off=length(aside)*${MOON.radius};
   if(off<holeRim.x&&dot(unit,holeAxis)>0.){
@@ -106,7 +106,7 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(ground,1.);
 }`;
 
-// The soil: its colour, its invented craters and its grain, for the ground and for whatever has gathered dust (hole.js).
+// The soil: its colour, its invented craters and its grain, for the ground and for whatever has gathered dust (pad.js).
 // Whoever uses it declares `uniform float sunWidth` before.
 export const SOIL_GLSL = `
 uniform samplerCube albedoMap,tintMap;
@@ -294,7 +294,7 @@ export function createSurface(relief, colours, lights) {
     inventedOn: {value: true},
     levelsOn: {value: false},
     groundLevel: {value: 0},
-    // No hole until one is made (hole.js): a rim of no width.
+    // No hole until one is made (pad.js): a rim of no width.
     holeAxis: {value: new Vector3(0, 0, 1)},
     holeAt: {value: new Vector3()},
     holeRim: {value: new Vector4()},

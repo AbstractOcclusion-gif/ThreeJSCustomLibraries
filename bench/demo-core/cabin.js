@@ -1,46 +1,42 @@
 // What the elevator is made of (lift.js moves it, ride.js times it): a steel cabin that builds itself round the craft, with
-// windows, shutters, a floor and a roof of iris blades, and in it the car, whose claws hold the craft. And the wide tube
-// outside while it rides: Tycho's own again, plate for plate and ring for ring (shaft.js), so nobody sees one take the
-// place of the other. The eye stays far off, outside the cabin: what stands between it and the craft is not drawn.
-// In metres, the craft at the origin, turned the way the tube is: the same mesh and light in both worlds.
+// windows, shutters, a floor and a roof of iris blades, and in it the car, whose claws hold the craft. The eye stays far
+// off, outside the cabin: what stands between it and the craft is not drawn. Outside is the well (well.js).
+// In metres, the craft at the origin, turned the way the well is: the same mesh and light in both worlds.
 import {BackSide, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, LatheGeometry, MathUtils, Mesh, ShaderMaterial, Vector2} from 'three';
-import {NOISE_GLSL} from '../../src/core/lighting.js';
 import {FINISH_GLSL} from '../../src/core/surface-finish.js';
 import {createIrisGeometry, IRIS_GLSL} from './iris.js';
-import {DAY, LENGTH_KM, RING_STEP, SHAFT_GLSL, TOP_RING} from './shaft.js';
-import {SHAFT_KM} from './layout.js';
+import {PLATE_GLSL} from './steel.js';
 
 // m: its radius, and from the craft up to its roof and down to its floor.
 export const ARC_LAYER = 3;               // for what writes no depth: a page that draws the craft before the world draws this layer again, after it
 export const CABIN = {radius: 18, half: 17};
-export const GLOW = {ring: 0xd3e4f5, arc: 0x9fb0ff, strip: 5.5, deck: .85, own: .75, plates: .5};   // colours; brightness of a strip, of its light, of the cabin's own lamps beside the light that comes in, and of the riveted steel
+export const GLOW = {ring: 0xd3e4f5, arc: 0x9fb0ff, core: 0xb9ccff, strip: 5.5, deck: .85, own: .75, plates: .5};   // colours; brightness of a strip, of its light, of the cabin's own lamps beside the light that comes in, and of the riveted steel
 export const CAR = {parts: 6, inner: 8, outer: 13.5, y: -5.6, waits: 1.5, thick: .9, gap: .004, claw: [[12.4, -5.4, 1.1], [13.9, -1.5, .95], [13.2, 2.6, .7], [11, 4.6, .35], [9.4, 4.9, .14]]};   // waits: m over the floor, until the cabin is there
 // One between every two claws. m: half its width and height, its corners, its middle over the craft, its frame, and one slat of its shutter.
 const WINDOW = {x: 7, y: 9.5, corner: 2.2, high: 1.5, frame: .7, slat: 1.6};
 const PLATE = {unit: 2.4, round: 12, high: 3.8, rib: .9};   // m of the cabin to a unit of PLATE_GLSL; plates round it; m high; half a rib
 const LAMP = {inset: 1.4, strip: .16};    // m from floor and roof to the cabin's rings of light, half as high as they are
 const RIM = {wide: 2, high: .6, inset: .5, skirt: 3};   // m: the kerb round floor and roof, how far it stands out from the wall, and how far it reaches over that
-const PASS = 42;                          // m: rings of the tube that go by light the cabin as if they were this far apart
-// Shares of `built`: the car is up, the wall starts to rise with the roof, it stands, and then the roof shuts.
-const STAGE = {car: .6, rises: .25, stands: .8};
-// The tube outside is drawn this much smaller, towards the eye, so that it fits before the camera's far end: it looks the same.
-const TUBE = {scale: .053, sides: 96};
+export const PASS = 42;                   // m: from one ring of light of the well to the next: they light the cabin as they go by
+// Shares of `built`: the car is up, the wall starts to rise with the roof, it stands, and then the roof shuts. shuts: from when
+// on the floor shuts, where the cabin came whole.
+const STAGE = {car: .6, rises: .25, stands: .8, shuts: .5};
 const CLEAR = [7, 11];                    // m from the eye: nearer than that the car is not drawn
 const COME = {aside: 3, late: .45};       // m from the side that a part comes, and how much later the last one leaves (share)
 
-const {euclideanModulo, smoothstep} = MathUtils, TURN = (1 / (Math.PI * 2)).toFixed(8), {radius: R, half: H} = CABIN;
+const {euclideanModulo, smoothstep} = MathUtils, {radius: R, half: H} = CABIN;
 const f = value => value.toFixed(4), glsl = hex => `vec3(${new Color(hex).toArray().map(f).join(', ')})`;
-// Light at a place: of the cabin's two rings, of the tube's that go by outside while the shutters are open, and of the arcs.
+// Light at a place: of the cabin's two rings, of the well's that go by outside while the shutters are open, and of the arcs.
 // at: m from the craft; n: which way the face looks. A ring lights all round: what looks at the wall takes its light
 // whatever way it turns, what looks up or down only from the rings above or below.
 const LIGHT = /* glsl */`
-uniform float uAway, uPass, uWindow, uShare, uArc;
+uniform float uAway, uPass, uWindow, uArc, uCore;
 varying vec3 vAt, vFace, vViewPosition, vToEye;
 float ringAt(float high, vec3 n) { return (0.45 * length(n.xz) * ${f(R)} + max(n.y * high, 0.0)) * ${f(R)} / (${f(R * R)} + 6.0 * high * high); }
 vec3 ringLight(vec3 at, vec3 n) {
   float sum = 0.2 + ${f(GLOW.own)} * (ringAt(uAway + ${f(H - LAMP.inset)} - at.y, n) + ringAt(uAway - ${f(H - LAMP.inset)} - at.y, n)), off = length(at);
   for (int i = -1; i <= 1; i++) sum += 2.0 * uWindow * ringAt(uPass + float(i) * ${f(PASS)} - at.y, n);
-  return ${glsl(GLOW.ring)} * sum * ${f(GLOW.deck)} + ${glsl(GLOW.arc)} * uArc * max(dot(n, -at) / off, 0.0) * 260.0 / (120.0 + off * off);
+  return ${glsl(GLOW.ring)} * sum * ${f(GLOW.deck)} + ${glsl(GLOW.core)} * uCore * (0.35 + 0.65 * max(-n.y, 0.0)) + ${glsl(GLOW.arc)} * uArc * max(dot(n, -at) / off, 0.0) * 260.0 / (120.0 + off * off);
 }`;
 const VERTEX = (body, declarations = '') => /* glsl */`
 varying vec3 vAt, vFace, vViewPosition, vToEye;
@@ -56,7 +52,7 @@ void main() {
   gl_Position = projectionMatrix * seen;
 }`;
 // Worn steel close by: broad stains and fine grain. at: m on the steel itself, which moves with it.
-const STEEL = /* glsl */`
+export const STEEL = /* glsl */`
 vec3 steel(vec3 at, vec3 base) {
   float fine = 1.0 - smoothstep(0.03, 0.2, length(fwidth(at)));
   return base * (0.78 + 0.28 * (valueNoise(at * 0.35) - 0.3) + 0.35 * (mix(0.5, valueNoise(at * vec3(9.0, 2.0, 9.0)), fine) - 0.5));
@@ -108,13 +104,13 @@ function carGeometry() {
   return geometry;
 }
 
-// Returns {group, uniforms, tube, pose(ride, scroll, arc), dispose()}.
+// Returns {group, uniforms, base(ride), pose(ride, scroll, arc, core), car, passing, dispose()}.
 export function createCabin() {
   const group = new Group();
-  const uniforms = {uAway: {value: 0}, uPass: {value: 0}, uWindow: {value: 0}, uShare: {value: 0}, uArc: {value: 0}, uBuilt: {value: 0}, uTop: {value: 0}, uGrows: {value: 0}, uDepth: {value: 0}, uHides: {value: 0}, uDay: {value: 0}};
+  const uniforms = {uAway: {value: 0}, uPass: {value: 0}, uWindow: {value: 0}, uArc: {value: 0}, uCore: {value: 0}, uBuilt: {value: 0}, uTop: {value: 0}, uGrows: {value: 0}};
   const make = (vertex, fragment, own = {}, side = DoubleSide) => new ShaderMaterial({uniforms: {...uniforms, ...own}, vertexShader: vertex, fragmentShader: `${LIGHT}\n${FINISH_GLSL}\n${STEEL}\n${fragment}`, side});
   const wall = new Mesh(new CylinderGeometry(R, R, H * 2, 72, 1, true), make(VERTEX('at.y += uAway;'), /* glsl */`
-    ${SHAFT_GLSL}
+    ${PLATE_GLSL}
     uniform float uTop, uGrows;
     void main() {
       vec3 own = vAt - vec3(0.0, uAway, 0.0), out_ = vec3(vAt.x, 0.0, vAt.z) / ${f(R)}, round_ = vec3(-out_.z, 0.0, out_.x);
@@ -150,7 +146,7 @@ export function createCabin() {
       colour = mix(colour, ${glsl(GLOW.ring)} * ${f(GLOW.strip)}, strip) + ${glsl(GLOW.arc)} * line;
       // While it builds itself its edge glows.
       colour += ${glsl(GLOW.arc)} * uGrows * 6.0 * exp(-2.5 * (uTop - own.y));
-      gl_FragColor = vec4(colour * uShare, 1.0);
+      gl_FragColor = vec4(colour, 1.0);
     }`, {}, BackSide));
   // Floor and roof: iris blades in a kerb with a ring of light. side: 1 the roof, -1 the floor. Seen from inside only.
   const kerb = side => new LatheGeometry([[R - RIM.inset, -1.6], [R - RIM.inset, RIM.high], [R - RIM.inset, RIM.high], [R + RIM.wide * .55, RIM.high], [R + RIM.wide * .55, RIM.high], [R + RIM.wide, -.5], [R + RIM.wide, -.5], [R + RIM.wide, -RIM.skirt]].map(([r, y]) => new Vector2(r, y * side)), 72);
@@ -166,7 +162,7 @@ export function createCabin() {
         vec3 n = normalize(vec3(lean.x * 0.14, ${f(-side)}, lean.y * 0.14));
         vec3 base = steel(vec3(on.x, blade * 0.3, on.y) * ${f(R)}, vec3(0.17, 0.175, 0.19)) * irisShade(rim, cover, length(fwidth(vAt)) / ${f(R)});
         float edge = ${f(R)} - length(vAt.xz);
-        gl_FragColor = vec4(base * (ringLight(vAt, n) + ${glsl(GLOW.ring)} * (0.35 + 1.6 / (1.0 + edge * edge * 0.02))) * uShare, 1.0);
+        gl_FragColor = vec4(base * (ringLight(vAt, n) + ${glsl(GLOW.ring)} * (0.35 + 1.6 / (1.0 + edge * edge * 0.02))), 1.0);
       }`, own));
     const rim = new Mesh(kerb(side), make(VERTEX('at.y += uY + uAway;'), /* glsl */`
       uniform float uY;
@@ -174,7 +170,7 @@ export function createCabin() {
         vec3 n = normalize(vFace) * (dot(vFace, vToEye) < 0.0 ? -1.0 : 1.0);
         float r = length(vAt.xz), strip = 1.0 - smoothstep(0.3, 0.3 + fwidth(r), abs(r - ${f(R + .4)}));
         vec3 colour = steel(vAt - vec3(0.0, uY + uAway, 0.0), vec3(0.08, 0.09, 0.12)) * (ringLight(vAt, n) + ${glsl(GLOW.ring)} * 0.15);
-        gl_FragColor = vec4(mix(colour, ${glsl(GLOW.ring)} * ${f(GLOW.strip)}, strip) * uShare, 1.0);
+        gl_FragColor = vec4(mix(colour, ${glsl(GLOW.ring)} * ${f(GLOW.strip)}, strip), 1.0);
       }`, own));
     return {own, blades, rim};
   });
@@ -190,73 +186,38 @@ export function createCabin() {
       // A line of light round the inner edge of the ring.
       float r = length(vAt.xz);
       colour += ${glsl(GLOW.arc)} * 1.8 * (1.0 - smoothstep(0.1, 0.1 + fwidth(r), abs(r - ${f(CAR.inner + .5)}))) * step(0.5, vFace.y) * step(vAt.y, ${f(CAR.y + .1)});
-      gl_FragColor = vec4(colour * uShare, 1.0);
+      gl_FragColor = vec4(colour, 1.0);
     }`));
-  const tube = new Mesh(new CylinderGeometry(SHAFT_KM.radius, SHAFT_KM.radius, LENGTH_KM, TUBE.sides).translate(0, -LENGTH_KM / 2, 0), new ShaderMaterial({
-    side: BackSide, transparent: true, depthWrite: false, uniforms,
-    vertexShader: /* glsl */`
-      uniform float uDepth;
-      varying vec3 vKm;   // from the axis, and from the crater's floor
-      varying float vEnd;
-      void main() {
-        vKm = position; vEnd = normal.y;
-        vec3 eye = -(transpose(mat3(modelViewMatrix)) * modelViewMatrix[3].xyz), at = (position + vec3(0.0, uDepth, 0.0)) * 1000.0;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(eye + (at - eye) * ${f(TUBE.scale)}, 1.0);
-      }`,
-    fragmentShader: /* glsl */`
-      uniform float uHides, uDay;
-      varying vec3 vKm;
-      varying float vEnd;
-      ${NOISE_GLSL}
-      ${SHAFT_GLSL}
-      void main() {
-        float r = length(vKm.xz), pixel = 0.7 * length(fwidth(vKm)), strip;
-        vec3 out_ = vec3(vKm.x, 0.0, vKm.z) / max(r, 0.001), round_ = vec3(-out_.z, 0.0, out_.x);
-        Plated plated = shaftPlates(atan(vKm.z, vKm.x) * ${TURN}, vKm.y, vKm, pixel);
-        vec3 n = normalize(-out_ + round_ * plated.lean.x + vec3(0.0, plated.lean.y, 0.0)), rings = shaftRings(${f(SHAFT_KM.radius)}, vKm.y, vec2(dot(n, out_), n.y), pixel, strip);
-        vec3 colour = mix(plated.steel * plated.shade * rings, RING_GLOW, strip);
-        // Its ends: the sky in the mouth, and the dark.
-        if (vEnd > 0.5) colour = vec3(${DAY.tone.map(f).join(', ')}) * uDay * ${f(DAY.level)} * (1.0 - ${f(DAY.edge / SHAFT_KM.radius)} * r);
-        if (vEnd < -0.5) colour = vec3(0.0);
-        gl_FragColor = vec4(colour, uHides);
-      }`,
-  }));
-  tube.renderOrder = -1;   // under the arcs
-  group.add(tube, wall, roof.blades, roof.rim, floor.blades, floor.rim, car);
+  group.add(wall, roof.blades, roof.rim, floor.blades, floor.rim, car);
   for (const mesh of group.children) mesh.frustumCulled = false;
   return {
     group, uniforms,
     // m up from the craft to the floor.
-    base: ride => -H - ride.away,
-    // arc: brightness of the arcs.
-    pose(ride, arc) {
-      const {built, windows} = ride, stands = smoothstep(built, STAGE.rises, STAGE.stands), top = H * (2 * stands - 1);
-      uniforms.uAway.value = -ride.away;
-      uniforms.uTop.value = roof.own.uY.value = top;
-      uniforms.uGrows.value = built < 1 && stands > 0 ? 1 - smoothstep(built, STAGE.stands, 1) : 0;
+    base: ride => ride.away - H,
+    // scroll: m the well has passed. arc: brightness of the arcs. core: of the light that comes up through the lower hatch.
+    pose(ride, scroll, arc, core) {
+      const {built, windows, below} = ride;
+      // Under the ceiling it comes and goes whole, its floor open round the craft; on the pad it builds itself from the floor up.
+      const stands = below ? 1 : smoothstep(built, STAGE.rises, STAGE.stands);
+      uniforms.uAway.value = ride.away;
+      uniforms.uTop.value = roof.own.uY.value = H * (2 * stands - 1);
+      uniforms.uGrows.value = !below && built < 1 && stands > 0 ? 1 - smoothstep(built, STAGE.stands, 1) : 0;
       uniforms.uBuilt.value = Math.min(1, built / STAGE.car);
       uniforms.uWindow.value = windows.open;
-      uniforms.uShare.value = ride.phase === 'pull' || ride.phase === 'catch' ? 1 : ride.share;   // coming, it brings its own light out of the dark
       uniforms.uArc.value = arc;
-      uniforms.uDepth.value = ride.depth;
-      uniforms.uHides.value = ride.hides;
-      uniforms.uDay.value = smoothstep(ride.way, .75, 1);   // the sky in the mouth: black outside, bright inside
-      // Where between two of them the tube's rings stand, from -.5 to .5.
-      uniforms.uPass.value = (euclideanModulo((ride.depth + TOP_RING) / RING_STEP + .5, 1) - .5) * PASS;
-      roof.own.uOpen.value = 1 - smoothstep(built, STAGE.stands, 1);
-      // On the way the floor opens too: the tube goes down into the dark under the craft.
-      floor.own.uOpen.value = windows.open;
-      // While the arcs pull the craft to the middle nothing of it has come yet.
-      floor.blades.visible = floor.rim.visible = car.visible = ride.phase !== 'pull';
+      uniforms.uCore.value = core;
+      // Where between two of them the rings of the well stand, m.
+      uniforms.uPass.value = (euclideanModulo(scroll / PASS + .5, 1) - .5) * PASS;
+      roof.own.uOpen.value = below ? 0 : 1 - smoothstep(built, STAGE.stands, 1);
+      // On the way the floor opens too: the well goes down under the craft.
+      floor.own.uOpen.value = ride.phase === 'ride' || !below ? windows.open : 1 - smoothstep(built, STAGE.shuts, 1);
       wall.visible = roof.rim.visible = stands > 0;
       roof.blades.visible = roof.own.uOpen.value < 1;
-      // Half there it goes over the world, whole it is the world: then what glows on the craft goes over it.
-      tube.visible = ride.hides > 0;
-      tube.layers.set(ride.sealed ? 0 : ARC_LAYER);
-      group.visible = ride.active && uniforms.uShare.value > 0;
+      // While the arcs pull the craft to the middle nothing of it has come yet.
+      group.visible = ride.active && ride.phase !== 'pull';
     },
     car,
-    // How bright the ring of the tube that goes by is on the craft, and where: 0 to 1, and m up.
+    // How bright the ring of the well that goes by is on the craft, and where: 0 to 1, and m up.
     get passing() { return {share: uniforms.uWindow.value * Math.cos(Math.PI * uniforms.uPass.value / PASS) ** 2, y: uniforms.uPass.value}; },
     dispose() { for (const mesh of group.children) { mesh.geometry.dispose(); mesh.material.dispose(); } },
   };
