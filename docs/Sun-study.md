@@ -445,3 +445,25 @@ The same build with the fur off and on, in one run, milliseconds a picture in th
 | Across the southern belt | 222 | 234 |
 
 Against the build before it, with the fur off, the whole Sun measured the same within the noise of four runs each (155 to 186).
+
+## Arches as blasts, and the fur switched off
+
+Bert, from the tablet: the arches "look like dancing string, not like heavy blasts that fight gravity", the growing is missing, and the fur
+took the page from 30 pictures a second to 23 without being worth it.
+
+- **Fur**: off as the page starts (`uFur` 0, the slider at 0). The code stays behind the slider until Bert says to delete it. Timed
+  against the build from before the fur, in turn, twice: 169/243 and 160/237 ms before, 168/239 and 167/246 ms now (Whole Sun, Boiling
+  cells; software renderer). No difference.
+- **Gas thrown along an arch** (`BLAST` in `arch-life.js` and `arches.js`): while an arch comes up, its gas leaves one foot (either, by
+  chance), and only the part behind its head shows. The head goes fast at the feet and slowly over the top:
+  `front = done + .7 sin(2π done) / 2π`, so 1.7 times the mean speed at a foot and .3 times at the top. Chosen for the look of a throw
+  against the Sun's pull; not measured. The head is hotter (`heat` .55) and its veil hangs further (`swells` 1.2), over the last 22 %
+  of the length behind it. A column has its head at its tip. Once the arch stands the head runs on and is gone.
+- **No dancing on the way up**: the sway of a plume now grows with the square of how far its rise has got, so gas under way is thrown
+  straight and only sways once it stands.
+- **The ground answers**: half of the arches light the ground where their gas leaves (was 12 %), and a third where it lands at the
+  other foot (new event `lands`).
+- **"Arch motion" starts at .35** instead of 1 (`LIVELY` in `arches.js`): closer to the measured sway. The slider still goes to 1,
+  which is the dance as first built.
+- Cost: two more numbers a plume in the texture already read; no new lookup in the picture. Tests: 10 pass.
+- Not checked: the tablet. Seen only in stills a minute apart from the software renderer, not in motion.

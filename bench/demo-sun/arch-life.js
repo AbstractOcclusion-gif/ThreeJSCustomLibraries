@@ -19,10 +19,14 @@ const RUNS = {up: 70 * KM_S, down: 40 * KM_S, held: .3};   // how fast gas comes
 // What was measured on real arches (docs/Sun-study.md, part 1): at rest they hardly move, 170 km; shaken by a flare, 1 % of their
 // length. rest: sideways, of its height; shaken: of what ours do when shaken.
 export const SWAY = {rest: .005, shaken: .15};
+// An arch is a blast of gas thrown from one foot along its line: fast at first, nearly stopped by the Sun's pull at the top,
+// fast again as it falls to the other foot. slows: how much slower it is at the top and faster at the feet than on average.
+// With .7 a middle arch, 130,000 km long, leaves at some 350 km/s and crosses its top at 60.
+const BLAST = {slows: .7};
 const SNAKES = {least: .075, born: .1, most: .4, calms: 9, builds: 1.2, turns: [.5, 1.05]};   // sideways, of its height: always, when it comes up, at most; minutes until e times less, and over which a shake builds up; radians a minute, slower for tall ones
 
-// high: of the plume. Starts somewhere in its life. step(minutes) returns 'born' when it breaks through the ground, 'goes'
-// when it begins to go, or null.
+// high: of the plume. Starts somewhere in its life. step(minutes) returns 'born' when it breaks through the ground, 'lands'
+// when the gas of an arch comes down at its other foot, 'goes' when it begins to go, or null.
 export function createArchLife(high, random = Math.random) {
   const size = Math.min(high / TALL.high, 1), slow = 1 + (TALL.longer - 1) * size, turns = MathUtils.lerp(SNAKES.turns[1], SNAKES.turns[0], size);
   const {smoothstep, lerp} = MathUtils;
@@ -32,8 +36,9 @@ export function createArchLife(high, random = Math.random) {
     kind: pick(), stage: 'rests', way: WAYS[0],
     // Share of its length that is out; how far over it leans, 0 a column, 1 an arch; its height and how much wider its top is;
     // how much of it is there, and torn; radii its gas has run down; how far it snakes, how far a real one would sway, and the
-    // phase of both.
-    reach: 0, bend: 0, swell: 1, bulge: 0, there: 0, torn: 0, drained: 0, wave: 0, calm: 0, phase: random() * 60,
+    // phase of both; how far along it the head of its gas has come, 0 to 1 and over when all of it is there; whether that
+    // left from its other foot.
+    reach: 0, bend: 0, swell: 1, bulge: 0, there: 0, torn: 0, drained: 0, wave: 0, calm: 0, phase: random() * 60, front: 2, back: false,
     // Something went off near it.
     shake(amount) { push = Math.min(push + amount, SNAKES.most - SNAKES.least); },
     step(dt) {
@@ -41,7 +46,8 @@ export function createArchLife(high, random = Math.random) {
       left -= dt;
       while (left <= 0) {
         it.stage = NEXT[it.stage];
-        if (it.stage === 'rises') { it.kind = pick(); it.drained = 0; shaken = push = SNAKES.born; event = 'born'; }
+        if (it.stage === 'rises') { it.kind = pick(); it.drained = 0; shaken = push = SNAKES.born; it.back = it.kind === 'arch' && random() < .5; event = 'born'; }
+        if (it.stage === 'stands' && it.kind === 'arch') event = 'lands';
         if (it.stage === 'goes') { it.way = WAYS[Math.min(Math.floor(random() * WAYS.length), WAYS.length - 1)]; falls = 0; was = {...it}; event = 'goes'; }
         total = lerp(...STAGES[it.kind][it.stage], random()) * slow;
         left += total;
@@ -49,8 +55,12 @@ export function createArchLife(high, random = Math.random) {
       const done = 1 - left / total, arch = it.kind === 'arch';
       push *= Math.exp(-dt / SNAKES.calms);
       shaken += (push - shaken) * (1 - Math.exp(-dt / SNAKES.builds));
-      it.wave = SNAKES.least + shaken;
-      it.calm = SWAY.rest + SWAY.shaken * shaken;
+      // Gas under way is thrown straight: it sways once it stands.
+      const settled = it.stage === 'rises' ? done * done : 1;
+      it.wave = (SNAKES.least + shaken) * settled;
+      it.calm = (SWAY.rest + SWAY.shaken * shaken) * settled;
+      // The head of the gas: along an arch as it comes up, at the tip of a column; then it runs on and is gone.
+      it.front = it.stage === 'rises' ? (arch ? done + BLAST.slows * Math.sin(2 * Math.PI * done) / (2 * Math.PI) : 1) : it.stage === 'stands' ? 1 + done : 2;
       it.phase += turns * dt;
       breath += SWELLS.turns * turns * dt;
       if (it.stage === 'rests') { it.reach = it.there = it.torn = 0; return event; }

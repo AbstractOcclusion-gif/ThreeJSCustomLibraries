@@ -138,9 +138,32 @@ test('as measured an arch hardly sways at rest, about a hundredth of its length 
   let seed = 11;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, life = createArchLife(.044, random), dt = 1 / 30;   // a middle arch: 30,600 km high, 130,000 km long
   const HIGH_OVER_LONG = .24;
-  for (let i = 0; i < 60 / dt; i++) { life.step(dt); assert.ok(life.calm >= SWAY.rest && life.calm < life.wave, `${life.calm} against ${life.wave}`); }
+  for (let i = 0; i < 60 / dt; i++) {
+    life.step(dt);
+    assert.ok(life.calm <= life.wave, `${life.calm} against ${life.wave}`);
+    if (life.stage === 'stands') assert.ok(life.calm >= SWAY.rest, `${life.calm} as it stands`);
+  }
   let most = 0;
   life.shake(1);
   for (let i = 0; i < 20 / dt; i++) { life.step(dt); most = Math.max(most, life.calm); }
   assert.ok(most * HIGH_OVER_LONG > .005 && most * HIGH_OVER_LONG < .02, `${most * HIGH_OVER_LONG} of its length`);
+});
+
+test('the gas of an arch is thrown from one foot to the other: its head only goes forward, slowest at the top, and lands', () => {
+  let seed = 5;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, life = createArchLife(.044, random), dt = 1 / 30;
+  let arches = 0, last = 0, lands = 0, slowest = [1, 0], was = null;
+  for (let i = 0; i < 600 / dt; i++) {
+    const event = life.step(dt), under = life.stage === 'rises' && life.kind === 'arch';
+    if (event === 'lands') lands++;
+    if (under) {
+      if (was !== 'rises') { arches++; last = 0; }
+      assert.ok(life.front >= last && life.front <= 1, `${life.front} after ${last}`);
+      if (last > 0 && life.front - last < slowest[0]) slowest = [life.front - last, life.front];
+      last = life.front;
+    } else if (life.stage !== 'rises') assert.ok(life.front >= 1, 'all its gas is there once it stands');
+    was = life.stage;
+  }
+  assert.ok(arches > 2 && lands >= arches - 1, `${arches} arches, ${lands} landings`);
+  assert.ok(Math.abs(slowest[1] - .5) < .1, `slowest at ${slowest[1]} of its length`);
 });
