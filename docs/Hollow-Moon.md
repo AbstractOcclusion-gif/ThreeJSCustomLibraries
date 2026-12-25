@@ -264,9 +264,18 @@ Study of 24 December 2026 *(Bert: all recommended)*. `bench/demo-moon` hosts bot
 
 **The airlock, batch 6 as built: an open tube, and an elevator that comes for the UFO** *(Bert: "iris is not needed, we should just keep a large tube and an elevator that builds around ufo", "open hole to let sun pass through", "elevator a bit bigger than ufo, so way smaller than tube", "electric arc from borders to elevator", "an open hole blends with craters' shadows")*. It replaces the irises of the crater, the roof and the foot, the chamber and its floor, and batch 5's hidden door. Iris blades remain only as the elevator's own hatches.
 
-- **The tube** (`hole.js` outside, `shaft.js` inside): open for its whole 31 km, the same plates and the same nine rings of light in both worlds. Outside, the core shows in its foot. The sun shines down it all the time.
+- **The tube** (`hole.js` outside, `shaft.js` inside): open for its whole 31 km, the same plates and the same nine rings of light in both worlds. The sun shines down it all the time.
 - **From far it is one more crater in shadow:** its rim lies under the ground's own soil, and its lights only come up from 60 km of the mouth (`SEEN`).
 - **The elevator** (`ride.js`, `lift.js`): 36 m wide. It comes out of the deep, 700 m in 1.6 s, opens, closes its car round the UFO and takes it inside; it leaves the same way (`away`). The eye stays far back until the UFO sinks in (`room`, `rest` in `saucer.js`).
 - **Great arcs** (`GREAT` in `lift.js`) jump from the tube's wall to the elevator while it stands there. The wall is 15 km off, so each starts 300 m away on the line to it. Arcs write no depth: outside they are drawn after the ground, in the dust's pass (`ARC_LAYER`).
 - **Plates in two sizes** (`twoSizes` in `shaft.js`): every large plate is made of small ones, seam on seam, and they change over before the large ones show their rivets. Before, the two sizes melted into each other.
 - **Ahead and back are always level**, in both worlds: only the buttons go up and down. Looking down or up no longer leads there.
+
+**The airlock, batch 7 as built: only the big tube, and a steel cabin with windows** *(Bert: "we have like 2 tubes, the small one has an inner crust view, let's keep only the big one, make its bottom dark, no ball", "steel and window ok")*. It replaces the elevator's own well with its rock and armour, and batch 6's "leaves the way it came".
+
+- **The cabin** (`cabin.js`): 36 m wide, 34 m high, riveted steel with six windows. It comes up from the deep under the UFO with its floor and claws; then the claws close, the wall grows up round the UFO with the roof's kerb, and the roof's iris shuts. It goes back to the deep the same way.
+- **The ride** (`ride.js`): the page changes world behind closed shutters, at once if the other world is ready. Then shutters and floor open, and the tube goes by at 6.5 km/s, a ring of light every half second, with the light sweeping over the UFO. It lasts at least 8 s, longer if a world still loads.
+- **The tube outside the windows** is the lift's own: the same plates and rings (`SHAFT_GLSL`), without end, drawn small and near. So it is the same picture in both worlds.
+- **Dark at the bottom:** outside, the foot is black. Inside, a dark disc over the foot clears between 14 and 2 km from it (`DARK` in `shaft.js`), so the core only shows to who comes near.
+- **One colour of steel in the tube** in both worlds and through the windows (`RINGS.steel` in `shaft.js`).
+

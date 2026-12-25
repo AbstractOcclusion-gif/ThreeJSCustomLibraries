@@ -37,11 +37,10 @@ export function createSaucer() {
       Object.assign(input, {yaw: by / (rate * dt), pitch: strength, roll: 0, power: .5 + .5 * lift});
       if (easing) view.distance = damp(view.distance, SAUCER_VIEW.distance, SAUCER_VIEW.ease, dt);
     },
-    // Held by the lift: it asks for nothing. room: m the eye has above and below the craft, or 0: it comes near, to ride inside.
-    rest(dt, input, room) {
+    // Held by the lift: it asks for nothing. inside: whether the eye comes near, to ride in the cabin.
+    rest(dt, input, inside) {
       Object.assign(input, {yaw: 0, pitch: 0, roll: 0, power: .5});
-      const {ride, distance, follow} = SAUCER_VIEW;
-      view.distance = damp(view.distance, room > 0 ? clamp(room / Math.max(Math.abs(Math.sin(view.pitch)), .01), ride, distance) : ride, follow, dt);
+      view.distance = damp(view.distance, inside ? SAUCER_VIEW.ride : SAUCER_VIEW.distance, SAUCER_VIEW.follow, dt);
       easing = true;
     },
     // How the craft stands, from the pilot's own attitude, into `out`.

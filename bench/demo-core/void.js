@@ -121,7 +121,7 @@ export function createVoid({renderer, scene}) {
     // craft: where one flies, or null.
     update(dt, camera, craft = null) {
       const {power} = core.options;
-      shaft.update(power);
+      shaft.update(power, camera.position);
       if (frame++ % NEAR_EVERY === 0) {
         camera.getWorldDirection(ahead);
         for (const field of [...Object.values(near), towers.heads]) field.update(camera.position, ahead);

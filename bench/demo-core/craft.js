@@ -135,7 +135,7 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     // In the lift: it stands level where the lift has it. high: units from the centre.
     ride(dt, high, view) {
       if (!dt) return;
-      saucer.rest(dt, input, lift.ride.room);
+      saucer.rest(dt, input, lift.ride.inside);
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
       position.addScaledVector(east, sim.pos.x * METRE).addScaledVector(south, sim.pos.z * METRE).setLength(high);

@@ -135,7 +135,7 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
     // In the lift: it stands level where the lift has it. km: from the mean sphere.
     ride(dt, km, sun) {
       if (!dt) return;
-      saucer.rest(dt, input, lift.ride.room);
+      saucer.rest(dt, input, lift.ride.inside);
       input.precision = false;
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);

@@ -3,7 +3,7 @@ import {onLeave} from '../kit/page-lifecycle.js';
 import {flightBudget} from '../demo-flyby/performance.js';
 import {createFlightPost} from '../demo-flyby/post.js';
 import {SHAFT_KM, toInside, toOutside, turnInside, turnOutside} from '../demo-core/layout.js';
-import {createLift, LAYERS} from '../demo-core/lift.js';
+import {createLift} from '../demo-core/lift.js';
 import {createInside} from '../demo-core/part.js';
 import {createControls} from './controls.js';
 import {createFlight, headingOf} from './flight.js';
@@ -284,10 +284,10 @@ async function start() {
     }
     return stats;
   }
-  // In the lift, the same in both worlds: how far under the crater, and through what.
+  // In the lift, the same in both worlds: how far under the crater.
   function labelRide() {
     $('where').textContent = 'The lift';
-    $('coords').textContent = ride.way < LAYERS.rock ? 'Rock' : 'Armour of the Moon';
+    $('coords').textContent = "Tycho's tube";
     $('height').textContent = MathUtils.lerp(SHAFT_KM.lift, SHAFT_KM.roof, ride.way).toFixed(1) + ' km';
     $('mode').textContent = 'under the crater';
   }
@@ -297,7 +297,7 @@ async function start() {
     lens += MathUtils.clamp(wide - lens, -SAUCER_VIEW.opens * dt, SAUCER_VIEW.opens * dt);
     flight.magnification = Math.tan(MathUtils.degToRad(PAGE_LENS / 2)) / Math.tan(MathUtils.degToRad(lens / 2));
     if (test.active) test.step(dt, now);
-    else if (ufo?.active && ride.active) ufo.ride(dt, HOLE.lift - ride.up / 1000, view.sky.sun);
+    else if (ufo?.active && ride.active) ufo.ride(dt, HOLE.lift + ride.off / 1000, view.sky.sun);
     else if (ufo?.active) ufo.advance(dt, controls.read(), view.sky.sun);
     else {
       flight.advance(dt, controls.read());

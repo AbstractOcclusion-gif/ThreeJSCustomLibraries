@@ -106,7 +106,7 @@ export function createInside({renderer, budget, post, lift = null}) {
         // One picture nobody sees, from where a craft comes down the shaft. Not while the inside is on show: it has drawn.
         if (!shown) {
           const eye = camera.position.clone(), aim = camera.quaternion.clone();
-          craft.enter(hit.copy(tycho).multiplyScalar(ROOF - RIDE.under / (UNIT_KM * 1000)), tycho, camera);
+          craft.enter(hit.copy(tycho).multiplyScalar(ROOF - RIDE.rest / (UNIT_KM * 1000)), tycho, camera);
           paint(0, true);
           camera.position.copy(eye);
           camera.quaternion.copy(aim);
@@ -194,7 +194,7 @@ export function createInside({renderer, budget, post, lift = null}) {
       // What the craft is about to touch is in the picture too: the nearer it is, the nearer the picture begins.
       if (flying) camera.near = riding ? VIEW.liftNear : MathUtils.clamp(craft.gap / UNIT_KM * VIEW.clear, VIEW.liftNear, VIEW.near);
       if (flying || lens !== wide) openLens(lens + MathUtils.clamp(wide - lens, -SAUCER_VIEW.opens * dt, SAUCER_VIEW.opens * dt));
-      if (riding) craft.ride(dt, ROOF + lift.ride.down / (UNIT_KM * 1000), camera);
+      if (riding) craft.ride(dt, ROOF - lift.ride.off / (UNIT_KM * 1000), camera);
       else if (flying) craft.advance(dt, input, camera);
       else orbit.update();
       paint(dt, flying);

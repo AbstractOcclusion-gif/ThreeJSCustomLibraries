@@ -1,11 +1,11 @@
 // Tycho's hole, from outside (docs/Hollow-Moon.md): an opening in the crater's flat floor, and the wide tube under
-// it, open right down to the inside of the Moon, whose core glows in its foot. From far it is one more crater in shadow:
+// it, open right down to the inside of the Moon and dark at its foot. From far it is one more crater in shadow:
 // its collar lies under the ground's own soil, crater for crater, and its lights only show from near. The lift that comes up
 // in it is demo-core/lift.js; demo-core/shaft.js is the same tube from inside.
 // Kilometres. The ground itself stands aside in its own vertex shader (surface.js); a cap that only writes depth
 // covers the mouth, so the hole is a clean circle from any distance, whatever the size of the ground's mesh there.
 import {CircleGeometry, DoubleSide, Group, Matrix3, MathUtils, Matrix4, LatheGeometry, Mesh, MeshBasicMaterial, Quaternion, ShaderMaterial, Vector2, Vector3, Vector4} from 'three';
-import {CRATERS, SHAFT_KM, UNIT_KM} from '../demo-core/layout.js';
+import {CRATERS, SHAFT_KM} from '../demo-core/layout.js';
 import {LENGTH_KM, SHAFT_GLSL} from '../demo-core/shaft.js';
 import {PLATES} from '../demo-core/steel.js';
 import {NOISE_GLSL} from '../../src/core/lighting.js';
@@ -33,11 +33,8 @@ const UNDER = 3;          // km under the foot: where the ground of the opening 
 // ground outside straight down: a mesh easing into its parent has edges of two cells, across a diagonal.
 const KEPT_CELLS = 3.2;
 const STEEL = [.085, .09, .1];   // share of the light the wall returns, on the ground's light scale (light.js)
-// The core, seen in the foot: km of its radius, its colour set for the picture, how much of that the void round it has and
-// how far out, km, that goes.
-const CORE = {radius: UNIT_KM, tone: [.045, .085, .2], round: .15, reach: 160};
 const SEEN = {from: 60, to: 12};   // km from the mouth over which the lights in the tube come up
-const LAMP_LIFT = 2.5;    // the steel is darker on the ground's light scale than in the shaft: its lamps make up for it
+const LAMP_LIFT = 4;    // the steel is darker on the ground's light scale than in the shaft: its lamps make up for it
 const SKY_REACH = 12;     // km down the shaft over which the light of the open sky dies out
 const SUN_WIDTH = .0047;  // radians: the sun's radius, as the ground's shader has it
 const LAMBERT = relative(2, 1, 1, 0);   // a matt face under a sun overhead, on the scale of reflectance.js
@@ -52,7 +49,7 @@ export function createHole(uniforms, lampsGLSL) {
   const corner = (r, y) => [new Vector2(r, y), new Vector2(r, y)];   // twice, so that it stays sharp
   const outline = [new Vector2(radius, -LENGTH_KM), ...corner(radius, lip), ...corner(outer, lip), new Vector2(outer, -COLLAR.skirt - drop(outer))];
   const toLocal = new Quaternion().setFromUnitVectors(axis, new Vector3(0, 1, 0)), sun = new Vector3(), earth = new Vector3();
-  const own = {sunLocal: {value: sun}, earthLocal: {value: earth}, open: {value: 1}, ambient: {value: 0}, middle: {value: new Vector3()}, seen: {value: 0},
+  const own = {sunLocal: {value: sun}, earthLocal: {value: earth}, open: {value: 1}, ambient: {value: 0}, seen: {value: 0},
     axes: {value: new Matrix3().setFromMatrix4(new Matrix4().makeRotationFromQuaternion(toLocal.clone().invert()))}}, rim = new Vector4(), [face] = locate(axis);
   const vertexShader = /* glsl */`
       varying vec3 vAt, vNormal, vGround, vFacing;
@@ -127,20 +124,8 @@ export function createHole(uniforms, lampsGLSL) {
         gl_FragColor = vec4(colour * (1.0 + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.03), 1.0);
       }`,
   }));
-  // What shows in the foot: the core, straight ahead of whoever looks down there. middle: the Moon's, km from the eye.
-  const foot = new Mesh(new CircleGeometry(radius, SIDES).rotateX(-Math.PI / 2).translate(0, -LENGTH_KM, 0), new ShaderMaterial({
-    uniforms: own,
-    vertexShader,
-    fragmentShader: /* glsl */`
-      uniform vec3 middle;
-      uniform float seen;
-      varying vec3 vGround;
-      void main() {
-        float miss = length(cross(normalize(vGround), middle)) / ${f(CORE.radius)}, soft = fwidth(miss);
-        float core = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, miss);
-        gl_FragColor = vec4(${glsl(CORE.tone)} * seen * mix(${f(CORE.round)} * exp((1.0 - miss) * ${f(CORE.radius / CORE.reach)}), 0.45 + 0.55 * sqrt(max(1.0 - miss * miss, 0.0)), core), 1.0);
-      }`,
-  }));
+  // Its foot is dark.
+  const foot = new Mesh(new CircleGeometry(radius, SIDES).rotateX(-Math.PI / 2).translate(0, -LENGTH_KM, 0), new MeshBasicMaterial({color: 0x000000}));
   // Over the mouth, drawn before the ground and after the steel: no ground shows inside the opening from above.
   const cap = new Mesh(new CircleGeometry(radius, SIDES).rotateX(-Math.PI / 2).translate(0, lip, 0), new MeshBasicMaterial({colorWrite: false}));
   steel.renderOrder = foot.renderOrder = -2;
@@ -165,7 +150,6 @@ export function createHole(uniforms, lampsGLSL) {
       sun.copy(uniforms.sun.value).applyQuaternion(toLocal);
       earth.copy(uniforms.earth.value).applyQuaternion(toLocal);
       own.open.value = sunlit;
-      own.middle.value.copy(eye).negate();
       own.seen.value = 1 - MathUtils.smoothstep(group.position.length(), SEEN.to, SEEN.from);
       uniforms.holeRim.value.copy(rim);
       own.ambient.value = uniforms.shadowLight.value * fillShare(sun.y);

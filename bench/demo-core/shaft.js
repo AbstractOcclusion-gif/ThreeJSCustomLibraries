@@ -1,7 +1,7 @@
 // Tycho's shaft, from inside (docs/Hollow-Moon.md): a wide tube, open from the mouth in the crater's floor down to the
 // inner face of the hull, with the daylight in its mouth and the sun shining through. In the units of layout.js.
 // The same shaft from outside is demo-moon/hole.js, in kilometres: both lay the same plates and the same rings of light.
-import {BackSide, CircleGeometry, CylinderGeometry, Group, Mesh, ShaderMaterial, Vector3} from 'three';
+import {BackSide, CircleGeometry, CylinderGeometry, Group, MathUtils, Mesh, MeshBasicMaterial, ShaderMaterial, Vector3} from 'three';
 import {FINISH_GLSL} from '../../src/core/surface-finish.js';
 import {CLEARANCE_KM, CRATERS, DIVE, diveSpeed, HULL, MOUTH, ROOF, SHAFT_KM, UNIT_KM} from './layout.js';
 import {LIGHT_GLSL, PLATE_GLSL} from './steel.js';
@@ -12,14 +12,15 @@ const glsl = values => `vec3(${values.map(f).join(', ')})`;
 // The plates are the hull's (PLATE_GLSL), made for a smaller wall: km of the shaft to a unit of theirs; km long and high.
 const PLATES = {km: 1.8, long: 5.8, high: 2.9};
 // Rings of light round the wall, in km: how far apart, half as high as their strip, and how bright: the strip, its
-// light on white steel right beside it, and the share of that which all of them give everywhere.
-const RINGS = {every: 3.4, strip: .05, tone: [.64, .78, .92], glow: 4, light: 1.5, all: .035};
+// light on white steel right beside it, and the share of that which all of them give everywhere. steel: the colour that worn steel has in it.
+const RINGS = {every: 3.4, strip: .05, tone: [.64, .78, .92], glow: 4, light: 1.5, all: .035, steel: [.42, .56, .8]};
 // Up close every plate is made of small ones: how many of its rows, km to a unit of theirs, and the size of a pixel, km,
 // between which they take over: while the seams of the large ones are thin lines still, and before their rivets show.
 const CLOSE = {rows: 25, km: PLATES.km / 25, from: .06, to: .025};
 // How far up the shaft the light of the core comes, km.
 const CORE_REACH = 9;
-const TOP_RING = -1, RING_COUNT = 9;       // km from the crater's floor
+export const TOP_RING = -1, RING_STEP = RINGS.every;   // km from the crater's floor, and from one to the next
+const RING_COUNT = 9;
 const RADIUS = SHAFT_KM.radius / UNIT_KM, FOOT = Math.sqrt(HULL * HULL - RADIUS * RADIUS);   // FOOT: along the axis, where the wall meets the hull
 export const LENGTH_KM = (MOUTH - FOOT) * UNIT_KM;
 // shaftPlates(): turn: 0 to 1 round the axis; high: km across the rows; at: km; pixel: km. shaftRings(): r, y: km from the
@@ -53,9 +54,10 @@ vec3 shaftRings(float r, float y, vec2 n, float pixel, out float strip) {
     sum += mix(max(dot(n, way) / sqrt(far_ + 0.01), 0.0), 0.5 + 0.5 * clamp(n.y * sign(high) * 3.0, -0.8, 0.8), wall) / (1.0 + far_ * 0.8);
     strip = max(strip, wall * (1.0 - smoothstep(${f(RINGS.strip)}, ${f(RINGS.strip)} + 1.5 * pixel, abs(high))) * min(1.0, ${f(RINGS.strip * 3)} / pixel));
   }
-  return ${glsl(RINGS.tone)} * (sum + ${f(RINGS.all)}) * ${f(RINGS.light)};
+  return ${glsl(RINGS.tone.map((v, i) => v * RINGS.steel[i] * RINGS.light))} * (sum + ${f(RINGS.all)});
 }
 const vec3 RING_GLOW = ${glsl(RINGS.tone.map(v => v * RINGS.glow))};`;
+const DARK = {from: 2, to: 14};            // km over the foot from which the way out of it is dark, for an eye higher up
 const THROUGH = 1.5;                       // radii from the axis: as far as a craft is put back into the shaft
 const DAY = {tone: [1, .94, .82], level: 6, edge: .6};   // the sky in the mouth, at full sunlight; how much fainter at its rim
 // Across, a shaft is flown slower than the void, as craft.js paces it: the nearer the wall, the slower. Up and down, the
@@ -102,7 +104,7 @@ export function createShaftSpace() {
 // light: the uniforms of createSteelLight (steel.js). Returns the shaft: its `group` for the scene and what
 // createShaftSpace gives.
 export function createShaft(light) {
-  const space = createShaftSpace(), day = {value: 0};
+  const space = createShaftSpace(), day = {value: 0}, along = p => p.dot(CRATERS.tycho.direction);
   // Plates in the same courses as from outside: counted from the crater's floor, in km.
   const wall = new Mesh(new CylinderGeometry(RADIUS, RADIUS, MOUTH - FOOT, SIDES, 1, true).translate(0, (MOUTH + FOOT) / 2, 0), new ShaderMaterial({
     side: BackSide,
@@ -143,13 +145,20 @@ export function createShaft(light) {
     vertexShader: /* glsl */`varying float vOff; void main() { vOff = length(position.xz) / ${f(RADIUS)}; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */`uniform float uDay; varying float vOff; void main() { gl_FragColor = vec4(${glsl(DAY.tone)} * (uDay * ${f(DAY.level)} * (1.0 - ${f(DAY.edge)} * vOff)), 1.0); }`,
   }));
+  // From high up the shaft ends in the dark: the core only shows to who comes near the foot.
+  const dark = new Mesh(new CircleGeometry(RADIUS, SIDES).rotateX(-Math.PI / 2).translate(0, FOOT, 0), new MeshBasicMaterial({color: 0x000000, transparent: true, depthWrite: false}));
+  dark.renderOrder = 10;   // over the light of the beam
   const group = new Group();
-  group.add(wall, sky);
+  group.add(wall, sky, dark);
   group.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), CRATERS.tycho.direction);
   return Object.assign(space, {
     group,
-    // power: sunlight from Tycho, 0 to 1.
-    update(power) { day.value = power; },
-    dispose() { for (const mesh of [wall, sky]) { mesh.geometry.dispose(); mesh.material.dispose(); } },
+    // power: sunlight from Tycho, 0 to 1. eye: the camera's place.
+    update(power, eye) {
+      day.value = power;
+      dark.material.opacity = MathUtils.smoothstep((along(eye) - FOOT) * UNIT_KM, DARK.from, DARK.to);
+      dark.visible = dark.material.opacity > 0;
+    },
+    dispose() { for (const mesh of [wall, sky, dark]) { mesh.geometry.dispose(); mesh.material.dispose(); } },
   });
 }
