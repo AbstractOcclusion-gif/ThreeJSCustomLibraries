@@ -1,5 +1,5 @@
 // What we see of the Sun: the boiling at three sizes, the net of the large cells, spots and combed gas where the magnets
-// are, darker towards the edge, and a thin fringe of glowing gas on the edge itself. In radii; the eye is the origin.
+// are, darker towards the edge, a thin fringe of glowing gas on the edge itself, and a haze over it. In radii; the eye is the origin.
 // The ball is worked out for every pixel, so its edge is round from anywhere; the mesh only says which pixels to look at.
 import {BackSide, Mesh, ShaderMaterial, SphereGeometry, Vector3, Vector4, MathUtils} from 'three';
 import {createBendNoise} from './bend-noise.js';
@@ -7,7 +7,7 @@ import {SUN} from './body.js';
 import {SLOPE, TILE} from './convection.js';
 import {createCharges, FIELD_GLSL, MOST_CHARGES} from './regions.js';
 
-const KM = 1 / SUN.radius, SHELL = 1.035;      // SHELL: radii of the mesh: the fringe ends inside it
+const KM = 1 / SUN.radius, SHELL = 1.035;      // SHELL: radii within which the fringe ends
 const MEAN = [.56, .48];                       // of the fluid's heat and grain (measured)
 const CELLS = {granule: 1250 * KM, middle: 7000 * KM, net: 31000 * KM};   // how wide a cell is
 export const NOISE = {size: 32, period: 4, octaves: 3, seed: 29};
@@ -22,6 +22,10 @@ const LINE = {wide: .16, dark: .34};             // the dark thread of cool gas 
 const RIBBON = {thin: .035, dark: .3, where: [.5, .62]};
 const LIMB = {dark: .5, power: .6};              // light lost at the very edge
 const FRINGE = {high: 3200 * KM, uneven: .9, light: .62};   // the glowing gas on the edge
+// The haze over the edge, as in NASA's films of this light (docs/Sun-study.md, part 2): on the screen its red is .37 at 1.02
+// radii, .29 at 1.05, .2 at 1.1 and .1 at 1.2. heat: of a ray that grazes the edge; high: radii in which its light falls e times;
+// ends: radii over the edge where the mesh ends, and the haze with it.
+const HAZE = {heat: .16, high: .12, ends: .5};
 const TONE = {light: [1.75, .98, .42], power: [1.25, 2.35, 4.3]};   // heat to colour: dark red, orange, yellow, nearly white
 const DRIFT_MINUTES = 9000;   // in which the slow clouds go once through their noise, which repeats
 // Ground that is struck: how many places at once; how wide one is, radii; how far threads of the gas break it up; heat below which one is as good as out.
@@ -30,6 +34,7 @@ const RELIEF = {small: 420 * KM, large: 1500 * KM, steps: 7, stride: 260 * KM, n
 const REACH = [.35, .5];                         // radians past the horizon over which magnets stop to matter
 const f = value => value.toFixed(6), glsl = values => `vec${values.length}(${values.map(f).join(', ')})`;
 // Heat to light, for all the gas of the Sun.
+const toneOf = heat => TONE.light.map((light, i) => light * heat ** TONE.power[i]);   // the same in JavaScript, for heat that never changes
 export const TONE_GLSL = `vec3 tone(float heat) { return ${glsl(TONE.light)} * pow(vec3(max(heat, 0.0)), ${glsl(TONE.power)}); }`;
 
 // noise: createNoiseVolume(NOISE). The boiling comes from two fluids (convection.js) through update().
@@ -37,10 +42,10 @@ export function createSurface(noise) {
   const charges = createCharges();
   const uniforms = {
     tSmall: {value: null}, tLarge: {value: null}, tNoise: {value: noise}, tBends: {value: createBendNoise(noise)}, uEye: {value: new Vector3()}, uOver: {value: 0}, uPixel: {value: .001}, uDrift: {value: 0}, uStream: {value: 0}, uBoils: {value: 0},
-    uContrast: {value: 1}, uActivity: {value: 1}, uExposure: {value: 1}, uRelief: {value: 1}, uFlares: {value: Array.from({length: FLARES.many}, () => new Vector4())}, uFlareWide: {value: new Float32Array(FLARES.many)},
+    uContrast: {value: 1}, uActivity: {value: 1}, uExposure: {value: 1}, uRelief: {value: 1}, uHaze: {value: 1}, uFlares: {value: Array.from({length: FLARES.many}, () => new Vector4())}, uFlareWide: {value: new Float32Array(FLARES.many)},
     uCharges: {value: Array.from({length: MOST_CHARGES}, () => new Vector4())}, uStrengths: {value: new Float32Array(MOST_CHARGES)}, uChargeCount: {value: 0},   // those in reach, set in update()
   };
-  const mesh = new Mesh(new SphereGeometry(SHELL, 96, 64), new ShaderMaterial({
+  const mesh = new Mesh(new SphereGeometry(1 + HAZE.ends, 96, 64), new ShaderMaterial({
     uniforms, side: BackSide, depthTest: false, depthWrite: false, toneMapped: false,   // its far side: drawn once whether the eye is in the shell or not
     vertexShader: /* glsl */`
       varying vec3 vRay;
@@ -50,7 +55,7 @@ export function createSurface(noise) {
       uniform sampler2D tSmall, tLarge;
       uniform sampler3D tNoise, tBends;
       uniform vec3 uEye;
-      uniform float uOver, uPixel, uDrift, uStream, uBoils, uContrast, uActivity, uExposure, uRelief;
+      uniform float uOver, uPixel, uDrift, uStream, uBoils, uContrast, uActivity, uExposure, uRelief, uHaze;
       uniform vec4 uFlares[${FLARES.many}];       // place on the ground, heat
       uniform float uFlareWide[${FLARES.many}];   // radii
       varying vec3 vRay;
@@ -114,6 +119,8 @@ export function createSurface(noise) {
         return mix(sum.x, sum.y, turn) * ${f(1 / (2 * THREAD.reach + 1))};
       }
       ${TONE_GLSL}
+      // 1 - erf, to .0001 (Abramowitz and Stegun 7.1.25).
+      float erfc_(float x) { float t = 1.0 / (1.0 + 0.47047 * abs(x)), y = t * (0.3480242 + t * (-0.0958798 + t * 0.7478556)) * exp(-x * x); return x < 0.0 ? 2.0 - y : y; }
       // eye: which way the eye is. p moves to where the ray meets the gas that stands up from the ball.
       float heatAt(inout vec3 p, vec3 eye, float pixel, float facing) {
         // Slow clouds of warmer and cooler gas, which also bend the large cells so that no pattern shows.
@@ -212,6 +219,10 @@ export function createSurface(noise) {
           fringe = tone(${f(FRINGE.light)}) * exp(-high / max(tall, ${f(FRINGE.high * .3)}));
           fringe *= 1.0 - smoothstep(${f((SHELL - 1) * .6)}, ${f((SHELL - 1) * .95)}, high);
         }
+        // The haze thins out with height, so along a ray it lies round where the ray passes nearest the middle, as a bell. The eye
+        // sees what is ahead of it: all of it from far off, half of it looking level from inside.
+        float spread = sqrt(${f(2 * HAZE.high)} * max(sqrt(max(1.0 - hit, 0.0)), 1.0)), ahead = 0.5 * erfc_(b / spread);
+        vec3 haze = ${glsl(toneOf(HAZE.heat))} * uHaze * exp(-high / ${f(HAZE.high)}) * (1.0 - smoothstep(${f(HAZE.ends * .6)}, ${f(HAZE.ends * .95)}, high));
         float covers = b < 0.0 ? smoothstep(0.0, 2.0 * wide, hit * 0.5) : 0.0;   // over one pixel, all of it on the ball: hit is twice the height under the edge
         if (hit > 0.0 && b < 0.0) {
           float root = sqrt(hit), far_ = uOver / (root - b), facing = root;   // the ball has radius 1: the root is the cosine
@@ -220,8 +231,10 @@ export function createSurface(noise) {
           color = tone(heatAt(p, -ray, pixel, clamp(facing, 0.0, 1.0)));
           // The fringe also stands before the edge, seen from the side.
           color += fringe * 0.55 * exp(-facing * 9.0);
+          // Only the haze before the ball: next to nothing in the middle of the disc, half of the sky's at its edge.
+          color += haze * max(ahead - 0.5 * erfc_(-root / spread), 0.0);
         }
-        gl_FragColor = vec4(mix(fringe, color, covers) * uExposure, 1.0);
+        gl_FragColor = vec4(mix(fringe + haze * ahead, color, covers) * uExposure, 1.0);
       }`,
   }));
   mesh.frustumCulled = false;

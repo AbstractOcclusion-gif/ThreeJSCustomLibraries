@@ -116,13 +116,13 @@ function standing({path, high}) {
 }
 
 export function createPlasmaArches(surface) {
-  const {charges, uniforms: {tNoise, uExposure, uEye}} = surface, uOpened = {value: Array.from({length: MOST_ERUPTIONS}, () => new Vector4())};
+  const {charges, uniforms: {tNoise, uExposure, uEye}} = surface, uOpened = {value: Array.from({length: MOST_ERUPTIONS}, () => new Vector4())}, shade = {value: 1};
   const arches = [...createArches(charges), ...createQuietArches()], group = new Group(), seconds = {value: 0}, power = {value: 1};
   const lives = arches.map(({high}) => createArchLife(high)), data = new Float32Array(arches.length * LIFE_TEXELS * 4), tLives = new DataTexture(data, LIFE_TEXELS, arches.length, RGBAFormat, FloatType);
   arches.forEach((arch, row) => data.set(standing(arch), (row * LIFE_TEXELS + MOVES) * 4));
   // Small ones are most of them, and need fewer pieces.
   const veils = [PATH.coarse, PATH.fine].map(pieces => createVeils({
-    pieces, glsl: LINE_GLSL, uniforms: {uOpened, tLives: {value: tLives}, tNoise, uExposure, uSeconds: seconds, uPower: power},
+    pieces, glsl: LINE_GLSL, uniforms: {uOpened, tLives: {value: tLives}, tNoise, uExposure, uEye, uShade: shade, uSeconds: seconds, uPower: power},
     veils: arches.flatMap(({path, high, seed}, row) => (high < SMALL) === (pieces === PATH.coarse) ? Array.from({length: VEILS}, (_, k) => ({row, seed: (seed + k * .37) % 1, hangs: hangsBelow(high), long: lengthOf(path), owner: seed})) : []),
   }));
   group.add(...veils.map(({mesh}) => mesh));
@@ -137,6 +137,7 @@ export function createPlasmaArches(surface) {
   }
   return {
     group, arches, lives, opened: uOpened.value,
+    shade,   // {value}: how dark the gas is before the Sun: 0 not at all, 1 as measured. The eruptions share it
     // 0: none; 1: as built.
     set strength(value) { power.value = value; group.visible = value > 0; },
     // Something goes off at `place`: the arches round it sway, the nearer the more.

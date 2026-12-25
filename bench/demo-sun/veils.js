@@ -1,6 +1,6 @@
 // Veils of glowing gas that hang from lines, wave, tear and leak: those of the arches (arches.js) and of the eruptions
 // (eruptions.js). Whoever makes them says in GLSL where a line runs and how its gas is. In radii of the Sun, round its middle.
-import {AdditiveBlending, DataTexture, DoubleSide, Float32BufferAttribute, FloatType, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NearestFilter, RGBAFormat, ShaderMaterial} from 'three';
+import {CustomBlending, DataTexture, DoubleSide, Float32BufferAttribute, FloatType, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NearestFilter, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat, ShaderMaterial} from 'three';
 import {TONE_GLSL} from './surface.js';
 
 export const PATH = {points: 72, fine: [48, 3], coarse: [18, 2]};   // places on a traced line; pieces of a veil along it and down from it, large ones and small ones
@@ -11,6 +11,10 @@ const VEIL = {each: 2, hangs: .42, most: .046, foot: .0022, swings: .8, least: .
 // threads run along and leaks sink, repeats a second; knots: grains along a radius, and how much light is left between them.
 const GAS = {threads: [2.2, 1.7], leaks: [21, .2], runs: .035, sinks: .022, knots: [6, .4]};
 const GLOW = {heat: .62, line: .55, high: .11, most: .95, turns: [.05, .6]};   // heat of the gas; of the line it hangs from; radii over which it cools with height; hottest; how far, as a sine, it runs across the view where it starts to show and where it shows whole
+// In front of the Sun cool gas is dark: it takes the light behind it away and shows little of its own, as in NASA's film of
+// 7 June 2011 (docs/Sun-study.md, part 2). blocks: of the light behind where the gas is whole; dims: of its own; soft: how far
+// inside the edge of the disc, as 1 less the square of the ray's nearest distance to the middle, it is as dark as it gets.
+const DARK = {blocks: .7, dims: .85, soft: .03};
 const f = value => value.toFixed(5), glsl = values => `vec2(${values.map(f).join(', ')})`;
 export const hangsBelow = high => Math.min(high * VEIL.hangs, VEIL.most);
 export const lengthOf = path => path.reduce((sum, p, i) => sum + (i ? p.distanceTo(path[i - 1]) : 0), 0);
@@ -42,6 +46,7 @@ void crossed(inout Line line) { line.side = normalize(cross(line.along, line.at)
 
 // veils: [{row, seed, hangs, long, owner}]: which line, its own seed, how far it hangs, length of the line, seed of the line.
 // glsl: Line lineAt(float t, float row, float seed, float owner) and Gas gasAt(the same), t from 0 to 1. paths: createPaths(), for those that read pathAt().
+// uniforms: with uEye, where the eye is, and uShade, how dark the gas is before the Sun: 0 not at all, 1 as measured.
 export function createVeils({veils, paths = null, glsl: hooks, uniforms, pieces = PATH.fine}) {
   const geometry = new InstancedBufferGeometry(), corners = [], index = [], [segments, across] = pieces;
   for (let i = 0; i <= segments; i++) for (let j = 0; j <= across; j++) corners.push(i / segments, j / across, 0);
@@ -52,12 +57,16 @@ export function createVeils({veils, paths = null, glsl: hooks, uniforms, pieces 
   geometry.setAttribute('owner', new InstancedBufferAttribute(Float32Array.from(veils.map(({owner}) => owner)), 1));
   geometry.instanceCount = veils.length;
   const mesh = new Mesh(geometry, new ShaderMaterial({
-    uniforms: {...uniforms, tPaths: {value: paths && paths.texture}}, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false,
+    uniforms: {...uniforms, tPaths: {value: paths && paths.texture}}, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false,
+    blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,   // its own light is added, a share of what is behind it taken away
     vertexShader: /* glsl */`
       attribute vec4 veil;   // row, seed, how far it hangs, length of the line
       attribute float owner;
       varying vec4 vGas;     // along, radii; down, 0 to 1; seed; along, 0 to 1
       varying vec4 vHeat;    // heat of the gas, how much is added, how much of the veil is there, how much is torn
+      varying float vBehind; // how much the Sun's disc is behind it
+      uniform vec3 uEye;
+      uniform float uShade;
       ${HOOKS_GLSL}
       ${hooks}
       void main() {
@@ -70,6 +79,10 @@ export function createVeils({veils, paths = null, glsl: hooks, uniforms, pieces 
         float wave = sin(t * 9.0 + veil.y * 30.0 + uSeconds * 0.21) * 0.6 + sin(t * 23.0 - uSeconds * 0.34 + veil.y * 11.0) * 0.25, swing = (veil.y - 0.5) * 2.0 + wave * down;
         vec3 hangs = normalize(-line.other + line.side * ${f(VEIL.swings)} * swing) * down * mix(${f(VEIL.foot)}, veil.z * gas.hangs, free * free);
         p += hangs;
+        // The ray from the eye through it meets the ball where hit is over 0.
+        vec3 ray = normalize(p - uEye);
+        float b = dot(uEye, ray), hit = b * b - dot(uEye, uEye) + 1.0;
+        vBehind = uShade * step(b, 0.0) * smoothstep(0.0, ${f(DARK.soft)}, hit);
         vec4 at = modelViewMatrix * vec4(p, 1.0), next = modelViewMatrix * vec4(p + line.along * 0.001, 1.0);
         // Seen edge on it would vanish: spread it over the screen to its least width, to the side it already leans.
         vec3 across = cross(normalize(next.xyz - at.xyz), normalize(at.xyz));
@@ -89,6 +102,7 @@ export function createVeils({veils, paths = null, glsl: hooks, uniforms, pieces 
       uniform float uSeconds, uPower, uExposure;
       varying vec4 vGas;
       varying vec4 vHeat;
+      varying float vBehind;
       ${TONE_GLSL}
       float noiseAt(vec3 p) { return texture(tNoise, p).r; }
       void main() {
@@ -108,7 +122,8 @@ export function createVeils({veils, paths = null, glsl: hooks, uniforms, pieces 
         // Torn, it is gone here and still there next to it, with hot rims.
         float rest = leak * 0.6 + thread * 0.4 - (vHeat.w * 1.1 - 0.25), whole = smoothstep(0.0, 0.25, rest);
         heat *= (vHeat.x + vHeat.y) * vHeat.z * whole * (1.0 + vHeat.w * (1.0 - whole));
-        gl_FragColor = vec4(tone(min(heat, ${f(GLOW.most)})) * uPower * uExposure, 1.0);
+        float dense = clamp(max(there, line) * vHeat.z * whole, 0.0, 1.0);
+        gl_FragColor = vec4(tone(min(heat, ${f(GLOW.most)})) * uPower * uExposure * (1.0 - ${f(DARK.dims)} * vBehind), ${f(DARK.blocks)} * vBehind * dense * min(uPower, 1.0));
       }`,
   }));
   mesh.frustumCulled = false;

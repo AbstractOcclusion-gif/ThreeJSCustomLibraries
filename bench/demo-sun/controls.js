@@ -31,6 +31,8 @@ export function createControls(canvas, flight, view, post, budget, signal) {
   on('arches', 'input', event => { view.arches.strength = event.target.valueAsNumber; });
   on('eruptions', 'input', event => { view.eruptions.options.often = event.target.valueAsNumber; });
   on('exposure', 'input', event => { uniforms.uExposure.value = event.target.valueAsNumber; });
+  on('haze', 'input', event => { uniforms.uHaze.value = event.target.valueAsNumber; });
+  on('shade', 'input', event => { view.arches.shade.value = event.target.valueAsNumber; });
   for (const name of Object.keys(post.softGlow)) on('glow-' + name, 'input', event => { post.softGlow[name] = event.target.valueAsNumber; });
   on('cap', 'change', event => budget.limit(event.target.checked));
   return {

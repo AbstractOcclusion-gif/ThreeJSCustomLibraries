@@ -96,12 +96,12 @@ function createShell({tNoise, uExposure, uEye}, seconds) {
 }
 
 // Uses the lines of createPlasmaArches(), and lights up the ground of createSurface().
-export function createEruptions({arches, opened, shake}, surface) {
+export function createEruptions({arches, opened, shake, shade}, surface) {
   const {uniforms} = surface, {tNoise, uExposure, uEye} = uniforms, group = new Group(), seconds = {value: 0}, paths = createPaths(SLOTS);
   const vectors = () => ({value: Array.from({length: SLOTS}, () => new Vector4())}), uShape = vectors(), uGas = vectors(), uMiddle = vectors();
   const can = arches.filter(({high}) => high > BASE.high[0] && high < BASE.high[1]);
   const rope = createVeils({
-    paths, glsl: LINE_GLSL, uniforms: {tNoise, uExposure, uSeconds: seconds, uPower: {value: 1}, uShape, uGas, uMiddle},
+    paths, glsl: LINE_GLSL, uniforms: {tNoise, uExposure, uEye, uShade: shade, uSeconds: seconds, uPower: {value: 1}, uShape, uGas, uMiddle},
     veils: Array.from({length: SLOTS * ROPE.veils}, (_, i) => ({row: Math.floor(i / ROPE.veils), seed: (i % ROPE.veils) / ROPE.veils, hangs: hangsBelow(HANGS), long: LONG, owner: 0})),
   });
   const slots = Array.from({length: SLOTS}, (_, i) => ({i, eruption: null, arch: null, middle: new Vector3(), shell: createShell(uniforms, seconds)}));
