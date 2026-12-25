@@ -14,13 +14,22 @@ export function dawnFlight(s, seconds) {
   const t = MathUtils.clamp(seconds, 0, DAWN.seconds);
   const ramp = (start, end) => MathUtils.smootherstep(t, start, end);
   const away = ramp(13, 23), back = ramp(28, 38);
-  const climb = ramp(36, 51), descend = ramp(51, 60);
+  const climb = ramp(36, 51), exit = ramp(51, 60);
+  s.dawnCamera = t < DAWN.seconds;
   positionView(s, DAWN.start);
   const travel = Math.max(0, t - 4);
   s.move(0, DAWN.speedKmS * travel / RADIUS);
-  s.km += .475 * ramp(4, 13) + climb - 1.16 * descend;
-  s.tilt -= MathUtils.degToRad(13 * ramp(7, 17) + 10 * climb - 18 * descend);
+  s.km += .475 * ramp(4, 13) + climb + .6 * exit;
+  s.tilt -= MathUtils.degToRad(13 * ramp(7, 17) + 10 * climb + 10 * exit);
   s.roll = MathUtils.degToRad(29) * (Math.sin(Math.PI * away) - Math.sin(Math.PI * back));
   s.east.applyAxisAngle(s.up, -Math.PI * (away - back));
   s.north.crossVectors(s.up, s.east).normalize();
+}
+
+// Keep the Lab camera above the globe DEM, like the ground view in Year.
+// The last leg rises above the normal 2 km exploration floor before release.
+const CLEARANCE_M = 25;
+export function dawnFloor(s, terrain) {
+  if (!s.dawnCamera || !s.guided || s.plane) return null;
+  return (Math.max(0, terrain.ground(s.up)) + CLEARANCE_M) / 1000;
 }

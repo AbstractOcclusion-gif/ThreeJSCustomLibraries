@@ -86,6 +86,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     home?.cancel();
     guide.cancel();
     tour.stop();
+    state.dawnCamera = false;
     if (state.atlanticView) {
       state.atlanticView = null;
       state.restartClouds = true;

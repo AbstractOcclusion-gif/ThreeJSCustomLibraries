@@ -1,4 +1,4 @@
-import {DAWN, dawnFlight} from '../../bench/demo-earth/flight/dawn.js';
+import {DAWN, dawnFlight, dawnFloor} from '../../bench/demo-earth/flight/dawn.js';
 import {nav} from '../../bench/demo-earth/navigation.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -66,5 +66,18 @@ test('Dawn route turns back, crosses the reference cloud base and seeks without 
   for (let t = 0; t <= DAWN.seconds; t++) dawnFlight(other, t);
   dawnFlight(s, DAWN.seconds);
   assert.deepEqual(s.up, other.up);
-  assert.ok(s.km < .5 && s.km > .4 && Math.abs(s.roll) < 1e-6);
+  assert.ok(s.km > 2 && !s.dawnCamera && Math.abs(s.roll) < 1e-6);
+});
+
+test('Only the active dawn camera can use Ground Year clearance', () => {
+  const s = nav(), terrain = {ground: () => 175};
+  dawnFlight(s, 0);
+  assert.equal(dawnFloor(s, terrain), null);
+  s.guided = true;
+  assert.equal(dawnFloor(s, terrain), .2);
+  s.plane = {};
+  assert.equal(dawnFloor(s, terrain), null);
+  s.plane = null;
+  dawnFlight(s, DAWN.seconds);
+  assert.equal(dawnFloor(s, terrain), null);
 });

@@ -1,3 +1,4 @@
+import {dawnFloor} from './dawn.js';
 import {seasonDay} from '../almanac.js';
 import * as T from 'three';
 import {makeShore} from './shore.js';
@@ -82,7 +83,7 @@ export async function makeFlight(renderer, budget, signal) {
         s.year.ground=Math.max(0,planet.terrain.ground(s.up));
         return s.year.ground*.001+s.km;
       }
-      return shore.safeAltitude(s, planet.terrain.clearance(s.up));
+      return dawnFloor(s, planet.terrain) ?? shore.safeAltitude(s, planet.terrain.clearance(s.up));
     },
     draw(s, basis, sky, utc, level, clouds, dt, grid, testing) {
       const mix = testing || s.year || shore.living.world ? 0 : shore.living.active ? 1 : weight(s);
