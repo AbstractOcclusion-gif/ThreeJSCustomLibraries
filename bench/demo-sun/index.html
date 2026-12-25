@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="data:,"><title>Sun</title>
+</head><body>
+<header>
+  <div class="brand"><b>SUN</b><small id="stats">Loading</small></div>
+  <nav>
+    <button data-panel="places">Places</button>
+    <button data-panel="sun">Sun</button>
+    <button data-panel="options">Options</button>
+    <button id="full" aria-label="Fullscreen">⛶</button>
+  </nav>
+</header>
+<aside id="places" hidden><div id="placeList"></div></aside>
+<aside id="sun" hidden>
+  <label class="wide">Time<input id="pace" type="range" min="-1" max="1.5" step="0.05" value="0"></label>
+  <output id="paceRead"></output>
+  <label class="wide">Boiling<input id="contrast" type="range" min="0" max="2" step="0.05" value="1"></label>
+  <label class="wide">Magnets<input id="activity" type="range" min="0" max="1.6" step="0.05" value="1"></label>
+  <label class="wide">Exposure<input id="exposure" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
+</aside>
+<aside id="options" hidden>
+  <label class="wide">Glow<input id="glow-strength" type="range" min="0" max="3" step="0.05" value="1"></label>
+  <label class="wide">Glow only above<input id="glow-threshold" type="range" min="0.3" max="3" step="0.05" value="1"></label>
+  <label class="wide">Glow spread<input id="glow-spread" type="range" min="0.3" max="3" step="0.05" value="1"></label>
+  <label>30 FPS cap<input id="cap" type="checkbox" checked></label>
+  <p>Everything is simulated, at true size: cells, spots and distances. The colours are those NASA gives to the Sun in ultraviolet light.</p>
+</aside>
+<footer><div><strong id="where"></strong><small id="coords"></small></div><div class="height"><span id="height"></span><small id="mode"></small></div></footer>
+<div id="loading"><b>SUN</b><span id="progress">Lighting it up…</span></div>
+<script type="module" src="./main.js"></script>
+</body></html>

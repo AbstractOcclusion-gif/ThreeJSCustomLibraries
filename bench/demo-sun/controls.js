@@ -1,0 +1,46 @@
+// The panels and the readout of the Sun page. Flying itself is the kit's (flight-controls.js).
+import {createFlightControls, showPanel} from '../kit/flight-controls.js';
+import {EARTH_KM, PLACES, SUN} from './body.js';
+import {latLon} from '../demo-moon/body.js';
+
+const $ = id => document.getElementById(id);
+const NEAR = .12;                              // radians: how close a named place has to be to show its name
+const WHOLE = SUN.radius;                      // km up from which it is the whole Sun
+const count = value => Math.round(value).toLocaleString('en');
+
+export function createControls(canvas, flight, view, post, budget, signal) {
+  const on = (id, name, act) => $(id).addEventListener(name, act, {signal});
+  const steer = createFlightControls(canvas, flight, signal), {uniforms} = view.surface;
+  for (const place of PLACES) {
+    const button = document.createElement('button'), note = document.createElement('small');
+    note.textContent = place.note;
+    button.append(place.name, note);
+    button.addEventListener('click', () => { showPanel(); flight.travel(place); }, {signal});
+    $('placeList').append(button);
+  }
+  const pace = () => {
+    view.options.pace = 10 ** $('pace').valueAsNumber;
+    $('paceRead').textContent = `1 second here is ${view.options.pace < 10 ? view.options.pace.toFixed(1) : count(view.options.pace)} minutes on the Sun`;
+  };
+  on('pace', 'input', pace);
+  pace();
+  on('contrast', 'input', event => { uniforms.uContrast.value = event.target.valueAsNumber; });
+  on('activity', 'input', event => { uniforms.uActivity.value = event.target.valueAsNumber; });
+  on('exposure', 'input', event => { uniforms.uExposure.value = event.target.valueAsNumber; });
+  for (const name of Object.keys(post.softGlow)) on('glow-' + name, 'input', event => { post.softGlow[name] = event.target.valueAsNumber; });
+  on('cap', 'change', event => budget.limit(event.target.checked));
+  return {
+    read: steer.read,
+    lens: steer.lens,
+    label() {
+      const [lat, lon] = latLon(flight.up), km = flight.clearance;
+      let name = 'Quiet Sun', gap = NEAR;
+      for (const place of PLACES.slice(1)) { const away = place.up.angleTo(flight.up); if (away < gap) [name, gap] = [place.name, away]; }
+      $('where').textContent = km > WHOLE ? 'The Sun' : name;
+      $('coords').textContent = `${Math.abs(lat).toFixed(1)}° ${lat < 0 ? 'S' : 'N'}  ${Math.abs(lon).toFixed(1)}° ${lon < 0 ? 'W' : 'E'}`;
+      $('height').textContent = count(km) + ' km';
+      $('mode').textContent = `up, ${(km / EARTH_KM).toFixed(km < 10 * EARTH_KM ? 1 : 0)} Earths`;
+    },
+    dispose: steer.dispose,
+  };
+}

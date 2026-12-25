@@ -19,14 +19,15 @@ const ARRIVAL = {free: 0.30, descent: 0.68, maxDelay: 15};
 export const headingOf = (up, way) => Math.atan2(way.dot(eastAt(up)), way.dot(northAt(up)));
 
 // Earth's pole-safe navigation, with heights measured from the ground below and trips between places.
-export function createFlight(ground, coverage = () => 1) {
+// body: the ball to fly over: km of its radius, and the lowest and highest flight over its ground.
+export function createFlight(ground, coverage = () => 1, {radius, lowest, highest} = {radius: MOON.radius, lowest: LOWEST, highest: HIGHEST}) {
   const state = nav(),
     target = new Vector3(),
     wanted = new Vector3();
   let trip = null;
   state.clearance = 1;
   const settle = () => {
-    state.clearance = clamp(state.clearance, LOWEST, HIGHEST);
+    state.clearance = clamp(state.clearance, lowest, highest);
     state.km = ground(state.up) + state.clearance;
   };
   function face(heading, share) {
@@ -77,7 +78,7 @@ export function createFlight(ground, coverage = () => 1) {
     view.up.copy(from.up);
     view.north.copy(from.north);
     view.east.copy(from.east);
-    view.move(0, Math.min(AHEAD.most, (Math.tan(Math.min(tilt, AHEAD.tilt)) * km) / MOON.radius));
+    view.move(0, Math.min(AHEAD.most, (Math.tan(Math.min(tilt, AHEAD.tilt)) * km) / radius));
     return {up: view.up, km: AHEAD.km, tilt: AHEAD.tilt, heading: headingOf(view.up, view.north)};
   }
   return Object.assign(state, {
@@ -103,14 +104,14 @@ export function createFlight(ground, coverage = () => 1) {
         arc,
         from,
         tilt: state.tilt,
-        rise: Math.max(0, Math.log(MOON.radius * arc * TRIP.arch + 1e-3) - middle),
+        rise: Math.max(0, Math.log(radius * arc * TRIP.arch + 1e-3) - middle),
         flatten: TRIP.level * Math.min(1, arc * 3),
         seconds: TRIP.base + TRIP.far * Math.sqrt(arc / Math.PI),
       };
     },
     // Moves by a fraction of the screen, so the ground stays under the finger.
     drag(x, y, half) {
-      const scale = Math.min(1.2, (2 * half * state.clearance) / MOON.radius);
+      const scale = Math.min(1.2, (2 * half * state.clearance) / radius);
       state.move(-x * scale, y * scale);
       hold();
     },
@@ -124,8 +125,8 @@ export function createFlight(ground, coverage = () => 1) {
     },
     advance(dt, input) {
       if (trip) return advanceTrip(dt);
-      const speed = CRUISE * Math.min(state.clearance, MOON.radius) * dt;
-      if (input.x || input.y) state.move((input.x * speed) / MOON.radius, (input.y * speed) / MOON.radius);
+      const speed = CRUISE * Math.min(state.clearance, radius) * dt;
+      if (input.x || input.y) state.move((input.x * speed) / radius, (input.y * speed) / radius);
       if (input.lift) state.clearance *= Math.exp(input.lift * CLIMB * dt);
       if (input.lift) settle();
       else hold(dt);
@@ -135,7 +136,7 @@ export function createFlight(ground, coverage = () => 1) {
   function hold(dt = 1 / 30) {
     const floor = ground(state.up),
       height = state.km - floor;
-    state.clearance = height < LOWEST ? Math.max(LOWEST * 0.5, height) + (LOWEST - height) * Math.min(1, LIFT * dt) : height;
+    state.clearance = height < lowest ? Math.max(lowest * 0.5, height) + (lowest - height) * Math.min(1, LIFT * dt) : height;
     state.km = floor + state.clearance;
   }
 }

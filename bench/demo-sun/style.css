@@ -1,0 +1,14 @@
+/* The Moon page's look, warmer. */
+@import '../demo-moon/style.css';
+button:hover,
+button[aria-pressed='true'] {
+  border-color: #ffb347;
+}
+button:focus-visible,
+input:focus-visible {
+  outline-color: #ffb347;
+}
+input[type='range'],
+input[type='checkbox'] {
+  accent-color: #ffb347;
+}
