@@ -1,3 +1,4 @@
+import {COVER_BY_STATE} from '../../demo-flyby/weather-panel.js';
 import {localWeight} from './flyby-field.js';
 import {setup23, stride23, interior23} from './near-flight.js';
 import {GRID_SUN} from './transmission.js';
@@ -58,7 +59,15 @@ float mass22(inout vec3 pos,float h,float cut,float t,inout vec4 cell,out vec4 d
 }
 `;
 
+// In the hybrid pass one interval can span an entire distant cloud.
+// Lock most of the phase to the stratified spatial pattern for sparse skies.
+// Keep a small temporal contribution so history can still resolve fine detail.
+const FEW = COVER_BY_STATE['cloudy 1'] / 100, CUMULUS = COVER_BY_STATE['cloudy 2'] / 100;
+const SPARSE_PHASE = .12;
 export const march22 = `
+ #ifdef NEAR23
+ float phaseTravel=fly17?mix(${SPARSE_PHASE},1.,smoothstep(${FEW},${CUMULUS},amount)):1.;
+ #endif
  // Project the same four solar paths as the shadow receivers. The local
  // term supplies contact shadows finer than a solar-grid texel.
  vec3 east22,north22;
@@ -114,7 +123,8 @@ export const march22 = `
    #ifndef PACKED23
    if(detailed){
      dither=1.;
-     samplePhase=fract(jitter+sequence*.618034);
+     float temporal=fract(jitter+sequence*.618034);
+     samplePhase=mix(scramble,temporal,phaseTravel);
    }
    #endif
    #endif

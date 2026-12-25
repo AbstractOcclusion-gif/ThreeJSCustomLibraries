@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {adaptEV, daylightShare, flightEye} from '../../bench/demo-earth/weather/daylight.js';
+import {march22} from '../../bench/demo-earth/weather/volume.js';
 
 test('Sunlit flight fades out for night, orbit and storm and remains continuous through the climb', () => {
   assert.equal(daylightShare(-.1, 0, 0), 0);
@@ -65,4 +66,9 @@ test('A single async HDR reading is shared, respects controls, and cannot surviv
   assert.equal(frame(), 1);
   finish();
   eye.dispose();
+});
+
+test('Sparse hybrid clouds decorrelate distant samples without changing other march modes', () => {
+  assert.match(march22, /phaseTravel=fly17\?mix\(0\.12,1\.,smoothstep\(0\.17,0\.4,amount\)\):1\./);
+  assert.match(march22, /samplePhase=mix\(scramble,temporal,phaseTravel\)/);
 });
