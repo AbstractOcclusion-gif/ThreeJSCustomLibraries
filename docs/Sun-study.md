@@ -522,3 +522,17 @@ Bert: "Lets add heat distortion effect when close to surface." The kit has no su
   153 and 153 ms without, 146 and 158 ms with. Not measured: the tablet, where one more full-screen buffer may cost more.
 - Checked in stills: the same low view off and on (arches turn wavy), and the UFO low over the Sun with it on. Not checked: how
   it moves.
+
+## The straight streaks: torn veil pieces, a bug of the blast change
+
+Bert kept seeing straight lines near the surface, looking at the Sun's edge, that moved as the camera moved and went away with
+"Arches and jets" at 0. Found by rendering the same moment with each earlier build: none before the blast change, 168 lit pixels
+far outside the Sun with it.
+
+- **Cause**: a veil throws a corner without gas off the screen (`veils.js`), which is right when a whole plume has none. The blast
+  change hid the gas ahead of an arch's head, so one piece of a veil could have gas on one corner and none on the next, and was
+  drawn as a long thin streak from the arch to the top right of the screen. That is why they moved with the camera.
+- **Fix** (`BLAST.ahead`): ahead of the head there is a ten-thousandth of the gas, not none. Too little to see; no corner is thrown.
+- **Checked**: whole Sun at two moments, lit pixels beyond 1.56 radii: 8 and 108 before, 0 and 0 after. Tests: 12 pass.
+- **Wrong turns on the way**: the hairpin and far-reaching arches removed in the section above were real straight-looking arches,
+  but not what Bert was seeing. They can come back (`PLUME.tall` 3.5, no `LONGEST`) if he wants them.

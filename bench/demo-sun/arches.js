@@ -26,7 +26,10 @@ const WAVES = [[1.15, .62, 1.3], [2.4, .3, 2.6], [3.7, .08, 4.1]], CALM = .24;
 const SWING = {across: 1, along: .25, turns: WAVES[0][2]};
 // The head of a blast of gas (arch-life.js): soft: how far ahead of it the gas thins out, of the arch's length; long: how far
 // behind it glows; heat: how much hotter it is; swells: how much further its veil hangs there.
-const BLAST = {soft: .06, long: .22, heat: .55, swells: 1.2};
+// ahead: how much gas there is ahead of the head: too little to see, but not none. A veil throws a corner without gas off the
+// screen (veils.js), which is right for a whole plume; with gas on one corner of a piece and none on the next, the piece was
+// drawn as a long straight streak from the arch to the top right of the screen.
+const BLAST = {soft: .06, long: .22, heat: .55, swells: 1.2, ahead: 1e-4};
 const WINDS = 7;                                 // radians the two veils of a column wind round it from foot to top
 const BURSTS = {born: .5, lands: .35, goes: .25, heat: [.2, .5], minutes: [2, 5]};   // share of arches that light up the ground when they come up, when their gas lands at the other foot and when they go; how hot the ground gets, and for how long
 export const MOST_ERUPTIONS = 3;                 // at once
@@ -92,7 +95,7 @@ Gas gasAt(float t, float row, float seed, float owner) {
   for (int i = 0; i < ${MOST_ERUPTIONS}; i++) stands *= 1.0 - ${f(1 - OPENS.left)} * uOpened[i].w * (1.0 - smoothstep(${OPENS.around.map(f).join(', ')}, distance(lifeOf(row, 3).xyz, uOpened[i].xyz)));
   // A veil tapers to both its ends; a column is widest low down and thins out towards its top.
   float free = sin(3.14159 * t), body = ${f(PLUME.body)} * smoothstep(0.0, 0.25, t) * (1.0 - 0.6 * t) / max(free * free, 0.06);
-  return Gas(${f(JETS.heat)} * jet + ${f(BLAST.heat)} * blast, stands * filled, life.z, min(life.x, 1.0) * mix(body, 1.0, arch) * (1.0 + ${f(BLAST.swells)} * blast), mix(-life.w, bothWays(t, life.w), arch));
+  return Gas(${f(JETS.heat)} * jet + ${f(BLAST.heat)} * blast, stands * max(filled, ${f(BLAST.ahead)}), life.z, min(life.x, 1.0) * mix(body, 1.0, arch) * (1.0 + ${f(BLAST.swells)} * blast), mix(-life.w, bothWays(t, life.w), arch));
 }`;
 
 // The hardest turn on a path, radians.
