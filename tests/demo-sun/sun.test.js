@@ -6,6 +6,7 @@ import {latLon} from '../../bench/demo-moon/body.js';
 import {PLACES, SUN} from '../../bench/demo-sun/body.js';
 import {GRAVITY, KM_S} from '../../bench/demo-sun/body.js';
 import {createEruption, ENDS, RISE} from '../../bench/demo-sun/eruption.js';
+import {createArchLife, WAYS} from '../../bench/demo-sun/arch-life.js';
 import {createArches} from '../../bench/demo-sun/arches.js';
 import {createCharges, fieldAt, MOST_CHARGES, traceArch} from '../../bench/demo-sun/regions.js';
 
@@ -85,4 +86,27 @@ test('an eruption creeps up, is flung up at real speeds, stops where it should, 
   }
   assert.ok(Math.abs(GRAVITY / (KM_S * 60) - .274) < 1e-9, '274 m/s2');
   assert.throws(() => createEruption('melts'), RangeError);
+});
+
+test('every arch comes up, stands, goes and comes again, without a jump and never standing still', () => {
+  let seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, dt = 1 / 30, ways = new Set();
+  for (const high of [.006, .05, .3]) {
+    const life = createArchLife(high, random), stages = {};
+    let {grown, there, torn, stage} = life, born = 0;
+    for (let i = 0; i < 400 / dt; i++) {
+      if (life.step(dt) === 'born') born++;
+      stages[life.stage] = (stages[life.stage] ?? 0) + 1;
+      if (life.stage === 'goes') ways.add(life.way);
+      if (life.there > 0 && there > 0) assert.ok(Math.abs(life.grown - grown) < .015 && Math.abs(life.torn - torn) < .02, `no jump from ${stage} to ${life.stage}`);
+      assert.ok(Math.abs(life.there - there) < .05, 'comes and goes softly');
+      if (life.stage === 'stands' && stage === 'stands') assert.notEqual(life.grown, grown);
+      ({grown, there, torn, stage} = life);
+    }
+    assert.ok(born >= 2 && Object.keys(stages).length === 4, `${born} born`);
+    life.shake(9);
+    life.step(dt);
+    assert.ok(life.wave < .5, 'however hard it is shaken');
+  }
+  assert.equal(ways.size, WAYS.length);
 });

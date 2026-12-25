@@ -8,8 +8,8 @@ export const PATH = {points: 72, segments: 48, across: 3};   // places on a trac
 // swings out sideways; width it keeps when seen edge on, of its distance; veils to an arch.
 const VEIL = {each: 2, hangs: .42, most: .046, foot: .0022, swings: .8, least: .0045};
 // Gas in a veil, in repeats of the noise: grains along a radius and down the veil for the threads, and for the leaks; how fast
-// threads run along and leaks sink, repeats a second.
-const GAS = {threads: [2.2, 1.7], leaks: [21, .2], runs: .035, sinks: .022};
+// threads run along and leaks sink, repeats a second; knots: grains along a radius, and how much light is left between them.
+const GAS = {threads: [2.2, 1.7], leaks: [21, .2], runs: .035, sinks: .022, knots: [6, .4]};
 const GLOW = {heat: .62, line: .55, high: .11, most: .95, turns: [.05, .6]};   // heat of the gas; of the line it hangs from; radii over which it cools with height; hottest; how far, as a sine, it runs across the view where it starts to show and where it shows whole
 const f = value => value.toFixed(5), glsl = values => `vec2(${values.map(f).join(', ')})`;
 export const hangsBelow = high => Math.min(high * VEIL.hangs, VEIL.most);
@@ -36,6 +36,8 @@ vec3 pathAt(float t, float row) {
   float at = clamp(t, 0.0, 1.0) * ${f(PATH.points - 1)}, i = min(floor(at), ${f(PATH.points - 2)});
   return mix(texelFetch(tPaths, ivec2(int(i), int(row + 0.5)), 0).xyz, texelFetch(tPaths, ivec2(int(i) + 1, int(row + 0.5)), 0).xyz, at - i);
 }
+// Gas that has run down so many radii from the top, to both feet.
+float bothWays(float t, float down) { float half_ = t - 0.5; return sign(half_) * down * min(abs(half_) * 8.0, 1.0); }
 void crossed(inout Line line) { line.side = normalize(cross(line.along, line.at)); line.other = cross(line.side, line.along); }`;
 
 // veils: [{row, seed, hangs, long, owner}]: which line, its own seed, how far it hangs, length of the line, seed of the line.
@@ -60,8 +62,9 @@ export function createVeils({veils, paths, glsl: hooks, uniforms}) {
       ${hooks}
       void main() {
         float t = position.x, down = position.y, free = sin(3.14159 * t);
-        Line line = lineAt(t, veil.x, veil.y, owner);
         Gas gas = gasAt(t, veil.x, veil.y, owner);
+        if (gas.there <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        Line line = lineAt(t, veil.x, veil.y, owner);
         vec3 p = line.at;
         // It hangs into the arch, and waves like a curtain. The veils of one arch swing to either side.
         float wave = sin(t * 9.0 + veil.y * 30.0 + uSeconds * 0.21) * 0.6 + sin(t * 23.0 - uSeconds * 0.34 + veil.y * 11.0) * 0.25, swing = (veil.y - 0.5) * 2.0 + wave * down;
@@ -96,7 +99,9 @@ export function createVeils({veils, paths, glsl: hooks, uniforms}) {
         float gas = mix(thread, leak, smoothstep(0.15, 0.75, down));
         float there = smoothstep(0.0, 0.34, gas - 0.2 - 0.42 * down) * smoothstep(1.0, 0.7, down) * smoothstep(0.0, 0.06, down);
         // Bright seams, as in lava, where threads fold over.
-        float seam = 1.0 - smoothstep(0.0, 0.09, abs(thread - 0.5)), line = exp(-pow((down - 0.12) * 11.0, 2.0));
+        float seam = 1.0 - smoothstep(0.0, 0.09, abs(thread - 0.5)), knot = noiseAt(vec3(vGas.x * ${f(GAS.knots[0])}, vGas.z * 7.0, 0.3)), line = exp(-pow((down - 0.12 - fold * 0.12) * 11.0, 2.0));
+        // Along its line too the gas is in knots, that run.
+        line *= ${f(GAS.knots[1])} + 1.3 * smoothstep(0.42, 0.75, knot);
         float heat = there * (0.2 + 0.9 * gas + 0.4 * seam) * (1.0 - 0.35 * down) * ${f(GLOW.heat)} + line * (0.4 + thread) * ${f(GLOW.line)};
         // Torn, it is gone here and still there next to it, with hot rims.
         float rest = leak * 0.6 + thread * 0.4 - (vHeat.w * 1.1 - 0.25), whole = smoothstep(0.0, 0.25, rest);

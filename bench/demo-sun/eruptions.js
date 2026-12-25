@@ -1,9 +1,8 @@
 // Draws the eruptions of the Sun: an arch that swells on the magnetic lines, is flung up, waves, and falls back, fades or
-// bursts in a bubble of plasma. How each one moves is in eruption.js; its veils and sparks are those of the arches.
+// bursts in a bubble of plasma. How each one moves is in eruption.js; its veils are those of the arches.
 // In radii of the Sun, round its middle.
 import {AdditiveBlending, DoubleSide, Group, MathUtils, Mesh, ShaderMaterial, SphereGeometry, Vector3, Vector4} from 'three';
 import {MOST_ERUPTIONS as SLOTS} from './arches.js';
-import {KM_S} from './body.js';
 import {createEruption, ENDS, RISE} from './eruption.js';
 import {TONE_GLSL} from './surface.js';
 import {createPaths, createVeils, hangsBelow} from './veils.js';
@@ -13,7 +12,7 @@ const BASE = {high: [.012, .09], apart: .24, shows: .006};   // arches it can sw
 const ROPE = {veils: 5, wide: .075, winds: 6, heat: -.3};     // veils wound round its middle line; how far out, of its height; radians from foot to foot; less heat in each, as they lie over one another
 const BULGE = 1.3;                                // how much wider its top gets than its feet are apart, when it stands tall
 const LONG = .5, HANGS = .11;                     // length its gas is drawn for; height its veils hang for, when it stands highest
-const LANDS = {bursts: 6, sparks: 45, speed: 60 * KM_S, spread: .7, seconds: 9, heat: .55, minutes: 8};   // where it comes down: places along it, what is thrown up at each, how hot the ground gets there and for how long
+const LANDS = {places: 6, heat: .55, minutes: 8};   // where it comes down the ground lights up: at how many places along it, how hot and for how long
 const RIBBONS = {along: 3, apart: .014, heat: .8, minutes: 14, wide: .009};   // the ground lights up on both sides of what is flung up: places on each side, how far apart
 const SHELL = {sides: [72, 44], heat: .9, least: 1e-3, rises: .05, streaks: [1.5, .22]};   // the bubble: pieces; heat; smallest worth drawing, radii; height over which it comes out of the ground; grain of its gas round it and up it, repeats of the noise
 const UP = new Vector3(0, 0, 1);
@@ -46,7 +45,7 @@ Line lineAt(float t, float row, float seed, float owner) {
 Gas gasAt(float t, float row, float seed, float owner) {
   vec4 gas = uGas[int(row + 0.5)];
   float half_ = t - 0.5, empties = 1.0 - smoothstep(0.0, 0.6, gas.y) * 0.45 * exp(-half_ * half_ * 30.0);   // the top runs empty first
-  return Gas(${f(ROPE.heat)} + gas.x, gas.w * empties, gas.y, min(uShape[int(row + 0.5)].x / ${f(HANGS)}, 1.0), sign(half_) * gas.z * min(abs(half_) * 8.0, 1.0));
+  return Gas(${f(ROPE.heat)} + gas.x, gas.w * empties, gas.y, min(uShape[int(row + 0.5)].x / ${f(HANGS)}, 1.0), bothWays(t, gas.z));
 }`;
 
 function createShell({tNoise, uExposure, uEye}, seconds) {
@@ -96,8 +95,8 @@ function createShell({tNoise, uExposure, uEye}, seconds) {
   return {mesh, uniforms, dispose() { mesh.geometry.dispose(); mesh.material.dispose(); }};
 }
 
-// Uses the lines and sparks of createPlasmaArches(), and lights up the ground of createSurface().
-export function createEruptions({arches, spray, opened}, surface) {
+// Uses the lines of createPlasmaArches(), and lights up the ground of createSurface().
+export function createEruptions({arches, opened, shake}, surface) {
   const {uniforms} = surface, {tNoise, uExposure, uEye} = uniforms, group = new Group(), seconds = {value: 0}, paths = createPaths(SLOTS);
   const vectors = () => ({value: Array.from({length: SLOTS}, () => new Vector4())}), uShape = vectors(), uGas = vectors(), uMiddle = vectors();
   const can = arches.filter(({high}) => high > BASE.high[0] && high < BASE.high[1]);
@@ -127,15 +126,15 @@ export function createEruptions({arches, spray, opened}, surface) {
   }
   const happens = {
     flung({arch: {path}, middle}) {
+      shake(middle);
       for (const foot of [path[0], path.at(-1)]) for (let k = 0; k < RIBBONS.along; k++) {
         to.subVectors(path.at(-1), path[0]).cross(middle).setLength((k - (RIBBONS.along - 1) / 2) * RIBBONS.apart || 1e-6);
         surface.flare(at.copy(foot).add(to).normalize(), RIBBONS);
       }
     },
     landed({arch: {path}}) {
-      for (let k = 0; k < LANDS.bursts; k++) {
-        at.copy(path[Math.round((k + .5) / LANDS.bursts * (path.length - 1))]).normalize();
-        spray.burst(at, to.copy(at), {count: LANDS.sparks, speed: LANDS.speed, spread: LANDS.spread, seconds: LANDS.seconds});
+      for (let k = 0; k < LANDS.places; k++) {
+        at.copy(path[Math.round((k + .5) / LANDS.places * (path.length - 1))]).normalize();
         surface.flare(at, LANDS);
       }
     },
