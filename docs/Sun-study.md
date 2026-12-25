@@ -117,3 +117,25 @@ A few magnetic charges hidden 3 to 5% of the radius under the surface make the w
 - **The gas is in knots** that run up with it and rain down later. Round a column the two veils wind.
 - **The ground lights up** where a plume comes up or goes. The library's sparks are gone: from near they were pale scribbles, and the leaks already rain.
 - **Chosen, not measured:** the kinds, the times (11 to 62 minutes from first light to last) and how much they wave. Real plasma follows its field far more closely, and many real arches stay for hours.
+
+## Batch 3d as built: performance pass, and more plasma
+
+*(Bert: "can we add more and do a performance pass")*
+
+Milliseconds a picture in a software renderer, 607 x 379 pixels, eruptions off. They only compare one version with the other: no tablet runs like this.
+
+| Place | Before | After the pass | With more plasma |
+|---|---|---|---|
+| Whole Sun | 226 | 105 | 124 |
+| The great spots | 315 | 228 | 239 |
+| Over the threads | 262 | 173 | 185 |
+| Boiling cells | 295 | 197 | 200 |
+| Across the southern belt | 202 | 134 | 146 |
+
+- **The two fluids take turns.** Before, both ran in every second frame, which then had to pay for both. From so far that a pixel is wider than a small cell, the small one rests.
+- **Noise three at a time** (`bend-noise.js`): one look gives three numbers.
+- **Threads:** the two layers that stream share their looks, 10 instead of 14; what a pixel is too wide to show is left out.
+- **Depth search:** a look for every 260 km of ground, none straight down; the wide cells are followed by their slope.
+- **Magnets** well past the horizon are left out, and arches that cannot show over it are not worked out. Small arches have fewer pieces.
+- **More:** 12 active regions instead of 8, five rings of feet instead of four, and 110 lone plumes over the quiet Sun up to the poles: 580 in all, 222 before.
+- **Not true:** no Sun has ever so many plumes up at once. The new regions are as likely as the old ones, near the most active years.

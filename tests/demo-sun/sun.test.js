@@ -7,7 +7,7 @@ import {PLACES, SUN} from '../../bench/demo-sun/body.js';
 import {GRAVITY, KM_S} from '../../bench/demo-sun/body.js';
 import {createEruption, ENDS, RISE} from '../../bench/demo-sun/eruption.js';
 import {createArchLife, KINDS, WAYS} from '../../bench/demo-sun/arch-life.js';
-import {createArches} from '../../bench/demo-sun/arches.js';
+import {createArches, createQuietArches} from '../../bench/demo-sun/arches.js';
 import {createCharges, fieldAt, MOST_CHARGES, traceArch} from '../../bench/demo-sun/regions.js';
 
 const charges = createCharges(), out = new Vector3();
@@ -36,7 +36,7 @@ test('right over a magnet the field is as strong as it was given, and points str
   assert.ok(Math.abs(out.dot(up) - strength) < 1e-9 && Math.abs(out.length() - Math.abs(strength)) < 1e-9);
   fieldAt([charges[0]], up.clone().multiplyScalar(1 + depth), out);
   assert.ok(Math.abs(out.length() - Math.abs(strength) / 4) < 1e-9, 'a quarter, twice as far');
-  assert.throws(() => createCharges(Array.from({length: 9}, () => ({lat: 10, lon: 0, wide: .1, depth: .03, strength: 1}))), RangeError);
+  assert.throws(() => createCharges(Array.from({length: MOST_CHARGES / 3 + 1}, () => ({lat: 10, lon: 0, wide: .1, depth: .03, strength: 1}))), RangeError);
 });
 test("the Moon's flight goes round the Sun, between its own lowest and highest", () => {
   const flight = createFlight(() => 0, undefined, SUN);
@@ -117,4 +117,13 @@ test('every plume comes up, never keeps its shape, fades or falls back, and some
   }
   assert.deepEqual([...ways].sort(), [...WAYS].sort());
   assert.deepEqual([...kinds].sort(), Object.keys(KINDS).sort());
+});
+
+test('lone plumes stand all over the Sun with both feet on the ground', () => {
+  const quiet = createQuietArches(() => .4);
+  for (const {path, high} of quiet) {
+    assert.ok(Math.abs(path[0].length() - 1) < 1e-9 && Math.abs(path.at(-1).length() - 1) < 1e-9);
+    assert.ok(Math.abs(Math.max(...path.map(p => p.length())) - 1 - high) < high * .01);
+  }
+  for (const pole of [1, -1]) assert.ok(quiet.some(({path}) => path[0].z * pole > .9), 'near the poles too');
 });

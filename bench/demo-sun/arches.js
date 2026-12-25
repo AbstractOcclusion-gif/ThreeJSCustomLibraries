@@ -8,7 +8,9 @@ import {traceArch} from './regions.js';
 import {createVeils, hangsBelow, lengthOf, PATH} from './veils.js';
 
 // Where lines start, round the leading spot of a region: how far from its middle (its depths), and how many on each ring.
-const FEET = {rings: [.45, .8, 1.25, 1.8], many: 9};
+const FEET = {rings: [.45, .8, 1.25, 1.8, 2.5], many: 11};
+// Away from the spots, all over the Sun: lone ones on weak fields. How many; how far apart their feet and how high, radii.
+const QUIET = {many: 110, far: [.018, .06], high: [.012, .075]};
 const LEAST_HIGH = .006;                          // radii: lower arches are not worth a veil
 const SHARPEST = .5;                              // radians between two places: a line that turns back harder would fold its veil
 const VEILS = 2;                                  // to an arch
@@ -93,6 +95,17 @@ export function createArches(charges) {
   return arches;
 }
 
+// Spread evenly over the ball, each turned its own way.
+export function createQuietArches(random = Math.random) {
+  return Array.from({length: QUIET.many}, (_, i) => {
+    const z = 1 - (i + .5) / QUIET.many * 2, round = i * 2.39996, up = new Vector3(Math.cos(round) * Math.sqrt(1 - z * z), Math.sin(round) * Math.sqrt(1 - z * z), z);
+    const [one, two] = sideways(up), turn = random() * Math.PI * 2, along = one.multiplyScalar(Math.cos(turn)).addScaledVector(two, Math.sin(turn));
+    const half = MathUtils.lerp(...QUIET.far, random()) / 2, high = MathUtils.lerp(...QUIET.high, random() ** 2);
+    const path = Array.from({length: PATH.points}, (_, k) => { const angle = k / (PATH.points - 1) * Math.PI; return up.clone().addScaledVector(along, -half * Math.cos(angle)).setLength(1 + high * Math.sin(angle)); });
+    return {path, high, seed: random()};
+  });
+}
+
 // Where a plume stands, for the shader: its foot and height; the way along the ground to its other foot, and how far; how far it
 // leans aside for its height; its height over that of a round arch; the height of its column over its length.
 function standing({path, high}) {
@@ -104,7 +117,7 @@ function standing({path, high}) {
 
 export function createPlasmaArches(surface) {
   const {charges, uniforms: {tNoise, uExposure, uEye}} = surface, uOpened = {value: Array.from({length: MOST_ERUPTIONS}, () => new Vector4())};
-  const arches = createArches(charges), group = new Group(), seconds = {value: 0}, power = {value: 1};
+  const arches = [...createArches(charges), ...createQuietArches()], group = new Group(), seconds = {value: 0}, power = {value: 1};
   const lives = arches.map(({high}) => createArchLife(high)), data = new Float32Array(arches.length * LIFE_TEXELS * 4), tLives = new DataTexture(data, LIFE_TEXELS, arches.length, RGBAFormat, FloatType);
   arches.forEach((arch, row) => data.set(standing(arch), (row * LIFE_TEXELS + MOVES) * 4));
   // Small ones are most of them, and need fewer pieces.

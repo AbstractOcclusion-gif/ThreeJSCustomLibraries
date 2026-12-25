@@ -4,7 +4,7 @@
 import {Vector3} from 'three';
 import {direction, eastAt, northAt} from '../demo-earth/navigation.js';
 
-export const MOST_CHARGES = 24;
+export const MOST_CHARGES = 36;
 // Active regions, as the real belts have them: 8 to 30 degrees from the equator. wide: radii from one spot to the other;
 // depth: of the leading charge, which sets how wide its spot is; strength: of the field right over it.
 const REGIONS = [
@@ -16,6 +16,10 @@ const REGIONS = [
   {lat: -24, lon: 160, wide: .08, depth: .021, strength: .9},
   {lat: 19, lon: -125, wide: .09, depth: .024, strength: .95},
   {lat: -9, lon: -88, wide: .06, depth: .016, strength: .85},
+  {lat: 27, lon: 52, wide: .075, depth: .019, strength: .9},
+  {lat: -26, lon: 12, wide: .06, depth: .015, strength: .85},
+  {lat: 9, lon: -68, wide: .08, depth: .021, strength: .9},
+  {lat: -19, lon: 88, wide: .1, depth: .027, strength: 1},
 ];
 const TILT = .5;            // of the latitude: how much a pair leans, its leading spot nearer to the equator (Joy's law)
 // The trailing side is looser: two charges, each this share of the leading one's strength and depth, this far apart (share of `wide`).
