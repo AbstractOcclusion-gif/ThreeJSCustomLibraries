@@ -181,11 +181,17 @@ export function createHeightFog(u, frame, ground) {
       lastWind.copy(frame.wind);
       const manual=tweaks.mode==='Manual';
       const climate=bankClimate(sky?.dewSpreadC,Math.max(p.bankCoverage,rain),wind,sun.y);
-      basin.update(s,jump,dt,!!(u.fly17?.value && u.clipWeather?.value && !s.flybyPass && !s.marine57),
+      // Only the deferred pass has both this frame's relief and the new depth.
+      const volume=!!(u.fly17?.value && u.cloudsAfter?.value && !s.flybyPass && !s.marine57);
+      if(volume && !manual && climate<.09){
+        // Skip the grid when the air dries out. Fade both integrals together.
+        uniforms.fogProfile.value.x*=MathUtils.smoothstep(climate,.025,.09);
+      }
+      basin.update(s,jump,dt,volume,
         sun,climate,uniforms.fogProfile.value,manual,level);
       uniforms.mistClimate.value.w=p.bankLevel+tweaks.lift;
       uniforms.mistShadows.value=Boolean(u.projected?.value && u.castShadows?.value && sun.y>.06);
-      tintBanks(uniforms, {elevation: sun.y, dusk, day, tint: p.bankAmbientTint, storm, rain, flash: 0});
+      tintBanks(uniforms, {elevation: sun.y, dusk, day, tint: p.bankAmbientTint, storm, rain, flash: sky?.pulse??0});
     },
     dispose() {
       basin.dispose();

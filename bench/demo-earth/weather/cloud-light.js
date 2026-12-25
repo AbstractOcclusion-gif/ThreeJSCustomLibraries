@@ -129,6 +129,7 @@ export function createCloudLight(u, atlas) {
     sea = new Vector3(...SEA);
   let wait = 0,
     wet = null,
+    grazing = 0,
     dusky = 0;
   const mist = new Color();
   return {
@@ -146,7 +147,7 @@ export function createCloudLight(u, atlas) {
         fogSun.value.lerp(mist,.68*look.w);
         // Long, red paths can still illuminate a crest before the valley
         // floor clears the horizon. Keep the unlit side in skylight.
-        const rim=.94*look.w*dusky*(1-u.skyGloom.value);
+        const rim=look.w*(.94*dusky+1.24*grazing*tweaks.warm)*(1-u.skyGloom.value);
         fogSun.value.r+=rim*beam.x;
         fogSun.value.g+=rim*beam.y;
         fogSun.value.b+=rim*beam.z;
@@ -156,6 +157,7 @@ export function createCloudLight(u, atlas) {
       const mu = s.up.dot(u.sun.value),
         cover = u.seaCover.value,
         gloom = u.skyGloom.value;
+      grazing = 1 - MathUtils.smoothstep(mu, .025, .17);
       dusky = (1 - MathUtils.smoothstep(mu, ...FOG_DUSK)) * MathUtils.smoothstep(mu, ...LOW_SUN);
       wait -= dt;
       if (wet === null || wait <= 0) {

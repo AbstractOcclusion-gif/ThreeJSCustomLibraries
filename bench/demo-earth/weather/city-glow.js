@@ -12,6 +12,7 @@ export function townField(){
   const centre=new Vector2(), delta=new Vector3();
   let age=Infinity, populated=false, lastStream;
   return {texture,centre,dispose:()=>texture.dispose(),
+    pause(){lastStream=null;},
     update(s,frame,dt){
       const stream=s.plane?.stream;
       if(!stream?.pages){lastStream=null;return false;}
@@ -65,7 +66,7 @@ vec3 upwardGlow(vec3 point,float km,float opacity,float above,float localDensity
  float flux=mix(source*source,localDensity,.36*localDensity);
  float through=mix(.34+.66*opacity,.08+.92*(1.-opacity),above);
  float lift=1./(1.+.38*max(.0,km));
- return vec3(1.,.49,.18)*(.72*cityGlow*flux*through*lift);
+ return vec3(1.,.49,.18)*(.39*cityGlow*flux*through*lift);
 }
 `;
 export const nearbyGlowGLSL=`
@@ -87,6 +88,7 @@ vec3 bankGlow(vec3 ray,float distanceKm,float opacity){
    if(max(abs(uv.x),abs(uv.y))<.5)
       localDensity=textureLod(townLights,.5+uv,0.).r*(1.-smoothstep(.34,.48,max(abs(uv.x),abs(uv.y))));
  }
- return nightGlow*opacity*upwardGlow(hitPoint,km,opacity,above,localDensity);
+ float embedded=mix(.38,1.,smoothstep(.06,.68,distanceKm));
+ return embedded*nightGlow*opacity*upwardGlow(hitPoint,km,opacity,above,localDensity);
 }
 `;

@@ -57,7 +57,7 @@ export function basinField(ground,frame) {
         row=0;ready=false;fade=0;
       }
       uniforms.zoneSteps.value=uniforms.zoneSigma.value=uniforms.volumeMist.value=0;
-      if(!enabled || profile.x<=0 || s.km>6 || !manual && climate<.035)return;
+      if(!enabled || profile.x<=0 || s.km>6)return;
       age+=dt;
       if(!row && (!ready || age>1.5 || centre.distanceTo(frame.centre)>CELL_M)){
         pending.copy(frame.centre).divideScalar(CELL_M).round().multiplyScalar(CELL_M);
@@ -81,7 +81,7 @@ export function basinField(ground,frame) {
       const share=fade*(1-smoothstep(s.km,4.5,6));
       uniforms.volumeMist.value=share;
       uniforms.mistGrid.value.set(centre.x,centre.y,lo,hi);
-      uniforms.mistClimate.value.set(SPAN_M,manual?1:climate,manual?0:1,profile.y);
+      uniforms.mistClimate.value.set(SPAN_M,manual?1:climate,manual?0:1,0);
       uniforms.zoneSteps.value=level>1?16:level?12:9;
       uniforms.zoneSigma.value=profile.x*share*(manual?1.04:3.15);
     }};

@@ -51,8 +51,8 @@ void main(){
     float fine=textureLod(eddy,q.zxy*.52+curl.xyz*.18,0.).w-.5;
     float lobe=textureLod(fogField,(p.xz-fogOffset)*fogShape.x+.5,0.).g-.5;
     float billow=(lobe*1.34+curl.w*1.42+fine*.63)*fogShape.y;
-    float crest=h-1.42*billow;
-    float density=pool*smoothstep(-.8,-.03,h)*(1.-smoothstep(.02,1.1,crest))
+    float crest=h-1.92*billow;
+    float density=pool*smoothstep(-.8,-.03,h)*(1.-smoothstep(-.08,1.1,crest)*(1.-smoothstep(.95,1.35,h)))
       *smoothstep(.04,.69,billow+fogProfile.w+.19*field.r-.12*h);
     if(density<.001)continue;
     float light=.68;
@@ -64,8 +64,8 @@ void main(){
       vec2 close=vec2(.75,.5)+clamp(nearUV,vec2(-.49),vec2(.49))*vec2(.5,1.);
       light=mix(textureLod(fogLight,broad,0.).r,textureLod(fogLight,close,0.).r,inset);
     }
-    float high=smoothstep(-.45,.84,crest);
-    vec3 colour=fogAmbient*(.58+.57*high)+fogSun*(.09+.91*light)*(.38+.62*exposure)
+    float high=smoothstep(-.65,.84,crest+.65*fine);
+    vec3 colour=fogAmbient*(.58+.57*high)+fogSun*(.09+.91*light)*(.52+.48*exposure)
       *(.32+.68*high)*(.9+1.57*phase*phase)*fogShape.w;
     float through=exp(-zoneSigma*density*ds*(.58+.84*f));
     float w=trans*(1.-through);

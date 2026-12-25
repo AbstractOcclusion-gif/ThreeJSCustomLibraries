@@ -51,6 +51,13 @@ export function publishFrame(probe, state, view, renderer, sky, stats, now, utc)
     },
     eyeGain: view.post.gain,
     sea: stats.local ? null : {...view.sea.heights, speed: view.sea.speed},
+    mist: {
+      steps: view.fog.uniforms.zoneSteps.value,
+      share: view.fog.uniforms.volumeMist.value,
+      grid: view.fog.uniforms.mistGrid.value.toArray(),
+      sun: view.fog.uniforms.fogSun.value.toArray(),
+      ambient: view.fog.uniforms.fogAmbient.value.toArray(),
+    },
     cloudHistory: state.cloudHistory,
     cloudPass: state.cloudPass,
     columnRefresh: state.columnRefresh,

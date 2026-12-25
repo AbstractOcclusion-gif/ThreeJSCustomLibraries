@@ -42,7 +42,7 @@ export function nightClimb(lat,lon) {
     const ramp=(a,b)=>MathUtils.smootherstep(t,a,b);
     s.dawnCamera=t<DAWN.seconds;
     const rise=ramp(12,39),high=ramp(36,60);
-    positionView(s,[lat,lon,1.02+3.45*rise+11.1*high,108-84*rise-23*high,46+36*ramp(2,22)]);
+    positionView(s,[lat,lon,.39+4.08*rise+11.1*high,108-84*rise-23*high,46+36*ramp(2,22)]);
     s.move(0,.039*t/RADIUS);
   };
 }
