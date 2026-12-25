@@ -151,3 +151,99 @@ Filmed at 30 pictures a second and compared block by block: a jump is a block th
 - The veils of a column that leaned over unwound through every turn they had ever made.
 - Ground that still glowed was taken away for the next place. A small one is left out now when all are in use.
 - Plumes that lean towards the eye from behind the horizon were left out too early.
+
+## Realism study, part 1: the arches in numbers
+
+*(Bert: "Lets check arch scale, movements, etc. The more data we have the better", 25 December 2026)*
+
+A study only: no rendering code was changed.
+
+- **Ours, measured:** `createArches`, `createQuietArches` and `createArchLife` were run in Node with the page's own constants, and turned into kilometres, minutes and km/s (a second on the page is a minute there). 470 arches on the regions, 110 lone ones.
+- **Real, measured:** from the papers linked below.
+- **Not checked:** no stills were compared yet, nothing was run on the tablet, and the rise speed of ours is a rough reading of the life numbers, not of the shader.
+
+### Ours
+
+Each cell: the lowest tenth, the middle one, the highest tenth.
+
+| | On the regions (470) | Lone ones (110) |
+|---|---|---|
+| Height, km | 8,400 · 30,600 · 130,000 (highest 220,000) | 9,200 · 19,900 · 41,500 (highest 52,000) |
+| Foot to foot, km | 38,000 · 64,000 · 118,000 | 14,700 · 27,000 · 38,800 |
+| Length, km | 48,000 · 130,000 · 466,000 (longest 898,000) | 34,000 · 53,800 · 96,900 |
+| Height over half the foot distance (1 is half a circle) | .37 · .84 · 2.6 | .72 · 1.55 · 3.6 |
+| Veil, width at the top, km | 3,500 · 12,900 · 32,000 | 3,900 · 8,400 · 17,400 |
+| Veil, width at a foot, km | 1,500 | 1,500 |
+| Minutes it is there | 19 · 31 · 43 | 18 · 30 · 38 |
+| Minutes of rest before the next | 4 · 9 · 16 | 4 · 9 · 14 |
+| Its top comes up at, km/s (rough) | 29 · 120 · 453 | 34 · 90 · 222 |
+| Sway when nothing happens, km | 630 · 2,300 · 9,800 (1.9 % of its length) | 690 · 1,500 · 3,100 (2.9 %) |
+| Sway after an eruption, at most, km | 4,000 · 14,600 · 61,800 (12 % of its length) | 4,400 · 9,500 · 19,700 (18 %) |
+| Period of the main wave, minutes | 4.9 · 5.7 · 9.7 | 4.9 · 5.3 · 6.2 |
+| The wave runs along it at, km/s | 139 · 306 · 711 | 99 · 148 · 226 |
+| Head of a jet, km/s, slowest to fastest jet | 146 to 333 · 394 to 899 · 1,413 to 3,229 | 103 to 236 · 163 to 373 · 294 to 672 |
+
+On every arch: threads run along at 185 km/s, one way. Leaks sink at 6, 24 and 59 km/s for veils of 3,500, 12,900 and 32,000 km. The sway dies out e times in 9 minutes. Three waves run along an arch at once, 1.15, 2.4 and 3.7 wavelengths long. About four places in five are up at any moment: some 460 plumes.
+
+### The real ones
+
+| What | Measured | Source |
+|---|---|---|
+| Loops of an active region: height, length | 10,000 to 93,000 km high, 60,000 to 350,000 km long | [2407.09769](https://arxiv.org/pdf/2407.09769), after Aschwanden 2008 and Xie 2017 |
+| Loops that were seen to sway: length | 77,000 to 596,000 km, most 220,000 to 260,000 | [1511.03558](https://arxiv.org/pdf/1511.03558) |
+| Small loops of the quiet Sun | 200 to 13,000 km high, 4,000 on average; 1,400 to 60,000 km long, 15,000 in the middle; 4 to 5 times as long as high (half a circle: 3.1) | [2407.09769](https://arxiv.org/pdf/2407.09769) |
+| Arches of new flux (arch filament systems) | 10,000 to 45,000 km long, 2,000 to 15,000 km high; one lives about 30 minutes, the system for days | [1807.00728](https://arxiv.org/pdf/1807.00728), [1803.06085](https://arxiv.org/pdf/1803.06085), [Solar Physics 1988](https://doi.org/10.1007/BF00662012) |
+| Prominences | 25,000 to 500,000 km long, 10,000 to 150,000 km high; in active regions about 15,000 km high. Quiet ones last days to months, active ones hours to days | [1506.09102](https://arxiv.org/pdf/1506.09102), [1601.04792](https://arxiv.org/pdf/1601.04792), [1001.1620](https://arxiv.org/pdf/1001.1620) |
+| One strand of a loop: width | Most often 270 to 550 km, 100 at least, about 1,400 in older telescopes | [Brooks 2013](https://dx.doi.org/10.1088/2041-8205/772/2/L19), [1701.01177](https://arxiv.org/abs/1701.01177), [2001.11254](https://arxiv.org/pdf/2001.11254) |
+| A loop as a bundle: width | 1,500 km for a thin one, 5,900 km in the middle of one survey | [2006.02629](https://arxiv.org/pdf/2006.02629), [1911.06340](https://arxiv.org/pdf/1911.06340) |
+| Threads of a prominence | About 210 km wide (350 to 650 in active regions), 3,500 to 28,000 km long, each seen for 20 minutes at most | [1011.5175](https://arxiv.org/pdf/1011.5175) |
+| Width from foot to top | Nearly the same: the middle is 1.1 to 1.2 times as wide as the feet. The field itself would spread twice as much | [astro-ph/0507462](https://arxiv.org/pdf/astro-ph/0507462) |
+| How long one loop is seen | 17 to 83 minutes in one ultraviolet colour; 15 minutes in the middle where new flux comes up; some 90 minutes; hot ones in X-rays 4 hours to a day | [0912.0953](https://arxiv.org/pdf/0912.0953), [1911.06340](https://arxiv.org/pdf/1911.06340), [2006.02629](https://arxiv.org/pdf/2006.02629), [astro-ph/0611338](https://arxiv.org/pdf/astro-ph/0611338) |
+| How fast an arch comes up | Tops of new arches 1.5 to 20 km/s; loops after a flare 2 to 6 km/s, to 400,000 km in two days | [1807.00728](https://arxiv.org/pdf/1807.00728), [1502.00801](https://arxiv.org/abs/1502.00801v1) |
+| Columns: macrospicules | 7,000 to 40,000 km high (28,000 ± 7,700), 6,100 km wide, 73 ± 26 km/s, 16.8 ± 4.5 minutes | [1612.02224](https://arxiv.org/pdf/1612.02224), [2104.14605](https://arxiv.org/pdf/2104.14605) |
+| Columns: surges | 38,000 to 220,000 km, 30 to 200 km/s, 10 to 20 minutes | [1501.00867](https://arxiv.org/pdf/1501.00867) |
+| Sway after a flare or eruption | Period 1.5 to 28 minutes, most 4 to 7. Size .5 to 27.6 thousand km, most 1,000 to 5,000: about 1 % of the loop's length. It dies out e times in 1.53 periods; 2 to 4 swings are seen | [1511.03558](https://arxiv.org/pdf/1511.03558), [2109.11220](https://arxiv.org/pdf/2109.11220) |
+| How it sways | As a whole, like a string plucked once: half a wave, feet still, every part in step. The wave itself runs at 1,330 ± 50 km/s | [1511.03558](https://arxiv.org/pdf/1511.03558), [A&A 2013](https://www.aanda.org/articles/aa/abs/2013/12/aa22094-13/aa22094-13.html) |
+| Sway when nothing happens | 170 ± 100 km, period 251 ± 133 s, never dies out | [1509.05519](https://arxiv.org/pdf/1509.05519) |
+| Swing of a prominence | Period 58 ± 15 minutes, 10 to 100 km/s, mostly along its spine (27 degrees off); it dies out in 1.25 to 1.75 periods | [1804.03743](https://arxiv.org/abs/1804.03743) |
+| Gas along loops | About 30 km/s on average; brightenings that run up 50 to 200 km/s; in flares 300, rarely 600 | [2607.17821](https://arxiv.org/pdf/2607.17821), [2403.07422](https://arxiv.org/html/2403.07422) |
+| Gas in prominences | 5 to 20 km/s, at most 30, both ways in threads side by side; feet of new arches drain at 10 to 50 km/s | [1001.1620](https://arxiv.org/pdf/1001.1620), [1803.06085](https://arxiv.org/pdf/1803.06085) |
+
+### What matches
+
+- **Sizes on the regions.** Height and length sit in the real range. Only the largest tenth is longer than any measured loop.
+- **How long an arch is there.** 19 to 43 minutes was chosen, and it is what one real loop or one arch of new flux does.
+- **Period of the sway and how it dies out.** 5 to 10 minutes and e times in 9 minutes: both as measured.
+- **Columns of middle size** are surges: height, speed and time agree.
+- **Leaks** sink within the speeds of real rain, on the slow side.
+
+### What gives us away, most visible first
+
+1. **They snake.** A real loop swings as a whole, half a wave with its feet still. Ours carry one to four waves that run along them.
+2. **They sway ten times too far.** At rest 2,300 km against 170. Shaken, 12 % of their length against 1 %. The largest real one on record moved 27,600 km, ours up to 61,800.
+3. **They grow as shapes.** Tops come up at 90 to 450 km/s. A real arch rises at 20 km/s at most: it is already there and lights up as gas fills it from its feet.
+4. **One thick sheet, eight times wider at the top than at a foot.** Real ones are bundles 1,500 to 6,000 km wide of strands of 300 to 550 km, as wide at the top as at the feet.
+5. **Jets are timed in arch lengths, not km/s:** 400 to 900 km/s on a middle arch, over 3,000 on the largest. Real gas does 30 to 200.
+6. **The lone ones are five times too high for loops** of the quiet Sun, and taller than half a circle where real ones are flatter. As columns their height is that of macrospicules.
+7. **Every place goes empty, then comes back as another kind.** On the Sun the strand goes and the system stays for days.
+8. **Threads all run one way at 185 km/s.** Real ones run 5 to 30 km/s, both ways side by side.
+9. The note of *Under the arches* says "up to five Earths high". Ours reach 17.
+
+### What it would take
+
+Proposals only. None is written.
+
+| Fix | Shows | Costs in FPS | Reuses | Less spectacular? |
+|---|---|---|---|---|
+| Swing as a whole, real size, with a "sway" control from real to lively | Much | None: other numbers in `WAVES`, `SNAKES` | `plumeAt` | Yes, clearly. Bert's choice |
+| Arches light up from their feet instead of growing; shape rises at 20 km/s at most | Much | None | `reach`, `drained`, the jet's heat | Different: less bubbling, more running light |
+| Jets and threads in km/s; threads both ways | Some | None | `JETS`, `GAS` | No |
+| Lone ones as columns of macrospicule size, or lower | Some | None | `QUIET`, `KINDS` | No |
+| A place keeps its kind and refills | Some | None | `createArchLife` | No |
+| Bundles of thin strands, as wide at the top as at the feet | Much, from near | Not known: more veils, each smaller. To be measured on the tablet | `createVeils` | No, richer from near |
+
+### Still to find
+
+- How many loops stand on one region, and how many regions at once: no clean count found.
+- How wide the threads inside our veils are in kilometres: it takes a still.
+- All eight films, frame by frame, and the comparison sheets.
