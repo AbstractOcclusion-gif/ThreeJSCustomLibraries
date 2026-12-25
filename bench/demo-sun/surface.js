@@ -21,7 +21,7 @@ const LINE = {wide: .16, dark: .34};             // the dark thread of cool gas 
 // Long dark ribbons of cool gas over the quiet Sun, seen from above: how thin (share of the noise they follow), how dark.
 const RIBBON = {thin: .035, dark: .3, where: [.5, .62]};
 const LIMB = {dark: .5, power: .6};              // light lost at the very edge
-const FRINGE = {high: 3200 * KM, uneven: .9, light: .62, eases: .04};   // the glowing gas on the edge; eases: radii of the ray's way to where it passes nearest the middle over which it comes in, so that an eye low in it sees no line where rays turn away from the Sun
+const FRINGE = {high: 3200 * KM, light: .62, eases: .04};   // the glowing gas on the edge, of one height all round: uneven, it stood up in streaks that read as shafts of light; eases: radii of the ray's way to where it passes nearest the middle over which it comes in, so that an eye low in it sees no line where rays turn away from the Sun
 // The haze over the edge, as in NASA's films of this light (docs/Sun-study.md, part 2): on the screen its red is .37 at 1.02
 // radii, .29 at 1.05, .2 at 1.1 and .1 at 1.2. heat: of a ray that grazes the edge; high: radii in which its light falls e times;
 // ends: radii over the edge where the mesh ends, and the haze with it.
@@ -274,9 +274,7 @@ export function createSurface(noise) {
         float high = max(-hit, 0.0) / (1.0 + sqrt(1.0 + max(-hit, 0.0))), wide = uPixel * max(-b, 0.0);
         vec3 fringe = vec3(0.0), color = vec3(0.0);
         if (b < 0.0 && high < ${f((SHELL - 1) * .95)}) {
-          vec3 edge = edgeFor(ray);
-          float spikes = 0.6 * noiseAt(edge * 9.0 + uDrift * 3.0) + 0.4 * noiseAt(edge * 41.0 - uDrift * 5.0), tall = ${f(FRINGE.high)} * (1.0 + ${f(FRINGE.uneven)} * (spikes * 3.0 - 1.0));
-          fringe = tone(${f(FRINGE.light)}) * exp(-high / max(tall, ${f(FRINGE.high * .3)})) * smoothstep(0.0, ${f(FRINGE.eases)}, -b);
+          fringe = tone(${f(FRINGE.light)}) * exp(-high / ${f(FRINGE.high)}) * smoothstep(0.0, ${f(FRINGE.eases)}, -b);
           fringe *= 1.0 - smoothstep(${f((SHELL - 1) * .6)}, ${f((SHELL - 1) * .95)}, high);
         }
         // The haze thins out with height, so along a ray it lies round where the ray passes nearest the middle, as a bell. The eye

@@ -486,3 +486,9 @@ Bert: "Reuse what we have, don't create a new controller." Nothing new flies it:
 - Checked headless with the real model: boarding, flying ahead, looking round, going down, zooming in, choosing a place (it is
   boarded again there), leaving. Not checked: the stick and the two-finger zoom on a touch screen.
 - It flies through arches untouched, and nothing of the Sun acts on it.
+
+## The streaks on the edge, removed
+
+Bert took the upright streaks along the edge for light shafts and asked for them to go. They were the fringe of glowing gas, whose
+height followed a noise (`FRINGE.uneven`). The fringe now has one height all round, and its two noise lookups a pixel of the edge are
+gone. Plainer than before: an even glowing rim. No light shafts were ever on (`SUN_LOOK.shafts` is false).
