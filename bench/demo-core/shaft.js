@@ -17,38 +17,39 @@ export const COURSE = PLATES.high;
 // Rings of light round the wall, in km: how far apart, half as high as their strip, and how bright: the strip, its
 // light on white steel right beside it, and the share of that which all of them give everywhere.
 const RINGS = {every: 3.4, strip: .05, tone: [.64, .78, .92], glow: 4, light: 1.5, all: .035};
-// Up close the same plates again, small: km to a unit of theirs, and the size of a pixel, km, between which they take over.
-const CLOSE = {km: .07, from: .006, to: .0018};
+// Up close every plate is made of small ones: how many of its rows, km to a unit of theirs, and the size of a pixel, km,
+// between which they take over: while the seams of the large ones are thin lines still, and before their rivets show.
+const CLOSE = {rows: 25, km: PLATES.km / 25, from: .06, to: .025};
 // How far up the shaft the light of the core comes, km, while its foot is open.
 const CORE_REACH = 9;
 export const TOP_RING = -SHAFT_KM.roof - 1.5, RING_COUNT = 7;       // of the shaft proper, km from the crater's floor
-// shaftPlates(): turn: 0 to 1 round the axis; high: km across the rows; around: km in a full turn there; at: km; pixel: km.
+// shaftPlates(): level: on a floor, not on the wall; turn: 0 to 1 round the axis; high: km across the rows; at: km; pixel: km.
 // bladePlates(): on, blade: from irisAt(). shaftRings(): r, y: km from the axis and from the crater's floor; n: the face,
 // out from the axis and up; first, many: the rings. strip: 1 on a strip of light.
 export const SHAFT_GLSL = /* glsl */`
 ${PLATE_GLSL}
-Plated nearer(Plated far_, vec2 at, vec3 solid, float around, float id, float pixel) {
+// plate: the place, counted in large plates; size: of one, km; small: how many small ones lie across and up it, seam on seam.
+Plated twoSizes(vec2 plate, vec2 size, vec2 small, float id, float round_, vec3 at, float pixel) {
   float close = 1.0 - smoothstep(${f(CLOSE.to)}, ${f(CLOSE.from)}, pixel);
-  if (close <= 0.0) return far_;
-  // at: km, x round the axis: as many plates as close on themselves in a turn, or 0 where nothing turns.
-  vec2 size = vec2(${f(PLATES.long / PLATES.km * CLOSE.km)}, ${f(PLATES.high / PLATES.km * CLOSE.km)});
-  float many = around > 0.0 ? max(floor(around / size.x), 3.0) : 0.0;
-  if (many > 0.0) size.x = around / many;
-  vec2 plate = at / size;
-  Plated near_ = platesAt(plate, size / ${f(CLOSE.km)}, vec3(floor(plate), id), many, solid / ${f(CLOSE.km)}, pixel / ${f(CLOSE.km)});
-  return Plated(mix(far_.steel, near_.steel, close), mix(far_.lean, near_.lean, close), mix(far_.metal, near_.metal, close), mix(far_.rough, near_.rough, close), mix(far_.shade, near_.shade, close));
+  Plated large, fine;
+  if (close < 1.0) large = platesAt(plate, size / ${f(PLATES.km)}, vec3(floor(plate), id), round_, at / ${f(PLATES.km)}, pixel / ${f(PLATES.km)});
+  if (close <= 0.0) return large;
+  fine = platesAt(plate * small, size / small / ${f(CLOSE.km)}, vec3(floor(plate * small), id + 30.0), round_ * small.x, at / ${f(CLOSE.km)}, pixel / ${f(CLOSE.km)});
+  if (close >= 1.0) return fine;
+  return Plated(mix(large.steel, fine.steel, close), mix(large.lean, fine.lean, close), mix(large.metal, fine.metal, close), mix(large.rough, fine.rough, close), mix(large.shade, fine.shade, close));
 }
-Plated shaftPlates(float turn, float high, float around, vec3 at, float pixel) {
-  float row = floor(high / ${f(PLATES.high)}), many = max(floor(around / ${f(PLATES.long)} * (0.75 + 0.5 * hash13(vec3(row, 3.0, 1.0)))), 3.0);
+Plated shaftPlates(bool level, float turn, float high, vec3 at, float pixel) {
+  float row = floor(high / ${f(PLATES.high)}), low = floor(high / ${f(PLATES.high / CLOSE.rows)});
+  // km round the shaft, or on a level floor round the middle of the row, large and small.
+  vec2 around = level ? vec2(row + 0.5, (low + 0.5) / ${f(CLOSE.rows)}) * ${f(PLATES.high * Math.PI * 2)} : vec2(${f(RADIUS_KM * Math.PI * 2)});
+  float many = max(floor(around.x / ${f(PLATES.long)} * (0.75 + 0.5 * hash13(vec3(row, 3.0, 1.0)))), 3.0);
   vec2 plate = vec2(turn * many + 7.0 * hash13(vec3(row, 1.0, 5.0)), high / ${f(PLATES.high)});
-  Plated big = platesAt(plate, vec2(around / many, ${f(PLATES.high)}) / ${f(PLATES.km)}, vec3(floor(plate), 9.0), many, at / ${f(PLATES.km)}, pixel / ${f(PLATES.km)});
-  return nearer(big, vec2(turn * around, high), at, around, 31.0, pixel);
+  float small = max(floor(around.y / many / ${f(PLATES.long / CLOSE.rows)} + 0.5), 1.0);
+  return twoSizes(plate, vec2(around.x / many, ${f(PLATES.high)}), vec2(small, ${f(CLOSE.rows)}), 9.0, many, at, pixel);
 }
 Plated bladePlates(float blade, vec2 on, float pixel) {
   vec2 size = vec2(${f(PLATES.long)}, ${f(IRIS.wide * RADIUS_KM / 2)}), plate = vec2(on.y * ${f((1 + IRIS.wide / 2) * RADIUS_KM)}, on.x * ${f(RADIUS_KM)}) / size;
-  vec3 own = vec3(on.x, blade, on.y) * ${f(RADIUS_KM)};
-  Plated big = platesAt(plate, size / ${f(PLATES.km)}, vec3(floor(plate), 20.0 + blade), 0.0, own / ${f(PLATES.km)}, pixel / ${f(PLATES.km)});
-  return nearer(big, vec2(on.y * ${f(1 + IRIS.wide / 2)}, on.x) * ${f(RADIUS_KM)}, own, 0.0, 40.0 + blade, pixel);
+  return twoSizes(plate, size, floor(size / vec2(${f(PLATES.long / CLOSE.rows)}, ${f(PLATES.high / CLOSE.rows)}) + 0.5), 20.0 + blade, 0.0, vec3(on.x, blade, on.y) * ${f(RADIUS_KM)}, pixel);
 }
 vec3 shaftRings(float r, float y, vec2 n, float first, float many, float pixel, out float strip) {
   float middle = floor((first - y) / ${f(RINGS.every)} + 0.5), sum = 0.0, wall = step(${f(RADIUS_KM - .02)}, r);
@@ -166,7 +167,7 @@ export function createShaft(light) {
         vec2 away = km.xz / max(r, 0.001);
         n = normalize(uTycho * up + out_ * dot(lean, away) + round_ * dot(lean, vec2(-away.y, away.x)));
         #else
-        Plated plated = shaftPlates(atan(km.z, km.x) * 0.15915494, y, ${f(RADIUS_KM * Math.PI * 2)}, km, pixel);
+        Plated plated = shaftPlates(false, atan(km.z, km.x) * 0.15915494, y, km, pixel);
         n = normalize(-out_ + round_ * plated.lean.x + uTycho * plated.lean.y);
         #endif
         vec3 rings = shaftRings(r, y, vec2(dot(n, out_), dot(n, uTycho)), ${f(TOP_RING)}, ${f(RING_COUNT)}, pixel, strip);

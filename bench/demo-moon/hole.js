@@ -137,11 +137,11 @@ export function createHole(uniforms, lampsGLSL) {
         n = normalize(n + vec3(lean.x, 0.0, lean.y) * ${f(LEAN)} + 0.5 * (out_ * plated.lean.x + round_ * plated.lean.y));
         #elif defined(PLATE)
         // Courses round the floor of the chamber.
-        Plated plated = shaftPlates(turn, r, (floor(r / ${f(COURSE)}) + 0.5) * ${f(COURSE * Math.PI * 2)}, vAt, pixel);
+        Plated plated = shaftPlates(true, turn, r, vAt, pixel);
         n = normalize(n + round_ * plated.lean.x + out_ * plated.lean.y);
         #else
         // Courses down the wall, one on the collar.
-        Plated plated = shaftPlates(turn, wall ? vAt.y : (r - ${f(radius)}) * ${f(COURSE / COLLAR.width * .999)}, ${f(radius * Math.PI * 2)}, vAt, pixel);
+        Plated plated = shaftPlates(false, turn, wall ? vAt.y : (r - ${f(radius)}) * ${f(COURSE / COLLAR.width * .999)}, vAt, pixel);
         n = normalize(n + round_ * plated.lean.x + (wall ? vec3(0.0, 1.0, 0.0) : out_) * plated.lean.y);
         #endif
         #ifdef STEEL

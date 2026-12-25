@@ -44,7 +44,8 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
   const pilot = makeHoverPilot(), handling = {...craft}, still = {vel: new Vector3(), mean: new Vector3()};
   const input = {power: .5, pitch: 0, roll: 0, yaw: 0, strafe: false, precision: false};
   const sim = {q: new Quaternion(), pos: new Vector3(), vel: new Vector3(), rate: new Vector3(), rpm: .4, time: 0, speed: 0};
-  const saucer = createSaucer(), {view: chase} = saucer, motion = new Vector3();
+  // Inside, the core below draws the eye down: ahead stays level all the same.
+  const saucer = createSaucer({dives: false}), {view: chase} = saucer, motion = new Vector3();
   const wall = new Vector3(), away = new Vector3(), aim = new Vector3(), basis = new Matrix4(), turn = new Quaternion(), spin = new Euler();
   const tilt = new Quaternion(), rockAxis = new Vector3(1, 0, 0), arcFrom = new Vector3(), arcTo = new Vector3();
   let gap = 1, room = PACE.least, since = LONG_AGO, hard = 0, lifting = 0;   // room: the pace it has; since: s since the last hit, hard: how hard it was; lifting: up or down as asked, -1 to 1
@@ -96,7 +97,7 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     get gap() { return gap * UNIT_KM; },           // km to the nearest thing
     get height() { return (position.length() - 1) * UNIT_KM; },   // km above the metal
     get pull() { return pullAt(position.length()); },
-    // Up or down, as the pilot asks for it with the buttons or by looking there: -1 to 1.
+    // Up or down, as the pilot asks for it with the buttons: -1 to 1.
     get lifting() { return lifting; },
     // Which way the eye looks, level, in the axes of the void.
     forward(out) { saucer.ahead(away); return out.copy(east).multiplyScalar(away.x).addScaledVector(up, away.y).addScaledVector(south, away.z); },

@@ -5,8 +5,8 @@ import {makeHoverPilot} from '../../bench/demo-flyby/fleet.js';
 import {climbOf, createSaucer, SAUCER_VIEW} from '../../bench/demo-moon/saucer.js';
 
 const DT = 1 / 30, HANDLING = {turn: 1.52, bank: .26, drift: 0, speed: 100, climb: 100, response: 8}, still = {vel: new Vector3(), mean: new Vector3()};
-function flight() {
-  const saucer = createSaucer(), pilot = makeHoverPilot(), input = {strafe: false, precision: false}, sim = {q: new Quaternion(), pos: new Vector3(), vel: new Vector3(), rate: new Vector3(), rpm: .4, time: 0};
+function flight(options) {
+  const saucer = createSaucer(options), pilot = makeHoverPilot(), input = {strafe: false, precision: false}, sim = {q: new Quaternion(), pos: new Vector3(), vel: new Vector3(), rate: new Vector3(), rpm: .4, time: 0};
   pilot.reset(sim);
   saucer.reset();
   return {saucer, sim, fly(stick, seconds = 1.5) { for (let t = 0; t < seconds; t += DT) { saucer.steer(DT, {x: 0, y: 0, lift: 0, ...stick}, input, HANDLING.turn); pilot.advance(sim, DT, input, still, HANDLING); } return sim.vel.toArray().map(v => Math.round(v)); }};
@@ -33,6 +33,14 @@ test('ahead is level in the usual view, and leads where the eye looks beyond', (
   saucer.look(0, -9);
   same(fly({y: 1}), [0, 100, 0], 'straight up');
   same(fly({y: 1, lift: -1}), [0, 0, 0], 'the buttons count too');
+});
+test('inside the Moon ahead stays level wherever the eye looks, and the buttons still go up and down', () => {
+  const {saucer, fly} = flight({dives: false});
+  for (const pitch of [9, -9]) {
+    saucer.look(0, pitch);
+    same(fly({y: 1}), [0, 0, -100], 'ahead');
+  }
+  same(fly({lift: -1}), [0, -100, 0], 'down by the button');
 });
 test('handed to the other world, the picture stays: the eye and the craft as they stood', () => {
   const {saucer, fly} = flight(), other = createSaucer(), eye = new Vector3(), seen = new Vector3(), up = new Vector3(0, 1, 0), q = new Quaternion();

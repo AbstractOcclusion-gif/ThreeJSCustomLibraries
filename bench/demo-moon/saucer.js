@@ -19,7 +19,8 @@ export function climbOf(pitch) {
   return -Math.sign(off) * beyond / ((off > 0 ? most - usual : usual - least) - LEVEL) * Math.PI / 2;
 }
 
-export function createSaucer() {
+// dives: whether looking down or up leads there too. Without it ahead is always level, and only the buttons go up and down.
+export function createSaucer({dives = true} = {}) {
   const view = {yaw: 0, pitch: SAUCER_VIEW.pitch, distance: SAUCER_VIEW.distance}, lean = new Quaternion(), wanted = new Quaternion(), turn = new Quaternion();
   let heading = 0, face = 0, easing = true;   // heading: of the pilot; face: how the craft itself stands turned, which nothing changes
   return {
@@ -39,7 +40,7 @@ export function createSaucer() {
     // The stick (x to the right, y ahead) and the up and down buttons, into the pilot's `input`. turn: the pilot's rate.
     // Returns how much of up or down that asks for, -1 to 1.
     steer(dt, {x, y, lift}, input, rate) {
-      const climb = climbOf(view.pitch), ahead = y * Math.cos(climb), up = clamp(lift + y * Math.sin(climb), -1, 1), strength = Math.min(1, Math.hypot(x, ahead));
+      const climb = dives ? climbOf(view.pitch) : 0, ahead = y * Math.cos(climb), up = clamp(lift + y * Math.sin(climb), -1, 1), strength = Math.min(1, Math.hypot(x, ahead));
       const wish = strength > WISH ? view.yaw + Math.atan2(-x, ahead) : heading, by = Math.atan2(Math.sin(wish - heading), Math.cos(wish - heading));
       heading += by;
       Object.assign(input, {yaw: by / (rate * dt), pitch: strength, roll: 0, power: .5 + .5 * up});
