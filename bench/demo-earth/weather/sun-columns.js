@@ -1,8 +1,7 @@
 import {lightCache} from './light-cache.js';
-import {localCut, localWeight} from './flyby-field.js';
-import {flybyDensity} from './flyby-field.js';
+import {flybyDensity, localCut, localWeight} from './flyby-field.js';
 import {detail22} from './volume.js';
-import {GRID_SUN, SIDE_KM, lightBasis, visibilityGLSL} from './transmission.js';
+import {COLUMN_ZOOM, GRID_SUN, SIDE_KM, lightBasis, visibilityGLSL} from './transmission.js';
 import {Mesh, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget} from 'three';
 import {RADIUS} from '../navigation.js';
 import {cubeSampling} from './sampling.js';
@@ -79,7 +78,14 @@ ${flybyDensity(source)}
 void main(){
  vec3 east,north;vec2 slope;
  lightFrame(east,north,slope);
- vec2 p=(vUv-.5)*sunSpan;
+ vec2 grid=vUv-.5;
+ if(columnZoom>1.){
+   grid.x=fract(2.*vUv.x)-.5;
+   if(vUv.x>.5)grid/=columnZoom;
+ }
+ // Undo the lookup offset once. The fixed marine transect already
+ // supplies its own anchor and adjusts the local sample below.
+ vec2 p=(grid-(followColumn?vec2(0.):columnShift))*sunSpan;
  float cover=homeCover;
  vec2 centre=vec2(0.),shift=vec2(0.);
  gl_FragColor=vec4(1.);
@@ -168,7 +174,7 @@ float integrateSun(vec3 ray,float limit,float noise){
  float mu=dot(ray,vertical);
  limit=min(limit,${AIR.reachKm});
  vec2 slopeRay=vec2(dot(ray,east),dot(ray,north))-slope*mu;
- vec2 uv0=.5+columnShift+slope*(referenceKm-heightKm)/sunSpan;
+ vec2 uv0=columnShift+slope*(referenceKm-heightKm)/sunSpan;
  float total=0.,openPath=0.;
  for(int i=0;i<16;i++){
    if(i>=airSteps)break;
@@ -180,8 +186,8 @@ float integrateSun(vec3 ray,float limit,float noise){
    float lit=1.;
    if(z<lowBand.y){
      vec2 uv=uv0+slopeRay*(t/sunSpan);
-     float edge=max(abs(uv.x-.5),abs(uv.y-.5));
-     lit=mix(1.,transmissionAt(texture2D(sunColumns,uv),z),1.-smoothstep(.38,.5,edge));
+     float edge=max(abs(uv.x),abs(uv.y));
+     lit=mix(1.,transmissionAt(columnPaths(sunColumns,uv,false),z),1.-smoothstep(.38,.5,edge));
    }
    float near=fly17?(1.-smoothstep(8.4,11.9,t))*${localWeight}:0.;
    if(near>0.)lit=mix(lit,localSun(ray*t,z),near);
@@ -237,7 +243,9 @@ export function sunColumns(uniforms, camera, source) {
         tracked.regimeNear.value.fromArray(atlas.regime(anchor));
         material.uniforms = tracked;
       } else material.uniforms = uniforms;
-      map.setSize(size, size);
+      const fine = uniforms.fly17.value && !uniforms.followColumn.value;
+      uniforms.columnZoom.value = fine ? COLUMN_ZOOM : 1;
+      map.setSize(fine ? 2 * size : size, size);
       const target = renderer.getRenderTarget();
       try {
         renderer.setRenderTarget(map);

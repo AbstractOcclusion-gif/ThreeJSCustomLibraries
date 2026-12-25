@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {lightSteps, useShafts} from '../../bench/demo-earth/weather/sun-columns.js';
+import {Vector2, Vector4} from 'three';
+import {COLUMN_ZOOM} from '../../bench/demo-earth/weather/transmission.js';
+import {lightSteps, sunColumns, useShafts} from '../../bench/demo-earth/weather/sun-columns.js';
 import {ANCHOR, SPACING} from '../../bench/demo-earth/weather/mosaic.js';
 import {vistas, positionView, cloudRun, alongSun, DURATION} from '../../bench/demo-earth/flight/atlantic.js';
 import {nav, RADIUS, cameraFrame} from '../../bench/demo-earth/navigation.js';
@@ -59,4 +61,40 @@ test('Sunrise reaches its marked gap, pauses, climbs and leaves the original rou
   assert.ok(s.km > 9);
   run.start();
   assert.equal(s.km, 20);
+});
+
+
+test('Flight detail shares one cached render and releases its half of the atlas above the hybrid layer', (t) => {
+  const up = nav().up;
+  const fields = {
+    vertical: up, sun: up.clone(), heightKm: 1, clockSeconds: 0, weatherTime: new Vector4(),
+    columnShift: new Vector2(), columnZoom: 1, regimeNear: new Vector4(), amount: .4,
+    fly17: true, followColumn: false, unified22: true, grouped: true,
+  };
+  const u = Object.fromEntries(Object.entries(fields).map(([k, value]) => [k, {value}]));
+  const grid = sunColumns(u, {});
+  t.after(() => grid.dispose());
+  let target = null;
+  const frames = [];
+  const renderer = {
+    getRenderTarget: () => target,
+    setRenderTarget: (next) => target = next,
+    render() {
+      assert.equal(target.texture, grid.texture);
+      frames.push([target.width, target.height, u.columnZoom.value]);
+    },
+  };
+  const draw = () => grid.draw(renderer, 0, 0, .01, 1);
+  assert.equal(draw(), true);
+  assert.equal(draw(), false);
+  assert.deepEqual(frames, [[304, 152, COLUMN_ZOOM]]);
+  u.fly17.value = false;
+  u.heightKm.value = 18;
+  assert.equal(draw(), true);
+  assert.deepEqual(frames.at(-1), [152, 152, 1]);
+  u.fly17.value = true;
+  u.heightKm.value = 1;
+  assert.equal(draw(), true);
+  assert.deepEqual(frames.at(-1), frames[0]);
+  assert.equal(target, null);
 });

@@ -1,13 +1,18 @@
-import {Vector3} from 'three';
+import {Vector2, Vector3} from 'three';
 import {RADIUS} from '../navigation.js';
 import {SIDE_KM} from './transmission.js';
 
-// Keep an Earth-fixed origin for the 72 km shadow field between updates.
-// Limit the error relative to a texel even at the highest resolution.
+// Keep the shadow field on the local tangent plane between updates.
+// Flyby also carries it with the same wind as the visible clouds.
 // All rates below are simulation rates. A paused camera can still move.
 const MAX_AGE = .15, MAX_WIND_SECONDS = .51, MAX_TEXEL_SHIFT = .12;
 const HEIGHT_KM = .012, COVER = .004, SUN_RADIANS = .0002;
+// Both resolutions share this lattice. Keep the fractional texel at
+// refresh so the new map samples the same cloud positions as the old one.
+const residual = (x, size) => x - Math.round(x * size) / size;
 export function lightCache(shift) {
+  const origin = new Vector2(), wind = new Vector2();
+  let gridSize, generation, pinned, local;
   const centre = new Vector3(), east = new Vector3(), north = new Vector3();
   const movement = new Vector3(), light = new Vector3();
   let key, time, height, lift, cover, amount, phase, age = 0;
@@ -35,18 +40,41 @@ export function lightCache(shift) {
       // checks, including movement, replay generation, wind and Sun.
       age += tracked && clock === time && phase === stamp.w ? 0 : Math.max(0, dt);
       movement.subVectors(up, centre).multiplyScalar(RADIUS);
+      const drift = hybrid && !tracked && u.uCloudOffset?.value;
+      const reset = key === undefined || replay !== generation || gridSize !== size || tracked !== pinned || hybrid !== local ||
+        clock < time || movement.lengthSq() > (SIDE_KM / 2) ** 2;
+      if (reset || tracked) shift.set(0, 0);
+      else {
+        // Flyby stores metres east and south in its transported frame.
+        // Advect the cached lookup between draws, including accelerated wind.
+        let x = movement.dot(east), y = movement.dot(north);
+        if (drift) {
+          const dx = (drift.x - wind.x) * .001, dz = (drift.y - wind.y) * .001;
+          const a = u.axis17.value, b = u.south17.value;
+          x -= dx * a.dot(east) + dz * b.dot(east);
+          y -= dx * a.dot(north) + dz * b.dot(north);
+        }
+        shift.set(origin.x + x / SIDE_KM, origin.y + y / SIDE_KM);
+      }
       const maxMove = SIDE_KM * MAX_TEXEL_SHIFT / size;
       // The tangent chart turns quickly at the poles. Also bound changes
       // in projected ray slope when the sun is low.
       const sunLimit = SUN_RADIANS * Math.min(1, 4 * up.dot(sun));
-      if (key === next && age < MAX_AGE && clock >= time && clock - time < MAX_WIND_SECONDS &&
+      if (!reset && key === next && age < MAX_AGE && clock >= time && clock - time < MAX_WIND_SECONDS &&
           Math.abs(stamp.w - phase) < 2 && Math.abs(currentHeight - height) < HEIGHT_KM &&
           Math.abs(currentLift - lift) < HEIGHT_KM && Math.abs(currentCover - cover) < COVER &&
           Math.abs(currentAmount - amount) < COVER && light.distanceToSquared(sun) < sunLimit ** 2 &&
           movement.lengthSq() < maxMove ** 2 * Math.min(1, 16 * (1 - up.z ** 2))) {
-        shift.set(movement.dot(east) / SIDE_KM, movement.dot(north) / SIDE_KM);
         return false;
       }
+      origin.set(residual(shift.x, size), residual(shift.y, size));
+      shift.copy(origin);
+      if (drift) wind.copy(drift);
+      else wind.set(0, 0);
+      gridSize = size;
+      generation = replay;
+      pinned = tracked;
+      local = hybrid;
       centre.copy(up);
       east.set(-up.y, up.x + 1e-7, 0).normalize();
       north.crossVectors(up, east);
@@ -59,7 +87,6 @@ export function lightCache(shift) {
       amount = currentAmount;
       age = 0;
       key = next;
-      shift.set(0, 0);
       return true;
     },
   };

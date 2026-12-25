@@ -1,10 +1,15 @@
 // Both sides of the lighting calculation use the same local solar projection.
+import {localWeight} from './flyby-field.js';
+
 export const SIDE_KM = 72;
+// Integer ratio keeps close texels aligned across whole regional texel shifts.
+export const COLUMN_ZOOM = 5;
 // Height of the sun, as the cosine of its zenith angle. Below `gone` shadows run past
 // the grid. From `full` up it carries all of the light. Screen rays take over between.
 export const GRID_SUN = Object.freeze({gone: 0.04, full: 0.115});
 export const lightBasis = `
 uniform vec2 columnShift;
+uniform float columnZoom;
 const float sunSpan=${SIDE_KM}.;
 const float referenceKm=2.;
 void lightFrame(out vec3 east,out vec3 north,out vec2 slope){
@@ -15,6 +20,40 @@ void lightFrame(out vec3 east,out vec3 north,out vec2 slope){
 `;
 
 export const visibilityGLSL = `
+// A cubic B-spline hides square texel corners on close receivers.
+// Pair adjacent weights so four linear reads cover the 4x4 footprint.
+// Ray marching already averages several samples and uses one read.
+vec4 softColumn(sampler2D field,vec2 uv){
+ vec2 size=vec2(textureSize(field,0));
+ vec2 p=uv*size-.5;
+ vec2 f=fract(p),g=1.-f;
+ vec2 a=g*g*g/6.,d=f*f*f/6.;
+ vec2 left=a+(4.+f*f*(3.*f-6.))/6.;
+ vec2 right=1.-left;
+ vec2 lo=(floor(p)+.5-a/left)/size;
+ vec2 hi=(floor(p)+1.5+d/right)/size;
+ return mix(mix(textureLod(field,lo,0.),textureLod(field,vec2(hi.x,lo.y),0.),right.x),
+            mix(textureLod(field,vec2(lo.x,hi.y),0.),textureLod(field,hi,0.),right.x),right.y);
+}
+// The left square holds the regional grid. At flight altitudes the
+// right square resolves the central 14.4 km using the same sun paths.
+// Keep filtering inside each square even at the packed seam.
+vec4 columnPaths(sampler2D field,vec2 grid,bool surface){
+ if(columnZoom<=1.)return textureLod(field,.5+grid,0.);
+ // The filter transition follows the eye continuously, including on
+ // the frame where the texture origin moves by a whole regional texel.
+ vec2 distanceFromEye=abs(grid-columnShift)*columnZoom;
+ float blend=(1.-smoothstep(.34,.45,max(distanceFromEye.x,distanceFromEye.y)))*${localWeight};
+ vec2 fine=clamp(grid*columnZoom,vec2(-.495),vec2(.495));
+ vec4 detail=vec4(0.);
+ if(blend>0.){
+   vec2 uv=vec2(.75,.5)+fine*vec2(.5,1.);
+   detail=surface?softColumn(field,uv):textureLod(field,uv,0.);
+ }
+ if(blend>=1.)return detail;
+ vec2 broad=clamp(grid,vec2(-.495),vec2(.495));
+ return mix(textureLod(field,vec2(.25,.5)+broad*vec2(.5,1.),0.),detail,blend);
+}
 float transmissionAt(vec4 paths,float z){
  vec4 f=clamp(vec4((z-lowBand.x)*4./(lowBand.y-lowBand.x))-vec4(0.,1.,2.,3.),0.,1.);
  return paths.x+dot(paths.yzw-paths.xyz,f.xyz)+(1.-paths.w)*f.w;
@@ -36,7 +75,7 @@ float lightAt(vec3 offset,float z,out float weight){
    smoothstep(${GRID_SUN.gone},${GRID_SUN.full},dot(vertical,sun))*smoothstep(.004,.012,abs(vertical.z))*
    (followColumn?1.:1.-smoothstep(19.,27.,heightKm));
  if(weight<=0.)return 1.;
- return transmissionAt(textureLod(gulf,uv+.5,0.),z);
+ return transmissionAt(columnPaths(gulf,uv,true),z);
 }
 // Sun on the fog banks. Outside the grid assume broken cloud, as Flyby does.
 float airLight(vec3 offset,float km){

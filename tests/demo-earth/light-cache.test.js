@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Vector2, Vector4} from 'three';
 import {RADIUS, direction, eastAt, northAt} from '../../bench/demo-earth/navigation.js';
 import {lightCache} from '../../bench/demo-earth/weather/light-cache.js';
-import {SIDE_KM} from '../../bench/demo-earth/weather/transmission.js';
+import {COLUMN_ZOOM, SIDE_KM} from '../../bench/demo-earth/weather/transmission.js';
 import {earthResolution} from '../../bench/demo-earth/resolution.js';
 import {flightBudget} from '../../bench/demo-flyby/performance.js';
 
@@ -34,8 +34,51 @@ test('Shadow UV tracks camera movement across the date line and in both hemisphe
     assert.ok(Math.abs(shift.y * SIDE_KM + .004) < 1e-7);
     move(.08, 0);
     assert.ok(cache.refresh(u, 152, 1, .03));
-    assert.equal(shift.lengthSq(), 0);
+    // A redraw no longer discards the sub-texel part of the trip.
+    assert.ok(Math.abs(shift.x * SIDE_KM - .08) < 1e-7);
+    assert.ok(Math.abs(shift.y) < 1e-8);
   }
+});
+
+test('Refreshing either grid keeps stationary cloud samples on the same texel lattice', () => {
+  for (const size of [112, 152, 187, 256]) {
+    const {u, cache, shift, move} = flight(43, 3);
+    const pose = (x, y) => {
+      move(x, y);
+      assert.ok(cache.refresh(u, size, 1, .2));
+      for (const zoom of [1, COLUMN_ZOOM]) {
+        const cycles = (delta) => Math.abs(delta - Math.round(delta));
+        assert.ok(cycles((shift.x - x / SIDE_KM) * size * zoom) < .001);
+        assert.ok(cycles((shift.y - y / SIDE_KM) * size * zoom) < .001);
+      }
+    };
+    pose(0, 0);
+    pose(.22, -.19);
+    pose(.48, -.35);
+    pose(.12, -.07);
+    pose(0, 0);
+    move(.03, 0);
+    assert.ok(cache.refresh(u, size, 2, 0));
+    assert.deepEqual(shift.toArray(), [0, 0]);
+  }
+});
+
+test('A cached shadow drifts with Flyby wind between draws and across the next refresh', () => {
+  const {u, cache, shift} = flight(44, -15);
+  const up = u.vertical.value;
+  u.axis17 = {value: eastAt(up)};
+  u.south17 = {value: northAt(up).negate()};
+  u.uCloudOffset = {value: new Vector2(1510, -422)};
+  assert.ok(cache.refresh(u, 152, 1, 0));
+  for (let i = 1; i <= 5; i++) {
+    u.uCloudOffset.value.add(new Vector2(3, -2));
+    u.clockSeconds.value += .08;
+    assert.equal(cache.refresh(u, 152, 1, .032), i === 5);
+    assert.ok(Math.abs(shift.x * SIDE_KM * 1000 + 3*i) < .00001);
+    assert.ok(Math.abs(shift.y * SIDE_KM * 1000 + 2*i) < .00001);
+  }
+  cache.invalidate();
+  assert.equal(shift.lengthSq(), 0);
 });
 
 test('Weather jumps, replay, projection changes and context loss refresh before sampling', () => {

@@ -177,7 +177,7 @@ export const march22 = `
        vec2 grid=(axis22*t+slope22*(referenceKm-alt))/sunSpan+columnShift;
        float extent=max(abs(grid.x),abs(grid.y));
        float trust=(1.-smoothstep(.37,.5,extent))*smoothstep(${GRID_SUN.gone},${GRID_SUN.full},solarHeight);
-       float opening=transmissionAt(textureLod(sunColumns,.5+grid,0.),alt);
+       float opening=transmissionAt(columnPaths(sunColumns,grid,false),alt);
        beam*=mix(1.,.12+.88*sqrt(max(.0,opening)),trust);
      }else{
        float farShade=textureLod(tower,pos+path*1.17,0.).r-cut;

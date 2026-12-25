@@ -39,6 +39,7 @@ export function puffPass(uniforms, shore) {
     previousEye = new Vector3();
   let viewKey = '';
   uniforms.columnShift = {value: new Vector2()};
+  uniforms.columnZoom = {value: 1};
   const occlusion = occlusionPass(),
     surfaceDepth = {value: null};
   const clipWeather = (uniforms.clipWeather = {value: false});
