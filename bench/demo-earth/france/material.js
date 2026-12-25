@@ -158,7 +158,7 @@ uniform float heightKm,cloudAmount,fade,hasParent,photoSize,parentSize,baseHeigh
 uniform vec4 edges,parentEdges,photoCorners,parentPhotoCorners;
 uniform sampler2D weather;
 uniform float localWet;
-uniform vec3 sun,vertical,localSun,offsetUV,inlandUV;
+uniform vec3 sun,moon,vertical,localSun,offsetUV,inlandUV;
 uniform vec2 puffSize,viewport;
 ${cellUniforms}
 uniform bool surveyGrid;

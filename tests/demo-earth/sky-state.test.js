@@ -169,3 +169,23 @@ test('A selected preset consumes its refresh once and still follows relocations'
   assert.equal(reads, 10);
   assert.equal(sky.amount, null);
 });
+
+test('surface wind follows blended presets independently of rain and cloud overrides', () => {
+  const {sky, s, sun} = make();
+  const speed = (name) => states.find((state) => state.name === name).wind;
+  Object.assign(sky.tweaks, {manual: true, cover: 0, rainLock: true, rainValue: 0});
+  sky.choose('clear');
+  sky.update(s, 0, sun);
+  assert.equal(sky.presetWind, speed('clear'));
+  sky.choose('stormy');
+  sky.update(s, 3, sun);
+  assert.ok(sky.presetWind > speed('clear') && sky.presetWind < speed('stormy'));
+  sky.update(s, 3, sun);
+  assert.equal(sky.presetWind, speed('stormy'));
+  sky.choose('squall');
+  sky.update(s, 6, sun);
+  assert.ok(Math.abs(sky.presetWind - (0.68 * speed('stormy') + 0.32 * speed('rainy'))) < 1e-10);
+  sky.choose(JUNE);
+  sky.update(s, 0, sun);
+  assert.equal(sky.presetWind, null);
+});

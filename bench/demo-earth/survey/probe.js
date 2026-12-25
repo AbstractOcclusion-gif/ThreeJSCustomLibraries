@@ -50,6 +50,7 @@ export function publishFrame(probe, state, view, renderer, sky, stats, now, utc)
       finished: state.plane.arrived,
     },
     eyeGain: view.post.gain,
+    sea: stats.local ? null : {...view.sea.heights, speed: view.sea.speed},
     cloudHistory: state.cloudHistory,
     cloudPass: state.cloudPass,
     columnRefresh: state.columnRefresh,

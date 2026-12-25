@@ -242,6 +242,10 @@ export function createSkyState(atlas, states, localWeather) {
         }
       }
       atlas.uniforms.cloudLift.value = (sky.base - BOTTOM) / 1000;
+      // Mixtures and replay blends use the same weights as the sky.
+      // Archive coverage alone says nothing about surface wind.
+      sky.presetWind = source === JUNE || source === FRONT ? null
+        : weather.states.reduce((sum, state) => sum + weights[state.name] * state.wind, 0);
       sky.storm = weights.stormy;
       setFront(front, weights, true).multiplyScalar(tweaks.gloom);
     },

@@ -1,4 +1,6 @@
-import {Vector2, Vector3, Vector4} from 'three';
+import {MathUtils, Vector2, Vector3, Vector4} from 'three';
+import {advanceSea, seaTargets} from '../../demo-flyby/sea-state.js';
+import {createSwell, swellGLSL} from './swell.js';
 import {tileSizes} from '../../demo-flyby/spectrum.js';
 import {APERIODIC_GLSL} from '../../../src/water/ocean/aperiodic.js';
 import {RADIUS} from '../navigation.js';
@@ -6,9 +8,8 @@ import {anchor, anchorGLSL} from './anchor.js';
 import {FOG_LAYER} from './height-fog.js';
 import {seaSkyGLSL} from './sky-light.js';
 
-// The open sea for the globe and the streamed tiles. Waves are Flyby 17's slope
-// texture, filtered with distance: slopes too fine to see turn into roughness, so
-// that the same sea carries ripples below the aircraft and one sun glint from orbit.
+// One sea for the globe and streamed tiles. Long Flyby waves carry the
+// ripple texture. Slopes too fine to see turn into roughness from orbit.
 export const SEA_LAYER = FOG_LAYER + 1,
   SEA_SIDE = 256; // of the Flyby texture
 // Flyby's turn against the wind, drift in m/s and share of the slope, finest first.
@@ -23,7 +24,9 @@ const BANDS = [
 const total = Math.hypot(...BANDS.map((b) => b.share));
 // Turn a new wind into the pattern only where nobody sees it swing.
 const HIDDEN_KM = 30,
-  JUMP_KM = 40;
+  JUMP_KM = 40,
+  YEAR_GUST_SPEED = 4, // m/s, stable at the same scrubber time
+  WIND_RESPONSE = 3.2; // per second, like the short wind sea
 export const SEA_TWEAKS = {on: true, waves: 1, glitter: 1, foam: 1};
 
 // Resample the periodic texture to the side of the weather array.
@@ -79,6 +82,8 @@ export const seaGLSL = `
 ${APERIODIC_GLSL}
 ${anchorGLSL}
 ${mirrorGLSL}
+${swellGLSL}
+uniform vec3 seaState; // speed, significant height, breaking strength
 // Turn and scale from metres east and south of the eye, then phase at the eye.
 uniform vec4 seaBands[5];
 struct Sea{vec3 direct,rest;};
@@ -98,17 +103,29 @@ vec3 seaBody(vec3 photo){
 Sea seaSurface(vec3 up,vec3 ray,vec3 rel,vec2 wind,vec3 body,float mu){
  vec2 p=1000.*vec2(dot(rel,fogAxis),dot(rel,fogSouth));
  float footprint=groundFootprint(p);
- // Even a calm sea keeps some old swell.
- float speed=sqrt(dot(wind,wind)+2.5);
- float slopes=windSlopes(wind)*seaLook.x*seaLook.x;
+ // Keep the wind field spatially varying on the distant planet.
+ float nearSea=(1.-smoothstep(18.,30.,heightKm))*(1.-smoothstep(40.,100.,length(rel)));
+ float speed=mix(length(wind),seaState.x,nearSea);
+ float slopes=windSlopes(vec2(speed,0.))*seaLook.x*seaLook.x;
+ vec3 wave=vec3(0.);
+ if(nearSea>0.&&footprint<67.)wave=swellAt(p,footprint)*nearSea*seaLook.x;
+ float face=clamp(wave.z*3./max(1.,seaState.y),-1.,1.);
+ // Tilt the finer facets onto the swell. Compress the crests and
+ // spread the troughs without moving the wet mask or the shoreline.
+ float steep=1.+.32*face;
+ // Shift the small ripples towards the eye on high crests. Limit
+ // parallax at grazing angles so a distant wave cannot fold back.
+ vec2 viewPlane=vec2(dot(ray,fogAxis),dot(ray,fogSouth));
+ p-=viewPlane*(wave.z/max(.4,-dot(ray,up)));
+
  float gust=textureLod(weatherCube,vec3(anchored(p,seaBands[4]),72.),0.).r;
  gust=mix(gust,.5,smoothstep(50.,170.,footprint));
  slopes*=mix(.45,1.55,smoothstep(.25,.75,gust));
  // A quarter of it is ripples that no texture shows.
- float seen=.75*slopes,rough=.25*slopes;
+ float seen=.75*slopes,rough=max(.00065,.25*slopes);
  float deviation=sqrt(.5*seen)/${f(TEXTURE_DEVIATION * total)};
  vec2 slope=vec2(0.),warp=vec2(0.);
- float crest=0.,crests=.0001;
+ float crest=0.,crests=.0001,flecks=0.;
  float shares[4]=float[4](${BANDS.map((b) => f(b.share)).join(',')});
  for(int i=3;i>=0;i--){
    vec4 band=seaBands[i];
@@ -131,12 +148,13 @@ Sea seaSurface(vec3 up,vec3 ray,vec3 rel,vec2 wind,vec3 body,float mu){
    }
    vec2 axis=band.xy/scale;
    slope+=shares[i]*(w.x*axis+w.y*vec2(-axis.y,axis.x));
+   if(i<2)flecks+=w.b+.6*w.a;
    // Only waves of some length break.
    if(i>0){crest+=shares[i]*w.a;crests+=shares[i]*shares[i]*kept*kept;}
    float share=shares[i]/${f(total)};
    rough+=seen*share*share*(1.-kept*kept);
  }
- slope*=deviation;
+ slope=slope*deviation+wave.xy*steep;
  vec3 n=normalize(up-slope.x*fogAxis-slope.y*fogSouth);
  #ifdef LIVE_SHELF
  body=shelfBody(body,ray,up,n,rel,footprint);
@@ -144,22 +162,50 @@ Sea seaSurface(vec3 up,vec3 ray,vec3 rel,vec2 wind,vec3 body,float mu){
  vec3 v=-ray;
  float nv=max(.02,dot(n,v));
  float sigma=sqrt(rough);
+ // Retain a sharper sky reflection on the visible wave faces.
  float fresnel=roughFresnel(nv,sigma);
+ float resolved=nearSea*(1.-smoothstep(4.,38.,footprint));
+ fresnel=mix(fresnel,.045+.82*pow(1.-min(1.,nv),4.),.68*resolved);
  vec3 r=reflect(ray,n);
  float height=abs(dot(r,up))+.6*sigma;
  Sea sea;
+ vec3 skyColour=seaSky(r,height,mu);
+ if(projected&&castShadows&&cloudAmount>0.&&resolved>0.&&mu>.04){
+   // Intersect the reflected ray with the same 2 km cloud sheet as
+   // the shadow grid. Undo lightAt's solar projection back to sea level.
+   vec3 cloud=rel+r*(referenceKm/max(.10,dot(r,up)))-sun*(referenceKm/max(.055,dot(sun,vertical)));
+   float weight,open=lightAt(cloud,0.,weight);
+   vec3 silver=vec3(.69,.75,.83)*mix(.15,1.,smoothstep(.04,.5,mu))*(1.-.72*skyGloom);
+   skyColour=mix(skyColour,silver,.72*resolved*weight*(1.-open));
+ }
  float glint=sunGlint(n,v,nv,rough);
+ // A bright core and a wider sheen. Both use the direct beam so
+ // cloud shadows, sunset and the existing glitter control still apply.
+ float toward=max(0.,dot(r,sun));
+ glint+=resolved*(.12*pow(toward,12.)+.56*pow(toward,180.));
  // Whitecaps cover this share of the sea (Monahan). Streaks beside them trail wider.
- float cover=min(.35,2.2*3.84e-6*pow(max(speed,.01),3.41))*seaLook.z*mix(.5,1.6,gust);
+ float cover=min(.35,2.2*3.84e-6*pow(max(speed,.01),3.41)*seaLook.z*mix(.5,1.6,gust));
  float level=sqrt(max(0.,-2.*log(clamp(2.5*cover,.0001,1.))));
  float ridge=crest/(${f(TEXTURE_DEVIATION)}*sqrt(crests));
  float lost=smoothstep(3.,16.,footprint);
- float foam=mix(smoothstep(level-.18,level+.42,ridge),cover,lost)*step(.0002,cover);
+ float breaker=seaState.z*resolved;
+ float peak=mix(ridge,.61*ridge+1.16*face+.83*flecks-.66,breaker);
+ float foam=mix(smoothstep(level-.18,level+.42,peak),cover,lost)*step(.0002,cover);
+ foam*=1.-breaker*(1.-lost)*(.5-.5*smoothstep(-.35,.35,flecks));
  float day=smoothstep(-.13,.14,mu);
  vec3 light=vec3(.005,.012,.034)+vec3(.115,.16,.22)*day;
  // Thin crests let light through.
- body*=1.+.55*clamp(ridge,-1.,1.6)*(1.-lost);
- sea.rest=mix(body*light*(1.-fresnel)+fresnel*seaSky(r,height,mu),vec3(.72)*light*1.5,foam);
+ body*=1.+.48*clamp(ridge,-1.,1.6)*(1.-lost);
+ body*=1.+.48*face;
+ float flank=clamp(.45+.42*face+.7*dot(wave.xy,seaBands[3].xy/length(seaBands[3].xy)),0.,1.);
+ body+=vec3(.01,.17,.15)*flank*flank*breaker;
+ sea.rest=mix(body*light*(1.-fresnel)+fresnel*skyColour,vec3(.72)*light*1.5,foam);
+ // Moonlight follows the astronomical phase and vanishes below the horizon.
+ if(mu<0.&&resolved>0.){
+   float lunar=.5*(1.-dot(moon,sun))*smoothstep(.0,.13,dot(up,moon));
+   float path=pow(max(0.,dot(r,moon)),115.);
+   sea.rest+=vec3(.035,.058,.094)*path*lunar*(1.-seaCover)*(1.-foam)*seaLook.y*resolved*(1.-day);
+ }
  sea.direct=mix(body*(1.-fresnel)*max(mu,0.)+glitter(glint,mu),vec3(.62)*max(mu,0.),foam);
  return sea;
 }
@@ -167,31 +213,56 @@ Sea seaSurface(vec3 up,vec3 ray,vec3 rel,vec2 wind,vec3 body,float mu){
 
 export function createSea(u, frame, atlas) {
   const bands = Array.from({length: 5}, () => new Vector4()),
+    swell = createSwell(u),
+    heights = {wind: 0, swell: 0},
+    targets = {},
+    state = new Vector3(),
     look = new Vector4(),
     wind = new Vector2(),
     seen = new Vector3(),
     tweaks = {...SEA_TWEAKS};
   Object.assign(u, {
     seaBands: {value: bands},
+    seaState: {value: state},
     seaLook: {value: look},
     seaWind: {value: wind},
     seaCover: {value: 0},
   });
   let clock = 0,
-    heading = null;
+    gustDrift = 0,
+    heading = null,
+    annual = false;
   return {
     tweaks,
+    heights,
+    get speed() {
+      return state.x;
+    },
     update(s, dt) {
-      clock += dt;
       const [east, north] = atlas.vector(s.up, 0);
-      wind.set(east, north);
-      if (heading === null || s.km > HIDDEN_KM || seen.distanceTo(s.up) * RADIUS > JUMP_KM)
-        heading = Math.atan2(-north, east);
+      wind.set(east, north); // Freshwater keeps its own archived wind.
+      const year = s.year;
+      const reset = heading === null || !!year !== annual || s.km > HIDDEN_KM ||
+        seen.distanceTo(s.up) * RADIUS > JUMP_KM;
+      annual = !!year;
+      const x = year?.windEast ?? east, y = year?.windNorth ?? north;
+      if (reset) heading = Math.atan2(-y, x);
       seen.copy(s.up);
+      const target = (!annual ? s.sky?.presetWind : null) ?? Math.hypot(x, y);
+      const speed = reset || annual ? target : MathUtils.damp(state.x, target, WIND_RESPONSE, dt);
+      seaTargets('auto', target, targets);
+      advanceSea(heights, targets, dt, reset || annual);
+      state.set(speed, heights.combined, heights.breakers);
+      if (!annual) {
+        clock += dt;
+        gustDrift += speed * dt;
+      }
+      const seconds = year?.seconds ?? clock;
+      swell(frame.centre, heading, seconds, heights);
       BANDS.forEach(({turn, drift}, i) =>
-        anchor(bands[i], frame.centre, heading + turn, tileSizes[i], drift * clock),
+        anchor(bands[i], frame.centre, heading + turn, tileSizes[i], drift * seconds),
       );
-      anchor(bands[4], frame.centre, heading + 0.7, GUST_KM * 1000, Math.hypot(east, north) * clock);
+      anchor(bands[4], frame.centre, heading + 0.7, GUST_KM * 1000, annual ? YEAR_GUST_SPEED * seconds : gustDrift);
       look.set(tweaks.waves, tweaks.glitter, tweaks.foam, tweaks.on ? 1 : 0);
       u.seaCover.value = s.year?.cover[0] ?? s.sky?.amount ?? atlas.coverage(s.up)[0];
     },

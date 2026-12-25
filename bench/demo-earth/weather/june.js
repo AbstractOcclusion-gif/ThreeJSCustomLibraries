@@ -1,3 +1,4 @@
+import {CELL_SPEED} from './fluid.js';
 import {ORBIT_HANDOFF_KM} from './altitude.js';
 import {yearFlow,combineColumn,cloudProfile} from './year-flow.js';
 import {packYear, yearPair, yearMotion, yearColumn, YEAR_LAYERS} from './year.js';
@@ -288,6 +289,8 @@ export async function makeJune({prepare = false} = {}) {
         frame:uniforms.formationFrame.value.clone()};
       uniforms.yearBlend.value=fluid.update(year.day);
       const air=fluid.sample(s.up);
+      year.windEast=air[2]*CELL_SPEED;
+      year.windNorth=air[3]*CELL_SPEED;
       year.cover=annualCover(s.up,year.cover,air);
       local.set(...year.cover,0);
       uniforms.annualShapes.value=true;
