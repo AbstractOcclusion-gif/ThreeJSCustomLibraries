@@ -321,3 +321,44 @@ Proposals only. None is written.
 | Edge a little brighter, not darker | Some | None | `surface.js` | No |
 | Soft gas without outlines, fading with height | Much, from near | None | `GLOW`, `GAS` | Different: smoke, not neon |
 | Far fewer arches at once, with an "activity" control from quiet to as now | Much | Gains | `FEET`, `QUIET` | Yes, clearly. Bert's choice |
+
+## Realism study, part 3: the physics table, filled
+
+*(Bert: "Yes please", 25 December 2026)*
+
+Ours is worked out from the page's constants, in kilometres, minutes and km/s. The real ones are from the papers linked. No rendering code was changed, and none of ours was checked in a still this time.
+
+| Subject | Measured on the Sun | Ours | Verdict |
+|---|---|---|---|
+| Slow rise, then flung up | 10 to 33 km/s, then up to 338 km/s ([1709.10035](https://arxiv.org/abs/1709.10035v1), [2603.10534](https://arxiv.org/abs/2603.10534)) | 17, then 200 to 340 | Matches |
+| Failed eruptions stop at | 70,000 to 250,000 km ([2003.12988](https://arxiv.org/pdf/2003.12988)) | 70,000 to 188,000 km | Matches |
+| Rain drops | 310 km wide and 710 km long on average, in wider light up to tens of thousands of km long; 70 km/s on average, 10 to 200, slower than free fall; in 7 to 30 % of an active region's loops, for 5 to 20 hours ([1112.0656](https://arxiv.org/abs/1112.0656), [2305.08775](https://arxiv.org/pdf/2305.08775)) | No drops: streaks of a noise 2,000 to 8,000 km wide, 4,000 km to a whole veil long, sinking at 6 to 59 km/s | Speed on the slow side, 7 to 25 times too wide, no single drop that falls |
+| Bubbles under prominences | Dark, 20,000 to 50,000 km, the largest rising at 1.3 km/s. Dark plumes leave their top: 2,000 to 6,000 km wide, 13 to 17 km/s, 10,000 to 15,000 km far, 5 to 15 minutes. Gas runs down their sides at 20 to 50 km/s ([Berger 2010](https://data.ucar.edu/dataset/0d6d1173-27b4-40d3-b01d-b03b6b52d16e), [1707.05265](https://arxiv.org/pdf/1707.05265), [1602.03821](https://arxiv.org/pdf/1602.03821)) | Bright, 56,000 to 152,000 km when it pops, grown to 90,000 to 242,000 km and gone 8 minutes later | Nothing in common. The real one is dark, small and slow |
+| The front of a mass ejection, the other thing a "bubble" could be | A bright loop, a dark hollow and a bright core, 47 to 61 degrees wide, 430 km/s on average from prominences, the front 30 to 40 % faster than the core. It leaves the Sun ([1407.4258](https://arxiv.org/pdf/1407.4258), [2402.07961](https://arxiv.org/pdf/2402.07961v1), [1505.02090](https://arxiv.org/pdf/1505.02090)) | Pops and tears within 8 minutes | Ours neither leaves nor has three parts |
+| How long arches stay | One loop 17 to 83 minutes, the system days (part 1) | 19 to 43 minutes, then the place is empty | Matches for one loop; no lasting system |
+| How many at once | Regions: no count found. From the definition of the sunspot number, with 7 to 10 spots a group, 6 to 9 groups face us near a maximum ([NASA](https://science.nasa.gov/?p=1156221), [Solar Physics 2025](https://link.springer.com/10.1007/s11207-025-02558-1)). Loops on one region: not found | 12 regions on the whole ball, 39 arches each, 110 lone ones: some 460 up at once | Regions fit a strong maximum. Arches on the edge: 8 to 10 groups against one (sheet 2) |
+| How far arches sway, and how fast | 1,000 to 5,000 km, 1 % of the length, period 4 to 7 minutes, as a whole (part 1) | 12 % of the length, 5 to 10 minutes, as a snake | Period matches, the rest does not |
+| Spicules | 2,000 to 10,000 km high, 5,500 on average; 300 km wide; 15 to 110 km/s; 50 to 150 s on the quiet Sun, 150 to 400 s on regions, where they fall back; up to 40 degrees off upright; 8,000 to 20,000 km long in hotter light. At once: 60,000 to 20 million, most often given as 1 to 6 million ([1208.4404](https://arxiv.org/pdf/1208.4404), [1505.02525](https://arxiv.org/pdf/1505.02525), [1207.3956](https://arxiv.org/pdf/1207.3956), [2609.37811](https://arxiv.org/pdf/2609.37811)) | A glow that fades e times in 960 to 9,000 km, 3,200 mostly, with bumps 1,000 to 4,000 km wide that take over 100 minutes to change | Height right. No single jets, and it stands still where the real ones live 1 to 7 seconds of the page's time |
+| Threads of a sunspot's ring | 145 to 580 km wide. Bright grains 220 to 360 km wide and 435 to 1,450 km long, lasting 10 to 50 minutes, move inwards at .5 to .7 km/s over the inner 60 % and outwards at .5 km/s beyond. Gas in the dark threads runs outwards at 3.6 km/s ([2205.03171](https://arxiv.org/pdf/2205.03171), [2311.16820](https://arxiv.org/pdf/2311.16820), [1107.2586](https://arxiv.org/pdf/1107.2586)) | Two layers, grains of 1,500 and 5,200 km, both streaming outwards at 7 and 14 km/s | 3 to 10 times too wide, 2 to 4 times too fast, and no bright heads creeping inwards |
+
+- **Threads inside a veil,** left open in part 1: 470 to 1,900 km wide on a middle arch, 1,200 to 4,700 on the largest. Worked out from the noise, not seen in a still. Real strands: 300 to 550 km.
+- **The sunspot film from the Inouye telescope:** [28 January 2020](https://nso.edu/telescopes/dkist/inouye-first-sunspot/), one and a half minutes squeezed into a few seconds, grains of the ring and dots of the heart moving. Not gone through frame by frame yet.
+
+### Bert's suspicions, updated
+
+| | Verdict | By |
+|---|---|---|
+| 6. Time | Partly: at a minute a second, arches, sway and eruptions keep pace. Spot threads run 2 to 4 times too fast, spicules do not move at all. Cells: with the surface sheets | Table |
+| 7. The bubble is the least real thing | Proved: no real thing is a bright bubble that pops | Table |
+
+### What the table adds to the fixes
+
+Proposals only. None is written.
+
+| Fix | Shows | Costs in FPS | Reuses | Less spectacular? |
+|---|---|---|---|---|
+| The bubble: gone, or a faint front that leaves with a dark hollow behind it | Much | Gains if gone; small if a front | `eruptions.js`, a veil | Bert's choice: he asked for bubble explosions |
+| Dark bubble and plumes under a large arch | Some, from near | Not known | The veil's tearing | No: new and strange |
+| Rain as drops that fall along the line, 70 km/s, from near only | Some, from near | Small | `GAS.leaks`, `drained` | No |
+| Spicules: thin leaning jets on the edge that live seconds, from near only | Much, from near | Small: only the edge's pixels | `FRINGE` | No: livelier |
+| Spot threads thinner and slower, bright heads creeping inwards | Some, from near | None | `THREAD` | A little calmer |
