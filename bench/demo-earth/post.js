@@ -37,6 +37,12 @@ export function createEarthPost(renderer, u, pass, light = AIR_TWEAKS) {
   const grade = (values) => {
     for (const key in values) u[key].value = values[key];
   };
+  // Context loss and final teardown share this order. The wrapper and
+  // depth attachment stay addressable for a later context restoration.
+  function release() {
+    eye.dispose();
+    target.dispose();
+  }
   return {
     target,
     settings: pass.settings,
@@ -100,13 +106,9 @@ export function createEarthPost(renderer, u, pass, light = AIR_TWEAKS) {
       );
       renderer.toneMappingExposure = 1;
     },
-    release() {
-      eye.dispose();
-      target.dispose();
-    },
+    release,
     dispose() {
-      eye.dispose();
-      target.dispose();
+      release();
       target.depthTexture.dispose();
     },
   };

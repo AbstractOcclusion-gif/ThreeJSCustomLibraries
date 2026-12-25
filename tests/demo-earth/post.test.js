@@ -58,3 +58,16 @@ test('screen rays take over from the air shafts as the sun sinks', () => {
   // Setting the low-sun strength to the daytime balance restores the E43 rays.
   assert.equal(rayBalance(0.05, day), day);
 });
+
+test('Context release preserves target identity and final disposal explicitly releases depth', () => {
+  const post=createEarthPost({}, {}, {settings:{...ORIGINAL}});
+  const target=post.target, depth=target.depthTexture, events=[];
+  target.addEventListener('dispose',()=>events.push('target'));
+  depth.addEventListener('dispose',()=>events.push('depth'));
+  post.release();
+  assert.equal(post.target,target);
+  assert.equal(post.target.depthTexture,depth);
+  assert.deepEqual(events,['target']);
+  post.dispose();
+  assert.deepEqual(events,['target','target','depth']);
+});

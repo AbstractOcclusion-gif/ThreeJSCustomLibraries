@@ -1,4 +1,5 @@
-import {bindChase, lensSettings} from './aviation/chase.js';
+import {publishFrame} from './survey/probe.js';
+import {bindChase} from './aviation/chase.js';
 import './aviation/chase.css';
 import {canopyLab} from './forest/canopy.js';
 import {forestComparison} from './forest/benchmark.js';
@@ -216,87 +217,7 @@ async function start() {
     });
     state.plane?.monitor?.(now, budget, canvas);
     meter.tick(now, budget);
-    if (probe) {
-      probe.flight = state.plane;
-      probe.weather = {
-        conditions: view.atlas.explain(state.up), phase: sky.phase, light: sky.illuminated, declination: sky.sun.z,
-        valid: view.atlas.clock.validUtcMs, generation: view.atlas.clock.generation,
-        source: view.sky.source, rain: view.sky.rain, base: view.sky.base,
-        amount: view.sky.amount, snowy: view.sky.weights.snowy, blending: view.sky.restoring,
-        drift: view.atlas.uniforms.cellPhase.value.toArray(),
-      };
-      let blank = null;
-      if (probe.read) {
-        const gl = renderer.getContext(),
-          pixel = new Uint8Array(4);
-        blank = true;
-        for (const y of [0.23, 0.52, 0.79]) {
-          gl.readPixels(
-            canvas.width >> 1,
-            Math.floor(canvas.height * y),
-            1,
-            1,
-            gl.RGBA,
-            gl.UNSIGNED_BYTE,
-            pixel,
-          );
-          if (pixel[0] + pixel[1] + pixel[2] > 3) blank = false;
-        }
-      }
-      probe.frame = {
-        ...view.survey.stats,
-        routeTime: state.routeTime,
-        plane: state.plane && {
-          auto: state.plane.auto,
-          xyz: state.plane.sim.pos.toArray(),
-          bank: state.plane.bank,
-          cam: state.plane.cabin,
-          lens: {...state.plane.chase, mode: lensSettings.mode, fov: state.plane.fov, arm: state.plane.offset.length()},
-          remaining: state.plane.remaining,
-          block: state.plane.block,
-          finished: state.plane.arrived,
-        },
-        eyeGain: view.post.gain,
-        cloudHistory: state.cloudHistory,
-        cloudPass: state.cloudPass,
-        columnRefresh: state.columnRefresh,
-        detailSeconds: view.cloudSeconds,
-        atlantic: view.atlas.uniforms.atlanticTime.value.toArray(),
-        year: state.year?.day,
-        yearView: state.year?.view,
-        yearProfile: state.year?.profile,
-        yearRain: state.year?.rain,
-        yearCover: state.year?.cover,
-        yearHeading: state.year?.heading,
-        yearTilt: state.year?.tilt,
-        yearGround: state.year?.ground,
-        seasonPair: view.atlas.uniforms.yearTime.value.toArray(),
-        banks: view.atlas.coverage(state.up),
-        fxaa: view.post.antialias,
-        orbitMotion: view.atlas.uniforms.orbitMotion.value.toArray(),
-        cloudReport: state.cloudReport,
-        frames: renderer.info.memory.geometries,
-        textures: renderer.info.memory.textures,
-        programs: renderer.info.programs.length,
-        links: renderer.info.programs.filter((p) => p.diagnostics?.runnable === false).length,
-        clearance: state.clearance,
-        depthWeather: stats.depthWeather,
-        weather: state.homeWeather,
-        clock: state.homeTime,
-        now,
-        km: state.eyeKm,
-        local: !!stats.local,
-        visible: stats.visible,
-        level: stats.level,
-        blank,
-        utc,
-        up: state.up.toArray(),
-      };
-    }
-    if (probe?.capture) {
-      probe.image = canvas.toDataURL('image/jpeg', 0.94);
-      probe.capture = false;
-    }
+    if (probe) publishFrame(probe, state, view, renderer, sky, stats, now, utc);
     if (forest.running) forest.after();
     lab.after(now, stats, count, canvas);
     record(state, now, canvas, level, stats);
