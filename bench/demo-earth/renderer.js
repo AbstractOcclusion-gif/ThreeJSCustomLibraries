@@ -1,3 +1,4 @@
+import {daylightShare} from './weather/daylight.js';
 import {flightProbe} from './weather/flight-probe.js';
 import {liveView} from './france/display.js';
 import {inlandView} from './inland/display.js';
@@ -78,6 +79,7 @@ export async function makeView(renderer, shore) {
     homeCover: -1,
     skyRain: 0,
     skyGloom: 0,
+    flightFill: new T.Vector4(0, 0, 0, 0),
     airMedium: new T.Vector4(),
     airSun: new T.Vector4(),
     site: REGION_CENTER,
@@ -324,6 +326,16 @@ export async function makeView(renderer, shore) {
         state.postRays = post.enabled && !testing && renderer.getRenderTarget() === null;
         air.update();
         cloudLight.update(state, dt);
+        // Share the cloud base's sky and ground irradiance with the terrain.
+        // Ground light already contains the sun angle and cloud transmission.
+        const fill = u.flightFill.value;
+        const daylight = !testing && post.enabled && post.daylight.enabled
+          ? daylightShare(state.up.dot(orbit.sun), state.km, u.skyGloom.value) : 0;
+        fill.set(0, 0, 0, daylight);
+        if (daylight) {
+          const bounce = u.cloudGround.value, skylight = u.cloudHaze.value;
+          fill.set(skylight.x + bounce.x, skylight.y + bounce.y, skylight.z + bounce.z, daylight);
+        }
         const wait = order.after && state.postRays;
         let march = null;
         // The meter takes one reading a frame. Leave it to the march.
@@ -360,7 +372,7 @@ export async function makeView(renderer, shore) {
         );
         if (state.km < 1.6 && (approaching || u.skyRain.value > 0.01))
           stats.rain = approaching ? T.MathUtils.smoothstep(seconds, 10, 38) : u.skyRain.value;
-        post.begin(width, height, !testing);
+        post.begin(width, height, !testing, renderer.getRenderTarget() !== null);
         renderer.render(scene, terrain.camera);
         let clouded;
         if (march) {
@@ -373,7 +385,7 @@ export async function makeView(renderer, shore) {
             state.cloudMeter?.end();
           }
         }
-        post.end(terrain.camera, state, shore.volume.budget.tier.share, clouded);
+        post.end(terrain.camera, state, shore.volume.budget.tier.share, clouded, dt);
       }
       return {resident, stats};
     },

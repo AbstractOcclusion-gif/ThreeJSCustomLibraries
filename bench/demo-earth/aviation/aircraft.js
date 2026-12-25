@@ -19,6 +19,7 @@ const TONE = {
 };
 const DAYLIGHT = new T.Color(0xfff5dd),
   DUSK = new T.Color(0xffb26b),
+  DAY_FILL = 0.42,
   GLOOM_DIMS = 0.6; // share of the sun a full front takes away
 const cabin = new T.Vector3(0, 0.595, -0.895);
 const jetCabin = new T.Vector3(0, 1.03, -4.25);
@@ -133,7 +134,7 @@ export function aircraftView(renderer, signal, helicopter) {
       return requests.get(jet);
     },
     // look: the settings of the post pass, which has already run.
-    draw(s, light, dt, look) {
+    draw(s, light, dt, look, gain = 1, fill = 0) {
       const f = s.plane;
       const craft = f?.helicopter ?? fleet.get(!!f?.jet);
       if (!craft || !f || f.orbit > 0 || (f.stream && !f.started)) return;
@@ -147,7 +148,7 @@ export function aircraftView(renderer, signal, helicopter) {
         .set(local.east.dot(light.sun), local.up.dot(light.sun), local.south.dot(light.sun))
         .normalize();
       sun.intensity = 2.3 * brightness;
-      sky.intensity = 0.27 + 1.5 * brightness;
+      sky.intensity = 0.27 + (1.5 + DAY_FILL * fill) * brightness;
       if (!f.hover) craft.model.quaternion.copy(sim.q);
       for (const entry of fleet.values()) entry.model.visible = entry === craft && !(f.jet && f.cabin);
       if (craft.glass) craft.glass.opacity = f.cabin ? 0.08 : 0.55;
@@ -161,7 +162,7 @@ export function aircraftView(renderer, signal, helicopter) {
       renderer.autoClear = false;
       renderer.clearDepth();
       renderer.toneMapping = TONE[look.toneMap];
-      renderer.toneMappingExposure = look.exposure;
+      renderer.toneMappingExposure = look.exposure * gain;
       // Borrow the already loaded Flyby model for this pass only. Restore
       // its parent and local transform before contact or a bay transfer.
       const model = f.hover && !f.cabin ? craft.model : null;

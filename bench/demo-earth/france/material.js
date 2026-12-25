@@ -332,7 +332,7 @@ ${cellClip}
  }
  vec3 air=airPoint(world,relativePosition);
  float cosine=max(0.,dot(localSun,n));
- vec3 rgb=valleySurface(c*(1.-.19*localWet),mu,cosine,shade,rainAt(air.x));
+ vec3 rgb=valleySurface(c*(1.-.19*localWet),mu,cosine,shade,rainAt(air.x),n.y);
  vec3 dir=relativePosition/max(.0001,d);
  if(fresh.x>0.){
    vec3 glint;

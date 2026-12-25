@@ -138,6 +138,8 @@ export function weatherPanel(state, view, signal, ui) {
         Object.assign(looks, EARTH_LOOKS[name]);
         fx.controllers.forEach((c) => c.updateDisplay());
       });
+    fx.add(post.daylight, 'enabled').name('Sunlight and bounce');
+    fx.add(post.daylight, 'adapt').name('Eye adaptation');
     fx.add(post, 'enabled').name('Bloom and rays pass');
     fx.add(post, 'antialias').name('FXAA').listen().onChange(value => { $('fxaa').checked = value; });
     fx.add(order, 'after').name('Clouds after the ground');
@@ -190,7 +192,7 @@ export function weatherPanel(state, view, signal, ui) {
     light,
     cloudLight: cloudLight.tweaks,
     air: model.tweaks,
-    post: {...post.settings, antialias: post.antialias},
+    post: {...post.settings, daylight: {...post.daylight}, antialias: post.antialias},
     order,
     rules: RULES,
   });

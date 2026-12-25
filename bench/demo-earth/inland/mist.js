@@ -2,9 +2,12 @@
 // terrain and grazing sky rays. Positions are metres, path lengths km.
 import {planetFogGLSL} from '../weather/height-fog.js';
 
+// Linear irradiance under direct sky and next to a sunlit wall.
+const WALL_FILL = .18, FIELD_FILL = .09, SUN_BOOST = .16;
 export const valleyHaze = `
 ${planetFogGLSL}
 uniform float hazeAmount,skyRain,skyGloom;
+uniform vec4 flightFill;
 uniform float valleyMode,valleyTime;
 uniform vec3 franceEast,franceSouth;
 uniform bool worldFlight;
@@ -57,9 +60,15 @@ vec3 cloudAir(vec3 rgb,vec3 ray,float distanceKm,float mu){
  vec3 p=vec3(0.,1000.*(heightKm+span*dot(ray,vertical)),0.);
  return valleyAir(rgb,airPoint(p,ray*span),span,mu);
 }
-vec3 valleySurface(vec3 c,float mu,float cosine,float shade,float rain){
+vec3 valleySurface(vec3 c,float mu,float cosine,float shade,float rain,float up){
  float daylight=smoothstep(-.05,.24,mu);
  vec3 warm=mix(vec3(1.,.63,.32),vec3(1.,.94,.83),smoothstep(.05,.69,mu));
- return c*c*((.026+daylight*.32)*vec3(.81,.98,1.19)+warm*(cosine*1.06+.21)*shade*daylight*(1.-.53*rain));
+ vec3 ambient=(.026+daylight*.32)*vec3(.81,.98,1.19);
+ vec3 beam=warm*(cosine*1.06+.21)*shade*daylight*(1.-.53*rain);
+ // The lower hemisphere is more visible to a wall than to a flat field.
+ // Diffuse sky and ground light still reach surfaces in the cloud shadow.
+ float hemisphere=mix(${WALL_FILL},${FIELD_FILL},clamp(up,0.,1.));
+ vec3 indirect=hemisphere*flightFill.rgb;
+ return c*c*(ambient+beam+flightFill.w*(indirect+${SUN_BOOST}*beam));
 }
 `;

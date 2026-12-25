@@ -178,7 +178,7 @@ export async function makeShore(renderer, budget, signal) {
     // The transition apron climbs out before the finite local pack ends.
     return Math.max(SKIM, (land + 5) / 1000, (1 - area) * Math.max(2, planetFloor));
   }
-  function draw(s, basis, sky, clouds, dt) {
+  function draw(s, basis, sky, clouds, dt, exposure) {
     const bay = atlas.atBay;
     const flying = living.active;
     const low = (!flying||living.transit) && clouds && bay.layers.x > 0 && (field.active || bay.local.x > 0.02);
@@ -259,8 +259,10 @@ export async function makeShore(renderer, budget, signal) {
         );
     const daylight = smoothstep(sun.y, 0.05, 0.13),
       night = 1 - smoothstep(sun.y, -0.19, 0.03);
-    renderer.toneMappingExposure = 1 + 0.43 * night;
     const image = rays.draw(scene, camera, budget.tier, daylight, inside, clouds && $('beams').checked);
+    const gloom = field.active ? 1 : (s.sky?.front?.x ?? weather.rain ?? 0);
+    const gain = exposure?.meter(image.color, sun.y, s.eyeKm, gloom, dt, image.clouds) ?? 1;
+    renderer.toneMappingExposure = (1 + 0.43 * night) * gain;
     periphery.uniforms.uEdgeMotion.value = flying ? living.edgeMotion : 0;
     post.draw(
       image,

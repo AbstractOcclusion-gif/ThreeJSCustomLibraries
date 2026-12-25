@@ -1,3 +1,4 @@
+import {daylightShare, flightEye} from './weather/daylight.js';
 import {periphery} from './aviation/periphery.js';
 import {DepthTexture, FloatType, HalfFloatType, MathUtils, WebGLRenderTarget} from 'three';
 import {LOOKS, ORIGINAL, TONE_MAPS} from '../demo-flyby/looks.js';
@@ -28,6 +29,7 @@ export const rayBalance = (mu, lowSun) =>
 // Flyby 17's post pass over the planet: linear HDR in, bloom, sun rays and grade out.
 // Collioure and the planet share the pass, its settings and its small buffer.
 export function createEarthPost(renderer, u, pass, light = AIR_TWEAKS) {
+  const eye = flightEye(renderer);
   const target = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,
     depthTexture: new DepthTexture(1, 1, FloatType),
@@ -38,19 +40,35 @@ export function createEarthPost(renderer, u, pass, light = AIR_TWEAKS) {
   return {
     target,
     settings: pass.settings,
+    daylight: eye.settings,
+    gain: 1,
+    fill: 0,
+    // Only one renderer meters the light, including the handoff over Collioure.
+    meter(color, mu, km, gloom, dt, clouds) {
+      this.fill = this.enabled && eye.settings.enabled ? daylightShare(mu, km, gloom) : 0;
+      this.gain = eye.update(color, this.fill, dt, clouds);
+      return this.gain;
+    },
     get antialias() { return pass.antialias; },
     set antialias(enabled) { pass.antialias = enabled; },
     enabled: true,
     active: false,
     // Every material carries the grade, so without the pass it still applies.
-    begin(width, height, allowed) {
+    begin(width, height, allowed, coastalOverlay = false) {
       const look = pass.settings;
       // The joining band with Collioure draws into its own target and stays direct.
       this.active = allowed && this.enabled && renderer.getRenderTarget() === null;
       if (!this.active) {
+        // The coastal overlay shares the preceding exposure until the bay
+        // samples the new frame. A manual bypass always restores the grade.
+        if (!coastalOverlay || !allowed || !this.enabled || !eye.settings.enabled) {
+          this.fill = 0;
+          this.gain = 1;
+          eye.reset();
+        }
         grade({
           uMode: TONE_MAPS[look.toneMap],
-          uExposure: look.exposure,
+          uExposure: look.exposure * this.gain,
           uContrast: look.contrast,
           uSaturation: look.saturation,
           uVignette: look.vignette,
@@ -61,14 +79,15 @@ export function createEarthPost(renderer, u, pass, light = AIR_TWEAKS) {
       target.setSize(width, height);
       renderer.setRenderTarget(target);
     },
-    end(camera, state, share, color = target.texture) {
+    end(camera, state, share, color = target.texture, dt = 0) {
       if (!this.active) return;
       const mu = state.up.dot(u.sun.value),
         night = (1 - smoothstep(mu, -0.19, 0.03)) * (1 - smoothstep(state.km, ...LAMPS_KM)),
         r = RADIUS / (RADIUS + state.km),
         dip = Math.sqrt(1 - r * r);
       // Eyes adapt to the dark as they do at Collioure.
-      renderer.toneMappingExposure = 1 + 0.43 * night;
+      this.meter(color, mu, state.km, u.skyGloom?.value ?? 0, dt);
+      renderer.toneMappingExposure = (1 + 0.43 * night) * this.gain;
       periphery.uniforms.uEdgeMotion.value = state.plane?.orbit ? 0 : (state.plane?.chase?.blur ?? 0);
       pass.draw(
         {color, depth: target.depthTexture},
@@ -82,9 +101,11 @@ export function createEarthPost(renderer, u, pass, light = AIR_TWEAKS) {
       renderer.toneMappingExposure = 1;
     },
     release() {
+      eye.dispose();
       target.dispose();
     },
     dispose() {
+      eye.dispose();
       target.dispose();
       target.depthTexture.dispose();
     },

@@ -297,7 +297,7 @@ vec3 localColor(){
  vec3 warm=mix(vec3(1.,.63,.32),vec3(1.,.94,.83),smoothstep(.05,.69,localSun.y));
  vec3 air=airPoint(world,relativePosition);
  float rain=rainAt(air.x);
- vec3 rgb=valleySurface(c,localSun.y,cosine,shade,rain);
+ vec3 rgb=valleySurface(c,localSun.y,cosine,shade,rain,n.y);
  #ifdef LAND
  if(fresh.x>0.){
    vec3 glint;

@@ -108,7 +108,7 @@ vec3 paintTerrain(){
       float opening=lightAt(relativePosition,elevation,w);
       shade=mix(shade,.19+.81*opening,w);
     }
-    vec3 local=valleySurface(photo,mu,illumination,shade,rainAt(p.x));
+    vec3 local=valleySurface(photo,mu,illumination,shade,rainAt(p.x),dot(n,geo));
     color=mix(color,local,inland);
   }
   if(valleyWeight>0.)color+=districtLights(p.xz,t,mu)*valleyWeight;

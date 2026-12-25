@@ -129,7 +129,7 @@ export async function makeFlight(renderer, budget, signal) {
       if (combined) renderer.setRenderTarget(null);
       if (mix > 0) {
         if (previous === 0) shore.reset();
-        const stats = shore.draw(s, basis, sky, clouds, dt);
+        const stats = shore.draw(s, basis, sky, clouds, dt, planet.post);
         if (combined) {
           overlay.material.opacity = 1 - mix;
           renderer.autoClear = false;

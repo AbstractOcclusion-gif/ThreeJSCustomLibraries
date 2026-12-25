@@ -32,7 +32,7 @@ import './deck.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E58 could not start. ' + error.message;
+  loading.textContent = 'E58.1 could not start. ' + error.message;
   console.error(error);
 }
 async function start() {
@@ -209,7 +209,7 @@ async function start() {
       lab.grid,
       lab.running,
     );
-    aircraft.draw(state, sky, dt, view.post.settings);
+    aircraft.draw(state, sky, dt, view.post.settings, view.post.gain, view.post.fill);
     Object.assign(state.surveyStats, {
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
@@ -256,6 +256,7 @@ async function start() {
           block: state.plane.block,
           finished: state.plane.arrived,
         },
+        eyeGain: view.post.gain,
         cloudHistory: state.cloudHistory,
         cloudPass: state.cloudPass,
         columnRefresh: state.columnRefresh,
