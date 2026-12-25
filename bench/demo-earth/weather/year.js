@@ -1,4 +1,4 @@
-import {ORBIT_HANDOFF_KM} from './profile.js';
+import {ORBIT_HANDOFF_KM} from './altitude.js';
 import {WIDTH,HEIGHT,STEPS,CELL_SPEED,WIND_SCALE,WIND_ZERO} from './fluid.js';
 import {direction} from '../navigation.js';
 import {MIDNIGHT, WEATHER_DAYS} from './source-time.js';

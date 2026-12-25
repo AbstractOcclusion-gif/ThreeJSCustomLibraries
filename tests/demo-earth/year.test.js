@@ -87,3 +87,14 @@ test('Annual handoff changes motion only, keeping one signed wind texture throug
     assert.deepEqual(atlas.uniforms.orbitMotion.value.toArray(),km>205?[21600,-21600,.5]:[0,0,0]);
   }
 });
+
+test('The standalone wind map compiles without 3D storm or coast assets', async () => {
+  const {build} = await import('esbuild');
+  const {warnings, metafile} = await build({
+    entryPoints:['scripts/earth/fluid-map.js'], bundle:true, write:false,
+    metafile:true, logLevel:'silent', define:{MOISTURE_DATA:'""'},
+  });
+  assert.deepEqual(warnings.map(w => w.id), []);
+  assert.deepEqual(Object.keys(metafile.inputs).filter(path =>
+    /(?:demo-earth\/storm\/field|demo-flyby\/coast)\.js$/.test(path)), []);
+});

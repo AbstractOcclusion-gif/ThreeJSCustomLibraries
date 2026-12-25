@@ -1,4 +1,4 @@
-import {ORBIT_HANDOFF_KM} from './profile.js';
+import {ORBIT_HANDOFF_KM} from './altitude.js';
 import {AIR, airGLSL} from './sun-columns.js';
 import {localWeight} from './flyby-field.js';
 import {layers17} from './flyby-compose.js';

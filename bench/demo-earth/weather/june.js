@@ -1,4 +1,4 @@
-import {ORBIT_HANDOFF_KM} from './profile.js';
+import {ORBIT_HANDOFF_KM} from './altitude.js';
 import {yearFlow,combineColumn,cloudProfile} from './year-flow.js';
 import {packYear, yearPair, yearMotion, yearColumn, YEAR_LAYERS} from './year.js';
 import {atlanticTime, atlanticCover, bakeAtlantic, FRAMES, siteDrift} from './atlantic.js';
