@@ -1,6 +1,6 @@
 import {Vector4} from 'three';
 import {createFluid, WIDTH, HEIGHT} from './fluid.js';
-import {yearPair, YEAR_LAYERS} from './year.js';
+import {yearPair, YEAR_LAYERS, YEAR_SIDE, YEAR_ROWS} from './year.js';
 import {FORMATIONS} from './formations.js';
 
 const clamp=x=>Math.min(1,Math.max(0,x));
@@ -9,12 +9,11 @@ const ramp=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
 // Archive cloud fractions are a moisture *proxy* for the synthetic year.
 // Resample only the upper strip of each template, once at tour startup.
 export function moistureSeeds(data,first) {
-  const size=193;
   return Array.from({length:YEAR_LAYERS},(_,layer)=>
     Float32Array.from({length:WIDTH*HEIGHT},(_,i)=>{
-      const x=Math.floor((i%WIDTH+.5)*size/WIDTH);
-      const y=Math.round((Math.floor(i/WIDTH)+.5)*95/HEIGHT);
-      const k=4*((first+layer)*size*size+y*size+x);
+      const x=Math.floor((i%WIDTH+.5)*YEAR_SIDE/WIDTH);
+      const y=Math.round((Math.floor(i/WIDTH)+.5)*(YEAR_ROWS-1)/HEIGHT);
+      const k=4*((first+layer)*YEAR_SIDE*YEAR_SIDE+y*YEAR_SIDE+x);
       return .29+.64*(.7*data[k]+.3*data[k+1])/255;
     }));
 }

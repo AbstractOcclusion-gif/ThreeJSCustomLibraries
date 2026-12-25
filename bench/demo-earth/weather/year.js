@@ -1,5 +1,5 @@
 import {ORBIT_HANDOFF_KM} from './profile.js';
-import {WIDTH,HEIGHT,STEPS,CELL_SPEED,WIND_SCALE} from './fluid.js';
+import {WIDTH,HEIGHT,STEPS,CELL_SPEED,WIND_SCALE,WIND_ZERO} from './fluid.js';
 import {direction} from '../navigation.js';
 import {MIDNIGHT, WEATHER_DAYS} from './source-time.js';
 
@@ -10,7 +10,9 @@ const sources = [jan,mar,MIDNIGHT,sep,dec];
 export const YEAR_LAYERS = sources.length;
 export const DAYS = 365;
 const DAY = 86400000, START = Date.UTC(2025,0,1);
-const N = 193, ROWS = 96;
+// Each square array layer has two periodic strips and one unused row.
+// These dimensions belong to the archived templates, not the fluid grid.
+export const YEAR_SIDE = 193, YEAR_ROWS = 96;
 const dates = sources.map(ms => {
   const d = new Date(ms);
   return (Date.UTC(2025,d.getUTCMonth(),d.getUTCDate())-START)/DAY;
@@ -39,19 +41,19 @@ export function yearShot(day,pin=null,solarOffset=null) {
 // Lazy, once per app. Each slice holds a 193 x 96 periodic strip of
 // cloud fractions and another of surface snow and seasonal colour.
 export function packYear(out, original, calendar, lookup) {
-  const work = new Uint8Array(72*N*N*4);
-  const points = Array.from({length: N*ROWS}, (_,i) =>
-    direction(Math.floor(i/N)*180/(ROWS-1)-90, (i%N+.5)*360/N-180));
+  const work = new Uint8Array(72*YEAR_SIDE*YEAR_SIDE*4);
+  const points = Array.from({length: YEAR_SIDE*YEAR_ROWS}, (_,i) =>
+    direction(Math.floor(i/YEAR_SIDE)*180/(YEAR_ROWS-1)-90, (i%YEAR_SIDE+.5)*360/YEAR_SIDE-180));
   for (let layer=0;layer<sources.length;layer++) {
     const day = sources[layer];
     if (day!==MIDNIGHT) calendar(day,work);
     const data = day===MIDNIGHT ? original : work;
     for (let i=0;i<points.length;i++) {
-      const p=points[i], at=4*(layer*N*N+i);
+      const p=points[i], at=4*(layer*YEAR_SIDE*YEAR_SIDE+i);
       for (let k=0;k<3;k++) {
         const cover = .25*lookup(data,p,1,0,k)+.5*lookup(data,p,3,0,k)+.25*lookup(data,p,4,0,k);
         out[at+k]=Math.round(cover);
-        out[at+4*N*ROWS+k]=day===MIDNIGHT ? (k===0?0:128) : Math.round(lookup(data,p,3,3,k+1));
+        out[at+4*YEAR_SIDE*YEAR_ROWS+k]=day===MIDNIGHT ? (k===0?0:128) : Math.round(lookup(data,p,3,3,k+1));
       }
     }
   }
@@ -91,12 +93,12 @@ export function yearColumn(data, pair, n, out = [], air=[0,0,0,0]) {
   }
   const left=trace(t),right=trace(t-1);
   function sample(x,t,k) {
-    x=(x-Math.floor(x))*N-.5;
-    t=clamp(t)*(ROWS-1);
-    const i=Math.floor(x), j=Math.min(ROWS-2,Math.floor(t));
-    const col=(i+N)%N, next=(col+1)%N;
+    x=(x-Math.floor(x))*YEAR_SIDE-.5;
+    t=clamp(t)*(YEAR_ROWS-1);
+    const i=Math.floor(x), j=Math.min(YEAR_ROWS-2,Math.floor(t));
+    const col=(i+YEAR_SIDE)%YEAR_SIDE, next=(col+1)%YEAR_SIDE;
     function row(layer,r) {
-      const start=4*N*(N*layer+r)+k;
+      const start=4*YEAR_SIDE*(YEAR_SIDE*layer+r)+k;
       return mix(data[start+4*col],data[start+4*next],x-i);
     }
     const layer=l=>mix(row(l,j),row(l,j+1),t-j);
@@ -120,7 +122,7 @@ vec2 yearUV(vec3 n){
  return vec2(atan(n.y,n.x+1.e-8)*.159154943+.5,asin(clamp(n.z,-1.,1.))*.318309886+.5);
 }
 vec3 seasonSample(vec2 uv,float row){
- vec2 st=vec2(uv.x,(row+.5+clamp(uv.y,0.,1.)*95.)/193.);
+ vec2 st=vec2(uv.x,(row+.5+clamp(uv.y,0.,1.)*${YEAR_ROWS-1}.)/${YEAR_SIDE}.);
  return mix(textureLod(weatherCube,vec3(st,yearTime.x),0.).rgb,
             textureLod(weatherCube,vec3(st,yearTime.y),0.).rgb,yearTime.z);
 }
@@ -146,7 +148,7 @@ vec3 yearCloud(vec3 n,out vec2 speed){
  vec4 f=textureLod(localCover,st,0.);
  vec4 w=textureLod(localCover,st+vec2(0.,.5),0.);
  vec2 air=mix(f.rg,f.ba,yearBlend);
- vec2 wind=(mix(w.rg,w.ba,yearBlend)*255.-128.)/${WIND_SCALE}.;
+ vec2 wind=(mix(w.rg,w.ba,yearBlend)*255.-${WIND_ZERO}.)/${WIND_SCALE}.;
  speed=wind*${CELL_SPEED};
  vec2 flow=wind*${STEPS*TRACE_HOURS/24}./vec2(${WIDTH}.*max(.26,length(n.xy)),${HEIGHT}.);
  float belt=smoothstep(.15,.55,abs(n.z));
