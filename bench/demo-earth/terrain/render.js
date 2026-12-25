@@ -22,6 +22,10 @@ void main(){
   tileUV=uv;
   gl_Position=projectionMatrix*viewMatrix*vec4(relativePosition,1.);
 }`;
+// Parent triangles span hundreds of kilometres. During low flight their
+// chords can put the ocean well behind the analytic globe. Leave that
+// colour and depth to the globe until a finer surface reaches sea level.
+const COARSE_LEVEL = 7, BELOW_SEA_KM = 0.002;
 const surfaceMask = `
 ${maskShader}
 
@@ -38,6 +42,10 @@ bool covered(ivec2 cell){
 }
 void clipSurface(){
  if(underFrance(relativePosition))discard;
+ if(patchLevel<${COARSE_LEVEL}.&&heightKm<16.){
+   vec3 point=vertical*(${RADIUS}.+heightKm)+relativePosition;
+   if(dot(point,point)<${((RADIUS - BELOW_SEA_KM) ** 2).toFixed(3)})discard;
+ }
  if(coreOn>.5){
    vec3 rel=relativePosition-coreOrigin;
    vec2 p=vec2(dot(rel,coreEast),dot(rel,coreSouth));

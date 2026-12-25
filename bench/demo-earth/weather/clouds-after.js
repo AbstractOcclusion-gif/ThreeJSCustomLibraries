@@ -29,6 +29,18 @@ const HAZED_GROUND = ['30.', '60.'];
 const depthGLSL = `
 uniform highp sampler2D sceneDepth;
 uniform vec2 nearFar;
+uniform vec3 vertical,right,topDir,forward;
+uniform float heightKm;
+const float radius=${RADIUS}.;
+// The fallback globe has colour but no mesh depth while terrain loads.
+// Stop both cloud passes at the same sea-level intersection on those rays.
+float globeKm(vec3 ray){
+ float b=dot(vertical,ray)*(radius+heightKm);
+ float c=heightKm*(2.*radius+heightKm);
+ float disc=b*b-c;
+ if(b>=0.||disc<=0.)return 1.e5;
+ return c/(-b+sqrt(disc));
+}
 // Eye to surface in km. Subtract from one first: a distant depth has few bits below it.
 float depthKm(float d,vec2 uv){
  float z=nearFar.x/((1.-d)+d*nearFar.x/nearFar.y);
@@ -44,18 +56,21 @@ ${depthGLSL}
 ${packKmGLSL}
 void main(){
  float d=textureLod(sceneDepth,vUv,0.).r;
- gl_FragColor=d<1.?packKm(depthKm(d,vUv)):vec4(1.);
+ if(d<1.)gl_FragColor=packKm(depthKm(d,vUv));
+ else{
+   vec2 s=(vUv*2.-1.)*lens;
+   gl_FragColor=packKm(globeKm(normalize(forward+right*s.x+topDir*s.y)));
+ }
 }`;
 const composeShader = `
 varying vec2 vUv;
 uniform sampler2D sceneColor,puffImage,gulf,optics;
 uniform highp sampler2DArray weatherCube;
-uniform vec3 sun,vertical,right,topDir,forward;
+uniform vec3 sun;
 uniform vec2 lens,puffSize;
-uniform float heightKm,inspectSea;
+uniform float inspectSea;
 uniform bool unified22,shaftsOn;
 uniform int samples;
-const float radius=${RADIUS}.;
 ${depthGLSL}
 ${valleyHaze}
 ${rangeGLSL}
@@ -81,12 +96,8 @@ void main(){
    km=depthKm(d,vUv);
    hazed=smoothstep(${HAZED_GROUND.join(',')},km);
  }else{
-   // The globe behind the ground writes no depth. Below the horizon it is a crack or
-   // ground still to come, and belongs to the clouds in front of its rim.
-   float b=dot(vertical,ray)*(radius+heightKm);
-   vec3 closest=vertical*(radius+heightKm)-ray*b;
-   float disc=radius*radius-dot(closest,closest);
-   if(disc>0.&&b<0.)km=min(heightKm*(2.*radius+heightKm)/(-b+sqrt(disc)),rimKm());
+   float globe=globeKm(ray);
+   if(globe<1.e5)km=min(globe,rimKm());
  }
  vec4 far,near;
  layers17(vUv,surfaceCode(km,heightKm),far,near);
