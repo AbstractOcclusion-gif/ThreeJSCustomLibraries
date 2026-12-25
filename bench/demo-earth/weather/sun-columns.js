@@ -159,6 +159,9 @@ void main(){
  gl_FragColor=mix(vec4(1.),exp(-path*dz*2.7/max(.18,dot(sun,vertical))),unified22?1.:smoothstep(.02,.23,cover));
 }`;
 
+// Retain some near-eye bias while covering several projected gaps farther
+// along a low ray. Fade back to quadratic on steep rays through thin air.
+const LINEAR_SHARE = .65, SLOPE_FADE = [.25, .65];
 export const shaftGLSL = `
 ${lightBasis}
 ${visibilityGLSL}
@@ -178,13 +181,14 @@ float integrateSun(vec3 ray,float limit,float noise){
  vec2 slopeRay=vec2(dot(ray,east),dot(ray,north))-slope*mu;
  vec2 uv0=columnShift+slope*(referenceKm-heightKm)/sunSpan;
  float total=0.,openPath=0.;
+ float strideMix=${LINEAR_SHARE}*terrainAir*(1.-smoothstep(${SLOPE_FADE.join(',')},abs(mu)));
  for(int i=0;i<16;i++){
    if(i>=airSteps)break;
-   // Squared spacing: most samples belong to the air close to the eye.
+   // t/limit mixes x² and x. Include half its derivative in the normalised weight.
    float x=(float(i)+noise)/float(airSteps);
-   float t=limit*x*x;
+   float t=limit*x*mix(x,1.,strideMix);
    float z=max(0.,heightKm+mu*t+(1.-mu*mu)*t*t/(2.*radius));
-   float weight=x*exp(-max(0.,z-airMedium.y)/airMedium.z-t*airMedium.x);
+   float weight=mix(x,.5,strideMix)*exp(-max(0.,z-airMedium.y)/airMedium.z-t*airMedium.x);
    float lit=1.;
    if(z<lowBand.y){
      vec2 uv=uv0+slopeRay*(t/sunSpan);
