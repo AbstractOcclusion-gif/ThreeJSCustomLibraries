@@ -10,7 +10,7 @@ self.onmessage = async ({data: {ticket, t, kind, bytes, dem, coast}}) => {
   try {
     let value;
     if (kind === 'waterline') {
-      value = {mask: coastMask(t.dem, t.ocean, t.pixels, t.step)};
+      value = {mask: coastMask(t.dem, t.ocean, t.pixels, t.step, t.fresh)};
       timing.shelf = performance.now() - start;
     } else if (kind === 'shelf') {
       value = buildShelf(t);

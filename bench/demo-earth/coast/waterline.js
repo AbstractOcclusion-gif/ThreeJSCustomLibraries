@@ -3,6 +3,8 @@ import {GRID, SIDE} from '../france/grid.js';
 // Upper bounds in metres, not a global new water level. A regional DEM
 // interpolated across a beach often puts the first few sea cells above zero.
 export const SEA_NOISE = 0.25;
+// Only PROTECTED survives as an extra non-ocean class in the shelf.
+const PHOTO_CANDIDATE = 3, LOW_CANDIDATE = 4, PROTECTED = 5;
 const MAP_LIMIT = 1.5,
   PHOTO_LIMIT = 5,
   REACH = 55;
@@ -32,11 +34,11 @@ function warmSand(pixels, k) {
     pixels[k + 1] > pixels[k + 2] + 8
   );
 }
-export function coastMask(dem, ocean, pixels, step = 1) {
+export function coastMask(dem, ocean, pixels, step = 1, fresh = null) {
   const count = dem.h.length,
     mask = new Uint8Array(count);
-  if (!pixels && !ocean) {
-    for (let i = 0; i < count; i++) mask[i] = !dem.valid[i] ? 0 : dem.h[i] <= 0 ? 1 : 2;
+  if (!ocean && !pixels && dem.min > 0) {
+    for (let i = 0; i < count; i++) if (dem.valid[i]) mask[i] = 2;
     return mask;
   }
   const queue = new Uint32Array(count);
@@ -47,6 +49,12 @@ export function coastMask(dem, ocean, pixels, step = 1) {
     const h = dem.h[i],
       k = i * 4;
     mask[i] = 2;
+    if (fresh?.[i]) {
+      // Preserve a surveyed water level even if the photo sees warm
+      // sediment. A normal dry sample could otherwise grow a dune.
+      if (warmSand(pixels, k)) mask[i] = PROTECTED;
+      continue;
+    }
     if (h > PHOTO_LIMIT || (ocean && !ocean[i])) continue;
     const valid = pixels && pixels[k + 3] > 239;
     const r = valid ? pixels[k] : 0,
@@ -54,47 +62,38 @@ export function coastMask(dem, ocean, pixels, step = 1) {
       b = valid ? pixels[k + 2] : 0;
     if (warmSand(pixels, k)) continue;
     const blue = valid && b > r + 13 && g > r + 4 && b >= 30 && r < 140 && g < 190;
-    if (h <= 0 || (ocean && h <= MAP_LIMIT)) {
+    // Without a sea polygon, only a continuous path at datum to the
+    // perimeter can seed open water. Do not start a sea inside a basin.
+    const border = i < SIDE || i >= count - SIDE || i % SIDE === 0 || i % SIDE === GRID;
+    if (!ocean && h <= 0 && !border) mask[i] = LOW_CANDIDATE;
+    else if (h <= 0 || (ocean && h <= MAP_LIMIT)) {
       mask[i] = 1;
       queue[tail++] = i;
     } else if (blue || (h <= SEA_NOISE && valid && b > r + 4)) {
-      mask[i] = 3;
+      mask[i] = PHOTO_CANDIDATE;
     }
   }
-  const visit = (i) => {
-    if (mask[i] !== 3) return;
-    mask[i] = 1;
-    queue[tail++] = i;
-  };
-  const maxSteps = Math.ceil(REACH / step);
-  for (let n = 0; n < maxSteps && head < tail; n++) {
-    const end = tail;
-    while (head < end) {
-      const i = queue[head++];
-      if (i % SIDE) visit(i - 1);
-      if (i % SIDE < GRID) visit(i + 1);
-      if (i >= SIDE) visit(i - SIDE);
-      if (i < count - SIDE) visit(i + SIDE);
+  function grow(candidate, limit) {
+    head = 0;
+    const visit = (i) => {
+      if (mask[i] !== candidate) return;
+      mask[i] = 1;
+      queue[tail++] = i;
+    };
+    for (let n = 0; n < limit && head < tail; n++) {
+      const end = tail;
+      while (head < end) {
+        const i = queue[head++];
+        if (i % SIDE) visit(i - 1);
+        if (i % SIDE < GRID) visit(i + 1);
+        if (i >= SIDE) visit(i - SIDE);
+        if (i < count - SIDE) visit(i + SIDE);
+      }
     }
   }
-  for (let i = 0; i < count; i++) if (mask[i] === 3) mask[i] = 2;
-  // Reject isolated one-cell holes in the swash, without bridging a channel.
-  if (pixels) {
-    const source = mask.slice();
-    for (let i = SIDE + 1; i < count - SIDE - 1; i++) {
-      if (
-        i % SIDE === 0 ||
-        i % SIDE === GRID ||
-        source[i] !== 2 ||
-        dem.h[i] > SEA_NOISE ||
-        (ocean && !ocean[i]) ||
-        warmSand(pixels, 4 * i)
-      )
-        continue;
-      if (source[i - 1] === 1 && source[i + 1] === 1 && source[i - SIDE] === 1 && source[i + SIDE] === 1)
-        mask[i] = 1;
-    }
-  }
+  if (!ocean) grow(LOW_CANDIDATE, count);
+  if (pixels) grow(PHOTO_CANDIDATE, Math.ceil(REACH / step));
+  for (let i = 0; i < count; i++) if (mask[i] === PHOTO_CANDIDATE || mask[i] === LOW_CANDIDATE) mask[i] = 2;
   return mask;
 }
 
@@ -103,7 +102,7 @@ export function coastMask(dem, ocean, pixels, step = 1) {
 export function beachSurface(h, mask, distance, pixels) {
   const surface = h.slice();
   for (let i = 0; i < h.length; i++) {
-    if (mask[i] === 1 && distance[i] > 0) surface[i] = Math.min(0, h[i]);
+    if (mask[i] === 1 && distance[i] > 0) surface[i] = 0;
     else if (mask[i] === 2 && h[i] >= 0 && h[i] < 0.65 && warmSand(pixels, i * 4)) {
       const inland = -distance[i];
       if (inland <= 0 || inland >= 38) continue;

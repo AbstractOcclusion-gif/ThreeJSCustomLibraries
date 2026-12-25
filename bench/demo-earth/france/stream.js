@@ -149,6 +149,7 @@ export class Stream {
         p.release?.();
         p.rgb?.image.close();
         this.pages.delete(key);
+        this.shelves.removed(this.pages, p);
       }
     this.pump();
   }

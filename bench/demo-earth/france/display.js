@@ -156,7 +156,6 @@ function make(p, scene, common, fallback, ancestor, grand) {
       ),
     },
     shoalMap: {value:null},
-    mappedOcean: {value:false},
     shelfTile: {value:new T.Vector2(1/p.span,0)},
     corridors: {value:null},
     riverMap: {value: null},
@@ -434,7 +433,6 @@ export function liveView(scene, u, renderer, fallback, camera) {
           view.coastTag = p.shelfTag;
           terrainBounds(view.land.geometry, cells(p.z));
         }
-        m.mappedOcean.value=!!p.ocean;
         if(view.shelf){
           activeShelves++;
           supported+=view.shelf.supported;
@@ -498,7 +496,10 @@ export function liveView(scene, u, renderer, fallback, camera) {
     let wayUpload=false;
     for(const p of pages.values()){
       if(p.z!==14 || !p.view?.land)continue;
-      if(updateWays(pages,p,!wayUpload && !upload))wayUpload=true;
+      const hadWays = !!p.view.ways;
+      const changed = updateWays(pages,p,!wayUpload && !upload);
+      if (changed) wayUpload = true;
+      if (changed || (hadWays && !p.view.ways)) stream.shelves.changed(pages, p, 'ways');
       stepWays(p.view, dt);
       if(p.view.ways)bytes+=p.view.ways.image.data.byteLength*4/3;
     }
@@ -510,7 +511,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
       if (!p.view?.land) continue;
       const parent = pages.get(id(p.z - 2, p.x >> 2, p.y >> 2));
       const source=p.z===16?parent:p.z===14?p:null;
-      const map = (roads || rivers) ? residentWays(source?.view, p.z, p.x, p.y) : null;
+      const map = (roads || rivers || p.dem.min < 3) ? residentWays(source?.view, p.z, p.x, p.y) : null;
       if (map) {
         p.view.uniforms.wayFade.value = source.view.wayFade;
         p.view.uniforms.wayEdges.value = source.view.wayEdges;

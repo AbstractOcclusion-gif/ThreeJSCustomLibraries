@@ -1,8 +1,10 @@
+import {freshGrid} from './atlas.js';
 import {id, GRID} from '../france/grid.js';
 import {coastMask, oceanGrid, SEA_NOISE} from './waterline.js';
 
 // Only one job may compete with imagery decode. Keep a short return-flight
 // cache keyed by source revisions, including the neighbours used by the halo.
+const regional = (pages, p) => p.z === 14 ? p : pages.get(id(14, p.x >> 2, p.y >> 2));
 const CACHE_LIMIT = 12;
 const eligible = (p) => p && (p.z === 14 || p.z === 16) && p.dem;
 function neighbourhood(pages, p) {
@@ -16,13 +18,15 @@ function neighbourhood(pages, p) {
 }
 export class Shelves {
   constructor() {
+    this.atlasRevision = 0;
     this.dirty = new Set();
     this.pendingMasks = new Set();
     this.cache = new Map();
   }
   queue(pages, p) {
     if (!eligible(p)) return;
-    if (p.dem.min <= SEA_NOISE && (p.ocean || p.rgb?.shelfPixels)) {
+    if (p.dem.min <= SEA_NOISE && (p.ocean || p.rgb?.shelfPixels || p.atlasStamp || regional(pages, p)?.view?.ways)) {
+      p.atlasStamp = regional(pages, p)?.atlasStamp || 0;
       p.maskRevision = (p.maskRevision || 0) + 1;
       this.pendingMasks.add(p.page);
     } else this.invalidate(pages, p);
@@ -30,7 +34,21 @@ export class Shelves {
   invalidate(pages, p) {
     for (const q of neighbourhood(pages, p)) if (q && q.dem.min <= SEA_NOISE) this.dirty.add(q.page);
   }
+  removed(pages, p) {
+    if (!eligible(p)) return;
+    this.pendingMasks.delete(p.page);
+    this.dirty.delete(p.page);
+    this.invalidate(pages, p);
+  }
   changed(pages, p, kind) {
+    if (kind === 'ways') {
+      // The resident padded atlas can arrive after either level of relief.
+      // Invalidate in-flight bakes even when the map has just been evicted.
+      p.atlasStamp = ++this.atlasRevision;
+      for (const q of pages.values())
+        if (eligible(q) && q.dem.min <= SEA_NOISE && regional(pages, q) === p) this.queue(pages, q);
+      return;
+    }
     // Vector coverage can arrive either before or after a fine Spanish tile.
     if (kind === 'map' && p.map?.ocean) {
       const base = pages.get(p.key);
@@ -89,10 +107,16 @@ export class Shelves {
       if (!eligible(p)) continue;
       const revision = p.maskRevision;
       const {h, valid} = p.dem;
-      const payload = {dem: {h, valid}, ocean: p.ocean, pixels: p.rgb?.shelfPixels, step: p.span / GRID};
+      const fresh = freshGrid(regional(pages, p)?.view?.ways?.image, p);
+      const payload = {dem: {h, valid}, fresh, ocean: p.ocean, pixels: p.rgb?.shelfPixels, step: p.span / GRID};
       this.post(stream, 'waterline', payload, ({mask}) => {
         if (pages.get(key) !== p || p.maskRevision !== revision) return;
-        p.shoreMask = mask;
+        // Uploading road paint or padding need not rebake the bed.
+        // RGB and ocean revisions remain separate parts of the cache key.
+        if (!p.shoreMask || mask.some((v, i) => v !== p.shoreMask[i])) {
+          p.maskStamp = fresh ? p.atlasStamp : 0;
+          p.shoreMask = mask;
+        }
         this.invalidate(pages, p);
       });
       return;
@@ -102,7 +126,7 @@ export class Shelves {
       const p = pages.get(key);
       if (!eligible(p)) continue;
       const rows = neighbourhood(pages, p);
-      if (!rows.some((q) => q?.dem.max > 0 || q?.shoreMask?.includes(2))) continue;
+      if (!p.shelf && !rows.some((q) => q?.dem.max > 0 || q?.shoreMask?.some(v => v > 1))) continue;
       const tag = [
         key,
         p.retrieved?.rgb || 0,
@@ -110,7 +134,7 @@ export class Shelves {
           q
             ? (q.retrieved?.dem || 1) +
               ':' +
-              (q.oceanStamp || 0) +
+              (q.oceanStamp || 0) + ':' + (q.maskStamp || 0) +
               ':' +
               (q.dem.min <= SEA_NOISE ? q.retrieved?.rgb || 0 : 0)
             : 0,
@@ -142,7 +166,7 @@ export class Shelves {
           this.dirty.add(key);
           return;
         }
-        if (!value.near && !p.dem.soundings && !p.shelf && !p.ocean) return;
+        if (!value.near && !p.dem.soundings && !p.shelf && !p.ocean && !p.shoreMask.some(v => v > 1)) return;
         p.shelf = value;
         p.shelfTag = tag;
         this.cache.set(tag, value);

@@ -1,5 +1,7 @@
 import {seasonalGround} from '../weather/ground.js';
 import {wayAtlasSize, wayBorder, waySize} from './ways.js';
+import {BANK_CELLS} from '../coast/shelf.js';
+import {GRID} from './grid.js';
 import {liveShelfGLSL} from '../coast/optics.js';
 import {corridorGLSL, regionGLSL} from '../networks/surface.js';
 import {freshLightGLSL} from '../networks/freshwater.js';
@@ -215,7 +217,14 @@ ${regionGLSL}
 #define LIVE_SHELF
 ${liveShelfGLSL}
 ${seaGLSL}
-uniform bool mappedOcean;
+// Only the two mesh intervals around the edge need finer sampling.
+// Alpha stores the signed DEM distance, including samples between vertices.
+float shoreline(vec2 q){
+ float reach=${BANK_CELLS.toFixed(1)}/(${GRID.toFixed(1)}*shelfTile.x);
+ if(shelfTile.y<=0. || abs(bankMetres)>=reach)return bankMetres;
+ float code=textureLod(shoalMap,bedUV(q),0.).a*255.;
+ return (code-128.)*reach/127.;
+}
 float chartOcean(vec2 uv){return 1.-smoothstep(.18,.75,texture2D(weather,uv).g);}
 // Certain only where the coarse map shows no land for tens of kilometres around.
 float offshore(vec2 uv){
@@ -299,14 +308,22 @@ ${cellClip}
    c=mix(c,seasonalPaint(c,vec3(seasonalSurface.x,1.,1.),smoothstep(.35,.8,n.y)),dry);
  }
  float ink=0.;
- if(roadUV.z>0. && d<4. && world.y>0.1){
+ bool low=world.y<3.;
+ float bank=low?shoreline(tile):bankMetres;
+ bool insideFresh=false;
+ if(roadUV.z>0. && d<4.){
    vec2 routeUV=roadUV.z==1.?tile:roadUV.xy+tile*roadUV.z;
-   vec2 local=fogEye+groundMetres;
-   float grazing=1.-clamp(-dot(relativePosition,vertical)/max(d,.0001),0.,1.);
-   c=sqrt(max(vec3(0.),paintWays(c*c,local,routeUV,pixel,(1.-smoothstep(1.7,4.,d)),
-                  grazing*grazing*grazing,localWet,ink)));
+   // The Rivers switch affects paint only. A hidden pond cannot become
+   // salt water, even during the first fade of the network atlas.
+   if(low)insideFresh=textureLod(corridors,corridorUV(routeUV),0.).g < 10./15.;
+   if(world.y>0.1 || insideFresh){
+     vec2 local=fogEye+groundMetres;
+     float grazing=1.-clamp(-dot(relativePosition,vertical)/max(d,.0001),0.,1.);
+     c=sqrt(max(vec3(0.),paintWays(c*c,local,routeUV,pixel,(1.-smoothstep(1.7,4.,d)),
+                    grazing*grazing*grazing,localWet,ink)));
+   }
  }
- if(riverUV.w>0. && world.y>0.1)c=sqrt(max(vec3(0.),paintRegion(c*c,tile,pixel)));
+ if(riverUV.w>0. && (shelfTile.y>0. ? bank<0. : world.y>0.1))c=sqrt(max(vec3(0.),paintRegion(c*c,tile,pixel)));
  float shade=1.;
  if(projected&&castShadows&&cloudAmount>0.){
  float weight;
@@ -324,27 +341,24 @@ ${cellClip}
  float ocean=0.;
  vec3 chart=vec3(0.);
  // The map also tells the open sea, where a photograph may hold clouds or nothing.
- bool low=world.y<3.;
  vec2 globeUV=atlasUV.xy+tile*atlasUV.zw;
  if(photo<1.)rgb=mix(globeSurface(globeUV,d,mu,cosine,shade,ocean,chart),rgb,max(photo,ink));
  else if(low)ocean=chartOcean(globeUV);
- if(seaLook.w>.5&&(low||ocean>.01)){
+ if(!insideFresh && fresh.x<=0. && seaLook.w>.5&&(low||ocean>.01)){
    // Sea level, flat, and blue rather than bright: beaches, surf and quays stay photographs.
    float level=(1.-smoothstep(.4,2.2,world.y))*smoothstep(.97,.995,n.y);
    float blue=smoothstep(.05,.17,(raw.b-raw.r)/max(.06,raw.b))*(1.-smoothstep(.5,.72,dot(raw,vec3(.3,.5,.2))));
    float wet=level*max(blue,ocean>.93?smoothstep(.93,1.,offshore(globeUV)):0.);
    wet=mix(ocean,wet,photo);
    float resolved=1.-smoothstep(.95,2.5,d);
-   // One waterline for swash, refracted shallows and dry sand. Aerial
-   // colour alone must not flood a low beach or break up the foam front.
-   if(shelfTile.y>0. && (mappedOcean || abs(bankMetres)<55.)){
-     float coverage=smoothstep(-.55,.55,bankMetres)*(1.-smoothstep(.75,2.2,world.y));
-     float trust=mappedOcean?1.:1.-smoothstep(25.,55.,abs(bankMetres));
-     wet=mix(wet,coverage,shelfTile.y*resolved*trust);
+   // Ownership changes atomically with the uploaded surface. Fade the
+   // optical detail only. A blue inland photograph is never a second sea.
+   if(shelfTile.y>0.){
+     wet=smoothstep(-.55,.55,bank)*(1.-smoothstep(.75,2.2,world.y));
    }
-   float shore=resolved*(1.-smoothstep(165.,278.,abs(bankMetres)));
+   float shore=resolved*(1.-smoothstep(165.,278.,abs(bank)));
    vec3 wash=vec3(0.);
-   if(showBed && shelfTile.y>0. && world.y<0. && bankMetres>0.){
+   if(showBed && shelfTile.y>0. && world.y<0. && bank>0.){
      vec4 m=textureLod(shoalMap,bedUV(tile),0.);
      vec2 p=shorePoint(relativePosition);
      vec3 mineral=bedColour(p,m,shelfGrain(p,max(.07,d*1.4)));
@@ -356,13 +370,10 @@ ${cellClip}
    }else if(shore>.001&&world.y<2.){
      vec2 p=shorePoint(relativePosition);
      float pixel=max(.07,d*1.4);
-     float mapped=max(blue,smoothstep(.22,.85,ocean));
      float beach=shore*(1.-smoothstep(.52,1.65,world.y))*smoothstep(.89,.99,n.y);
-     if(bankMetres>55. && world.y<=.05)
-       wet=max(wet,shore*shelfTile.y*mapped);
-     if(abs(bankMetres)<13. && !showBed && shelfTile.y>0.){
-       wash=bankWash(p,bankMetres,routeTime,4.6,pixel);
-       if(bankMetres<=0.){
+     if(abs(bank)<13. && !showBed && shelfTile.y>0.){
+       wash=bankWash(p,bank,routeTime,4.6,pixel);
+       if(bank<=0.){
          float edge=shelfTile.y;
          wash.y=clamp(wash.y*seaLook.z,0.,1.);
          rgb=washSand(rgb,wash,beach*edge*smoothstep(-.1,.24,mu));

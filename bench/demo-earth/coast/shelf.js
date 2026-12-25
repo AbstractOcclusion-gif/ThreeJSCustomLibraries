@@ -1,11 +1,15 @@
 // North-first shelf shared by the tiled coast and the baked Argelès pack.
-// R is depth in 42/255 m units, GB sediment and contrast, A colour confidence.
+// R is depth in 42/255 m units, GB sediment and contrast, A colour confidence in the baked pack.
+// The live shader reuses A for signed distance near the bank.
 import {beachSurface, SEA_NOISE} from './waterline.js';
 export {coastMask} from './waterline.js';
 import {bankDistance} from '../france/banks.js';
 import {GRID, SIDE, clamp} from '../france/grid.js';
 
 export const MAX_DEPTH = 42;
+// Four DEM intervals cover two mesh intervals. Reserve 0 for missing
+// samples and 128 for the bank. Use the same distance at both resolutions.
+export const BANK_CELLS = 4;
 const REACH = 277;
 const ramp = (a, b, x) => {
   const u = clamp((x - a) / (b - a), 0, 1);
@@ -108,6 +112,7 @@ export function buildShelf({span, masks, soundings, pixels, heights}) {
       continue;
     }
     const d = distance[k];
+    if (heights) data[4 * k + 3] = 128 + Math.round(127 * clamp(d / (step * BANK_CELLS), -1, 1));
     if (d <= 0 || masks[4][k] !== 1) continue;
     wet++;
     if (d < REACH) near++;
@@ -169,11 +174,35 @@ export function buildShelf({span, masks, soundings, pixels, heights}) {
       0.45,
       MAX_DEPTH,
     );
-    data[4 * k] = Math.round((255 * depth) / MAX_DEPTH);
+    // Source elevations below datum are already absolute bed heights.
+    // Preserve them and reliable soundings.
+    const measured = Math.max(-(heights?.[k] ?? 0), nativeDepth * nativeWeight);
+    data[4 * k] = Math.round((255 * Math.min(MAX_DEPTH, Math.max(depth, measured))) / MAX_DEPTH);
     data[4 * k + 1] = Math.round(255 * clamp(0.5 + confidence * (0.62 * shoal + 0.23 * detail - 0.33), 0, 1));
     data[4 * k + 2] = Math.round(255 * (0.5 + 0.5 * confidence * detail));
-    data[4 * k + 3] = Math.round(255 * confidence);
+    if (!heights) data[4 * k + 3] = Math.round(255 * confidence);
   }
   const surface = heights ? beachSurface(heights, masks[4], distance, pixels) : null;
   return {data, distance, supported, wet, near, surface};
+}
+
+// Positive is wet. Use the uploaded field, including the half cell on
+// either side of the waterline. The embedded bay retains its four-wet
+// interpolation above because its existing terrain already has a bank.
+export function liveBed(shelf, u, v) {
+  const x = u * GRID, y = v * GRID;
+  const i = Math.min(GRID - 1, Math.floor(x)), j = Math.min(GRID - 1, Math.floor(y));
+  const k = j * SIDE + i, a = x - i, b = y - j;
+  const {distance, data} = shelf;
+  const d = (1-b) * ((1-a)*distance[k] + a*distance[k+1])
+          + b * ((1-a)*distance[k+SIDE] + a*distance[k+SIDE+1]);
+  if (d <= 0) return 0;
+  const depth = shelfDepth(data, SIDE, x, y);
+  if (depth) return depth;
+  // A dry corner contributes zero. Ease from the first wet sample to
+  // zero at the signed crossing instead of inventing a 2 m wall there.
+  const at = n => distance[n] > 0 ? data[4*n] * Math.min(1, d/distance[n]) : 0;
+  const weight = n => +(distance[n] > 0);
+  const mix = f => (1-b)*((1-a)*f(k)+a*f(k+1)) + b*((1-a)*f(k+SIDE)+a*f(k+SIDE+1));
+  return mix(at) * MAX_DEPTH / (255 * mix(weight));
 }
