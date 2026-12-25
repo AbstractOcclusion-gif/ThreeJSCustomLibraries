@@ -72,6 +72,7 @@ export function cloudMeter(renderer, state, signal) {
   }
   button.onclick = () => recording ? stop('Stopped') : start();
   return {
+    startFlight() { start(); },
     startRoute() { start(true); },
     begin() {
       if (!recording || !ext) return;

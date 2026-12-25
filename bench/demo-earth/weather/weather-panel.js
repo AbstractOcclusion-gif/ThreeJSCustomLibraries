@@ -161,7 +161,7 @@ export function weatherPanel(state, view, signal, ui) {
       ['nightGlow', 'Night lamps', 0, 2, 0.05],
     ])
       fx.add(looks, key, min, max, step).name(name);
-    fx.add(looks, 'shafts').name('God rays');
+    fx.add(looks, 'shafts').name('God rays').listen().onChange(value => { $('shafts').checked = value; });
     fx.add(looks, 'rayGain', 0, 2, 0.05).name('Ray strength');
 
     // Thresholds of the June rules. The whole planet is classified again.

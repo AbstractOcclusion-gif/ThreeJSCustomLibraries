@@ -1,3 +1,4 @@
+import {DAWN, dawnFlight} from './flight/dawn.js';
 import {RELEASE} from './release.js';
 import {yearSession} from './flight/year-session.js';
 import {bindDeck} from './flight/deck.js';
@@ -401,6 +402,24 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     $('replay22').click();
     hold(epoch + (vistas.morningLight[5] - 9) * HOUR);
     tour.start(orbitToBank, 60);
+  });
+  press('dawn62', () => {
+    manual();
+    show();
+    selectFlow(-1);
+    calendarDate(DAWN.utc, true);
+    $('homeSky').value = 'cloudy 2';
+    $('homeSky').dispatchEvent(new Event('change'));
+    state.sky.tweaks.manual = false;
+    state.sky.tweaks.realBase = true;
+    $('cloud22').value = 'hybrid';
+    $('puffs').checked = $('banks').checked = true;
+    $('fastWind').checked = $('freeze22').checked = false;
+    state.magnification = 1;
+    state.replayOffset = DAWN.phaseSeconds;
+    state.restartClouds = true;
+    tour.start(dawnFlight, DAWN.seconds);
+    state.cloudMeter.startFlight();
   });
   press('replay22', () => {
     $('freeze22').checked = false;

@@ -51,3 +51,21 @@ test('The fog and shafts share nine heights, reject an isolated pit and reset on
   assert.equal(fog.floor, 1000);
   assert.equal(reads, 27);
 });
+
+import {DAWN, dawnFlight} from '../../bench/demo-earth/flight/dawn.js';
+import {nav} from '../../bench/demo-earth/navigation.js';
+
+test('Dawn route turns back, crosses the reference cloud base and seeks without drift', () => {
+  const s = nav(), other = nav();
+  dawnFlight(s, 0);
+  const start = s.north.clone();
+  assert.ok(Math.abs(s.km - .141617088) < 1e-8);
+  dawnFlight(s, 25);
+  assert.ok(start.dot(s.north) < -.999);
+  dawnFlight(s, 51);
+  assert.ok(s.km > 1.6 && start.dot(s.north) > .999);
+  for (let t = 0; t <= DAWN.seconds; t++) dawnFlight(other, t);
+  dawnFlight(s, DAWN.seconds);
+  assert.deepEqual(s.up, other.up);
+  assert.ok(s.km < .5 && s.km > .4 && Math.abs(s.roll) < 1e-6);
+});
