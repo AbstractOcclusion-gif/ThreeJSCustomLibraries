@@ -113,6 +113,8 @@ export function createSkyState(atlas, states, localWeather) {
     storm: 0,
     // Local cloud amount from 0 to 1, or null to read the archive everywhere.
     amount: null,
+    get localLow() { return here?.low; },
+    get dewSpreadC() { return source === JUNE ? here?.spread : undefined; },
     get source() {
       return source;
     },

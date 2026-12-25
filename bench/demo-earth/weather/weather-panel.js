@@ -101,6 +101,7 @@ export function weatherPanel(state, view, signal, ui) {
 
     const air = gui.addFolder('Volumetric light');
     air.add($('beams'), 'checked').name('Light shafts').listen();
+    air.add(light, 'terrainAir').name('Terrain-aware shafts');
     air.add(model.tweaks, 'full').name('Ozone and light scattered often');
     air.add(light, 'density', 0, 0.3, 0.001).name('Air density · 1/km');
     air.add(light, 'baseKm', 0, 3, 0.01).name('Even up to · km');

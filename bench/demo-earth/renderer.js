@@ -13,6 +13,7 @@ import {createCloudLight} from './weather/cloud-light.js';
 import {createDetail} from './france/detail.js';
 import {createSkyState, FRONT} from './weather/sky-state.js';
 import {createEarthPost} from './post.js';
+import {setShaftLayer} from './weather/shaft-layer.js';
 import {AIR_TWEAKS} from './weather/sun-columns.js';
 import {nearby} from './terrain/cities.js';
 import {terrainView} from './terrain/render.js';
@@ -336,6 +337,9 @@ export async function makeView(renderer, shore) {
           const bounce = u.cloudGround.value, skylight = u.cloudHaze.value;
           fill.set(skylight.x + bounce.x, skylight.y + bounce.y, skylight.z + bounce.z, daylight);
         }
+        tiles = state.plane?.stream ?? null;
+        const jumped = fog.sampleFloor(state, dt);
+        setShaftLayer(u, light, state, fog.floor, sky);
         const wait = order.after && state.postRays;
         let march = null;
         // The meter takes one reading a frame. Leave it to the march.
@@ -349,8 +353,7 @@ export async function makeView(renderer, shore) {
         sky.dusk = dusk.value;
         sea.update(state, dt);
         detail.update();
-        tiles = state.plane?.stream ?? null;
-        fog.update(state, dt, {
+        fog.update(state, jumped, {
           weights: sky.weights,
           dusk: dusk.value,
           day: flightLight.value.w,
@@ -359,7 +362,6 @@ export async function makeView(renderer, shore) {
           rain: sky.weights.rainy,
         });
         cloudLight.tintFog(fog.uniforms);
-        u.airMedium.value.set(light.density, light.baseKm, light.scaleKm, light.anisotropy);
         u.airSun.value.set(T.MathUtils.lerp(light.day, light.dusk, dusk.value), light.shade, dusk.value, light.forward);
         stats.depthWeather = u.clipWeather.value;
         const key = [mode, u.fly17.value, u.unified22.value, u.grouped.value].join('/');

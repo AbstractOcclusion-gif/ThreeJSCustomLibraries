@@ -147,13 +147,18 @@ export function createHeightFog(u, frame, ground) {
     get floor() {
       return floor;
     },
-    update(s, dt, {weights, dusk, day, sun, storm, rain}) {
-      const p = tweaks.mode === 'Manual' ? tweaks : automatic(weights, dusk, day);
-      uniforms.hazeAmount.value = tweaks.haze;
+    // Sample once before the air march. Wind is advanced by the bridge
+    // during the march setup, so its delta still belongs to update below.
+    sampleFloor(s, dt) {
       const target = valleyFloor(s.up);
       const jump = !previous || previous.distanceTo(s.up) * RADIUS > RING_KM;
       previous = (previous ?? new Vector3()).copy(s.up);
       floor = jump ? target : MathUtils.damp(floor, target, 1 / FLOOR_SECONDS, dt);
+      return jump;
+    },
+    update(s, jump, {weights, dusk, day, sun, storm, rain}) {
+      const p = tweaks.mode === 'Manual' ? tweaks : automatic(weights, dusk, day);
+      uniforms.hazeAmount.value = tweaks.haze;
       const amount = tweaks.mode === 'Off' ? 0 : tweaks.mode === 'Auto' ? tweaks.amount : 1;
       uniforms.fogProfile.value.set(
         p.bankDensity * amount * (1 - MathUtils.smoothstep(s.km, 6, 14)),

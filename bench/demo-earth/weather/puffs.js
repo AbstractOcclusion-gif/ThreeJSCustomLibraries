@@ -40,6 +40,7 @@ export function puffPass(uniforms, shore) {
   let viewKey = '';
   uniforms.columnShift = {value: new Vector2()};
   uniforms.columnZoom = {value: 1};
+  uniforms.terrainAir = {value: 0};
   const occlusion = occlusionPass(),
     surfaceDepth = {value: null};
   const clipWeather = (uniforms.clipWeather = {value: false});
@@ -279,6 +280,7 @@ export function puffPass(uniforms, shore) {
       const revision = [
         unified,
         s.cloudReplay,
+        uniforms.terrainAir.value > 0,
         // A smoothly changing annual profile should not reject every
         // frame. Large steps are still covered by the time and wind gates.
         ...(s.year ? [s.year.profile] : uniforms.formation?.value ?? []),

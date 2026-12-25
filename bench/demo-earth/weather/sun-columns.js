@@ -12,6 +12,7 @@ import {profileGLSL} from './profile.js';
 // kilometres. It is even up to its base and thins out above.
 export const AIR = {reachKm: '9.'};
 export const AIR_TWEAKS = Object.freeze({
+  terrainAir: true,
   density: 0.049,
   baseKm: 0.49,
   scaleKm: 0.9,
@@ -163,6 +164,7 @@ ${lightBasis}
 ${visibilityGLSL}
 uniform sampler2D sunColumns;
 uniform int airSteps;
+uniform float terrainAir;
 uniform bool shaftsOn;
 uniform vec4 airMedium;
 // Share of the air along a ray that the sun reaches, weighted by its density.
@@ -189,7 +191,10 @@ float integrateSun(vec3 ray,float limit,float noise){
      float edge=max(abs(uv.x),abs(uv.y));
      lit=mix(1.,transmissionAt(columnPaths(sunColumns,uv,false),z),1.-smoothstep(.38,.5,edge));
    }
-   float near=fly17?(1.-smoothstep(8.4,11.9,t))*${localWeight}:0.;
+   // Inside the flight grid, use the same slanted sun path as the
+   // receiver below. The legacy Flyby ranks assume two fixed sun angles.
+   // Keep those ranks for the reference switch and the marine transect.
+   float near=fly17?(1.-terrainAir)*(1.-smoothstep(8.4,11.9,t))*${localWeight}:0.;
    if(near>0.)lit=mix(lit,localSun(ray*t,z),near);
    total+=lit*weight;
    openPath+=weight;
