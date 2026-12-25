@@ -71,7 +71,7 @@ test("in Tycho's shaft a pilot reads the wall and the roof, and under it the rim
   // Under the opening the hull is not there: the rim of the shaft is the nearest steel.
   close(nearest(at(foot - .3, 0), out), Math.hypot(radius, .3), 'to the rim from below');
   close(nearest(at(HULL - .2, radius * 3), out), HULL - at(HULL - .2, radius * 3).length(), 'the hull beside the shaft');
-  close(nearest(at(foot, 0), out), radius, 'nothing lies across the foot');
+  close(nearest(at(foot, 0), out), Math.min(radius, ROOF - foot), 'nothing lies across the foot');
   const top = at(ROOF - .001, 0);
   close(nearest(top, out), ROOF - top.length(), 'under the roof');
   assert.ok(ROOF < MOUTH);

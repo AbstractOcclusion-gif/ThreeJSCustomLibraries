@@ -9,7 +9,7 @@ function flight() {
   const saucer = createSaucer(), pilot = makeHoverPilot(), input = {strafe: false, precision: false}, sim = {q: new Quaternion(), pos: new Vector3(), vel: new Vector3(), rate: new Vector3(), rpm: .4, time: 0};
   pilot.reset(sim);
   saucer.reset();
-  return {saucer, sim, fly(stick, seconds = 1.5) { for (let t = 0; t < seconds; t += DT) { saucer.steer(DT, {x: 0, y: 0, lift: 0, ...stick}, input, HANDLING.turn); pilot.advance(sim, DT, input, still, HANDLING); } return sim.vel.toArray().map(v => Math.round(v)); }};
+  return {saucer, sim, fly(stick, seconds = 4) { for (let t = 0; t < seconds; t += DT) { saucer.steer(DT, {x: 0, y: 0, lift: 0, ...stick}, input, HANDLING.turn); pilot.advance(sim, DT, input, still, HANDLING); } return sim.vel.toArray().map(v => Math.round(v)); }};
 }
 const same = (a, b, what) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= 1, `${what}: ${a} is not ${b}`));
 
@@ -33,6 +33,18 @@ test('ahead and back stay level wherever the eye looks, and only the buttons go 
   }
   same(fly({lift: -1}), [0, -100, 0], 'down by the button');
   same(fly({lift: 1}), [0, 100, 0], 'up by the button');
+});
+test('speed gathers and dies out gradually, and the full stick still gives full speed', () => {
+  const {sim, fly} = flight(), speeds = [];
+  for (let i = 0; i < 8; i++) { fly({y: 1}, .3); speeds.push(-sim.vel.z); }
+  assert.ok(speeds[0] < 12 && speeds[2] > 20 && speeds[2] < 50, `${speeds.map(Math.round)}`);
+  for (let i = 1; i < speeds.length; i++) assert.ok(speeds[i] >= speeds[i - 1] && speeds[i] - speeds[i - 1] < 20, `no jump: ${speeds.map(Math.round)}`);
+  fly({}, .3);
+  assert.ok(-sim.vel.z > 40, 'it does not stop dead');
+  fly({}, 1.5);
+  assert.ok(-sim.vel.z < 1);
+  fly({lift: -1}, .3);
+  assert.ok(sim.vel.y > -12, 'down gathers too');
 });
 test('handed to the other world, the picture stays: the eye and the craft as they stood', () => {
   const {saucer, fly} = flight(), other = createSaucer(), eye = new Vector3(), seen = new Vector3(), up = new Vector3(0, 1, 0), q = new Quaternion();

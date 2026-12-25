@@ -5,7 +5,7 @@
 // Kilometres. The ground itself stands aside in its own vertex shader (surface.js); a cap that only writes depth
 // covers the mouth, so the hole is a clean circle from any distance, whatever the size of the ground's mesh there.
 import {CircleGeometry, DoubleSide, Group, Matrix3, MathUtils, Matrix4, LatheGeometry, Mesh, MeshBasicMaterial, Quaternion, ShaderMaterial, Vector2, Vector3, Vector4} from 'three';
-import {CRATERS, SHAFT_KM} from '../demo-core/layout.js';
+import {AXES_INSIDE, CRATERS, SHAFT_KM, TO_SHAFT} from '../demo-core/layout.js';
 import {LENGTH_KM, SHAFT_GLSL} from '../demo-core/shaft.js';
 import {PLATES} from '../demo-core/steel.js';
 import {NOISE_GLSL} from '../../src/core/lighting.js';
@@ -34,6 +34,9 @@ const UNDER = 3;          // km under the foot: where the ground of the opening 
 const KEPT_CELLS = 3.2;
 const STEEL = [.085, .09, .1];   // share of the light the wall returns, on the ground's light scale (light.js)
 const SEEN = {from: 60, to: 12};   // km from the mouth over which the lights in the tube come up
+// From over the mouth they fade the deeper they are: km down over which, and km from the crater's floor between which an eye
+// that comes in sees them all in full again.
+const FADE = {reach: 7, from: -1.4, to: 0};
 const LAMP_LIFT = 4;    // the steel is darker on the ground's light scale than in the shaft: its lamps make up for it
 const SKY_REACH = 12;     // km down the shaft over which the light of the open sky dies out
 const SUN_WIDTH = .0047;  // radians: the sun's radius, as the ground's shader has it
@@ -48,8 +51,8 @@ export function createHole(uniforms, lampsGLSL) {
   // Seen from the side, from the foot up the wall, over the collar and into the ground. y: km from the floor.
   const corner = (r, y) => [new Vector2(r, y), new Vector2(r, y)];   // twice, so that it stays sharp
   const outline = [new Vector2(radius, -LENGTH_KM), ...corner(radius, lip), ...corner(outer, lip), new Vector2(outer, -COLLAR.skirt - drop(outer))];
-  const toLocal = new Quaternion().setFromUnitVectors(axis, new Vector3(0, 1, 0)), sun = new Vector3(), earth = new Vector3();
-  const own = {sunLocal: {value: sun}, earthLocal: {value: earth}, open: {value: 1}, ambient: {value: 0}, seen: {value: 0},
+  const toLocal = new Quaternion().multiplyQuaternions(TO_SHAFT, AXES_INSIDE), sun = new Vector3(), earth = new Vector3();
+  const own = {sunLocal: {value: sun}, earthLocal: {value: earth}, open: {value: 1}, ambient: {value: 0}, seen: {value: 0}, above: {value: 0},
     axes: {value: new Matrix3().setFromMatrix4(new Matrix4().makeRotationFromQuaternion(toLocal.clone().invert()))}}, rim = new Vector4(), [face] = locate(axis);
   const vertexShader = /* glsl */`
       varying vec3 vAt, vNormal, vGround, vFacing;
@@ -66,7 +69,7 @@ export function createHole(uniforms, lampsGLSL) {
     vertexShader,
     fragmentShader: /* glsl */`
       uniform vec3 sunLocal, earthLocal, craft;
-      uniform float exposure, earthLight, open, ambient, craftSize, seen;
+      uniform float exposure, earthLight, open, ambient, craftSize, seen, above;
       uniform mat3 craftFrame, axes;
       varying vec3 vAt, vNormal, vGround, vFacing;
       ${lampsGLSL}
@@ -115,11 +118,12 @@ export function createHole(uniforms, lampsGLSL) {
         float under = ${f(lip)} - vAt.y, strip, sky = exp(-under / ${f(SKY_REACH)});
         float lit = max(dot(n, sunLocal), 0.0) * ${f(LAMBERT)} * open * through(sunLocal, under, ${f(radius)}), glow = earthLight * max(dot(n, earthLocal), 0.0) * through(earthLocal, under, ${f(radius)});
         // The rings of light, set for the picture and not for the sun's exposure.
-        vec3 base = ${glsl(STEEL)} * plated.steel * plated.shade / ${f(PLATES.scale[0])}, rings = shaftRings(r, vAt.y, vec2(dot(n, out_), n.y), pixel, strip) * seen;
+        float shown = seen * mix(1.0, exp(min(vAt.y, 0.0) / ${f(FADE.reach)}), above);
+        vec3 base = ${glsl(STEEL)} * plated.steel * plated.shade / ${f(PLATES.scale[0])}, rings = shaftRings(r, vAt.y, vec2(dot(n, out_), n.y), pixel, strip) * shown;
         vec3 colour = base * rings * ${f(LAMP_LIFT)} + base * (lit + ambient * sky + glow * vec3(0.8, 0.92, 1.15)) * exposure;
         // The craft's lamps, as on the ground: in metres, set for the picture and not for the sun's exposure.
         if (craftSize > 0.0) colour += base * lightLocal(craftFrame * normalize(vFacing) * side, craftFrame * (vGround - craft) * 1000.0, 0.15) * 0.3183;
-        colour = mix(colour, RING_GLOW, strip * seen);
+        colour = mix(colour, RING_GLOW, strip * shown);
         // The picture is stored in 32 bits: the ground's own noise hides its steps.
         gl_FragColor = vec4(colour * (1.0 + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.03), 1.0);
       }`,
@@ -151,6 +155,7 @@ export function createHole(uniforms, lampsGLSL) {
       earth.copy(uniforms.earth.value).applyQuaternion(toLocal);
       own.open.value = sunlit;
       own.seen.value = 1 - MathUtils.smoothstep(group.position.length(), SEEN.to, SEEN.from);
+      own.above.value = MathUtils.smoothstep(-group.position.dot(axis), FADE.from, FADE.to);
       uniforms.holeRim.value.copy(rim);
       own.ambient.value = uniforms.shadowLight.value * fillShare(sun.y);
     },

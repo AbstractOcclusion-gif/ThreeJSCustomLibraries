@@ -2,7 +2,8 @@ import {MathUtils, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3} from 
 import {nav} from '../demo-earth/navigation.js';
 import {makeHoverPilot} from '../demo-flyby/fleet.js';
 import {MOON} from './body.js';
-import {ARC_LAYER} from '../demo-core/lift.js';
+import {ARC_LAYER} from '../demo-core/cabin.js';
+import {turnInside} from '../demo-core/layout.js';
 import {createCraftLight} from './craft-light.js';
 import {loadCraft} from './craft-model.js';
 import {createLunarDust, DUST_LAYER} from './dust.js';
@@ -134,8 +135,9 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
     zoom: saucer.zoom,
     // In the lift: it stands level where the lift has it. km: from the mean sphere; aside: m from `axis`, the tube's.
     ride(dt, km, aside, axis, sun) {
+      lift.face(turnInside(base.east, back));
       if (!dt) return;
-      saucer.rest(dt, input, lift.ride.inside);
+      saucer.rest(input);
       input.precision = false;
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
@@ -154,9 +156,9 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
     // stick: {x, y, lift}.
     advance(dt, stick, sun) {
       if (!dt) return;
-      let lift = (lifting = stick.lift);
-      saucer.steer(dt, stick, input, handling.turn);
-      if (lift || (arriving && height - arriving < 0.5)) arriving = 0;
+      lifting = stick.lift;
+      let lift = saucer.steer(dt, stick, input, handling.turn);
+      if (lifting || (arriving && height - arriving < 0.5)) arriving = 0;
       if (arriving) lift = -clamp((height - arriving) * ARRIVAL.gain, 0.08, 1);
       // Finer relief may have arrived under the craft since the last frame: move with it.
       const settled = ground();

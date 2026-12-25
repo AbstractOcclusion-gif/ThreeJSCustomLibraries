@@ -1,6 +1,6 @@
 // The inside of the hollow Moon as plain numbers (docs/Hollow-Moon.md): where its beams, strings, towers and craters are.
 // One unit is the radius of the metal core, 330 km. y points to the Moon's north pole, x to the middle of the near side.
-import {Euler, Vector3} from 'three';
+import {Euler, Quaternion, Vector3} from 'three';
 import {direction} from '../demo-earth/navigation.js';
 
 export const UNIT_KM = 330;
@@ -22,8 +22,8 @@ export const toInside = (km, out) => turnInside(km, out).multiplyScalar(1 / UNIT
 export const toOutside = (units, out) => turnOutside(units, out).multiplyScalar(UNIT_KM);
 // Tycho's shaft, in km: its radius and the crater's flat floor from the mean sphere (read from the relief, within 150 m).
 // It is open from end to end. Under that floor, counted down from it, is where the lift between the two worlds (ride.js)
-// takes a craft that comes down, and where it takes one that comes up: the inside's own roof, though nothing is there.
-export const SHAFT_KM = Object.freeze({radius: 15, floor: -3.3, lift: 1.6, roof: 6.4});
+// takes a craft that comes down, and where it takes one that comes up: the inside's own roof, though nothing is there. The lift goes the way between the two.
+export const SHAFT_KM = Object.freeze({radius: 15, floor: -3.3, lift: 1.6, roof: 22});
 // How a craft goes up and down the shaft: m/s at most and at least; the steady brake (m/s2) before the lift, and
 // the share of the way left (per second) that ends it softly; how fast the pilot's wish becomes speed (fleet.js, per second).
 export const DIVE = Object.freeze({most: 7000, least: 20, brake: 8000, ease: 3, response: 12});
@@ -39,6 +39,11 @@ export const CRATERS = Object.freeze({
   shackleton: {direction: moonDirection(-89.7, 129), radius: .055},
   tsiolkovskiy: {direction: moonDirection(-20.4, 129.1), radius: .11},
 });
+
+// From the axes of the inside to the shaft's own: up is y. The other world turns its axes to the inside's first (AXES_INSIDE,
+// the same turn as turnInside), so that every plate has one place.
+export const TO_SHAFT = new Quaternion().setFromUnitVectors(CRATERS.tycho.direction, new Vector3(0, 1, 0));
+export const AXES_INSIDE = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
 
 export const TOWER_LENGTH = 1.05;
 export const CRADLE = {radius: 2.5};            // the still cage round the rings, where the strings end

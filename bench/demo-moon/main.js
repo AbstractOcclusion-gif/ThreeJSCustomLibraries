@@ -2,7 +2,7 @@ import {MathUtils, Vector3, WebGLRenderer} from 'three';
 import {onLeave} from '../kit/page-lifecycle.js';
 import {flightBudget} from '../demo-flyby/performance.js';
 import {createFlightPost} from '../demo-flyby/post.js';
-import {CRATERS, SHAFT_KM, toInside, toOutside, turnInside, turnOutside, UNIT_KM} from '../demo-core/layout.js';
+import {CRATERS, toInside, toOutside, turnInside, turnOutside, UNIT_KM} from '../demo-core/layout.js';
 import {createLift} from '../demo-core/lift.js';
 import {createInside} from '../demo-core/part.js';
 import {createControls} from './controls.js';
@@ -44,6 +44,8 @@ async function start() {
     post = createFlightPost(renderer);
   // One set of post effects for both worlds, their edges smoothed on the finished frame (FXAA).
   post.antialias = true;
+  post.softGlow = {strength: 1, threshold: 1, spread: 1};
+  for (const name of Object.keys(post.softGlow)) $('glow-' + name).addEventListener('input', (e) => (post.softGlow[name] = e.target.valueAsNumber), {signal});
   const lift = createLift(renderer),
     {ride} = lift;
   const view = await createView(renderer, pack, () => new makeWorker(), START, post, lift),
@@ -291,7 +293,7 @@ async function start() {
   function labelRide() {
     $('where').textContent = 'The lift';
     $('coords').textContent = "Tycho's tube";
-    $('height').textContent = MathUtils.lerp(SHAFT_KM.lift, SHAFT_KM.roof, ride.way).toFixed(1) + ' km';
+    $('height').textContent = ride.depth.toFixed(1) + ' km';
     $('mode').textContent = 'under the crater';
   }
   function drawOutside(now, dt) {

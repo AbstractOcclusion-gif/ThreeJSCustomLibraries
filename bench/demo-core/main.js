@@ -18,6 +18,7 @@ const renderer = benchRenderer(), canvas = renderer.domElement;
 canvas.style.width = canvas.style.height = '';
 const budget = flightBudget(), post = createFlightPost(renderer);
 post.antialias = true;   // thin steel everywhere: edges smoothed on the finished frame, at every quality step
+post.softGlow = {strength: 1, threshold: 1, spread: 1};
 const part = createInside({renderer, budget, post}), {core, inside, camera, orbit} = part;
 part.enter();
 

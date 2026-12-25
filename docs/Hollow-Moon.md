@@ -280,3 +280,11 @@ Study of 24 December 2026 *(Bert: all recommended)*. `bench/demo-moon` hosts bot
 - **Dark at the bottom:** outside, the foot is black. Inside, a dark disc over the foot clears between 14 and 2 km from it (`DARK` in `shaft.js`), so the core only shows to who comes near.
 - **One colour of steel in the tube** in both worlds and through the windows (`RINGS.steel` in `shaft.js`).
 
+**The airlock, batch 8 as built: the eye stays far, and the elevator goes the real way down** *(Bert: "don't change cam focus when we descend, to keep scale effect", "fade ring lights to give depth effect but only when we look from surface", "gradual acceleration for ufo moves", "weird bloomed square")*. It replaces batch 7's ride inside the cabin and its endless tube.
+
+- **The eye keeps its distance and lens** for the whole ride. It is outside the cabin, so the cabin is drawn cut open: wall, floor and roof only show from inside (`cabin.js`).
+- **The lift's own tube is Tycho's, plate for plate** (`TO_SHAFT` in `layout.js` turns all three the same way). It fades in over the world's while the cabin closes, and out when it opens (`hides` in `ride.js`); the page changes world under it, with the elevator standing still.
+- **The way is real:** from 1.6 km to 22 km under the crater (`SHAFT_KM`), in 9 s, slowly at first and at last. Until the other world is ready the elevator waits before it goes.
+- **From over the mouth the rings of light fade with depth** (`FADE` in `hole.js`); an eye inside the tube sees them in full.
+- **The UFO gathers speed** in 2.2 s and lets go of it in 0.8 s, sideways as up and down (`GATHERS`, `EASES` in `saucer.js`).
+- **A smooth glow** (`softGlow` in `demo-flyby/post.js`, off for Flyby): each pixel of the small glow picture now takes in the whole of the screen it stands for, and two small blur passes round it. FXAA had no part in the squares. Options has three sliders for it.

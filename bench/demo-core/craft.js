@@ -7,7 +7,7 @@ import {loadCraft} from '../demo-moon/craft-model.js';
 import {createSaucer} from '../demo-moon/saucer.js';
 import {createPlasmaArcs} from '../../src/plasma/index.js';
 import {CRADLE, HIT, pullAt, UNIT_KM} from './layout.js';
-import {ARC_LAYER} from './lift.js';
+import {ARC_LAYER} from './cabin.js';
 
 const METRE = 1 / (UNIT_KM * 1000);
 // Speed (m/s) per metre of free space, and its bounds; climb: share of it up and down; how fast it follows more room, and
@@ -134,8 +134,9 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     zoom: saucer.zoom,
     // In the lift: it stands level where the lift has it. high: units from the centre; aside: units from `axis`, the shaft's.
     ride(dt, high, aside, axis, view) {
+      lift.face(east);
       if (!dt) return;
-      saucer.rest(dt, input, lift.ride.inside);
+      saucer.rest(input);
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
       position.addScaledVector(east, sim.pos.x * METRE).addScaledVector(south, sim.pos.z * METRE);

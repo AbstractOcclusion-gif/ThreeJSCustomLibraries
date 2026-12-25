@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {insideBlade, IRIS} from '../../bench/demo-core/iris.js';
+import {SHAFT_KM} from '../../bench/demo-core/layout.js';
 import {createRide, RIDE} from '../../bench/demo-core/ride.js';
 
 test('an iris is light-tight when shut and clear when open, and one blade is on top everywhere', () => {
@@ -22,7 +23,7 @@ function trip(down, ready = 0) {
   for (; ride.active && time < 60; time += DT) {
     ride.update(DT);
     if (!ride.active) break;
-    log.push({time, phase: ride.phase, off: ride.off, aside: ride.aside, away: ride.away, built: ride.built, share: ride.share, sealed: ride.sealed, window: ride.windows.open, speed: ride.speed, way: ride.way, crossed: met !== null});
+    log.push({time, phase: ride.phase, off: ride.off, aside: ride.aside, away: ride.away, built: ride.built, share: ride.share, sealed: ride.sealed, window: ride.windows.open, hides: ride.hides, depth: ride.depth, way: ride.way, crossed: met !== null});
     if (ride.between && time > ready) { met = {time, window: ride.windows.open}; ride.crossed(); }
   }
   return {ride, log, met, time};
@@ -40,15 +41,20 @@ for (const down of [true, false]) test(`the lift takes a craft ${down ? 'down' :
   for (let i = 1; i < caught.length; i++) assert.ok(caught[i].off <= caught[i - 1].off + 1e-9 && caught[i].off >= RIDE.rest - 1e-9, `${caught[i].off}`);
   for (const l of log) {
     assert.ok(l.window === 0 || l.sealed, 'the shutters only open in a closed cabin');
-    if (l.sealed) assert.ok(l.share === 1 && l.built === 1, 'no light of a world in there');
+    if (l.sealed) assert.ok(l.share === 1 && l.built === 1 && l.hides === 1, 'nothing of a world in there');
     if (l.away > 0) assert.ok(l.built === 0 && ['pull', 'catch', 'free'].includes(l.phase));
   }
   assert.ok(log[0].away > RIDE.deep * .9 && end.away > RIDE.deep * .9, `${log[0].away} ${end.away}`);
-  assert.ok(log.some(l => l.window === 1 && l.speed === RIDE.speed), 'there is something to see on the way');
+  // From where one world has the craft to where the other has it, slowly at first and at last.
+  const ends = [SHAFT_KM.lift - RIDE.rest / 1000, SHAFT_KM.roof + RIDE.rest / 1000], from = log.find(l => l.phase === 'catch').depth, steps = log.slice(1).map((l, i) => Math.abs(l.depth - log[i].depth));
+  assert.ok(Math.abs(from - ends[down ? 0 : 1]) < 1e-9 && Math.abs(end.depth - ends[down ? 1 : 0]) < 1e-9);
+  const going = log.findIndex(l => l.sealed && l.crossed);
+  assert.ok(steps[going + 2] < .01 && Math.max(...steps) > .1, 'it starts gently and gets fast');
   assert.deepEqual([log[0].way, end.way], down ? [0, 1] : [1, 0]);
 });
 test('the lift goes on until the other world is ready, then arrives as ever', () => {
   const {log, met, time} = trip(true, 20);
-  assert.ok(met.time >= 20 && time < 30);
+  assert.ok(met.time >= 20 && time < 35);
+  assert.ok(log.every(l => l.crossed || l.depth < SHAFT_KM.lift), 'it stands until then');
   assert.ok(log.every(l => l.crossed || l.phase !== 'free'));
 });

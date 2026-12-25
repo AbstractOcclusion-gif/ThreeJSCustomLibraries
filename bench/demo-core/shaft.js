@@ -3,7 +3,7 @@
 // The same shaft from outside is demo-moon/hole.js, in kilometres: both lay the same plates and the same rings of light.
 import {BackSide, CircleGeometry, CylinderGeometry, Group, MathUtils, Mesh, MeshBasicMaterial, ShaderMaterial, Vector3} from 'three';
 import {FINISH_GLSL} from '../../src/core/surface-finish.js';
-import {CLEARANCE_KM, CRATERS, DIVE, diveSpeed, HULL, MOUTH, ROOF, SHAFT_KM, UNIT_KM} from './layout.js';
+import {CLEARANCE_KM, CRATERS, DIVE, diveSpeed, HULL, MOUTH, ROOF, SHAFT_KM, TO_SHAFT, UNIT_KM} from './layout.js';
 import {LIGHT_GLSL, PLATE_GLSL} from './steel.js';
 
 const SIDES = 96;
@@ -18,7 +18,7 @@ const RINGS = {every: 3.4, strip: .05, tone: [.64, .78, .92], glow: 4, light: 1.
 // between which they take over: while the seams of the large ones are thin lines still, and before their rivets show.
 const CLOSE = {rows: 25, km: PLATES.km / 25, from: .06, to: .025};
 // How far up the shaft the light of the core comes, km.
-const CORE_REACH = 9;
+const CORE_REACH = 3.5;
 export const TOP_RING = -1, RING_STEP = RINGS.every;   // km from the crater's floor, and from one to the next
 const RING_COUNT = 9;
 const RADIUS = SHAFT_KM.radius / UNIT_KM, FOOT = Math.sqrt(HULL * HULL - RADIUS * RADIUS);   // FOOT: along the axis, where the wall meets the hull
@@ -57,9 +57,9 @@ vec3 shaftRings(float r, float y, vec2 n, float pixel, out float strip) {
   return ${glsl(RINGS.tone.map((v, i) => v * RINGS.steel[i] * RINGS.light))} * (sum + ${f(RINGS.all)});
 }
 const vec3 RING_GLOW = ${glsl(RINGS.tone.map(v => v * RINGS.glow))};`;
-const DARK = {from: 2, to: 14};            // km over the foot from which the way out of it is dark, for an eye higher up
+const DARK = {from: 1, to: 8};            // km over the foot from which the way out of it is dark, for an eye higher up
 const THROUGH = 1.5;                       // radii from the axis: as far as a craft is put back into the shaft
-const DAY = {tone: [1, .94, .82], level: 6, edge: .6};   // the sky in the mouth, at full sunlight; how much fainter at its rim
+export const DAY = {tone: [1, .94, .82], level: 6, edge: .6};   // the sky in the mouth, at full sunlight; how much fainter at its rim
 // Across, a shaft is flown slower than the void, as craft.js paces it: the nearer the wall, the slower. Up and down, the
 // wall beside the craft slows nothing: only the roof ahead does, where the lift takes over (DIVE in layout.js).
 const PACE = Object.freeze({share: 1.5, least: 500, most: 6000});
@@ -128,7 +128,7 @@ export function createShaft(light) {
         vec3 km = vOwn * ${f(UNIT_KM)};
         float y = km.y - ${f(MOUTH * UNIT_KM)}, pixel = 0.7 * length(fwidth(km)), strip;
         vec3 out_ = normalize(vAt - uTycho * dot(vAt, uTycho)), round_ = cross(out_, uTycho);
-        Plated plated = shaftPlates(atan(km.z, km.x) * 0.15915494, y, km, pixel);
+        Plated plated = shaftPlates(atan(km.z, km.x) * 0.15915494, y, vec3(km.x, y, km.z), pixel);
         vec3 n = normalize(-out_ + round_ * plated.lean.x + uTycho * plated.lean.y);
         vec3 rings = shaftRings(length(km.xz), y, vec2(dot(n, out_), dot(n, uTycho)), pixel, strip);
         // From the void it is a part of the hull. In the shaft the core's light comes up from the foot and dies out on the
@@ -150,7 +150,7 @@ export function createShaft(light) {
   dark.renderOrder = 10;   // over the light of the beam
   const group = new Group();
   group.add(wall, sky, dark);
-  group.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), CRATERS.tycho.direction);
+  group.quaternion.copy(TO_SHAFT).invert();
   return Object.assign(space, {
     group,
     // power: sunlight from Tycho, 0 to 1. eye: the camera's place.

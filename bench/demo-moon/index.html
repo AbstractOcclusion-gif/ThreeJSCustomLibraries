@@ -39,6 +39,9 @@
   <label>Real data only<input id="realOnly" type="checkbox"></label>
   <p>Relief and colour are measured, down to about 500 m. The small craters, their rim shadows, soil and stones are simulated surface detail. This switch removes them.</p>
   <label>Look<select id="look"></select></label>
+  <label class="wide">Glow<input id="glow-strength" type="range" min="0" max="3" step="0.05" value="1"></label>
+  <label class="wide">Glow only above<input id="glow-threshold" type="range" min="0.3" max="3" step="0.05" value="1"></label>
+  <label class="wide">Glow spread<input id="glow-spread" type="range" min="0.3" max="3" step="0.05" value="1"></label>
   <label>Big Earth and Sun, stand-ins<input id="bigSky" type="checkbox" checked></label>
   <label>Surface model<select id="model"></select></label>
   <label>Mountain shadows<input id="shadows" type="checkbox" checked></label>
