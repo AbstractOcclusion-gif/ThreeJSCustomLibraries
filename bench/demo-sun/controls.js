@@ -11,14 +11,16 @@ const count = value => Math.round(value).toLocaleString('en');
 // Of the kit's post panel: what this page's post effects have and no control of its own sets. step: fine enough for the look's own values.
 const GRADE = {titles: ['Tone mapping', 'Exposure', 'Contrast', 'Saturation', 'Vignette'], step: .01};
 
-export function createControls(canvas, flight, view, post, budget, signal) {
+// craft(): the UFO, or null before its first flight. toggle(): boards or leaves it. travel(place): how a chosen place is reached.
+export function createControls(canvas, flight, view, post, budget, signal, {craft, toggle, travel}) {
   const on = (id, name, act) => $(id).addEventListener(name, act, {signal});
-  const steer = createFlightControls(canvas, flight, signal), {uniforms} = view.surface;
+  const steer = createFlightControls(canvas, flight, signal, {craft}), {uniforms} = view.surface;
+  on('ufo', 'click', () => { showPanel(); toggle(); });
   for (const place of PLACES) {
     const button = document.createElement('button'), note = document.createElement('small');
     note.textContent = place.note;
     button.append(place.name, note);
-    button.addEventListener('click', () => { showPanel(); flight.travel(place); }, {signal});
+    button.addEventListener('click', () => { showPanel(); travel(place); }, {signal});
     $('placeList').append(button);
   }
   const pace = () => {
@@ -59,7 +61,12 @@ export function createControls(canvas, flight, view, post, budget, signal) {
       $('where').textContent = km > WHOLE ? 'The Sun' : name;
       $('coords').textContent = `${Math.abs(lat).toFixed(1)}° ${lat < 0 ? 'S' : 'N'}  ${Math.abs(lon).toFixed(1)}° ${lon < 0 ? 'W' : 'E'}`;
       $('height').textContent = count(km) + ' km';
-      $('mode').textContent = `up, ${(km / EARTH_KM).toFixed(km < 10 * EARTH_KM ? 1 : 0)} Earths`;
+      $('mode').textContent = craft()?.active ? count(craft().speed / 1000) + ' km/s' : `up, ${(km / EARTH_KM).toFixed(km < 10 * EARTH_KM ? 1 : 0)} Earths`;
+    },
+    // The craft holds its own tilt, so that button leaves the screen.
+    flew(on) {
+      $('ufo').setAttribute('aria-pressed', on);
+      if (steer.touch.active) steer.touch.show('tilt', !on);
     },
     dispose: steer.dispose,
   };

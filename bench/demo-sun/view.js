@@ -34,14 +34,14 @@ export function createView(renderer, post) {
   scene.add(solid, surface.mesh, arches.group, eruptions.group);
   Object.assign(post.settings, SUN_LOOK);
   return {
-    options, surface, arches, eruptions, camera,
+    options, surface, arches, eruptions, camera, scene,
     get minutes() { return minutes; },
     // How much the gas curls: 1 as built.
     set swirl(value) { for (const fluid of Object.values(fluids)) fluid.swirl.value = value; },
     // After a lost context.
     reset() { for (const fluid of Object.values(fluids)) fluid.reset(); },
-    // state: createFlight(). share: of the best quality, from the page's budget.
-    draw(state, dt, share) {
+    // state: createFlight(). share: of the best quality, from the page's budget. craft: the UFO (craft.js), or null.
+    draw(state, dt, share, craft) {
       const {width, height} = renderer.domElement, aspect = width / height, frame = cameraFrame(state, aspect);
       minutes += dt * options.pace;
       camera.fov = MathUtils.radToDeg(Math.atan(frame.half) * 2);
@@ -65,9 +65,16 @@ export function createView(renderer, post) {
       eruptions.update(lively);
       arches.update(lively);
       surface.cool(lively);
+      if (craft?.active) craft.mirror(dt);
       target.setSize(width, height);
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
+      if (craft?.active) {
+        renderer.autoClear = false;
+        renderer.clearDepth();
+        craft.draw(frame, aspect);
+        renderer.autoClear = true;
+      }
       post.draw(picture, camera, NO_SUN, 0, share, 0, 0);
     },
     dispose() {

@@ -467,3 +467,22 @@ took the page from 30 pictures a second to 23 without being worth it.
   which is the dance as first built.
 - Cost: two more numbers a plume in the texture already read; no new lookup in the picture. Tests: 10 pass.
 - Not checked: the tablet. Seen only in stills a minute apart from the software renderer, not in motion.
+
+## The UFO over the Sun
+
+Bert: "Reuse what we have, don't create a new controller." Nothing new flies it:
+
+- **Flown and seen** by `demo-moon/saucer.js` and Flyby's hover pilot, steered by the kit's stick, keys and buttons
+  (`kit/flight-controls.js`, its `craft` option), with the Moon page's UFO button and the same widening lens.
+- **The model** comes from `demo-moon/craft-model.js`: the private `bob_lazar_ufo.glb` where it is on hand
+  (`private-assets/flyby/`, git-ignored; `build-sun.mjs` embeds it as `build-moon.mjs` does), the stand-in saucer otherwise.
+- **`bench/demo-sun/craft.js`** is only what binds these to the Sun, after `demo-core/craft.js`: a scene of its own in metres, the
+  Sun as its lamp straight below, and the kit's reflection probe (`src/lighting/reflection-probe.js`) on the Sun's own scene, so
+  the hull mirrors the real surface and arches.
+- **Pace** (`PACE`): the page's own, .85 of its height a second along the Sun, .9 up and down, between 6,000 km and the page's
+  ceiling. Chosen to match the eye's flight, not physical: at 62,000 km up that is 52,700 km/s.
+- **Cost**: the craft's own picture, and a 64-pixel cube of the Sun every 2.5 s. Software renderer, 90 pictures each, in turn:
+  161 and 146 ms without, 169 and 145 ms with. Not measured: the one picture in which the cube is taken, and the tablet.
+- Checked headless with the real model: boarding, flying ahead, looking round, going down, zooming in, choosing a place (it is
+  boarded again there), leaving. Not checked: the stick and the two-finger zoom on a touch screen.
+- It flies through arches untouched, and nothing of the Sun acts on it.

@@ -167,3 +167,10 @@ test('the gas of an arch is thrown from one foot to the other: its head only goe
   assert.ok(arches > 2 && lands >= arches - 1, `${arches} arches, ${lands} landings`);
   assert.ok(Math.abs(slowest[1] - .5) < .1, `slowest at ${slowest[1]} of its length`);
 });
+
+test('the UFO goes as the page itself flies: faster the higher it is, and no faster than from a radius up', async () => {
+  const {PACE, speedAt} = await import('../../bench/demo-sun/craft.js');
+  assert.equal(speedAt(SUN.lowest), PACE.share * SUN.lowest * 1000);
+  assert.equal(speedAt(2 * SUN.lowest), 2 * speedAt(SUN.lowest));
+  assert.equal(speedAt(SUN.highest), speedAt(SUN.radius));
+});
