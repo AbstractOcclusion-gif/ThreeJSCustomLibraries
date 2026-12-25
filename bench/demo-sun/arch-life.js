@@ -1,68 +1,88 @@
-// The life of one arch as numbers: it comes up out of the Sun, stands and sways while its gas rains down, and goes in one of
-// three ways; after a rest another one comes up there. Lengths in radii of the Sun, times in minutes.
+// The life of one plume of plasma as numbers. It swells up as an arch, or shoots up as a column that waves and is gone, or
+// as a column that waves, leans over and lands as an arch; then it fades or falls back, and after a rest something else
+// comes up there. It has another shape at every moment. Lengths in radii of the Sun, times in minutes.
 import {MathUtils} from 'three';
 import {GRAVITY, KM_S} from './body.js';
 
-const STAGES = {rests: [3, 20], rises: [7, 14], stands: [9, 30], goes: [6, 13]};   // minutes
-const TALL = {high: .12, longer: 1.6};            // an arch this high takes so many times as long for each
-const GROWS = [.86, 1.1];                         // of its line: when it has come up, and when it goes. It never stands still
-const RUNS = {up: 60 * KM_S, down: 40 * KM_S, held: .3};   // how fast gas comes up with it and rains down later; share of the Sun's pull it falls with when the arch goes
-const SWAYS = {least: .045, born: .12, most: .4, calms: 9, turns: [1.1, 2.4]};   // sideways, of its height: always, when it comes up, at most; minutes until e times less; radians a minute, slower for tall ones
-const SNAPS = .55;                                // how much higher it flies when it snaps
-export const WAYS = ['drains', 'sinks', 'snaps'];
+export const KINDS = {arch: .4, column: .25, bends: .35};   // how often each
+export const WAYS = ['fades', 'falls'];
+const STAGES = {   // minutes
+  arch: {rests: [2, 14], rises: [7, 14], stands: [6, 16], goes: [5, 11]},
+  column: {rests: [2, 14], rises: [4, 8], stands: [3, 8], goes: [4, 8]},
+  bends: {rests: [2, 14], rises: [4, 8], stands: [9, 18], goes: [5, 11]},
+};
+const TALL = {high: .12, longer: 1.5};            // a plume this high takes so many times as long for each
 const NEXT = {rests: 'rises', rises: 'stands', stands: 'goes', goes: 'rests'};
+const LEANS = {least: .06, column: .34};          // how far over a column leans when it is up, and at last: 1 is an arch with both feet down
+const SWELLS = {from: .55, to: 1.2, breathes: .07, turns: 1.7, bulge: .55};   // height of an arch when it comes up and when it goes, of its own; how much it goes in and out as it grows, radians a minute; how much wider its top gets than its feet
+const RUNS = {up: 70 * KM_S, down: 40 * KM_S, held: .3};   // how fast gas comes up and rains down; share of the Sun's pull it falls with when all is over
+const SNAKES = {least: .075, born: .1, most: .4, calms: 9, turns: [.5, 1.05]};   // sideways, of its height: always, when it comes up, at most; minutes until e times less; radians a minute, slower for tall ones
 
-// high: of its line. Starts somewhere in its life. step(minutes) returns 'born' when it breaks through the ground, 'goes'
+// high: of the plume. Starts somewhere in its life. step(minutes) returns 'born' when it breaks through the ground, 'goes'
 // when it begins to go, or null.
 export function createArchLife(high, random = Math.random) {
-  const slow = 1 + (TALL.longer - 1) * Math.min(high / TALL.high, 1), turns = MathUtils.lerp(SWAYS.turns[1], SWAYS.turns[0], Math.min(high / TALL.high, 1));
-  const long = stage => MathUtils.lerp(...STAGES[stage], random()) * slow;
-  let total = 0, left = 0, sway = 0, falls = 0;
+  const size = Math.min(high / TALL.high, 1), slow = 1 + (TALL.longer - 1) * size, turns = MathUtils.lerp(SNAKES.turns[1], SNAKES.turns[0], size);
+  const {smoothstep, lerp} = MathUtils;
+  let total = 1, left = 0, shaken = 0, falls = 0, breath = random() * 6, was = null;
+  const pick = () => { let at = random(); return Object.keys(KINDS).find(kind => (at -= KINDS[kind]) < 0) ?? 'arch'; };
   const it = {
-    stage: 'rests', way: WAYS[0],
-    // Share of its line it has grown to; how much of it is there, and torn; radii its gas has run down; sideways, and its phase.
-    grown: 0, there: 0, torn: 0, drained: 0, wave: 0, phase: random() * 6,
+    kind: pick(), stage: 'rests', way: WAYS[0],
+    // Share of its length that is out; how far over it leans, 0 a column, 1 an arch; its height and how much wider its top is;
+    // how much of it is there, and torn; radii its gas has run down; how far it snakes, and the phase of that.
+    reach: 0, bend: 0, swell: 1, bulge: 0, there: 0, torn: 0, drained: 0, wave: 0, phase: random() * 60,
     // Something went off near it.
-    shake(amount) { sway = Math.min(sway + amount, SWAYS.most); },
+    shake(amount) { shaken = Math.min(shaken + amount, SNAKES.most - SNAKES.least); },
     step(dt) {
       let event = null;
       left -= dt;
       while (left <= 0) {
         it.stage = NEXT[it.stage];
-        total = long(it.stage);
+        if (it.stage === 'rises') { it.kind = pick(); it.drained = 0; shaken = SNAKES.born; event = 'born'; }
+        if (it.stage === 'goes') { it.way = WAYS[Math.min(Math.floor(random() * WAYS.length), WAYS.length - 1)]; falls = 0; was = {...it}; event = 'goes'; }
+        total = lerp(...STAGES[it.kind][it.stage], random()) * slow;
         left += total;
-        if (it.stage === 'rises') { it.drained = 0; sway = SWAYS.born; event = 'born'; }
-        if (it.stage === 'goes') { it.way = WAYS[Math.min(Math.floor(random() * WAYS.length), WAYS.length - 1)]; falls = 0; event = 'goes'; }
       }
-      const done = 1 - left / total;
-      sway *= Math.exp(-dt / SWAYS.calms);
-      it.wave = SWAYS.least + sway;
+      const done = 1 - left / total, arch = it.kind === 'arch';
+      shaken *= Math.exp(-dt / SNAKES.calms);
+      it.wave = SNAKES.least + shaken;
       it.phase += turns * dt;
-      if (it.stage === 'rests') { it.grown = it.there = it.torn = 0; return event; }
-      if (it.stage === 'rises') {
-        it.grown = GROWS[0] * done * (2 - done);
-        it.there = MathUtils.smoothstep(done, 0, .3);
-        it.torn = 0;
-        it.drained -= RUNS.up * dt;
-      } else if (it.stage === 'stands') {
-        it.grown = MathUtils.lerp(...GROWS, done);
-        it.there = 1;
-        it.torn = 0;
-        it.drained += RUNS.down * dt;
-      } else {
+      breath += SWELLS.turns * turns * dt;
+      if (it.stage === 'rests') { it.reach = it.there = it.torn = 0; return event; }
+      if (it.stage === 'goes') {
         falls += GRAVITY * RUNS.held * dt;
         it.drained += (RUNS.down + falls) * dt;
-        it.grown = GROWS[1] * (it.way === 'sinks' ? 1 - done * done : it.way === 'snaps' ? 1 + SNAPS * done * done : 1 - .15 * done);
-        it.torn = it.way === 'sinks' ? .3 * done : done;
-        it.there = 1 - MathUtils.smoothstep(done, .75, 1);
+        it.there = 1 - smoothstep(done, .7, 1);
+        it.torn = it.way === 'falls' ? .45 * done : done;
+        // A column falls back into its foot, an arch comes down whole.
+        const down = it.way === 'falls' ? 1 - done * done : 1 - .2 * done * done;
+        if (it.kind === 'column') { it.reach = was.reach * down; it.bend = was.bend * (1 + done); } else it.swell = was.swell * down;
+        it.bulge = was.bulge * (1 + .5 * done);
+        return event;
+      }
+      const rises = it.stage === 'rises', out = rises ? done * (2 - done) : 1;
+      it.torn = 0;
+      it.there = rises ? smoothstep(done, 0, .25) : 1;
+      it.drained += (rises ? -RUNS.up : RUNS.down) * dt;
+      it.reach = out;
+      if (arch) {
+        // Like a bubble: it swells in breaths, and its top gets wider than its feet.
+        const grown = rises ? done * .5 : .5 + .5 * done;
+        it.bend = 1;
+        it.swell = lerp(SWELLS.from, SWELLS.to, grown * (2 - grown)) + SWELLS.breathes * Math.sin(breath) * smoothstep(grown, 0, .3);
+        it.bulge = SWELLS.bulge * smoothstep(grown, .1, 1);
+      } else {
+        const over = it.kind === 'column' ? LEANS.column * done : smoothstep(done, 0, .75);
+        it.bend = rises ? LEANS.least * done : lerp(LEANS.least, 1, over);
+        it.swell = 1;
+        // Landed, it swells on.
+        const landed = it.kind === 'bends' && !rises ? smoothstep(done, .65, 1) : 0;
+        it.swell += (SWELLS.to - 1) * landed;
+        it.bulge = SWELLS.bulge * landed;
       }
       return event;
     },
   };
-  for (const stage of Object.keys(NEXT)) total += long(stage);
-  // Somewhere in it: run through a share of a whole life.
-  const already = total * random();
-  left = 0;
-  for (let gone = 0; gone < already; gone++) it.step(1);
+  // Somewhere in it already.
+  for (let gone = random() * 45; gone > 0; gone--) it.step(1);
   return it;
 }

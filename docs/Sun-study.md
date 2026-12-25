@@ -106,12 +106,14 @@ A few magnetic charges hidden 3 to 5% of the radius under the surface make the w
 - **The ground lights up** at the feet, where jets start and where gas lands (`surface.js` `flare`). This took the place of the library's plasma arcs, which looked like staples from near.
 - **Not true:** the bubble. A real one, the front of a mass ejection, is far larger, fainter and leaves the Sun. Its size, colour and tearing are made up.
 
-## Batch 3b as built: every arch lives and dies
+## Batch 3b as built: nothing keeps its shape
 
-*(Bert: "make all arches rise, live and die, some look like static strings that glow")*
+*(Bert: "make all arches rise, live and die", "big arches are always U shaped and don't move", "some should grow in arch, some in column and vanish, some in column, undulate, make an arch and fade or fall down", "all should either fade or fall back down")*
 
-- **A life each** (`arch-life.js`): it comes up through the ground with its feet close together, and they part as it rises; it stands, still growing a little, while its gas rains down both legs; then it drains from the top, sinks back or snaps. After a rest another one comes up there. Tall ones live longer. About three quarters of the arches are there at any time.
-- **They sway** as plucked strings, whole and in halves, at 2.6 to 5.7 minutes a swing, never quite at rest. An eruption shakes those round it.
-- **The gas is in knots** that run along the line, so that no line glows evenly any more.
-- **The ground lights up** where an arch comes up or goes, not at random places. The library's sparks are gone: from near they were pale scribbles, and the leaks already rain.
-- **Chosen, not measured:** how long an arch takes to rise and how long it lives, 20 to 90 minutes. Many real ones stay for hours.
+- **No fixed lines any more.** The traced field lines only say where a plume stands: its foot, its other foot, its height and which way it leans. The line itself (`plumeAt` in `arches.js`) has one even bend that changes: none is a column, half a circle an arch with both feet down.
+- **Three kinds** (`arch-life.js`), picked anew each time: an arch that swells in breaths like a bubble, its top getting wider than its feet (40 %); a column that shoots up, waves and is gone (25 %); a column that waves, leans over, lands as an arch and swells on (35 %).
+- **Two ends:** it fades as it tears, or falls back: a column into its foot, an arch as a whole.
+- **It snakes** with the three waves of the arcs in the hollow Moon's core (`src/plasma/arcs.js`), that run up it and die out at a foot that stands. An eruption shakes those round it.
+- **The gas is in knots** that run up with it and rain down later. Round a column the two veils wind.
+- **The ground lights up** where a plume comes up or goes. The library's sparks are gone: from near they were pale scribbles, and the leaks already rain.
+- **Chosen, not measured:** the kinds, the times (11 to 62 minutes from first light to last) and how much they wave. Real plasma follows its field far more closely, and many real arches stay for hours.

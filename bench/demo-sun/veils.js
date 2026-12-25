@@ -41,8 +41,8 @@ float bothWays(float t, float down) { float half_ = t - 0.5; return sign(half_) 
 void crossed(inout Line line) { line.side = normalize(cross(line.along, line.at)); line.other = cross(line.side, line.along); }`;
 
 // veils: [{row, seed, hangs, long, owner}]: which line, its own seed, how far it hangs, length of the line, seed of the line.
-// glsl: Line lineAt(float t, float row, float seed, float owner) and Gas gasAt(the same), t from 0 to 1. paths: createPaths().
-export function createVeils({veils, paths, glsl: hooks, uniforms}) {
+// glsl: Line lineAt(float t, float row, float seed, float owner) and Gas gasAt(the same), t from 0 to 1. paths: createPaths(), for those that read pathAt().
+export function createVeils({veils, paths = null, glsl: hooks, uniforms}) {
   const geometry = new InstancedBufferGeometry(), corners = [], index = [], {segments, across} = PATH;
   for (let i = 0; i <= segments; i++) for (let j = 0; j <= across; j++) corners.push(i / segments, j / across, 0);
   for (let i = 0; i < segments; i++) for (let j = 0; j < across; j++) { const v = i * (across + 1) + j, w = v + across + 1; index.push(v, v + 1, w, w, v + 1, w + 1); }
@@ -52,7 +52,7 @@ export function createVeils({veils, paths, glsl: hooks, uniforms}) {
   geometry.setAttribute('owner', new InstancedBufferAttribute(Float32Array.from(veils.map(({owner}) => owner)), 1));
   geometry.instanceCount = veils.length;
   const mesh = new Mesh(geometry, new ShaderMaterial({
-    uniforms: {...uniforms, tPaths: {value: paths.texture}}, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false,
+    uniforms: {...uniforms, tPaths: {value: paths && paths.texture}}, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false,
     vertexShader: /* glsl */`
       attribute vec4 veil;   // row, seed, how far it hangs, length of the line
       attribute float owner;

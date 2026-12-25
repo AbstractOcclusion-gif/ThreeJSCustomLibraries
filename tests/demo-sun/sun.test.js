@@ -6,7 +6,7 @@ import {latLon} from '../../bench/demo-moon/body.js';
 import {PLACES, SUN} from '../../bench/demo-sun/body.js';
 import {GRAVITY, KM_S} from '../../bench/demo-sun/body.js';
 import {createEruption, ENDS, RISE} from '../../bench/demo-sun/eruption.js';
-import {createArchLife, WAYS} from '../../bench/demo-sun/arch-life.js';
+import {createArchLife, KINDS, WAYS} from '../../bench/demo-sun/arch-life.js';
 import {createArches} from '../../bench/demo-sun/arches.js';
 import {createCharges, fieldAt, MOST_CHARGES, traceArch} from '../../bench/demo-sun/regions.js';
 
@@ -88,25 +88,33 @@ test('an eruption creeps up, is flung up at real speeds, stops where it should, 
   assert.throws(() => createEruption('melts'), RangeError);
 });
 
-test('every arch comes up, stands, goes and comes again, without a jump and never standing still', () => {
+test('every plume comes up, never keeps its shape, fades or falls back, and something else comes up there', () => {
   let seed = 7;
-  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, dt = 1 / 30, ways = new Set();
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, dt = 1 / 30, ways = new Set(), kinds = new Set();
   for (const high of [.006, .05, .3]) {
-    const life = createArchLife(high, random), stages = {};
-    let {grown, there, torn, stage} = life, born = 0;
-    for (let i = 0; i < 400 / dt; i++) {
-      if (life.step(dt) === 'born') born++;
-      stages[life.stage] = (stages[life.stage] ?? 0) + 1;
-      if (life.stage === 'goes') ways.add(life.way);
-      if (life.there > 0 && there > 0) assert.ok(Math.abs(life.grown - grown) < .015 && Math.abs(life.torn - torn) < .02, `no jump from ${stage} to ${life.stage}`);
+    const life = createArchLife(high, random), shape = () => [life.reach, life.bend, life.swell, life.bulge];
+    let last = shape(), {stage, kind, there, torn} = life, born = 0, bend = 0;
+    for (let i = 0; i < 700 / dt; i++) {
+      if (life.step(dt) === 'born') { born++; bend = 0; }
+      const now = shape();
+      assert.ok(now.every(Number.isFinite) && life.reach >= 0 && life.swell >= 0);
+      if (life.there > 0 && there > 0 && kind === life.kind) {
+        now.forEach((value, k) => assert.ok(Math.abs(value - last[k]) < .025, `${kind}: no jump of ${k} from ${stage} to ${life.stage}`));
+        assert.ok(Math.abs(life.torn - torn) < .02);
+        assert.notDeepEqual(now, last, `${life.kind} moves while it ${life.stage}`);
+      }
       assert.ok(Math.abs(life.there - there) < .05, 'comes and goes softly');
-      if (life.stage === 'stands' && stage === 'stands') assert.notEqual(life.grown, grown);
-      ({grown, there, torn, stage} = life);
+      if (life.stage === 'goes') { ways.add(life.way); kinds.add(life.kind); }
+      if (life.stage === 'stands') bend = Math.max(bend, life.bend);
+      if (life.stage === 'goes' && stage === 'stands') assert.ok(life.kind === 'column' ? bend < .5 : bend > .99, `a ${life.kind} leans ${bend}`);
+      last = now;
+      ({stage, kind, there, torn} = life);
     }
-    assert.ok(born >= 2 && Object.keys(stages).length === 4, `${born} born`);
+    assert.ok(born >= 5, `${born} born`);
     life.shake(9);
     life.step(dt);
     assert.ok(life.wave < .5, 'however hard it is shaken');
   }
-  assert.equal(ways.size, WAYS.length);
+  assert.deepEqual([...ways].sort(), [...WAYS].sort());
+  assert.deepEqual([...kinds].sort(), Object.keys(KINDS).sort());
 });
