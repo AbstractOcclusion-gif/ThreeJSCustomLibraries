@@ -1,4 +1,6 @@
-import {Color, DataTexture, LinearFilter, MathUtils, RepeatWrapping, Vector2, Vector3, Vector4} from 'three';
+import {Color, LinearFilter, MathUtils, RepeatWrapping, Vector2, Vector3, Vector4} from 'three';
+import {basinField, bankClimate} from './basin.js';
+import {valleyMarch} from './basin-shader.js';
 import {bankShader} from '../../demo-flyby/bank-shader.js';
 import {makeField, SIZE} from '../../demo-flyby/bank-field.js';
 import {BANKS, automatic, tintBanks} from '../../demo-flyby/fog.js';
@@ -18,7 +20,9 @@ function swap(source, from, to) {
 }
 const SHADE = 'shade=dot(textureLod(fogLight,(mid.xz+fogShadowOffset)/8960.+.5,0.).rgb,fogWeights);';
 // The near cloud march keeps Flyby's own shader, minus the Collioure light map.
-export const localFog = (source) => swap(source, SHADE, OPEN_SHADE);
+export const localFog = (source) => valleyMarch(swap(source, SHADE, OPEN_SHADE)
+  .replace('uniform vec4 fogProfile;', 'uniform float volumeMist;uniform vec4 fogProfile;')
+  .replace('dist*tau*fogProfile.x','dist*tau*fogProfile.x*(1.-volumeMist)'));
 
 // The globe has no free sampler, so the noise lives in the weather array.
 const planetBank = [
@@ -39,16 +43,16 @@ const planetBank = [
 
 export const planetFogGLSL = `
 ${planetBank}
-uniform vec2 fogEye;
+uniform vec2 fogEye;uniform float volumeMist;
 // Eye to surface in km, kept by airPoint. Tiles and home sites number their metres differently.
 vec3 fogRay=vec3(0.);
 vec3 heightFog(vec3 rgb,vec3 p){
- if(fogProfile.x<=0.)return rgb;
+ if(fogProfile.x<=0.||volumeMist>=1.)return rgb;
  float eye=heightKm*1000.;
  vec2 side=1000.*vec2(dot(fogRay,fogAxis),dot(fogRay,fogSouth));
  float slope=(p.y-fogProfile.y)/fogProfile.z;
  fogPool=slope<3.?.3*(1.-smoothstep(0.,.6,slope))-.25*smoothstep(.6,1.6,slope):0.;
- return bankColour(rgb,vec3(fogEye.x,eye,fogEye.y),vec3(side.x,p.y-eye,side.y));
+ return mix(bankColour(rgb,vec3(fogEye.x,eye,fogEye.y),vec3(side.x,p.y-eye,side.y)),rgb,volumeMist);
 }
 `;
 export const fogTapGLSL = `vec4 fogTap(vec2 uv){return textureLod(weatherCube,vec3(uv,${FOG_LAYER}.),0.);}`;
@@ -94,7 +98,10 @@ const RING_KM = 4,
   FLOOR_SECONDS = 4;
 
 export function createHeightFog(u, frame, ground) {
+  const basin = basinField(ground,frame);
   const uniforms = {
+    ...basin.uniforms, mistShadows:{value:false}, mistShift:u.columnShift, mistZoom:u.columnZoom,
+    fogLight:u.gulf,
     fogProfile: {value: new Vector4()},
     fogShape: {value: new Vector4()},
     fogOffset: {value: new Vector2()},
@@ -156,7 +163,7 @@ export function createHeightFog(u, frame, ground) {
       floor = jump ? target : MathUtils.damp(floor, target, 1 / FLOOR_SECONDS, dt);
       return jump;
     },
-    update(s, jump, {weights, dusk, day, sun, storm, rain}) {
+    update(s, jump, {weights, dusk, day, sun, storm, rain, dt, sky, level, wind}) {
       const p = tweaks.mode === 'Manual' ? tweaks : automatic(weights, dusk, day);
       uniforms.hazeAmount.value = tweaks.haze;
       const amount = tweaks.mode === 'Off' ? 0 : tweaks.mode === 'Auto' ? tweaks.amount : 1;
@@ -172,9 +179,16 @@ export function createHeightFog(u, frame, ground) {
       moved.subVectors(frame.wind, lastWind);
       if (!jump) uniforms.fogOffset.value.addScaledVector(moved, p.bankDrift);
       lastWind.copy(frame.wind);
+      const manual=tweaks.mode==='Manual';
+      const climate=bankClimate(sky?.dewSpreadC,Math.max(p.bankCoverage,rain),wind,sun.y);
+      basin.update(s,jump,dt,!!(u.fly17?.value && u.clipWeather?.value && !s.flybyPass && !s.marine57),
+        sun,climate,uniforms.fogProfile.value,manual,level);
+      uniforms.mistClimate.value.w=p.bankLevel+tweaks.lift;
+      uniforms.mistShadows.value=Boolean(u.projected?.value && u.castShadows?.value && sun.y>.06);
       tintBanks(uniforms, {elevation: sun.y, dusk, day, tint: p.bankAmbientTint, storm, rain, flash: 0});
     },
     dispose() {
+      basin.dispose();
       near.dispose();
     },
   };

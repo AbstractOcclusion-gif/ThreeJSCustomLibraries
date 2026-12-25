@@ -181,13 +181,22 @@ void main(){
  vec4 last=clipWeather?gatherWeather(history,uv,now.a,true):vec4(texture2D(history,uv).rgb,1.);
  // Transmittance alone cannot detect a moving shadow inside an opaque core.
  float lighting=1.-smoothstep(.085,.38,abs(last.r-now.r));
+ // In a turn, a wide far interval can hit or miss an entire tower.
+ // Trust the reprojected direction only where the previous footprint
+ // has scene depth support and the angular error from travel is tiny.
+ float horizon=confidence*smoothstep(.15,.55,length(offset))*smoothstep(6.,10.,distanceKm)
+   *smoothstep(.93,.995,last.a);
  float keep=historyWeight*valid*lighting*last.a*(1.-smoothstep(.09,.36,abs(last.g-now.g)));
  if(steady){
    float reactive=1.-smoothstep(.13,.5,abs(last.g-now.g))*smoothstep(.09,.43,abs(last.r-now.r));
+   reactive=mix(reactive,1.,horizon);
    keep=mix(keep,historyWeight*last.a*valid*reactive,confidence);
  }
  if(keep<.001)return;
  vec3 margin=(hi-lo)*.18+.0008;
+ // Keep the air channel's original clamp. A disappearing bank has
+ // no neighbourhood support and must clear promptly.
+ margin.rg+=horizon*vec2(.055,.045)*smoothstep(.025,.25,hi.g);
  // Avoid stacking a full spatial blur on top of subpixel history filtering.
  if(steady)now.rgb=mix(now.rgb,centre,.28*confidence*keep);
  vec3 retained=vec3(keep);

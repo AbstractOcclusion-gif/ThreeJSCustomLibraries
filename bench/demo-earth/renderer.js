@@ -354,6 +354,7 @@ export async function makeView(renderer, shore) {
         sea.update(state, dt);
         detail.update();
         fog.update(state, jumped, {
+          dt, sky, level, wind:sky.presetWind ?? Math.hypot(...shore.atlas.vector(state.up,1)),
           weights: sky.weights,
           dusk: dusk.value,
           day: flightLight.value.w,

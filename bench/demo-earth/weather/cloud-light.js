@@ -134,10 +134,23 @@ export function createCloudLight(u, atlas) {
   return {
     tweaks,
     // Flyby tints its banks for a painted dawn. Between clouds lit by this sky they join it.
-    tintFog({fogAmbient}) {
+    tintFog({fogAmbient,fogSun}) {
       const {x, y, z} = colours.cloudBase;
       mist.setRGB(x, y, z).multiplyScalar(FOG_GAIN / BASE_SHARE);
       fogAmbient.value.lerp(mist, FOG_SHARE * look.w * dusky);
+      if(fogSun){
+        const beam=colours.cloudBeam;
+        // Transfer the spectral shift of the same irradiance as cloud tops.
+        const peak=Math.max(.08,beam.x,beam.y,beam.z);
+        mist.setRGB(beam.x/peak,beam.y/peak,beam.z/peak).multiplyScalar(fogSun.value.r);
+        fogSun.value.lerp(mist,.68*look.w);
+        // Long, red paths can still illuminate a crest before the valley
+        // floor clears the horizon. Keep the unlit side in skylight.
+        const rim=.94*look.w*dusky*(1-u.skyGloom.value);
+        fogSun.value.r+=rim*beam.x;
+        fogSun.value.g+=rim*beam.y;
+        fogSun.value.b+=rim*beam.z;
+      }
     },
     update(s, dt) {
       const mu = s.up.dot(u.sun.value),
