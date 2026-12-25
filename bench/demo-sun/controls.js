@@ -37,6 +37,7 @@ export function createControls(canvas, flight, view, post, budget, signal, {craf
   on('arches', 'input', event => { view.arches.strength = event.target.valueAsNumber; });
   on('eruptions', 'input', event => { view.eruptions.options.often = event.target.valueAsNumber; });
   on('exposure', 'input', event => { uniforms.uExposure.value = event.target.valueAsNumber; });
+  on('shimmer', 'input', event => { view.options.shimmer = event.target.valueAsNumber; });
   on('haze', 'input', event => { uniforms.uHaze.value = event.target.valueAsNumber; });
   on('shade', 'input', event => { view.arches.shade.value = event.target.valueAsNumber; });
   on('lively', 'input', event => { view.arches.lively.value = event.target.valueAsNumber; });

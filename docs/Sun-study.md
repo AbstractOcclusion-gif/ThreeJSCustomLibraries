@@ -507,3 +507,18 @@ by counting the 580 arches and by stills of the same moment before and after:
 - Tried and taken back: shorter, more bent columns. In the same still it changed next to nothing.
 - What still can look straight: a column (straight by design, up to 139,000 km), and any arch seen exactly edge on.
 - Duller in one way: the tallest things over the Sun are gone, and the great arcs from region to region with them.
+
+## Heat shimmer near the Sun
+
+Bert: "Lets add heat distortion effect when close to surface." The kit has no such pass, so it is one on this page
+(`bench/demo-sun/heat.js`), with no change to shared code.
+
+- **Chosen for the look, not real**: gas that thin bends no light. No camera has seen it.
+- One pass over the picture of the Sun and its arches, before the UFO (drawn over it, unbent) and the post effects. It reads the
+  page's own noise volume four times a pixel, in two sizes of waves that rise up the picture.
+- `HEAT`: none above 60,000 km, whole at 8,000 km and below; at most 2 % of the picture's height, about 5 pixels on a
+  540-pixel picture. Slider "Heat shimmer near the Sun" in the Sun panel, 0 to 2.
+- Cost: above 60,000 km, or with the slider at 0, the pass is not drawn. Low down, software renderer, 60 pictures each in turn:
+  153 and 153 ms without, 146 and 158 ms with. Not measured: the tablet, where one more full-screen buffer may cost more.
+- Checked in stills: the same low view off and on (arches turn wavy), and the UFO low over the Sun with it on. Not checked: how
+  it moves.

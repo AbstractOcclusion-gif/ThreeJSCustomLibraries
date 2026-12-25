@@ -174,3 +174,12 @@ test('the UFO goes as the page itself flies: faster the higher it is, and no fas
   assert.equal(speedAt(2 * SUN.lowest), 2 * speedAt(SUN.lowest));
   assert.equal(speedAt(SUN.highest), speedAt(SUN.radius));
 });
+
+test('the heat bends the picture only near the Sun: not at all from high up, wholly low down', async () => {
+  const {HEAT, shimmerAt} = await import('../../bench/demo-sun/heat.js');
+  assert.equal(shimmerAt(HEAT.from), 0);
+  assert.equal(shimmerAt(SUN.highest), 0);
+  assert.equal(shimmerAt(SUN.lowest), 1);
+  const middle = shimmerAt((HEAT.from + HEAT.full) / 2);
+  assert.ok(middle > 0 && middle < 1, `${middle} half way`);
+});

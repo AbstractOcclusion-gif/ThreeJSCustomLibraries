@@ -6,6 +6,7 @@ import {SUN} from './body.js';
 import {createPlasmaArches} from './arches.js';
 import {createEruptions} from './eruptions.js';
 import {createConvection} from './convection.js';
+import {createHeat, shimmerAt} from './heat.js';
 import {createSurface, NOISE} from './surface.js';
 import {createNoiseVolume} from '../../src/core/volume-noise.js';
 
@@ -22,10 +23,10 @@ export function createView(renderer, post) {
   const fluids = {small: createConvection(renderer, noise, .1), large: createConvection(renderer, noise, .6)}, textures = {small: null, large: null};
   const target = new WebGLRenderTarget(1, 1, {type: UnsignedInt101111Type, format: RGBFormat, depthTexture: new DepthTexture(1, 1, FloatType)});
   const picture = {color: target.texture, depth: target.depthTexture}, ahead = new Vector3();
-  // pace: minutes of the Sun in a second of ours.
-  const options = {pace: 1};
+  // pace: minutes of the Sun in a second of ours. shimmer: how much the heat bends the picture near the Sun, 1 as built.
+  const options = {pace: 1, shimmer: 1}, heat = createHeat(renderer, noise);
   const owed = {small: 0, large: 0};     // minutes each fluid has not run yet
-  let minutes = 0, frames = 0;
+  let minutes = 0, frames = 0, seconds = 0;
   const arches = createPlasmaArches(surface), eruptions = createEruptions(arches, surface);
   // Hides what stands behind the Sun. The surface works out its ball for each pixel and writes no depth.
   const solid = new Mesh(new SphereGeometry(SOLID.radius, ...SOLID.sides), new MeshBasicMaterial({colorWrite: false}));
@@ -44,6 +45,7 @@ export function createView(renderer, post) {
     draw(state, dt, share, craft) {
       const {width, height} = renderer.domElement, aspect = width / height, frame = cameraFrame(state, aspect);
       minutes += dt * options.pace;
+      seconds += dt;
       camera.fov = MathUtils.radToDeg(Math.atan(frame.half) * 2);
       camera.aspect = aspect;
       camera.near = MathUtils.clamp(state.clearance / SUN.radius * RANGE.share, ...RANGE.near);
@@ -69,6 +71,9 @@ export function createView(renderer, post) {
       target.setSize(width, height);
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
+      // Only near the Sun: higher up the pass is not drawn at all. The UFO, metres from the eye, is drawn over it unbent.
+      const shimmer = options.shimmer * shimmerAt(state.clearance);
+      picture.color = shimmer > 0 ? heat.draw(target.texture, shimmer, seconds, width, height).texture : target.texture;
       if (craft?.active) {
         renderer.autoClear = false;
         renderer.clearDepth();
@@ -79,6 +84,7 @@ export function createView(renderer, post) {
     },
     dispose() {
       for (const fluid of Object.values(fluids)) fluid.dispose();
+      heat.dispose();
       noise.dispose();
       surface.dispose();
       eruptions.dispose();
