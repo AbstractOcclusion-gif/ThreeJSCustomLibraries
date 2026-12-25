@@ -85,7 +85,7 @@ export function replayPanel(state, view, ui, signal, refresh) {
       if (sky.restoring) return status('Wait for the six-second blend or use Instant.');
       if ($('storm').checked) return status('Turn off the scripted storm before saving.');
       const r = capture();
-      download(new Blob([JSON.stringify(r)], {type: 'application/json'}), 'Earth-E57.6-Weather.json');
+      download(new Blob([JSON.stringify(r)], {type: 'application/json'}), 'Earth-E58-Weather.json');
       saved = r;
       restore.disabled = false;
       status('Checkpoint ready · keep the file for offline replay.');
