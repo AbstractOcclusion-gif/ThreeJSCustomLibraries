@@ -33,3 +33,24 @@ export function dawnFloor(s, terrain) {
   if (!s.dawnCamera || !s.guided || s.plane) return null;
   return (Math.max(0, terrain.ground(s.up)) + CLEARANCE_M) / 1000;
 }
+
+// Both night views use the same preset, UTC, pitch and scripted climb.
+// The rural control is in the Cévennes, well away from Toulouse.
+export function nightClimb(lat,lon) {
+  return (s,seconds)=>{
+    const t=MathUtils.clamp(seconds,0,DAWN.seconds);
+    const ramp=(a,b)=>MathUtils.smootherstep(t,a,b);
+    s.dawnCamera=t<DAWN.seconds;
+    const rise=ramp(12,39),high=ramp(36,60);
+    positionView(s,[lat,lon,1.02+3.45*rise+11.1*high,108-84*rise-23*high,46+36*ramp(2,22)]);
+    s.move(0,.039*t/RADIUS);
+  };
+}
+export function ridgeFlight(s,seconds) {
+  const t=MathUtils.clamp(seconds,0,DAWN.seconds);
+  const ramp=(a,b)=>MathUtils.smootherstep(t,a,b);
+  s.dawnCamera=t<DAWN.seconds;
+  positionView(s,[43.468,2.699,.56-.17*ramp(0,18)+.36*ramp(30,48)+1.55*ramp(48,60),
+    81+11*ramp(1,20)-27*ramp(30,60),68-92*ramp(20,41)]);
+  s.move(0,.069*t/RADIUS);
+}

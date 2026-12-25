@@ -14,6 +14,7 @@ import {
   Vector4,
   WebGLRenderTarget,
 } from 'three';
+import {townField,nearbyGlowGLSL} from './city-glow.js';
 import {createCloudFlight} from '../../../src/weather/three/cloud-flight.js';
 import {updateFlightLight} from '../../demo-flyby/clock.js';
 import {eastAt, northAt} from '../navigation.js';
@@ -39,6 +40,7 @@ void main(){
 // The globe already uses all 16 fragment samplers on some tablets.
 // Pack the two low-resolution layers side by side, preserving both alphas.
 const pack = `
+${nearbyGlowGLSL}
 uniform highp sampler2D localLayer,farLayer,localHit,farRange;
 uniform float hitKm;
 uniform bool clipWeather;
@@ -92,6 +94,14 @@ void main(){
    vec4 filtered=sum/total;
    float edge=smoothstep(.008,.11,abs(centre.a-filtered.a));
    gl_FragColor=mix(centre,filtered,.08+.87*edge);
+   if(nightGlow>0. && cityGlow>0.){
+     vec2 st=((vec2(q)+.5)/vec2(hi+1)*2.-1.)*lens;
+     vec3 ray=normalize(forwardGlow+st.x*rightGlow+st.y*topGlow);
+     vec4 far=texelFetch(farLayer,q,0);
+     vec3 lower=bankGlow(ray,texelFetch(localHit,q,0).r*hitKm,1.-gl_FragColor.a);
+     vec3 upper=bankGlow(ray,texelFetch(farRange,q,0).r,far.g);
+     gl_FragColor.rgb+=lower+gl_FragColor.a*upper;
+   }
    if(sunScreen.z>0.)gl_FragColor.rgb+=glareTint*glareRays((vec2(q)+.5)/vec2(hi+1),hi+1);
  }
 }`;
@@ -188,7 +198,12 @@ export function flybyBridge(u, shore, vertexShader) {
     const material = (fragmentShader, uniforms) =>
       new ShaderMaterial({vertexShader, fragmentShader, uniforms, depthWrite: false, depthTest: false});
     const convert = material(projection, {radial: uniform(null), lens: u.lens});
+    const towns=townField();
     const join = material(pack, {
+      cityGlow:u.cityGlow,nightMap:u.nightMap,upGlow:u.vertical,heightGlow:u.heightKm,
+      rightGlow:u.right,topGlow:u.topDir,forwardGlow:u.forward,
+      eastGlow:common.axis17,southGlow:common.south17,
+      nightGlow:uniform(0),townLights:uniform(towns.texture),mappedGlow:uniform(false),townDelta:uniform(new Vector2()),
       clipWeather: u.clipWeather,
       localLayer: uniform(null),
       localHit: uniform(null),
@@ -202,7 +217,7 @@ export function flybyBridge(u, shore, vertexShader) {
     const mesh = new Mesh(new PlaneGeometry(2, 2), join);
     mesh.frustumCulled = false;
     scene.add(mesh);
-    return {stable, local, depth, atlas, convert, join, mesh, scene, screen};
+    return {stable, local, depth, atlas, convert, join, mesh, scene, screen,towns};
   }
   function project(v, out) {
     return out.set(frame.east.dot(v), u.vertical.value.dot(v), frame.south.dot(v));
@@ -272,7 +287,7 @@ export function flybyBridge(u, shore, vertexShader) {
       camera.matrixWorld.setPosition(frame.centre.x, s.km * 1000, frame.centre.y);
       camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     },
-    draw(renderer, radial, far, valid, s, range) {
+    draw(renderer, radial, far, valid, s, range,dt) {
       if (!valid) volume.revision++;
       const {stable, local, depth, atlas, convert, join, mesh, scene, screen} = (resources ??=
         allocate(renderer));
@@ -310,6 +325,12 @@ export function flybyBridge(u, shore, vertexShader) {
       const day = MathUtils.smoothstep(u.sun.value.dot(u.vertical.value), 0, 0.1);
       join.uniforms.glareTint.value.copy(DAY_GLARE).lerp(DUSK_GLARE, volume.uniforms.dusk.value);
       join.uniforms.glareTint.value.multiplyScalar(s?.postRays ? 0 : GLARE * day * facing);
+      const night=1-MathUtils.smoothstep(u.sun.value.dot(s.up),-.14,.035);
+      join.uniforms.nightGlow.value=night;
+      if(night>0 && u.cityGlow.value>0){
+        join.uniforms.mappedGlow.value=resources.towns.update(s,frame,dt);
+        join.uniforms.townDelta.value.subVectors(frame.centre,resources.towns.centre);
+      }
       mesh.material = join;
       renderer.setRenderTarget(atlas);
       renderer.render(scene, screen);
@@ -318,6 +339,7 @@ export function flybyBridge(u, shore, vertexShader) {
     dispose() {
       if (!resources) return;
       const {local, depth, atlas, convert, join, mesh} = resources;
+      resources.towns.dispose();
       local.dispose();
       depth.dispose();
       atlas.dispose();

@@ -106,6 +106,7 @@ export async function makeView(renderer, shore) {
     uVignette: 0,
     ready: new T.Vector4(),
     heightKm: 0,
+    cityGlow: 1,
     cloudAmount: 1,
     samples: 8,
     wind: 0,
@@ -185,6 +186,7 @@ export async function makeView(renderer, shore) {
   return {
     terrain,
     trueColours: shore.trueColours,
+    cityGlow: uniforms.cityGlow,
     sky,
     fog,
     sea,

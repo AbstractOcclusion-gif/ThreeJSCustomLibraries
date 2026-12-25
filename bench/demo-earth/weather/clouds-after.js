@@ -64,7 +64,7 @@ void main(){
 }`;
 const composeShader = `
 varying vec2 vUv;
-uniform sampler2D sceneColor,puffImage,gulf,optics;
+uniform sampler2D sceneColor,puffImage,gulf,optics,nightMap;
 uniform highp sampler2DArray weatherCube;
 uniform vec3 sun;
 uniform vec2 lens,puffSize;

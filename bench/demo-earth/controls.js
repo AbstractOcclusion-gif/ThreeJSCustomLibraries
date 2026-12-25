@@ -1,4 +1,4 @@
-import {DAWN, dawnFlight} from './flight/dawn.js';
+import {DAWN, dawnFlight, nightClimb, ridgeFlight} from './flight/dawn.js';
 import {RELEASE} from './release.js';
 import {yearSession} from './flight/year-session.js';
 import {bindDeck} from './flight/deck.js';
@@ -404,12 +404,12 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     hold(epoch + (vistas.morningLight[5] - 9) * HOUR);
     tour.start(orbitToBank, 60);
   });
-  press('dawn62', () => {
+  function airTour(path,utc,weather) {
     manual();
     show();
     selectFlow(-1);
-    calendarDate(DAWN.utc, true);
-    $('homeSky').value = 'cloudy 2';
+    calendarDate(utc, true);
+    $('homeSky').value = weather;
     $('homeSky').dispatchEvent(new Event('change'));
     state.sky.tweaks.manual = false;
     state.sky.tweaks.realBase = true;
@@ -419,9 +419,14 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     state.magnification = 1;
     state.replayOffset = DAWN.phaseSeconds;
     state.restartClouds = true;
-    tour.start(dawnFlight, DAWN.seconds);
+    tour.start(path, DAWN.seconds);
     state.cloudMeter.startFlight();
-  });
+  }
+  press('dawn62',()=>airTour(dawnFlight,DAWN.utc,'cloudy 2'));
+  press('ridge62',()=>airTour(ridgeFlight,Date.UTC(2020,5,21,4,50),'cloudy 2'));
+  const nightUTC=Date.UTC(2020,5,21);
+  press('town62',()=>airTour(nightClimb(43.604,1.444),nightUTC,'cloudy 3'));
+  press('dark62',()=>airTour(nightClimb(44.25,3.8),nightUTC,'cloudy 3'));
   press('replay22', () => {
     $('freeze22').checked = false;
     $('fastWind').checked = false;

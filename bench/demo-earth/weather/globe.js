@@ -1,3 +1,4 @@
+import {glowGLSL} from './city-glow.js';
 import {ORBIT_HANDOFF_KM} from './altitude.js';
 import {AIR, airGLSL} from './sun-columns.js';
 import {localWeight} from './flyby-field.js';
@@ -13,6 +14,7 @@ import {weatherGLSL7} from './decks.js';
 // The clouds and the lit air over one finished pixel. p and nativeLayer are the far and near
 // clouds of layers17, visible the share of the far ones that counts here.
 export const cloudLayersGLSL = `
+${glowGLSL}
 // Composite the closest puff layer after air scattering, on both sides
 // of the horizon. Ground haze must not cut across a foreground tower.
 float nearFraction(){
@@ -35,6 +37,17 @@ vec3 cloudLayers(vec3 color,vec3 ray,float surfaceKm,vec4 p,vec4 nativeLayer,flo
  float radiance=p.r/max(.001,p.g);
  vec3 tint=vec3(.009,.014,.025)+sunlit*vec3(.035,.075,.132)+beam*radiance*vec3(1.25,1.34,1.47);
  tint=cloudTint(tint,radiance);
+ // The near atlas carries both optical moments while the local pass
+ // is active. Hand its upper term to the spherical cloud base on climb.
+ float highGlow=fly17?1.-${localWeight}:1.;
+ if(cityGlow>0.&&mu<.035&&p.g>.001&&highGlow>0.){
+   float baseKm=min(heightKm,1.7+cloudLift);
+   float b=dot(ray,vertical)*(radius+heightKm);
+   float c=(heightKm-baseKm)*(2.*radius+heightKm+baseKm);
+   float d=max(0.,-b-sqrt(max(0.,b*b-c)));
+   vec3 hitPoint=vertical*(radius+heightKm)+d*ray;
+   tint+=highGlow*(1.-smoothstep(-.14,.035,mu))*upwardGlow(hitPoint,baseKm,p.g,1.,0.);
+ }
  if(clipWeather){
    tint=cloudAir(tint,ray,surfaceKm,mu);
    tint=mix(tint,vec3(.39,.55,.75)*sunlit,.42*smoothstep(20.,155.,surfaceKm)*smoothstep(4.,15.,heightKm));
@@ -402,7 +415,10 @@ vec3 weatherLight(vec3 result,vec3 direct,vec3 n,vec3 ray,float cosine,float day
   float mist=(1.-smoothstep(.0,.48,cosine))*day;
   cloud=mix(cloud,vec3(.44,.67,.95),.39*mist);
   result-=direct*surfaceExtinction(n,elevation,mu,r,lod,speed,amounts.x,density.x,optical);
-  result=mix(result,cloud+lights*(1.-day)*.19,opacity);
+  vec3 glow=lights*(1.-day)*.19;
+  if(cityGlow>0. && mu<.035 && opacity>.001)
+    glow=(1.-smoothstep(-.14,.035,mu))*upwardGlow(lowCentre,1.7+cloudLift,opacity,1.,0.);
+  result=mix(result,cloud+glow,opacity);
   if(local>0.){
    vec3 eye=vec3(dot(vertical-site,siteEast)*6387.9,heightKm,-dot(vertical-site,siteNorth)*6364.2);
    vec3 d=vec3(dot(ray,siteEast),dot(ray,site),-dot(ray,siteNorth));

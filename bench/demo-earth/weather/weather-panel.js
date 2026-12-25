@@ -18,7 +18,7 @@ export function weatherPanel(state, view, signal, ui) {
   const {sky, fog, sea, harmony, season, detail, light, order, cloudLight, air: model, atlas, post, banks} = view;
   const ab = $('groundAB');
   state.airSettings = () => ({
-    light: {...light}, rays: post.settings.shafts, gain: post.settings.rayGain,
+    light: {...light}, cityGlow:view.cityGlow.value, trueColours:view.trueColours.value, rays: post.settings.shafts, gain: post.settings.rayGain,
     adaptation: post.daylight.adapt, exposure: post.settings.exposure, source: sky.source,
     baseMetres: sky.base, cloudsAfter: order.after, post: post.enabled,
   });
@@ -114,6 +114,7 @@ export function weatherPanel(state, view, signal, ui) {
     air.add(light, 'shade', 0, 1, 0.01).name('Shadow depth');
 
     const clouds = gui.addFolder('Cloud light');
+    clouds.add(view.cityGlow,'value',0,2,.05).name('City glow ×');
     clouds.add(cloudLight.tweaks, 'on').name('Several light lobes');
     clouds.add(cloudLight.tweaks, 'edges', 0, 2, 0.05).name('Silver edges ×');
     clouds.add(cloudLight.tweaks, 'back', 0, 2, 0.05).name('Sun behind you ×');

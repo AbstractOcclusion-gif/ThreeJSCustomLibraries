@@ -378,7 +378,7 @@ export function puffPass(uniforms, shore) {
                 buffer,
                 frames > 0,
                 s,
-                buffer.textures[1],
+                buffer.textures[1],dt,
               )
             : buffer.texture;
         } finally {
