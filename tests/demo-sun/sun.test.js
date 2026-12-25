@@ -6,7 +6,7 @@ import {latLon} from '../../bench/demo-moon/body.js';
 import {PLACES, SUN} from '../../bench/demo-sun/body.js';
 import {GRAVITY, KM_S} from '../../bench/demo-sun/body.js';
 import {createEruption, ENDS, RISE} from '../../bench/demo-sun/eruption.js';
-import {createArchLife, KINDS, WAYS} from '../../bench/demo-sun/arch-life.js';
+import {createArchLife, KINDS, SWAY, WAYS} from '../../bench/demo-sun/arch-life.js';
 import {createArches, createQuietArches} from '../../bench/demo-sun/arches.js';
 import {createCharges, fieldAt, MOST_CHARGES, traceArch} from '../../bench/demo-sun/regions.js';
 
@@ -132,4 +132,15 @@ test('lone plumes stand all over the Sun with both feet on the ground', () => {
     assert.ok(Math.abs(Math.max(...path.map(p => p.length())) - 1 - high) < high * .01);
   }
   for (const pole of [1, -1]) assert.ok(quiet.some(({path}) => path[0].z * pole > .9), 'near the poles too');
+});
+
+test('as measured an arch hardly sways at rest, about a hundredth of its length when shaken, and never more than as built', () => {
+  let seed = 11;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, life = createArchLife(.044, random), dt = 1 / 30;   // a middle arch: 30,600 km high, 130,000 km long
+  const HIGH_OVER_LONG = .24;
+  for (let i = 0; i < 60 / dt; i++) { life.step(dt); assert.ok(life.calm >= SWAY.rest && life.calm < life.wave, `${life.calm} against ${life.wave}`); }
+  let most = 0;
+  life.shake(1);
+  for (let i = 0; i < 20 / dt; i++) { life.step(dt); most = Math.max(most, life.calm); }
+  assert.ok(most * HIGH_OVER_LONG > .005 && most * HIGH_OVER_LONG < .02, `${most * HIGH_OVER_LONG} of its length`);
 });

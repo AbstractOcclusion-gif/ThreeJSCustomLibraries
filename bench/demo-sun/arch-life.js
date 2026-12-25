@@ -16,6 +16,9 @@ const NEXT = {rests: 'rises', rises: 'stands', stands: 'goes', goes: 'rests'};
 const LEANS = {least: .06, column: .34};          // how far over a column leans when it is up, and at last: 1 is an arch with both feet down
 const SWELLS = {from: .55, to: 1.2, breathes: .07, turns: 1.7, bulge: .55};   // height of an arch when it comes up and when it goes, of its own; how much it goes in and out as it grows, radians a minute; how much wider its top gets than its feet
 const RUNS = {up: 70 * KM_S, down: 40 * KM_S, held: .3};   // how fast gas comes up and rains down; share of the Sun's pull it falls with when all is over
+// What was measured on real arches (docs/Sun-study.md, part 1): at rest they hardly move, 170 km; shaken by a flare, 1 % of their
+// length. rest: sideways, of its height; shaken: of what ours do when shaken.
+export const SWAY = {rest: .005, shaken: .15};
 const SNAKES = {least: .075, born: .1, most: .4, calms: 9, builds: 1.2, turns: [.5, 1.05]};   // sideways, of its height: always, when it comes up, at most; minutes until e times less, and over which a shake builds up; radians a minute, slower for tall ones
 
 // high: of the plume. Starts somewhere in its life. step(minutes) returns 'born' when it breaks through the ground, 'goes'
@@ -28,8 +31,9 @@ export function createArchLife(high, random = Math.random) {
   const it = {
     kind: pick(), stage: 'rests', way: WAYS[0],
     // Share of its length that is out; how far over it leans, 0 a column, 1 an arch; its height and how much wider its top is;
-    // how much of it is there, and torn; radii its gas has run down; how far it snakes, and the phase of that.
-    reach: 0, bend: 0, swell: 1, bulge: 0, there: 0, torn: 0, drained: 0, wave: 0, phase: random() * 60,
+    // how much of it is there, and torn; radii its gas has run down; how far it snakes, how far a real one would sway, and the
+    // phase of both.
+    reach: 0, bend: 0, swell: 1, bulge: 0, there: 0, torn: 0, drained: 0, wave: 0, calm: 0, phase: random() * 60,
     // Something went off near it.
     shake(amount) { push = Math.min(push + amount, SNAKES.most - SNAKES.least); },
     step(dt) {
@@ -46,6 +50,7 @@ export function createArchLife(high, random = Math.random) {
       push *= Math.exp(-dt / SNAKES.calms);
       shaken += (push - shaken) * (1 - Math.exp(-dt / SNAKES.builds));
       it.wave = SNAKES.least + shaken;
+      it.calm = SWAY.rest + SWAY.shaken * shaken;
       it.phase += turns * dt;
       breath += SWELLS.turns * turns * dt;
       if (it.stage === 'rests') { it.reach = it.there = it.torn = 0; return event; }

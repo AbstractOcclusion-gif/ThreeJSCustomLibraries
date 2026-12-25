@@ -3,6 +3,7 @@
 // current does to the strings of the hollow Moon's core (demo-core/strings.js). In radii of the Sun, round its middle.
 import {DataTexture, FloatType, Group, MathUtils, RGBAFormat, Vector3, Vector4} from 'three';
 import {sideways} from '../demo-core/layout.js';
+import {KM_S} from './body.js';
 import {createArchLife} from './arch-life.js';
 import {traceArch} from './regions.js';
 import {createVeils, hangsBelow, lengthOf, PATH} from './veils.js';
@@ -14,11 +15,14 @@ const QUIET = {many: 110, far: [.018, .06], high: [.012, .075]};
 const LEAST_HIGH = .006;                          // radii: lower arches are not worth a veil
 const SHARPEST = .5;                              // radians between two places: a line that turns back harder would fold its veil
 const VEILS = 2;                                  // to an arch
-const JETS = {every: 2, pace: [.07, .09], over: 2.6, heat: .5, wide: .15};   // one arch in so many carries a jet; lengths a second, and how much more for some; from one jet to the next, in lengths; how much it heats the gas as it passes, over how much of the arch
+const JETS = {every: 2, pace: [.07, .09], over: 2.6, heat: .5, wide: .15, measured: [70 * KM_S, 200 * KM_S]};   // one arch in so many carries a jet; lengths a second, and how much more for some; from one jet to the next, in lengths; how much it heats the gas as it passes, over how much of the arch; measured: how fast real gas runs along an arch, radii a minute (docs/Sun-study.md, part 1)
 const PLUME = {column: [1.3, .2], tall: 3.5, body: .62};    // height of a column, of the field line it stands for and at most in radii; how wide it is, of the veil of an arch; an arch is at most so many times as high as a round one
 // The waves of the arcs in the hollow Moon's core (src/plasma/arcs.js): how many along it, their share, how fast they run. They
 // die out at a foot that stands: over how much of its length.
 const WAVES = [[1.15, .62, 1.3], [2.4, .3, 2.6], [3.7, .08, 4.1]], CALM = .24;
+// A real arch sways as a whole, as a string plucked once: half a wave with both feet still, a quarter for a column. across, along:
+// its share out of its plane and in it; turns: of the phase, as the first of WAVES, which gives the measured 5 to 10 minutes.
+const SWING = {across: 1, along: .25, turns: WAVES[0][2]};
 const WINDS = 7;                                 // radians the two veils of a column wind round it from foot to top
 const BURSTS = {born: .12, goes: .25, heat: [.2, .5], minutes: [2, 5]};   // share of arches that light up the ground when they come up and when they go; how hot the ground gets, and for how long
 export const MOST_ERUPTIONS = 3;                 // at once
@@ -30,9 +34,10 @@ const {randFloat} = MathUtils, f = value => value.toFixed(5);
 const LINE_GLSL = /* glsl */`
 uniform vec4 uOpened[${MOST_ERUPTIONS}];   // where an eruption goes on, and how far it has opened the arches there
 uniform highp sampler2D tLives;           // for each plume: what moves, then where it stands
+uniform float uLively;                    // how it moves: 0 as measured on the Sun, 1 as built
 vec4 lifeOf(float row, int i) { return texelFetch(tLives, ivec2(i, int(row + 0.5)), 0); }
 // reach, bend, swell, bulge; how far it snakes, phase, 1 when it swells from its middle; foot and height; the way to its other
-// foot and how far that is; how far it leans aside, height over that of a round arch, height of a column over its length.
+// foot and how far that is; how far it leans aside, height over that of a round arch, height of a column over its length, its length.
 struct Plume {vec4 shape, wave, foot, way, stands;};
 // A line of even bend: straight up at first, half a circle when its other foot has come down.
 vec3 plumeAt(float t_, Plume plume, float seed) {
@@ -44,7 +49,9 @@ vec3 plumeAt(float t_, Plume plume, float seed) {
   float size = plume.foot.w * min(plume.shape.x * 1.5, 1.0) * plume.shape.z, calm = smoothstep(0.0, ${f(CALM)}, t) * mix(1.0, smoothstep(0.0, ${f(CALM)}, 1.0 - t), smoothstep(0.5, 1.0, bend));
   vec2 snake = vec2(0.0);
 ${WAVES.map(([many, share, speed], i) => `  snake += ${f(share)} * sin(vec2(${f(many * Math.PI * 2)} * t - ${f(speed)} * plume.wave.y) + vec2(${f(i * 2.1)}, ${f(i * 1.3 + 1.9)}) + seed * 0.8);`).join('\n')}
-  snake *= plume.wave.x * size * calm;
+  // As measured it swings as a whole instead.
+  float whole = mix(sin(1.5708 * t), free, smoothstep(0.5, 1.0, bend)), swings = ${f(SWING.turns)} * plume.wave.y + seed * 6.2832;
+  snake = mix(vec2(${f(SWING.along)} * sin(swings * 0.8 + 1.9), ${f(SWING.across)} * sin(swings)) * whole, snake * calm, uLively) * plume.wave.x * size;
   vec3 aside = cross(plume.way.xyz, plume.foot.xyz);
   return normalize(plume.foot.xyz + plume.way.xyz * (along + snake.x) + aside * (plume.stands.x * high + snake.y)) * (1.0 + max(high + 0.5 * snake.x * bend, 0.0));
 }
@@ -64,7 +71,9 @@ Gas gasAt(float t, float row, float seed, float owner) {
   if (life.y <= 0.0) return Gas(0.0, 0.0, 0.0, 0.0, 0.0);
   float arch = smoothstep(0.4, 1.0, lifeOf(row, 1).z);
   // A jet leaves one foot and runs to the other, then the arch rests.
-  float head = fract(uSeconds * (${f(JETS.pace[0])} + ${f(JETS.pace[1])} * owner) + owner * 7.0) * ${f(JETS.over)} - 0.2, off = (t - head) / ${f(JETS.wide)};
+  // Built, it crosses any arch in the same time; measured, it runs at the speed of real gas, so a long arch takes it longer.
+  float often = mix(mix(${JETS.measured.map(f).join(', ')}, owner) / (max(lifeOf(row, 5).w, 1e-4) * ${f(JETS.over)}), ${f(JETS.pace[0])} + ${f(JETS.pace[1])} * owner, uLively);
+  float head = fract(uSeconds * often + owner * 7.0) * ${f(JETS.over)} - 0.2, off = (t - head) / ${f(JETS.wide)};
   float jet = mod(row, ${f(JETS.every)}) < 0.5 ? exp(-off * off * (off > 0.0 ? 7.0 : 0.6)) : 0.0, half_ = t - 0.5;
   // As it goes its top runs empty first.
   float stands = life.y * (1.0 - 0.8 * arch * smoothstep(0.0, 0.7, life.z) * exp(-half_ * half_ * 22.0));
@@ -107,22 +116,22 @@ export function createQuietArches(random = Math.random) {
 }
 
 // Where a plume stands, for the shader: its foot and height; the way along the ground to its other foot, and how far; how far it
-// leans aside for its height; its height over that of a round arch; the height of its column over its length.
+// leans aside for its height; its height over that of a round arch; the height of its column over its length; its length.
 function standing({path, high}) {
   const foot = path[0].clone().normalize(), end = path.at(-1).clone().normalize(), way = end.divideScalar(end.dot(foot)).sub(foot), far = way.length();
   way.normalize();
   const top = path.reduce((best, p) => p.lengthSq() > best.lengthSq() ? p : best), leans = top.clone().normalize().dot(new Vector3().crossVectors(way, foot)) / high;
-  return [...foot, high, ...way, far, leans, Math.min(high / (far / 2), PLUME.tall), Math.min(high * PLUME.column[0], PLUME.column[1]) / (Math.PI / 2 * far), 0];
+  return [...foot, high, ...way, far, leans, Math.min(high / (far / 2), PLUME.tall), Math.min(high * PLUME.column[0], PLUME.column[1]) / (Math.PI / 2 * far), lengthOf(path)];
 }
 
 export function createPlasmaArches(surface) {
-  const {charges, uniforms: {tNoise, uExposure, uEye}} = surface, uOpened = {value: Array.from({length: MOST_ERUPTIONS}, () => new Vector4())}, shade = {value: 1};
+  const {charges, uniforms: {tNoise, uExposure, uEye}} = surface, uOpened = {value: Array.from({length: MOST_ERUPTIONS}, () => new Vector4())}, shade = {value: 1}, lively = {value: 1}, options = {many: 1};
   const arches = [...createArches(charges), ...createQuietArches()], group = new Group(), seconds = {value: 0}, power = {value: 1};
   const lives = arches.map(({high}) => createArchLife(high)), data = new Float32Array(arches.length * LIFE_TEXELS * 4), tLives = new DataTexture(data, LIFE_TEXELS, arches.length, RGBAFormat, FloatType);
   arches.forEach((arch, row) => data.set(standing(arch), (row * LIFE_TEXELS + MOVES) * 4));
   // Small ones are most of them, and need fewer pieces.
   const veils = [PATH.coarse, PATH.fine].map(pieces => createVeils({
-    pieces, glsl: LINE_GLSL, uniforms: {uOpened, tLives: {value: tLives}, tNoise, uExposure, uEye, uShade: shade, uSeconds: seconds, uPower: power},
+    pieces, glsl: LINE_GLSL, uniforms: {uOpened, tLives: {value: tLives}, tNoise, uExposure, uEye, uShade: shade, uLively: lively, uSeconds: seconds, uPower: power},
     veils: arches.flatMap(({path, high, seed}, row) => (high < SMALL) === (pieces === PATH.coarse) ? Array.from({length: VEILS}, (_, k) => ({row, seed: (seed + k * .37) % 1, hangs: hangsBelow(high), long: lengthOf(path), owner: seed})) : []),
   }));
   group.add(...veils.map(({mesh}) => mesh));
@@ -138,6 +147,8 @@ export function createPlasmaArches(surface) {
   return {
     group, arches, lives, opened: uOpened.value,
     shade,   // {value}: how dark the gas is before the Sun: 0 not at all, 1 as measured. The eruptions share it
+    lively,  // {value}: how the arches move: 0 as measured on the Sun (they swing as a whole, a hundredth of their length, and jets run at 70 to 200 km/s), 1 as built
+    options, // many: share of the places that carry a plume, 1 as built. The Sun shows far fewer at once
     // 0: none; 1: as built.
     set strength(value) { power.value = value; group.visible = value > 0; },
     // Something goes off at `place`: the arches round it sway, the nearer the more.
@@ -147,9 +158,9 @@ export function createPlasmaArches(surface) {
       seconds.value += dt;
       const eye = uEye.value, horizon = Math.acos(Math.min(1, 1 / eye.length()));
       lives.forEach((life, row) => {
-        const event = life.step(dt), seen = arches[row].path[0].angleTo(eye) < horizon + peeks[row];
+        const event = life.step(dt), seen = arches[row].seed < options.many && arches[row].path[0].angleTo(eye) < horizon + peeks[row];   // seeds are spread evenly from 0 to 1
         if (event && seen && Math.random() < BURSTS[event] * power.value) burst(arches[row], life);
-        data.set([life.reach, seen ? life.there : 0, life.torn, life.drained, life.wave, life.phase, life.bend, life.swell, life.bulge, life.kind === 'arch' ? 1 : 0], row * LIFE_TEXELS * 4);
+        data.set([life.reach, seen ? life.there : 0, life.torn, life.drained, MathUtils.lerp(life.calm, life.wave, lively.value), life.phase, life.bend, life.swell, life.bulge, life.kind === 'arch' ? 1 : 0], row * LIFE_TEXELS * 4);
       });
       tLives.needsUpdate = true;
     },
