@@ -6,6 +6,7 @@ import {districtMap} from './horizon/lights.js';
 import {valley} from './inland/tour.js';
 import {reliefTexture} from './terrain/normal.js';
 import {puffPass} from './weather/puffs.js';
+import {stormPulse} from './aviation/weather.js';
 import {createHeightFog} from './weather/height-fog.js';
 import {createCloudsAfter} from './weather/clouds-after.js';
 import {createSea} from './weather/sea.js';
@@ -107,6 +108,7 @@ export async function makeView(renderer, shore) {
     ready: new T.Vector4(),
     heightKm: 0,
     cityGlow: 1,
+    pulse: 0,
     cloudAmount: 1,
     samples: 8,
     wind: 0,
@@ -147,6 +149,9 @@ export async function makeView(renderer, shore) {
   Object.assign(nearClouds.uniforms, fog.uniforms, {fogField: {value: fog.near}});
   const sky = createSkyState(shore.atlas, shore.weather.states, shore.weather);
   const light = {...AIR_TWEAKS};
+  const flashes=document.getElementById('bayLightning');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  sky.localWind=new T.Vector2();
   const after = createCloudsAfter(uniforms),
     order = {after: true};
   const post = createEarthPost(renderer, uniforms, shore.post, light);
@@ -342,6 +347,10 @@ export async function makeView(renderer, shore) {
           fill.set(skylight.x + bounce.x, skylight.y + bounce.y, skylight.z + bounce.z, daylight);
         }
         tiles = state.plane?.stream ?? null;
+        sky.pulse=u.pulse.value=stormPulse(state.plane,sky,flashes.checked&&!reduced.matches);
+        const [windE,windN]=shore.atlas.vector(state.up,0);
+        sky.localWind.set(windE,-windN);
+        if(sky.presetWind!=null)sky.localWind.setLength(sky.presetWind);
         const jumped = fog.sampleFloor(state, dt);
         setShaftLayer(u, light, state, fog.floor, sky);
         const wait = order.after && state.postRays;
@@ -358,7 +367,7 @@ export async function makeView(renderer, shore) {
         sea.update(state, dt);
         detail.update();
         fog.update(state, jumped, {
-          dt, sky, level, wind:sky.presetWind ?? Math.hypot(...shore.atlas.vector(state.up,1)),
+          dt, sky, level, wind:sky.localWind.length(),
           weights: sky.weights,
           dusk: dusk.value,
           day: flightLight.value.w,

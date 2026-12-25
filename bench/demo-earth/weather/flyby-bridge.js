@@ -42,7 +42,7 @@ void main(){
 const pack = `
 ${nearbyGlowGLSL}
 uniform highp sampler2D localLayer,farLayer,localHit,farRange;
-uniform float hitKm;
+uniform float hitKm,pulse;
 uniform bool clipWeather;
 uniform vec3 sunScreen,glareTint;
 uniform vec2 lens;
@@ -94,6 +94,10 @@ void main(){
    vec4 filtered=sum/total;
    float edge=smoothstep(.008,.11,abs(centre.a-filtered.a));
    gl_FragColor=mix(centre,filtered,.08+.87*edge);
+   if(pulse>0.){
+     float cover=1.-gl_FragColor.a*(1.-texelFetch(farLayer,q,0).g);
+     gl_FragColor.rgb+=vec3(.18,.24,.37)*pulse*cover;
+   }
    if(nightGlow>0. && cityGlow>0.){
      vec2 st=((vec2(q)+.5)/vec2(hi+1)*2.-1.)*lens;
      vec3 ray=normalize(forwardGlow+st.x*rightGlow+st.y*topGlow);
@@ -200,7 +204,7 @@ export function flybyBridge(u, shore, vertexShader) {
     const convert = material(projection, {radial: uniform(null), lens: u.lens});
     const towns=townField();
     const join = material(pack, {
-      cityGlow:u.cityGlow,nightMap:u.nightMap,upGlow:u.vertical,heightGlow:u.heightKm,
+      pulse:u.pulse,cityGlow:u.cityGlow,nightMap:u.nightMap,upGlow:u.vertical,heightGlow:u.heightKm,
       rightGlow:u.right,topGlow:u.topDir,forwardGlow:u.forward,
       eastGlow:common.axis17,southGlow:common.south17,
       nightGlow:uniform(0),townLights:uniform(towns.texture),mappedGlow:uniform(false),townDelta:uniform(new Vector2()),
@@ -325,12 +329,12 @@ export function flybyBridge(u, shore, vertexShader) {
       const day = MathUtils.smoothstep(u.sun.value.dot(u.vertical.value), 0, 0.1);
       join.uniforms.glareTint.value.copy(DAY_GLARE).lerp(DUSK_GLARE, volume.uniforms.dusk.value);
       join.uniforms.glareTint.value.multiplyScalar(s?.postRays ? 0 : GLARE * day * facing);
-      const night=1-MathUtils.smoothstep(u.sun.value.dot(s.up),-.14,.035);
+      const night=s ? 1-MathUtils.smoothstep(u.sun.value.dot(u.vertical.value),-.14,.035) : 0;
       join.uniforms.nightGlow.value=night;
       if(night>0 && u.cityGlow.value>0){
         join.uniforms.mappedGlow.value=resources.towns.update(s,frame,dt);
         join.uniforms.townDelta.value.subVectors(frame.centre,resources.towns.centre);
-      }
+      } else resources.towns.pause();
       mesh.material = join;
       renderer.setRenderTarget(atlas);
       renderer.render(scene, screen);

@@ -1,3 +1,4 @@
+import {aircraftWeather} from './weather.js';
 import {direct} from './free-flight.js';
 import {flybyCamera} from './flyby-camera.js';
 import {createChase, updateChase, frameTilt} from './chase.js';
@@ -87,6 +88,7 @@ export function aircraftView(renderer, signal, helicopter) {
   const sky = new T.HemisphereLight(0xfffaff, 0x939578),
     sun = new T.DirectionalLight(0xfff5dd);
   scene.add(sky, sun);
+  const weather=aircraftWeather(scene,signal);
   const fleet = new Map(),
     requests = new Map();
   function release() {
@@ -148,7 +150,7 @@ export function aircraftView(renderer, signal, helicopter) {
         .set(local.east.dot(light.sun), local.up.dot(light.sun), local.south.dot(light.sun))
         .normalize();
       sun.intensity = 2.3 * brightness;
-      sky.intensity = 0.27 + (1.5 + DAY_FILL * fill) * brightness;
+      sky.intensity = 0.27 + 1.8*(s.sky.pulse||0) + (1.5 + DAY_FILL * fill) * brightness;
       if (!f.hover) craft.model.quaternion.copy(sim.q);
       for (const entry of fleet.values()) entry.model.visible = entry === craft && !(f.jet && f.cabin);
       if (craft.glass) craft.glass.opacity = f.cabin ? 0.08 : 0.55;
@@ -158,6 +160,7 @@ export function aircraftView(renderer, signal, helicopter) {
       camera.aspect = innerWidth / innerHeight;
       camera.fov = f.fov;
       camera.updateProjectionMatrix();
+      weather(s,camera,s.hold?0:Math.min(.1,dt),day);
       const clear = renderer.autoClear;
       renderer.autoClear = false;
       renderer.clearDepth();
