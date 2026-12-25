@@ -362,3 +362,44 @@ Proposals only. None is written.
 | Rain as drops that fall along the line, 70 km/s, from near only | Some, from near | Small | `GAS.leaks`, `drained` | No |
 | Spicules: thin leaning jets on the edge that live seconds, from near only | Much, from near | Small: only the edge's pixels | `FRINGE` | No: livelier |
 | Spot threads thinner and slower, bright heads creeping inwards | Some, from near | None | `THREAD` | A little calmer |
+
+## Realism batches A and B as built
+
+*(Bert: "I trust your calls. Time to implement", 25 December 2026)*
+
+Two commits on `feature/sun`, not pushed. What makes the Sun more real without calming it is on. What would calm the arches is a control that stands where it stood. Nothing was taken away.
+
+### Batch A: the sky and the gas before the disc
+
+- **A haze over the edge** (`surface.js`, `HAZE`). Its light thins out with height, so along a ray it lies as a bell round where the ray passes nearest the middle; the eye sees what is ahead of it. So it is also right from inside, looking level, and a little of it lies before the edge of the disc. The mesh of the surface is wider for it: 1.5 radii instead of 1.035.
+- **Fitted to the films:** the red on the screen is .40, .30, .20 and .08 at 1.02, 1.05, 1.1 and 1.2 radii; in NASA's stills .37, .29, .20 and .10. That is their red, not their share of the disc: our disc is brighter than theirs, so against it our haze is weaker.
+- **Gas is dark before the Sun** (`veils.js`, `DARK`). Where the ball is behind a veil, it takes away up to 70 % of the light behind it and shows 15 % of its own. Against the sky nothing changed. The eruptions share it, so gas that falls back is dark before the disc, as on 7 June 2011.
+- **Controls,** in the Sun panel: *Haze over the edge* (0 to 2, at 1) and *Gas dark before the Sun* (0 to 1, at 1). At 0 each is as before.
+- **Chosen, not measured:** how dark the gas gets. In the films it is nearly black; with as many arches as ours the disc would be scribbled over.
+- **Not done:** the edge of the disc is still darker than its middle. The haze before it adds too little to turn that round.
+
+### Batch B: the arches as measured, for those who want them
+
+- **Arch motion: measured to lively** (`arches.js` `SWING` and `JETS.measured`, `arch-life.js` `SWAY`). At 1, where it stands, everything is as built. At 0 an arch swings as a whole, half a wave with its feet still and a quarter for a column, .5 % of its height at rest and about 1 % of its length when an eruption shakes it; and jets run at 70 to 200 km/s, so a long arch takes them longer. The period stays: it was right.
+- **How many arches** (`arches.js` `options.many`). At 1 all 580 places carry a plume. The Sun shows about one group on its edge where we show 8 to 10: that is about .15.
+- **Less spectacular:** both, clearly, when moved down. That is why they do not move by themselves.
+- **Checked:** with both controls where they stand, the picture is the same as after batch A, pixel for pixel (same view, same chances). One test more in `tests/demo-sun`: the measured sway of a middle arch.
+
+### What it costs
+
+Milliseconds a picture in a software renderer, 607 x 379, eruptions off, as in batch 3d. They only compare one version with another, and move by about 7 % from one run to the next. No tablet has run this yet.
+
+| Place | Before | Batch A | Batch B as it stands | B: measured motion, .15 of the arches |
+|---|---|---|---|---|
+| Whole Sun | 174 | 159 | 163 | 126 |
+| The great spots | 299 | 280 | 282 | 253 |
+| Under the arches | 145 | 155 | 150 | 125 |
+| Over the threads | 228 | 228 | 227 | 199 |
+| Boiling cells | 258 | 250 | 232 | 228 |
+| Across the southern belt | 185 | 181 | 175 | 143 |
+
+Under the arches the sky is drawn now where nothing was drawn before: that is the one place that may cost on the tablet.
+
+### Left for Bert
+
+The bubble, the exposure, the brightness of the edge, strands instead of sheets, gas without outlines, spicules, rain as drops, spot threads, and arches that light up instead of growing. Each is in the tables of parts 1 to 3.
