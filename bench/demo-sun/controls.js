@@ -27,6 +27,7 @@ export function createControls(canvas, flight, view, post, budget, signal) {
   on('contrast', 'input', event => { uniforms.uContrast.value = event.target.valueAsNumber; });
   on('swirl', 'input', event => { view.swirl = event.target.valueAsNumber; });
   on('activity', 'input', event => { uniforms.uActivity.value = event.target.valueAsNumber; });
+  on('arches', 'input', event => { view.arches.strength = event.target.valueAsNumber; });
   on('exposure', 'input', event => { uniforms.uExposure.value = event.target.valueAsNumber; });
   for (const name of Object.keys(post.softGlow)) on('glow-' + name, 'input', event => { post.softGlow[name] = event.target.valueAsNumber; });
   on('cap', 'change', event => budget.limit(event.target.checked));

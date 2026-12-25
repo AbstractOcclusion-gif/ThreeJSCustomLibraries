@@ -4,7 +4,8 @@ import {Vector3} from 'three';
 import {createFlight} from '../../bench/demo-moon/flight.js';
 import {latLon} from '../../bench/demo-moon/body.js';
 import {PLACES, SUN} from '../../bench/demo-sun/body.js';
-import {createCharges, fieldAt, MOST_CHARGES} from '../../bench/demo-sun/regions.js';
+import {createArches} from '../../bench/demo-sun/arches.js';
+import {createCharges, fieldAt, MOST_CHARGES, traceArch} from '../../bench/demo-sun/regions.js';
 
 const charges = createCharges(), out = new Vector3();
 test('the magnets lie as deep as the study says, in the two belts of the Sun', () => {
@@ -48,4 +49,18 @@ test("the Moon's flight goes round the Sun, between its own lowest and highest",
     for (let t = 0; flight.travelling && t < 30; t += 1 / 30) flight.advance(1 / 30, {x: 0, y: 0, lift: 0});
     assert.ok(!flight.travelling && flight.up.angleTo(place.up) < 1e-6 && flight.clearance === place.km, place.name);
   }
+});
+test('arches stand on the ground with both feet, come down where the field turns over, and lines that never return are left out', () => {
+  const arches = createArches(charges);
+  assert.ok(arches.length > 60, `${arches.length} arches`);
+  for (const {path, high} of arches) {
+    const [a, b] = [path[0], path.at(-1)], field = new Vector3();
+    assert.ok(Math.abs(a.length() - 1) < 1e-9 && Math.abs(b.length() - 1) < 1e-9, 'feet on the ground');
+    assert.ok(path.slice(1, -1).every(p => p.length() > .999) && high < .33, 'and nothing under it');
+    assert.ok(fieldAt(charges, a, field).dot(a) * fieldAt(charges, b, out).dot(b) < 0, 'out at one foot, in at the other');
+    // Along the way it follows the field.
+    const i = path.length >> 1, along = path[i + 1].clone().sub(path[i - 1]).normalize();
+    assert.ok(Math.abs(fieldAt(charges, path[i], field).normalize().dot(along)) > .99, 'along the field');
+  }
+  assert.equal(traceArch([charges[0]], charges[0].at, 8), null, 'one magnet alone has only open lines');
 });

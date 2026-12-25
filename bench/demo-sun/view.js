@@ -1,28 +1,37 @@
 // Draws one picture of the Sun: the boiling, the ball, and the post effects of the kit's pages.
-import {DepthTexture, FloatType, MathUtils, PerspectiveCamera, RGBFormat, Scene, UnsignedInt101111Type, Vector3, WebGLRenderTarget} from 'three';
+import {DepthTexture, FloatType, MathUtils, Mesh, MeshBasicMaterial, PerspectiveCamera, RGBFormat, Scene, SphereGeometry, UnsignedInt101111Type, Vector3, WebGLRenderTarget} from 'three';
 import {ORIGINAL} from '../demo-flyby/looks.js';
 import {cameraFrame} from '../demo-earth/navigation.js';
+import {SUN} from './body.js';
+import {createPlasmaArches} from './arches.js';
 import {createConvection} from './convection.js';
 import {createSurface, NOISE} from './surface.js';
 import {createNoiseVolume} from '../../src/core/volume-noise.js';
 
 export const SUN_LOOK = {...ORIGINAL, exposure: 1, contrast: 1.12, saturation: 1.05, vignette: .22, bloom: .3, threshold: .95, radius: 1.3, shafts: false};
 const LIFE = {small: 12, large: 30};   // minutes that a cell lives. On the real Sun the larger ones live 3 hours and more: faster here, to see them move
-const RANGE = {near: .001, far: 40};   // radii
+const LIVELY = [.1, 3];                // the arches follow the page's time between these: faster they would only flicker
+const RANGE = {near: [.0006, .3], share: .3, far: 40};   // radii; share: of the height, where the picture begins
+const SOLID = {radius: .9999, sides: [256, 128]};   // a little inside the true ball, whose edge it must not cut
 const NO_SUN = new Vector3(0, 0, 1);   // the post effects throw no rays here
 
 export function createView(renderer, post) {
-  const scene = new Scene(), camera = new PerspectiveCamera(50, 1, RANGE.near, RANGE.far), noise = createNoiseVolume(NOISE), surface = createSurface(noise);
+  const scene = new Scene(), camera = new PerspectiveCamera(50, 1, RANGE.near[0], RANGE.far), noise = createNoiseVolume(NOISE), surface = createSurface(noise);
   const fluids = {small: createConvection(renderer, noise, .1), large: createConvection(renderer, noise, .6)}, textures = {small: null, large: null};
   const target = new WebGLRenderTarget(1, 1, {type: UnsignedInt101111Type, format: RGBFormat, depthTexture: new DepthTexture(1, 1, FloatType)});
   const picture = {color: target.texture, depth: target.depthTexture}, ahead = new Vector3();
   // pace: minutes of the Sun in a second of ours.
   const options = {pace: 1};
   let minutes = 0, frames = 0, owed = 0;   // owed: time the slow fluid has not run yet, in its lives
-  scene.add(surface.mesh);
+  const arches = createPlasmaArches(surface.charges);
+  // Hides what stands behind the Sun. The surface works out its ball for each pixel and writes no depth.
+  const solid = new Mesh(new SphereGeometry(SOLID.radius, ...SOLID.sides), new MeshBasicMaterial({colorWrite: false}));
+  solid.renderOrder = -1;
+  solid.frustumCulled = false;
+  scene.add(solid, surface.mesh, arches.group);
   Object.assign(post.settings, SUN_LOOK);
   return {
-    options, surface, camera,
+    options, surface, arches, camera,
     get minutes() { return minutes; },
     // How much the gas curls: 1 as built.
     set swirl(value) { for (const fluid of Object.values(fluids)) fluid.swirl.value = value; },
@@ -34,6 +43,7 @@ export function createView(renderer, post) {
       minutes += dt * options.pace;
       camera.fov = MathUtils.radToDeg(Math.atan(frame.half) * 2);
       camera.aspect = aspect;
+      camera.near = MathUtils.clamp(state.clearance / SUN.radius * RANGE.share, ...RANGE.near);
       camera.up.copy(frame.top);
       camera.lookAt(ahead.copy(frame.forward));
       camera.updateProjectionMatrix();
@@ -44,6 +54,9 @@ export function createView(renderer, post) {
       if (frames++ % 2 === 0) { fluids.large.advance(owed); owed = 0; }
       for (const size in fluids) textures[size] = fluids[size].texture;
       surface.update(textures, state, frame.half, height, minutes);
+      solid.position.copy(surface.mesh.position);
+      arches.group.position.copy(surface.mesh.position);
+      arches.update(dt * MathUtils.clamp(options.pace, ...LIVELY));
       target.setSize(width, height);
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
@@ -53,6 +66,9 @@ export function createView(renderer, post) {
       for (const fluid of Object.values(fluids)) fluid.dispose();
       noise.dispose();
       surface.dispose();
+      arches.dispose();
+      solid.geometry.dispose();
+      solid.material.dispose();
       target.depthTexture.dispose();
       target.dispose();
     },

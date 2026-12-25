@@ -47,6 +47,27 @@ export function fieldAt(charges, p, out) {
   }
   return out;
 }
+// Follows the field from a place on the ground until it comes down again. Returns `points` places evenly spread along the way,
+// or null when the line goes on past `highest` radii or takes too long: that one is open.
+const TRACE = {step: .0025, most: 1200, highest: 1.32};
+export function traceArch(charges, from, points) {
+  const p = from.clone().normalize(), field = new Vector3(), half = new Vector3(), way = [p.clone()], sign = Math.sign(fieldAt(charges, p, field).dot(p));
+  for (let i = 0; i < TRACE.most; i++) {
+    // Half a step first, then the whole one with the field found there.
+    fieldAt(charges, p, field).setLength(sign * TRACE.step / 2);
+    fieldAt(charges, half.copy(p).add(field), field).setLength(sign * TRACE.step);
+    p.add(field);
+    const r = p.length();
+    if (r > TRACE.highest) return null;
+    way.push(p.clone());
+    if (r < 1) {
+      p.setLength(1);
+      way[way.length - 1].copy(p);
+      return Array.from({length: points}, (_, k) => { const at = k / (points - 1) * (way.length - 1), j = Math.min(Math.floor(at), way.length - 2); return way[j].clone().lerp(way[j + 1], at - j); });
+    }
+  }
+  return null;
+}
 // The same in a shader. uCharges: place and depth; uStrengths.
 export const FIELD_GLSL = /* glsl */`
 uniform vec4 uCharges[${MOST_CHARGES}];

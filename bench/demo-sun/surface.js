@@ -35,7 +35,7 @@ export function createSurface(noise) {
     uStrengths: {value: Float32Array.from({length: MOST_CHARGES}, (_, i) => charges[i]?.strength ?? 0)}, uChargeCount: {value: charges.length},
   };
   const mesh = new Mesh(new SphereGeometry(SHELL, 96, 64), new ShaderMaterial({
-    uniforms, side: BackSide, depthWrite: false, toneMapped: false,   // its far side: drawn once whether the eye is in the shell or not
+    uniforms, side: BackSide, depthTest: false, depthWrite: false, toneMapped: false,   // its far side: drawn once whether the eye is in the shell or not
     vertexShader: /* glsl */`
       varying vec3 vRay;
       void main() { vec4 at = modelMatrix * vec4(position, 1.0); vRay = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }`,

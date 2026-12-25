@@ -9,6 +9,7 @@ const place = (name, lat, lon, km, tilt, heading, note) => ({name, up: direction
 export const PLACES = [
   place('Whole Sun', 4, 8, 1150000, 0, 0, '109 Earths across'),
   place('The great spots', 16, 20, 150000, 0, 0, 'A magnetic pair, each spot wider than Earth'),
+  place('Under the arches', 13, -6, 62000, 80, 88, 'Plasma on magnetic lines, up to five Earths high'),
   place('Over the threads', 13, 14, 26000, 58, 28, 'Low over the ring of the great spot'),
   place('Boiling cells', 2, -9, 11000, 0, 0, 'Each one 1,000 km wide, gone in 12 minutes'),
   place('Across the southern belt', -28, -26, 90000, 66, 20, 'Smaller regions, towards the edge'),
