@@ -1,3 +1,4 @@
+import {paintBatch} from './house-paint.js';
 import {canopyLab} from '../forest/canopy.js';
 import {restoreIndex} from '../forest/geometry.js';
 import {pageVisibility, selectTerrain, selectTrees, terrainBounds, townBounds} from './visibility.js';
@@ -227,7 +228,8 @@ function make(p, scene, common, fallback, ancestor, grand) {
   if (p.map) {
     const {town, trees, lights} = p.map;
     if (town.length) {
-      view.town = mesh(townShape(town), {HOUSES: 1});
+      view.town = mesh(townShape(town), {HOUSES: 1, WORLD_PAINT: 1});
+      view.paint=paintBatch(p.map,view.town.geometry);
       townBounds(view.town.geometry);
     }
     if (trees.length) {
@@ -360,7 +362,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
     shared.surveyGrid.value = grid;
     let eox = false,
       osm = false;
-    let upload = false,
+    let painted=false,upload = false,
       town = 0,
       crowns = 0,
       bytes = 0;
@@ -466,6 +468,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
         if (view.town) {
           view.town.visible = on;
           if (on) town += p.map.count;
+          if(on && shared.trueColours.value && !painted)painted=view.paint(p,pages);
           if(on&&group.visible&&p.map.records&&m.localEye.value.y<p.map.ceiling+240){
             const r=m.localEye.value.lengthSq();
             if(r<best){best=r;nearest=p}
@@ -635,7 +638,8 @@ export function liveView(scene, u, renderer, fallback, camera) {
         a +
         (p.dem ? 5 * SIDE * SIDE : 0) +
         (p.oceanSource?.byteLength||0)+(p.ocean?.byteLength||0)+(p.shoreMask?.byteLength||0)+(p.dem?.soundings?.byteLength||0)+
-        (p.rgb?.shelfPixels?.byteLength||0)+
+        (p.rgb?.shelfPixels?.byteLength||0)+(p.rgb?.roofPixels?.byteLength||0)+
+        (p.view?.town?.geometry.attributes.pigment?.array.byteLength||0)+
         (p.shelf ? p.shelf.data.byteLength+p.shelf.distance.byteLength+p.shelf.surface.byteLength : 0) +
         (p.rgb ? p.rgb.image.width ** 2 * 4 : 0) +
         (p.view?.bytes || 0) + (p.view?.ways?.image.data.byteLength||0) +

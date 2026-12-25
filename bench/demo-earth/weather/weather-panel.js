@@ -128,6 +128,9 @@ export function weatherPanel(state, view, signal, ui) {
     ocean.add(sea.tweaks, 'foam', 0, 3, 0.05).name('Whitecaps ×');
 
     const ground = gui.addFolder('Ground');
+    ground.add(view.trueColours,'value').name('True Colours').listen().onChange(on=>{
+      $('paint').textContent=on?'True Colours':'Original';
+    });
     ground.add(harmony.tweaks, 'on').name('Match map colours');
     ground.add(harmony.tweaks, 'strength', 0, 1, 0.05).name('Matching');
     ground.add(season.tweaks, 'on').name('Season colours · France');

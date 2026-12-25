@@ -1,3 +1,4 @@
+import {PHOTO_SIDE} from './house-paint.js';
 import {SIDE} from './grid.js';
 import {coverage, terrain} from './world.js';
 import {LOW, lowColours} from './harmony.js';
@@ -101,8 +102,15 @@ export async function decodeRaster(t, kind, bytes, timing = {}, coast = false) {
       }
       timing.shelfRead = performance.now() - t0;
     }
+    let roofPixels=null;
+    if(t.z===16 && kind==='rgb' && !partial){
+      // Worker-only. Crop the one-pixel survey gutter before reducing.
+      const ctx=new OffscreenCanvas(PHOTO_SIDE,PHOTO_SIDE).getContext('2d');
+      ctx.drawImage(image,1,1,width-2,width-2,0,0,PHOTO_SIDE,PHOTO_SIDE);
+      roofPixels=ctx.getImageData(0,0,PHOTO_SIDE,PHOTO_SIDE).data;
+    }
     keep = true;
-    return {image, low, partial, shelfPixels};
+    return {image, low, partial, shelfPixels,roofPixels};
   } finally {
     if (!keep) image.close();
   }

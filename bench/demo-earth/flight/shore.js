@@ -299,6 +299,7 @@ export async function makeShore(renderer, budget, signal) {
     living,
     draw,
     safeAltitude,
+    trueColours:colours.enabled,
     flyby,
     post,
     weather,

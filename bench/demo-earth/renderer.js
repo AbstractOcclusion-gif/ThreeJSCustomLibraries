@@ -126,6 +126,7 @@ export async function makeView(renderer, shore) {
   const uniforms = Object.fromEntries(Object.entries(values).map(([k, value]) => [k, {value}]));
   for (const [key] of layers) uniforms[key] = {value: values.globe};
   Object.assign(uniforms, shore.field.uniforms, shore.networks.uniforms, shore.atlas.uniforms, {
+    trueColours: shore.trueColours,
     zoneLines: {value: 0},
     inspectSea: {value: 0},
     landDetail: {value: 1},
@@ -183,6 +184,7 @@ export async function makeView(renderer, shore) {
   const inland = inlandView(scene, shore.survey, uniforms, renderer, terrain.camera);
   return {
     terrain,
+    trueColours: shore.trueColours,
     sky,
     fog,
     sea,

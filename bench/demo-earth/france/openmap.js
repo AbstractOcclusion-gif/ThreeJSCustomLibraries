@@ -12,7 +12,7 @@ function polygons(layer, accept, limit) {
       const a = outer[0],
         b = outer[2];
       const hash = (Math.imul(a.x, 73856093) ^ Math.imul(a.y, 19349663) ^ Math.imul(b.y, 83492791)) >>> 0;
-      result.push({rings, extent: feature.extent, properties: feature.properties, hash});
+      result.push({rings, extent: feature.extent, properties: feature.properties, parentId:feature.id, hash});
       if (result.length >= 24000) return result;
     }
   }
@@ -24,7 +24,7 @@ function layer(items, building) {
     feature(i) {
       const {rings, extent, properties: p, hash} = items[i];
       const properties = building
-        ? {cleabs: i + 1, fid: hash, hauteur: Number(p.render_height), usage_1: 'Mapped'}
+        ? {cleabs: i + 1, fid: hash, parentId:items[i].parentId, hauteur: Number(p.render_height), usage_1: 'Mapped'}
         : {nature: 'bois'};
       return {extent, properties, loadGeometry: () => rings};
     },

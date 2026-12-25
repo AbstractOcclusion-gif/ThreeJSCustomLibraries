@@ -1,3 +1,4 @@
+import {houseStyle} from './house-paint.js';
 import {VectorTile} from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 import {ShapeUtils, Vector2} from 'three';
@@ -70,7 +71,7 @@ export function features(bytes, t, dem, osm = false) {
       .map(r=>r.slice(0,-1).map(a=>new Vector2(a.x/f.extent,a.y/f.extent)));
     const shape=ring.concat(...holes);
     records.push([start,outline.length,Number(!known||osm)+2*Number(clipped)+4*Number(rings.length>1),
-      osm?t.key+'/'+p.fid:p.cleabs,p.usage_1]);
+      osm?t.key+'/'+p.fid:p.cleabs,p.usage_1,town.length/9]);
     const edge=ring[1].clone().sub(ring[0]), angle=-Math.atan2(edge.y,edge.x);
     const c=Math.cos(angle),sn=Math.sin(angle);
     const dx=ring.map(a=>((a.x-x)*c-(a.y-y)*sn)*t.span);
@@ -79,7 +80,8 @@ export function features(bytes, t, dem, osm = false) {
     const factory=p.usage_1==='Industriel';
     const wood=Math.abs(Math.trunc(Number(p.fid)||0)%3);
     const wall=factory?[158,158,147]:[187+wood*5,176-wood*3,154];
-    styles.push(...color,factory?0:1,...wall,Math.max(1,Math.round(h/3)),...[ [35,74,79],[89,60,46],[70,92,84] ][Math.abs(wood)],factory?3:0,0,0,0,0);
+    const style=houseStyle(osm?p.parentId??p.fid:p.cleabs,t.lat,p.usage_1);
+    styles.push(...style.roof,factory?0:1,...style.wall,Math.max(1,Math.round(h/3)),...style.wood,factory?3:0,0,0,0,0);
     const emit = (a, b, u, v, ink, type) =>
       town.push((a.x - 0.5) * t.span * 32, b * 32, (a.y - 0.5) * t.span * 32, u * 32, v * 32, ...ink, type);
     const ix = ring.map((a) => Math.floor(a.x * 32)),
@@ -107,6 +109,7 @@ export function features(bytes, t, dem, osm = false) {
       ])
         emit(point, base + v, u, v, wall, 1);
     }
+    records.at(-1).push(town.length/9);
     count++;
   }
   const ways = rasterWays(tile.layers, t.span, osm);

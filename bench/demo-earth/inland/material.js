@@ -35,6 +35,10 @@ varying vec2 regionUV;
 varying vec3 world,relativePosition,paint,slope;
 varying vec2 tile;
 varying float kind;
+#ifdef WORLD_PAINT
+uniform bool trueColours;
+varying float shutter;
+#endif
 #ifdef CANOPY_CARD
 varying vec3 canopyUp;
 uniform float winterPreview;
@@ -54,6 +58,9 @@ uniform float heightKm;
 #endif
 #ifdef HOUSES
 attribute vec3 ink;
+#ifdef WORLD_PAINT
+attribute vec4 pigment;
+#endif
 attribute float typeId;
 #endif
 #ifdef TREES
@@ -106,6 +113,10 @@ void main(){
  p.y-=28.*(1.-pageFade) * smoothstep(350.,650.,length(p.xz-localEye.xz));
  #endif
  paint=ink/255.;
+ #ifdef WORLD_PAINT
+ if(trueColours)paint=pigment.rgb;
+ shutter=pigment.a;
+ #endif
  kind=typeId;tile=uv/32.;
  #endif
  #ifdef TREES
@@ -271,10 +282,25 @@ vec3 localColor(){
  c*=1.-.09*step(.465,w.y)*detail;
  c=mix(c,vec3(.17,.232,.264)+.09*noise2(floor(st)),window);
  c+=vec3(.24)*window*(1.-contour(w.x,.018));
+ #ifdef WORLD_PAINT
+ if(trueColours && detail>0.){
+   float grain=noise2(floor(tile*3.))-.5;
+   vec3 timber=mix(vec3(.17,.33,.32),vec3(.44,.235,.17),smoothstep(.2,.41,shutter));
+   float slats=1.-.2*smoothstep(.35,.8,fract(tile.y*9.));
+   float leaf=contour(w.x,.198)*(1.-contour(w.x,.332))*(1.-contour(w.y,.232));
+   float trim=contour(w.x,.16)*(1.-contour(w.x,.191))*(1.-contour(w.y,.24));
+   c*=1.+grain*.082*detail;
+   c=mix(c,timber*slats,leaf*detail);
+   c=mix(c,vec3(.89,.82,.72),trim*detail);
+ }
+ #endif
  }else if(kind==2.){
  vec2 p=world.xz;
  float tiles=.036*sin(19.*p.x)*sin(20.*p.y)+.043*sin(23.*world.y);
  c*=1.+tiles*(1.-smoothstep(.09,.32,dist));
+ #ifdef WORLD_PAINT
+ if(trueColours)c*=1.+(.16*noise2(floor(p*vec2(2.4,3.8)))-.08)*(1.-smoothstep(.075,.35,dist));
+ #endif
  }
  #endif
  #ifdef TREES
