@@ -112,7 +112,8 @@ export function features(bytes, t, dem, osm = false) {
     records.at(-1).push(town.length/9);
     count++;
   }
-  const ways = rasterWays(tile.layers, t.span, osm);
+  const lines = [];
+  const ways = rasterWays(tile.layers, t.span, osm, lines);
   const side = ways ? Math.sqrt(ways.length / 4) : 0;
   const veg = layers.zone_de_vegetation;
   let seed = ((t.x * 73856093) ^ (t.y * 19349663)) >>> 0;
@@ -158,6 +159,7 @@ export function features(bytes, t, dem, osm = false) {
   return {
     ocean:osm && dem.min<=SEA_NOISE ? oceanMask(tile.layers.water,OCEAN_SIDE) : null,
     ways,
+    roadLines: lines.length ? new Float32Array(lines) : null,
     records,ceiling,outline:new Float32Array(outline),lots:new Float32Array(lots),styles:new Uint8Array(styles),
     town: new Float32Array(town),
     trees: new Float32Array(trees),

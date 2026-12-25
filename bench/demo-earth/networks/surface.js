@@ -86,6 +86,19 @@ vec3 paintWays(vec3 base,vec2 p,vec2 uv,float footprint,float fade,float fresnel
    verge=mix(verge,vec3(.32,.30,.255),closeRoad*.68*shoulder);
    #endif
    result=mix(base,mix(verge,pavement,asphalt),strength);
+   #ifdef STREAMED_MARKINGS
+   // The inset shades its uphill seam. Keep the exposed fill on the
+   // downhill side lighter and let the existing pavement grain show.
+   if(mask.g>.99 && abs(roadExcavation)>.001){
+     float seam=1.-smoothstep(.15,1.48+aa,abs(edge.x-.32));
+     float cut=smoothstep(.0,.48,roadExcavation);
+     float fill=smoothstep(.0,.32,-roadExcavation);
+     vec3 earth=mix(vec3(.124,.086,.057),vec3(.28,.224,.15),fill);
+     float rim=seam*(1.-smoothstep(2.,5.,footprint))*strength;
+     result=mix(result,earth,rim*(.25*cut+.35*fill));
+     result*=1.-rim*(.46*cut+.10*fill);
+   }
+   #endif
    asphalt*=strength;
  }
  ink=fade*max(asphalt,river);

@@ -75,7 +75,7 @@ function channelBank(flowing, i, n) {
   return false;
 }
 
-export function rasterWays(layers, span, osm = false) {
+export function rasterWays(layers, span, osm = false, lines = null) {
   const n = osm ? extent : extent / 2,
     step = span / n;
   // IGN carries the current through wide river polygons on schematic
@@ -195,13 +195,23 @@ export function rasterWays(layers, span, osm = false) {
       // submerged contact or interruption in a road at a hidden crossing.
       if (channel && !showChannel(p, detail)) continue;
       // Preserve coverage between texel centres on the 3–5 m streamed grid.
-      // This is paint only. Elevation and collision stay on the original DEM.
+      // Keep optical coverage independent of the surveyed carriageway width.
       const minimum = trail === TRACK ? 1.34 : trail === FOOT ? 1.1 : 1.2;
       const stroke = channel ? w : Math.max(w, Math.min(5, step * minimum));
+      // Share the filtered centre lines with the terrain worker. The raster
+      // widens narrow trails to keep them visible, the roadbed does not.
+      const grade = lines && !channel && !/^(Escalier|steps)$/i.test(p.nature || p.subclass || p.class)
+        && !/pont|tunnel|passerelle|viaduc/i.test(p.franchissement || '')
+        && !p.bridge && !p.tunnel;
       const draw = (path, half, hint) => {
         let run = 0;
-        for (let j = 1; j < path.length && budget > 0 && segments++ < limit; j++)
-          run += segment(path[j - 1], path[j], n / f.extent, half, channel, run, hint, trail, detail);
+        for (let j = 1; j < path.length && budget > 0 && segments++ < limit; j++) {
+          const a = path[j - 1], b = path[j];
+          const distance = segment(a, b, n / f.extent, half, channel, run, hint, trail, detail);
+          if (grade && distance > 0)
+            lines.push(a.x / f.extent, a.y / f.extent, b.x / f.extent, b.y / f.extent, w, trail);
+          run += distance;
+        }
       };
       const reach = channel && flowing && detail ? currentReach(p, osm) : 0;
       for (const path of f.loadGeometry()) {

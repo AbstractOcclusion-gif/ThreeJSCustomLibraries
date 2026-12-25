@@ -75,13 +75,15 @@ float coverageAt(vec2 q,float ready,vec4 sides,vec4 corners,float width){
  return mix(mix(both,pair.y,w.x),mix(pair.x,ready,w.x),w.y);
 }
 varying vec3 relativePosition,world,norm,tone,parentTone;
-varying float bankMetres;
+varying float bankMetres,roadExcavation;
 varying vec2 tile;
 `;
 export const vertex =
   shared +
   `
 attribute float metres,shoreMetres,bedDrop;
+attribute vec3 roadGrade;
+uniform float roadBlend;
 uniform bool showBed;
 uniform vec2 shelfTile;
 attribute vec3 initialHeight; // of the parent tile, of its parent and of the globe
@@ -117,9 +119,12 @@ void main(){
    rise=(under-metres)*(1.-settled);
  }
  if(showBed)rise-=bedDrop*shelfTile.y*settled;
+ vec3 bed=roadBlend>0. ? roadGrade*(roadBlend*settled) : vec3(0.);
+ roadExcavation=-bed.x;
+ rise+=bed.x;
  world=vec3(position.x,metres+rise,position.z);
  relativePosition=(modelMatrix*vec4(position,1.)).xyz+tileUp*(rise*.001);
- norm=normal;
+ norm=normal+vec3(bed.y,0.,bed.z);
  tile=uv;
  gl_Position=projectionMatrix*viewMatrix*vec4(relativePosition,1.);
 }`;

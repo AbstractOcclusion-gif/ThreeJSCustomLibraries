@@ -1,3 +1,4 @@
+import {roadSurfaces, refreshEdges, interpolateEdges} from './road-surface.js';
 import {paintBatch} from './house-paint.js';
 import {canopyLab} from '../forest/canopy.js';
 import {restoreIndex} from '../forest/geometry.js';
@@ -71,6 +72,7 @@ function seat(g, p, ancestor, grand, coastOnly=false) {
     if(coastOnly)initialHeight.setX(k,under(ancestor,4));
     else initialHeight.setXYZ(k, under(ancestor, 4), under(grand, 16), globe);
   }
+  if (g.userData.road) interpolateEdges(initialHeight,g.userData.road.pairs);
   initialHeight.needsUpdate = true;
   terrainBounds(g, cells(p.z));
   g.userData.seat = seatOf(ancestor, grand);
@@ -166,6 +168,7 @@ function make(p, scene, common, fallback, ancestor, grand) {
     wayFade: {value: new Float32Array(4)},
     wayEdges: {value: new Float32Array(16)},
     wayCorners: {value: new Float32Array(16)},
+    roadBlend: {value:0},
     roadUV: {value: new T.Vector4((p.x%4)/4,(p.y%4)/4,0,p.z===16?p.span*4:p.span)},
     ortho: {value: null},
     parentPhoto: {value: null},
@@ -314,6 +317,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
     visibleNetworks: {value:new T.Vector3()},
     weatherMode: u.valleyMode,
   };
+  const updateRoads = roadSurfaces();
   const harmony = createHarmony(),season = createSeason(),frontages=makeFrontages(),rain=rainHistory();
   const tones = photoTones(harmony, season);
   // France arrives with its colours already matched. Elsewhere, and until this file
@@ -328,7 +332,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
     u.franceBits.value = u.midBits.value = u.farBits.value = 0;
     const stream = s.plane?.stream;
     rain.step(dt);
-    if(!stream){frontages.reset();return}
+    if(!stream){updateRoads(null);frontages.reset();return}
     const shower=(s.sky?.rain||0)*(1-(s.sky?.weights?.snowy||0));
     let nearest=null,best=Infinity;
     stream.stats.viewMs = 0;
@@ -437,6 +441,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
         if (updateShelf(p, dt, !upload, renderer, stream.stats)) {
           upload = true;
           view.coastTag = p.shelfTag;
+          refreshEdges(view.land.geometry);
           terrainBounds(view.land.geometry, cells(p.z));
         }
         if(view.shelf){
@@ -514,6 +519,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
     for (const p of pages.values()) {
       if (p.z === 14 && p.view?.ways) joinWays(pages, p);
     }
+    updateRoads(stream,roads && document.getElementById('worldGrade').checked,dt);
     // Recompute coverage from drawable cells only. A late image inherits parent colour.
     for (const p of pages.values()) {
       if (!p.view?.land) continue;
@@ -633,7 +639,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
       }
     }
     frontages.update(nearest,s,forward,level);
-    const cpu = [...pages.values()].reduce(
+    const cpu = stream.stats.roadBytes + [...pages.values()].reduce(
       (a, p) =>
         a +
         (p.dem ? 5 * SIDE * SIDE : 0) +
@@ -643,7 +649,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
         (p.shelf ? p.shelf.data.byteLength+p.shelf.distance.byteLength+p.shelf.surface.byteLength : 0) +
         (p.rgb ? p.rgb.image.width ** 2 * 4 : 0) +
         (p.view?.bytes || 0) + (p.view?.ways?.image.data.byteLength||0) +
-        (p.map ? (p.map.ways?.byteLength||0) + p.map.lights.byteLength + (p.map.outline?.byteLength||0) + (p.map.lots?.byteLength||0) + (p.map.styles?.byteLength||0) + p.map.box.byteLength + p.map.trees.byteLength : 0),
+        (p.map ? (p.map.ways?.byteLength||0) + (p.map.roadLines?.byteLength||0) + p.map.lights.byteLength + (p.map.outline?.byteLength||0) + (p.map.lots?.byteLength||0) + (p.map.styles?.byteLength||0) + p.map.box.byteLength + p.map.trees.byteLength : 0),
       0,
     );
     const stats = stream.stats;

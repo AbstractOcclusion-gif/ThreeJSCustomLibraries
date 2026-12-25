@@ -1,3 +1,4 @@
+import {roadOffset} from './road-surface.js';
 import {fastFlight, regionalDetail, leadMetres} from './prediction.js';
 import {SEA_NOISE} from '../coast/waterline.js';
 import {Shelves} from '../coast/stream.js';
@@ -85,7 +86,7 @@ export class Stream {
     for (const z of [16, 14, 12]) {
       const [p, u, v] = this.point(lat, lon, z);
       const h = at(p?.view?.coastDEM ?? p?.dem, u, v);
-      if (Number.isFinite(h)) return {h, z, p};
+      if (Number.isFinite(h)) return {h: h + roadOffset(p.view,u,v), z, p};
     }
     return null;
   }

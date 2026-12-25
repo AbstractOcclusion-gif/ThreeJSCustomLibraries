@@ -141,7 +141,7 @@ export function terrainBounds(g, n) {
     }
     box.expandByScalar(1);
   }
-  sourceIndices(g, n);
+  if (!g.userData.road) g.userData.originalIndex = sourceIndices(g, n);
   g.index.setUsage(DynamicDrawUsage);
 }
 
@@ -152,7 +152,13 @@ export function selectTerrain(g, n, frustum, children) {
   if (!visible) return false;
   const covered = visible & children;
   if (visible === data.visibleMask && covered === data.coveredMask) return true;
-  const src = sourceIndices(g, n), dst = g.index.array, size = n / ACROSS;
+  const src = data.road?.index ?? sourceIndices(g,n), dst = g.index.array, size = n / ACROSS;
+  const starts = data.road?.starts;
+  function copy(left,right) {
+    const begin = starts ? starts[left] : left*6, end = starts ? starts[right] : right*6;
+    dst.set(src.subarray(begin,end),count);
+    count += end-begin;
+  }
   let count = 0;
   // Skip the initial copy and upload on a fully visible leaf.
   if (data.visibleMask === undefined && visible === 65535 && !covered) count = src.length;
@@ -167,13 +173,10 @@ export function selectTerrain(g, n, frustum, children) {
         const a = start + x * size, b = a + size;
         const left = x === 0 ? a - 1 : a, right = x === 3 ? b + 1 : b;
         if ((covered & bit) && inside > 0 && inside < size - 1) {
-          dst.set(src.subarray(left * 6, (a + 1) * 6), count);
-          count += (a + 1 - left) * 6;
-          dst.set(src.subarray((b - 1) * 6, right * 6), count);
-          count += (right - b + 1) * 6;
+          copy(left,a+1);
+          copy(b-1,right);
         } else {
-          dst.set(src.subarray(left * 6, right * 6), count);
-          count += (right - left) * 6;
+          copy(left,right);
         }
       }
     }

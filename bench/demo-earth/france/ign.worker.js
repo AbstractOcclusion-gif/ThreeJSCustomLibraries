@@ -1,3 +1,4 @@
+import {gradePage} from './road-grade.js';
 import {buildShelf, coastMask} from '../coast/shelf.js';
 import {heights} from './grid.js';
 import {features} from './vectors.js';
@@ -9,7 +10,8 @@ self.onmessage = async ({data: {ticket, t, kind, bytes, dem, coast}}) => {
     start = performance.now();
   try {
     let value;
-    if (kind === 'waterline') {
+    if (kind === 'roadGrade') value = gradePage(t);
+    else if (kind === 'waterline') {
       value = {mask: coastMask(t.dem, t.ocean, t.pixels, t.step, t.fresh)};
       timing.shelf = performance.now() - start;
     } else if (kind === 'shelf') {
