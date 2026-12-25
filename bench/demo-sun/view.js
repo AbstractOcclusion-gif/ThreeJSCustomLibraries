@@ -11,9 +11,10 @@ import {createNoiseVolume} from '../../src/core/volume-noise.js';
 
 export const SUN_LOOK = {...ORIGINAL, exposure: 1, contrast: 1.12, saturation: 1.05, vignette: .22, bloom: .3, threshold: .95, radius: 1.3, shafts: false};
 const LIFE = {small: 12, large: 30};   // minutes that a cell lives. On the real Sun the larger ones live 3 hours and more: faster here, to see them move
+const GRANULE_PIXEL = 1500;            // kilometres to a pixel from which the small cells cannot be seen: their fluid rests
 const LIVELY = [.1, 3];                // the arches follow the page's time between these: faster they would only flicker
 const RANGE = {near: [.0006, .3], share: .3, far: 40};   // radii; share: of the height, where the picture begins
-const SOLID = {radius: .9999, sides: [256, 128]};   // a little inside the true ball, whose edge it must not cut
+const SOLID = {radius: .9998, sides: [128, 64]};   // a little inside the true ball, whose edge it must not cut
 const NO_SUN = new Vector3(0, 0, 1);   // the post effects throw no rays here
 
 export function createView(renderer, post) {
@@ -23,7 +24,8 @@ export function createView(renderer, post) {
   const picture = {color: target.texture, depth: target.depthTexture}, ahead = new Vector3();
   // pace: minutes of the Sun in a second of ours.
   const options = {pace: 1};
-  let minutes = 0, frames = 0, owed = 0;   // owed: time the slow fluid has not run yet, in its lives
+  const owed = {small: 0, large: 0};     // minutes each fluid has not run yet
+  let minutes = 0, frames = 0;
   const arches = createPlasmaArches(surface), eruptions = createEruptions(arches, surface);
   // Hides what stands behind the Sun. The surface works out its ball for each pixel and writes no depth.
   const solid = new Mesh(new SphereGeometry(SOLID.radius, ...SOLID.sides), new MeshBasicMaterial({colorWrite: false}));
@@ -49,10 +51,11 @@ export function createView(renderer, post) {
       camera.lookAt(ahead.copy(frame.forward));
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-      fluids.small.advance(dt * options.pace / LIFE.small);
-      // The slow one moves so little in a frame that every second one is enough.
-      owed += dt * options.pace / LIFE.large;
-      if (frames++ % 2 === 0) { fluids.large.advance(owed); owed = 0; }
+      // They take turns, so that no frame has to pay for both: neither moves so much in a frame that it shows.
+      for (const size in owed) owed[size] += dt * options.pace;
+      const turn = frames++ % 2 ? 'large' : 'small', seen = turn === 'large' || 2 * frame.half * state.clearance / height < GRANULE_PIXEL;
+      if (seen) fluids[turn].advance(owed[turn] / LIFE[turn]);
+      owed[turn] = 0;
       for (const size in fluids) textures[size] = fluids[size].texture;
       surface.update(textures, state, frame.half, height, minutes);
       solid.position.copy(surface.mesh.position);

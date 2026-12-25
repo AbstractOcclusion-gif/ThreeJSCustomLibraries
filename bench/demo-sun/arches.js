@@ -21,6 +21,7 @@ const WINDS = 7;                                 // radians the two veils of a c
 const BURSTS = {born: .12, goes: .25, heat: [.2, .5], minutes: [2, 5]};   // share of arches that light up the ground when they come up and when they go; how hot the ground gets, and for how long
 export const MOST_ERUPTIONS = 3;                 // at once
 const OPENS = {around: [.1, .24], left: .12, shakes: .3};    // an eruption opens the arches this near, radii, whole and not at all; what is left of them; how far it makes them sway, of their height
+const SMALL = .035, HIGHEST = 1.6;                // height, radii, up to which a plume is drawn with fewer pieces; how much higher than its own height any part of it gets
 const LIFE_TEXELS = 6, MOVES = 3;                // numbers of a plume, four to a texel; the first ones change
 const {randFloat} = MathUtils, f = value => value.toFixed(5);
 
@@ -102,15 +103,18 @@ function standing({path, high}) {
 }
 
 export function createPlasmaArches(surface) {
-  const {charges, uniforms: {tNoise, uExposure}} = surface, uOpened = {value: Array.from({length: MOST_ERUPTIONS}, () => new Vector4())};
+  const {charges, uniforms: {tNoise, uExposure, uEye}} = surface, uOpened = {value: Array.from({length: MOST_ERUPTIONS}, () => new Vector4())};
   const arches = createArches(charges), group = new Group(), seconds = {value: 0}, power = {value: 1};
   const lives = arches.map(({high}) => createArchLife(high)), data = new Float32Array(arches.length * LIFE_TEXELS * 4), tLives = new DataTexture(data, LIFE_TEXELS, arches.length, RGBAFormat, FloatType);
   arches.forEach((arch, row) => data.set(standing(arch), (row * LIFE_TEXELS + MOVES) * 4));
-  const veils = createVeils({
-    glsl: LINE_GLSL, uniforms: {uOpened, tLives: {value: tLives}, tNoise, uExposure, uSeconds: seconds, uPower: power},
-    veils: arches.flatMap(({path, high, seed}, row) => Array.from({length: VEILS}, (_, k) => ({row, seed: (seed + k * .37) % 1, hangs: hangsBelow(high), long: lengthOf(path), owner: seed}))),
-  });
-  group.add(veils.mesh);
+  // Small ones are most of them, and need fewer pieces.
+  const veils = [PATH.coarse, PATH.fine].map(pieces => createVeils({
+    pieces, glsl: LINE_GLSL, uniforms: {uOpened, tLives: {value: tLives}, tNoise, uExposure, uSeconds: seconds, uPower: power},
+    veils: arches.flatMap(({path, high, seed}, row) => (high < SMALL) === (pieces === PATH.coarse) ? Array.from({length: VEILS}, (_, k) => ({row, seed: (seed + k * .37) % 1, hangs: hangsBelow(high), long: lengthOf(path), owner: seed})) : []),
+  }));
+  group.add(...veils.map(({mesh}) => mesh));
+  // How far round the Sun, radians, each can be from the eye's horizon and still show over it.
+  const peeks = arches.map(({path, high}) => Math.acos(1 / (1 + high * HIGHEST)) + path[0].angleTo(path.at(-1)));
   const from = new Vector3(), to = new Vector3();
   // The ground lights up at a foot of it. One that swells comes up between its feet.
   function burst({path}, {kind, bend, reach}) {
@@ -127,15 +131,17 @@ export function createPlasmaArches(surface) {
     update(dt) {
       if (!group.visible) return;
       seconds.value += dt;
+      const eye = uEye.value, horizon = Math.acos(Math.min(1, 1 / eye.length()));
       lives.forEach((life, row) => {
         const event = life.step(dt);
         if (event && Math.random() < BURSTS[event] * power.value) burst(arches[row], life);
-        data.set([life.reach, life.there, life.torn, life.drained, life.wave, life.phase, life.bend, life.swell, life.bulge, life.kind === 'arch' ? 1 : 0], row * LIFE_TEXELS * 4);
+        const seen = arches[row].path[0].angleTo(eye) < horizon + peeks[row];
+        data.set([life.reach, seen ? life.there : 0, life.torn, life.drained, life.wave, life.phase, life.bend, life.swell, life.bulge, life.kind === 'arch' ? 1 : 0], row * LIFE_TEXELS * 4);
       });
       tLives.needsUpdate = true;
     },
     dispose() {
-      for (const part of [tLives, veils]) part.dispose();
+      for (const part of [tLives, ...veils]) part.dispose();
     },
   };
 }

@@ -3,7 +3,7 @@
 import {AdditiveBlending, DataTexture, DoubleSide, Float32BufferAttribute, FloatType, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NearestFilter, RGBAFormat, ShaderMaterial} from 'three';
 import {TONE_GLSL} from './surface.js';
 
-export const PATH = {points: 72, segments: 48, across: 3};   // places on a traced line; pieces of a veil along it and down from it
+export const PATH = {points: 72, fine: [48, 3], coarse: [18, 2]};   // places on a traced line; pieces of a veil along it and down from it, large ones and small ones
 // A veil hangs from its line towards the ground: so much of the arch's height, at most so many radii, and at its feet; how far it
 // swings out sideways; width it keeps when seen edge on, of its distance; veils to an arch.
 const VEIL = {each: 2, hangs: .42, most: .046, foot: .0022, swings: .8, least: .0045};
@@ -42,8 +42,8 @@ void crossed(inout Line line) { line.side = normalize(cross(line.along, line.at)
 
 // veils: [{row, seed, hangs, long, owner}]: which line, its own seed, how far it hangs, length of the line, seed of the line.
 // glsl: Line lineAt(float t, float row, float seed, float owner) and Gas gasAt(the same), t from 0 to 1. paths: createPaths(), for those that read pathAt().
-export function createVeils({veils, paths = null, glsl: hooks, uniforms}) {
-  const geometry = new InstancedBufferGeometry(), corners = [], index = [], {segments, across} = PATH;
+export function createVeils({veils, paths = null, glsl: hooks, uniforms, pieces = PATH.fine}) {
+  const geometry = new InstancedBufferGeometry(), corners = [], index = [], [segments, across] = pieces;
   for (let i = 0; i <= segments; i++) for (let j = 0; j <= across; j++) corners.push(i / segments, j / across, 0);
   for (let i = 0; i < segments; i++) for (let j = 0; j < across; j++) { const v = i * (across + 1) + j, w = v + across + 1; index.push(v, v + 1, w, w, v + 1, w + 1); }
   geometry.setAttribute('position', new Float32BufferAttribute(corners, 3));
