@@ -21,11 +21,25 @@ const LINE = {wide: .16, dark: .34};             // the dark thread of cool gas 
 // Long dark ribbons of cool gas over the quiet Sun, seen from above: how thin (share of the noise they follow), how dark.
 const RIBBON = {thin: .035, dark: .3, where: [.5, .62]};
 const LIMB = {dark: .5, power: .6};              // light lost at the very edge
-const FRINGE = {high: 3200 * KM, uneven: .9, light: .62};   // the glowing gas on the edge
+const FRINGE = {high: 3200 * KM, uneven: .9, light: .62, eases: .04};   // the glowing gas on the edge; eases: radii of the ray's way to where it passes nearest the middle over which it comes in, so that an eye low in it sees no line where rays turn away from the Sun
 // The haze over the edge, as in NASA's films of this light (docs/Sun-study.md, part 2): on the screen its red is .37 at 1.02
 // radii, .29 at 1.05, .2 at 1.1 and .1 at 1.2. heat: of a ray that grazes the edge; high: radii in which its light falls e times;
 // ends: radii over the edge where the mesh ends, and the haze with it.
 const HAZE = {heat: .16, high: .12, ends: .5};
+// The fur of the Sun: thin jets of gas that stand on it everywhere, lean over and lie combed, as in pictures taken in the red
+// light of hydrogen. Measured (docs/Sun-study.md, part 3): 2,000 to 10,000 km high, 300 km wide, alive for minutes. Ours are
+// wider, as a pixel is. high: of the tallest; grain: of the tufts they stand in, the strands are a quarter of it; leans: how far
+// a tip lies from its foot, of its height, seen from above, where it shows as long threads that lie nearly flat; stands: the
+// same seen from the side, on the edge, where the jets that show stand nearly upright (measured: up to 40 degrees off); cut: share of the noise from which a strand begins and at which it is as tall as any;
+// tufts: how much shorter it is between the tufts it stands in; warp: the noise it is read from is pushed about, or its grid
+// shows as a weave: over so many grains, by so many;
+// looks: through the layer, looking straight down and at a slant; rows, lower: past the edge it is seen from the side as so
+// many rows of it one behind the other, each so much lower than the one before; thins: how much rarer tall strands are from the side, as a power; flat: the lowest a ray counts as coming in, as the cosine;
+// deep, tip: light of the ground between strands and of a tip, of the gas's own; glow: heat of the fur seen from the side, and
+// how many of the rows have to stand in the way for it to glow fully, as a share; shows: kilometres to a pixel up to which it is whole, and from which it is
+// gone; near: and under which it is gone and from which whole, as from that near the noise has no more to give; rim: how much
+// of the darkening towards the edge it undoes, as there the eye looks along its bright tips; turns: of its noise a minute, so that strands come and go in a few minutes.
+const FUR = {high: 8000 * KM, grain: 1100 * KM, leans: 2.2, stands: .35, cut: [.5, .82], tufts: .45, warp: [3.1, 1.6], looks: [5, 8], rows: 3, lower: .22, thins: 1.5, flat: .16, deep: .42, tip: 1.4, glow: [.9, .6], shows: [500, 1400], near: [25, 60], turns: .03, rim: .85};
 const TONE = {light: [1.75, .98, .42], power: [1.25, 2.35, 4.3]};   // heat to colour: dark red, orange, yellow, nearly white
 const DRIFT_MINUTES = 9000;   // in which the slow clouds go once through their noise, which repeats
 // Ground that is struck: how many places at once; how wide one is, radii; how far threads of the gas break it up; heat below which one is as good as out.
@@ -42,7 +56,7 @@ export function createSurface(noise) {
   const charges = createCharges();
   const uniforms = {
     tSmall: {value: null}, tLarge: {value: null}, tNoise: {value: noise}, tBends: {value: createBendNoise(noise)}, uEye: {value: new Vector3()}, uOver: {value: 0}, uPixel: {value: .001}, uDrift: {value: 0}, uStream: {value: 0}, uBoils: {value: 0},
-    uContrast: {value: 1}, uActivity: {value: 1}, uExposure: {value: 1}, uRelief: {value: 1}, uHaze: {value: 1}, uFlares: {value: Array.from({length: FLARES.many}, () => new Vector4())}, uFlareWide: {value: new Float32Array(FLARES.many)},
+    uContrast: {value: 1}, uActivity: {value: 1}, uExposure: {value: 1}, uRelief: {value: 1}, uHaze: {value: 1}, uFur: {value: 1}, uFurAge: {value: 0}, uFlares: {value: Array.from({length: FLARES.many}, () => new Vector4())}, uFlareWide: {value: new Float32Array(FLARES.many)},
     uCharges: {value: Array.from({length: MOST_CHARGES}, () => new Vector4())}, uStrengths: {value: new Float32Array(MOST_CHARGES)}, uChargeCount: {value: 0},   // those in reach, set in update()
   };
   const mesh = new Mesh(new SphereGeometry(1 + HAZE.ends, 96, 64), new ShaderMaterial({
@@ -55,7 +69,7 @@ export function createSurface(noise) {
       uniform sampler2D tSmall, tLarge;
       uniform sampler3D tNoise, tBends;
       uniform vec3 uEye;
-      uniform float uOver, uPixel, uDrift, uStream, uBoils, uContrast, uActivity, uExposure, uRelief, uHaze;
+      uniform float uOver, uPixel, uDrift, uStream, uBoils, uContrast, uActivity, uExposure, uRelief, uHaze, uFur, uFurAge;
       uniform vec4 uFlares[${FLARES.many}];       // place on the ground, heat
       uniform float uFlareWide[${FLARES.many}];   // radii
       varying vec3 vRay;
@@ -121,8 +135,45 @@ export function createSurface(noise) {
       ${TONE_GLSL}
       // 1 - erf, to .0001 (Abramowitz and Stegun 7.1.25).
       float erfc_(float x) { float t = 1.0 / (1.0 + 0.47047 * abs(x)), y = t * (0.3480242 + t * (-0.0958798 + t * 0.7478556)) * exp(-x * x); return x < 0.0 ? 2.0 - y : y; }
+      // How tall a strand of the fur is that stands at a place, 0 to 1.
+      float strandAt(vec3 foot, vec3 up) { return smoothstep(${FUR.cut.map(f).join(', ')}, noiseAt(foot / ${f(FUR.grain * NOISE.period)} + up * uFurAge)); }
+      // Which way the fur is combed where no magnet combs it: along the slow swirls of the clouds. bend: of heatAt().
+      vec3 combed(vec3 bend, vec3 up) { vec3 lay = bend - up * dot(bend, up); return lay / max(length(lay), 1e-4); }
+      // How much of the fur a pixel this wide can show.
+      float furShows(float pixel) { return uFur * (1.0 - smoothstep(${FUR.shows.map(km => f(km * KM)).join(', ')}, pixel)) * smoothstep(${FUR.near.map(km => f(km * KM)).join(', ')}, pixel); }
+      // The fur from above: down the ray through the layer it stands in, until the ray is inside a strand. Returns how high up
+      // that is, 0 on the ground to 1 at a tip. A strand through a place at some height has its foot behind it, as it leans.
+      // tall: how tall the fur is here, of its tallest.
+      float furAt(vec3 p, vec3 eye, float facing, vec3 lay, float tall) {
+        vec3 slide = ((eye - p * facing) / max(facing, ${f(FUR.flat)}) - lay * mix(${f(FUR.stands)}, ${f(FUR.leans)}, smoothstep(0.1, 0.6, facing))) * ${f(FUR.high)};
+        float start = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));   // each pixel looks at its own heights, or layers show
+        float last = -1.0, above = 1.0, looks = ceil(mix(${f(FUR.looks[1])}, ${f(FUR.looks[0])}, facing));
+        for (float i = 0.0; i < ${f(FUR.looks[1])}; i++) {
+          if (i >= looks) break;
+          float high = 1.0 - (i + start) / looks, inside = strandAt(p + slide * high, p) * tall - high;
+          // Between the last look and this one the ray went in: where, as near as a straight line says.
+          if (inside >= 0.0) return mix(high, above, inside / max(inside - last, 1e-4));
+          last = inside; above = high;
+        }
+        return 0.0;
+      }
+      // Where the edge of the ball is for a ray, as a place on it. What stands on the edge is read there, not where the ray
+      // passes nearest the middle: that place slides towards the eye as the ray rises, and from low down nothing would hold together.
+      vec3 edgeFor(vec3 ray) {
+        vec3 toEye = uEye * inversesqrt(1.0 + uOver), aside = ray - toEye * dot(ray, toEye);
+        return (toEye + aside * inversesqrt(max(dot(aside, aside), 1e-12)) * sqrt(uOver)) * inversesqrt(1.0 + uOver);
+      }
+      // The same fur past the edge, seen from the side: what stands on the edge itself, in rows one behind the other. n: edgeFor(); high: how high the ray passes over the edge;
+      // tall: how tall the fur is there, of its tallest. Returns the share of the rows that stand in the way.
+      float furOver(vec3 n, float high, float tall) {
+        vec3 lay = combed(texture(tBends, n * 1.9 + uDrift).rgb - 0.5, n);
+        float up = high / ${f(FUR.high)}, sum = 0.0;
+        for (float i = 0.0; i < ${f(FUR.rows)}; i++) sum += step(up, pow(strandAt(n - lay * ${f(FUR.stands * FUR.high)} * up + i * 0.37, n), ${f(FUR.thins)}) * tall * (1.0 - ${f(FUR.lower)} * i));
+        return sum / ${f(FUR.rows)};
+      }
       // eye: which way the eye is. p moves to where the ray meets the gas that stands up from the ball.
       float heatAt(inout vec3 p, vec3 eye, float pixel, float facing) {
+        float furry = 0.0;
         // Slow clouds of warmer and cooler gas, which also bend the large cells so that no pattern shows.
         vec3 bend = texture(tBends, p * 1.9 + uDrift).rgb - 0.5;
         float cloud = noiseAt(p * 0.83 + bend * 0.3) - 0.5, patchy = noiseAt(p * 5.1 + bend);
@@ -163,11 +214,13 @@ export function createSurface(noise) {
         vec3 field = fieldAt(p) * uActivity;
         float up = dot(field, p), strong = length(field), busy = smoothstep(${SPOT.busy.map(f).join(', ')}, strong);
         float comb = 0.0, threads_ = 0.0;
+        vec3 lay = combed(bend, p);
         if (busy > 0.0) {
           vec3 way = field - p * up;
           way /= max(length(way), 1e-5);
           // Gas streams out of a spot, whichever way its field points.
           way *= sign(up + 1e-6);
+          lay = normalize(mix(lay, way, busy));
           vec2 shows = 1.0 - smoothstep(0.6, 1.0, pixel / ${glsl(THREAD.shows.map(km => km * KM))});
           if (shows.x > 0.0) comb = shows.x * (threads(p, way, ${f(5200 * KM)}, uStream) - 0.5);
           if (shows.y > 0.0) threads_ = shows.y * (threads(p, way, ${f(1500 * KM)}, uStream * 1.7) - 0.5);
@@ -198,13 +251,20 @@ export function createSurface(noise) {
           float near = dot(away, away) / (uFlareWide[i] * uFlareWide[i]) * (1.0 + ${f(FLARES.threads)} * (0.5 - small.r * 2.0 - large.r));
           if (near < 6.0) heat += uFlares[i].w * exp(-near);
         }
+        // The fur: dark between its strands, bright at their tips. Not over the heart of a spot.
+        furry = furShows(pixel) * (1.0 - ring);
+        if (furry > 0.0) {
+          vec3 warp = texture(tBends, p / ${f(FUR.grain * FUR.warp[0] * NOISE.period)}).rgb - 0.5;
+          float tall = (1.0 - ${f(FUR.tufts)} * (1.0 - patchy)) * (0.7 + 0.6 * (warp.z + 0.5));
+          heat *= 1.0 + furry * (mix(${f(FUR.deep)}, ${f(FUR.tip)}, furAt(p + warp * ${f(FUR.grain * FUR.warp[1])}, eye, facing, lay, tall)) - 1.0);
+        }
         // Relief: gas that turns to the eye shows its deeper, hotter side.
         vec3 rises = ${f(RELIEF.small)} * low.rises + ${f(RELIEF.large)} * wide_.rises;
         rises -= p * dot(rises, p);
         rises *= min(1.0, ${f(RELIEF.most)} / max(length(rises), 1e-5)) * uRelief * (1.0 - 0.6 * ring);
         float turns = dot(normalize(p - rises), eye) - facing;
         heat *= 1.0 + (turns > 0.0 ? ${f(RELIEF.shade[0])} : ${f(RELIEF.shade[1])}) * clamp(turns, -1.0, 1.0);
-        return heat * (1.0 - ${f(LIMB.dark)} * pow(1.0 - facing, ${f(LIMB.power * 2)}));
+        return heat * (1.0 - ${f(LIMB.dark)} * (1.0 - ${f(FUR.rim)} * furry) * pow(1.0 - facing, ${f(LIMB.power * 2)}));
       }
       void main() {
         vec3 ray = normalize(vRay);
@@ -214,15 +274,22 @@ export function createSurface(noise) {
         float high = max(-hit, 0.0) / (1.0 + sqrt(1.0 + max(-hit, 0.0))), wide = uPixel * max(-b, 0.0);
         vec3 fringe = vec3(0.0), color = vec3(0.0);
         if (b < 0.0 && high < ${f((SHELL - 1) * .95)}) {
-          vec3 edge = normalize(uEye - ray * b);
+          vec3 edge = edgeFor(ray);
           float spikes = 0.6 * noiseAt(edge * 9.0 + uDrift * 3.0) + 0.4 * noiseAt(edge * 41.0 - uDrift * 5.0), tall = ${f(FRINGE.high)} * (1.0 + ${f(FRINGE.uneven)} * (spikes * 3.0 - 1.0));
-          fringe = tone(${f(FRINGE.light)}) * exp(-high / max(tall, ${f(FRINGE.high * .3)}));
+          fringe = tone(${f(FRINGE.light)}) * exp(-high / max(tall, ${f(FRINGE.high * .3)})) * smoothstep(0.0, ${f(FRINGE.eases)}, -b);
           fringe *= 1.0 - smoothstep(${f((SHELL - 1) * .6)}, ${f((SHELL - 1) * .95)}, high);
         }
         // The haze thins out with height, so along a ray it lies round where the ray passes nearest the middle, as a bell. The eye
         // sees what is ahead of it: all of it from far off, half of it looking level from inside.
         float spread = sqrt(${f(2 * HAZE.high)} * max(sqrt(max(1.0 - hit, 0.0)), 1.0)), ahead = 0.5 * erfc_(b / spread);
         vec3 haze = ${glsl(toneOf(HAZE.heat))} * uHaze * exp(-high / ${f(HAZE.high)}) * (1.0 - smoothstep(${f(HAZE.ends * .6)}, ${f(HAZE.ends * .95)}, high));
+        // The fur stands on the edge too, in tufts.
+        float sideways = b < 0.0 && high < ${f(FUR.high * 1.6)} ? furShows(wide) : 0.0;
+        if (sideways > 0.0) {
+          vec3 edge = edgeFor(ray);
+          float tall = 0.4 + 1.2 * (0.6 * noiseAt(edge * 9.0 + uDrift * 3.0) + 0.4 * noiseAt(edge * 41.0 - uDrift * 5.0));
+          fringe += tone(${f(FUR.glow[0])} * sideways * smoothstep(0.0, ${f(FUR.glow[1])}, furOver(edge, high, tall)));
+        }
         float covers = b < 0.0 ? smoothstep(0.0, 2.0 * wide, hit * 0.5) : 0.0;   // over one pixel, all of it on the ball: hit is twice the height under the edge
         if (hit > 0.0 && b < 0.0) {
           float root = sqrt(hit), far_ = uOver / (root - b), facing = root;   // the ball has radius 1: the root is the cosine
@@ -269,6 +336,7 @@ export function createSurface(noise) {
       uniforms.uDrift.value = minutes / DRIFT_MINUTES % 1;
       uniforms.uStream.value = minutes / THREAD.minutes % 10;   // whole for both of its layers, whose paces are 1 and 1.7
       uniforms.uBoils.value = minutes / SPOT.minutes % 1;
+      uniforms.uFurAge.value = minutes * FUR.turns;
       // Magnets well past the horizon do nothing to what is seen.
       const horizon = Math.acos(1 / (1 + over));
       let count = 0;

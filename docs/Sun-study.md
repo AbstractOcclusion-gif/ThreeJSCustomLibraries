@@ -413,3 +413,35 @@ The bubble, the exposure, the brightness of the edge, strands instead of sheets,
 - **Two exposures:** the one in the Sun panel is the gas's own light, before the glow; the one in Options is the film's, after it.
 - **Flyby's volumetric light** is the kit's gather of sun rays (`src/weather/three/sun-ray-shader.js`), run in `post.js`: it collects what is brighter than .86 and lies at the far end of the depth, along the way to the sun on the screen. Tried here from the middle of the Sun, in stills: with the arches as its only source it gives faint dotted streaks; with the whole disc counted as a source, hardly more, in blocks. It is built for a small lamp many times brighter than the picture, behind clouds. It is not on the page, and no control was added for it.
 - **What rays round the Sun would take:** a lower threshold and a finer buffer for this page. The threshold is a constant in `post.js`, which Flyby, the Moon, the Core and Earth share: Bert's call.
+
+## The fur: a surface in 3D
+
+*(Bert, with two pictures of the Sun in the red light of hydrogen: "lets try to create a boiling firy hell 3d surface. Our deformation are cool but we lack 3d effect", 25 December 2026)*
+
+What the pictures have and ours lacked: the whole surface is a carpet of thin jets that lean over and lie combed in swirls, each with a lit side and a dark gap behind it; on the edge the same carpet is seen from the side, as a ragged fringe of spikes; and towards the edge it gets brighter, as the eye looks along the tips. Our relief was 400 to 1,500 km high and showed only from very near.
+
+- **The fur** (`surface.js`, `FUR`): strands up to 8,000 km high all over the Sun, taller in tufts. Measured ones are 2,000 to 10,000 km high and 300 km wide (part 3); ours are 275 to 1,100 km wide, as a pixel is.
+- **From above** each ray is followed down through the layer until it is inside a strand, 5 looks straight down to 8 at a slant, with the same kind of search as the relief. The ground between strands is dark, tips are bright. A strand leans, so from above it shows as a thread 2.2 times as long as it is high.
+- **Combed** along the field round the spots and along the slow swirls of the clouds elsewhere.
+- **On the edge** it stands in three rows one behind the other, nearly upright, as measured jets do. It is read at the edge itself for each ray: where the ray passes nearest the middle slides towards the eye as the ray rises, and from low down that gave a fog of smears. The old glowing fringe is read there too now, and comes in softly for an eye that is low in it: from far nothing changed, from low it stands as a curtain instead of lying as smears.
+- **Alive:** strands come and go in a few minutes of the Sun, seconds on the page.
+- **Brighter towards the edge** where the fur shows: it undoes 85 % of the darkening.
+- **Shows** when a pixel is 60 to 500 km wide, fading out to 1,400 km and to 25 km: from the whole Sun there is none, and from very near the noise has no more to give and the relief takes over.
+- **Control:** *Fur* in the Sun panel, 0 to 1, at 1. At 0 the picture from above is the same as before, pixel for pixel.
+- **Chosen, not measured:** how dark the gaps are and how bright the tips; the tufts; that strands seen from above lie flat and those on the edge stand up, which the two pictures show but one strand cannot do.
+- **Not done:** strands do not move with the boiling under them; the fur over an active region on the edge is combed by the swirls, not by the field; from under 25 km a pixel there is none.
+
+### What it costs
+
+The same build with the fur off and on, in one run, milliseconds a picture in the software renderer as before. No tablet has run it.
+
+| Place | Fur off | Fur on |
+|---|---|---|
+| Whole Sun | 224 | 225 |
+| The great spots | 326 | 390 |
+| Under the arches | 177 | 203 |
+| Over the threads | 282 | 308 |
+| Boiling cells | 295 | 320 |
+| Across the southern belt | 222 | 234 |
+
+Against the build before it, with the fur off, the whole Sun measured the same within the noise of four runs each (155 to 186).
