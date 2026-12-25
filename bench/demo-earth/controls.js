@@ -1,4 +1,5 @@
-import {yearTour} from './flight/year.js';
+import {yearSession} from './flight/year-session.js';
+import {bindDeck} from './flight/deck.js';
 import {SITE_LAT, SITE_LON} from './weather/atlantic.js';
 import {marinePose} from './flight/mediterranean.js';
 import {archiveButtons, orbitFrame, showAlmanac} from './almanac.js';
@@ -47,7 +48,6 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
   let endAtlantic = 0;
   let marineAdvance = 0, lastMarineTime = 0;
   let utc = epoch,
-    panel = '',
     tracking = '',
     nextHUD = 0;
   const touch = createTouchControls({
@@ -62,41 +62,8 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
   });
   const on = (target, type, fn) => target.addEventListener(type, fn, {signal});
   const press = (id, fn) => ($(id).onclick = fn);
-  const panes = [
-    ['departures', 'flyPane', 'FLIGHT DECK'],
-    ['views', 'viewPane', 'EXPLORE EARTH'],
-    ['labBtn', 'labPane', 'EXPERIMENTS'],
-    ['weatherBtn', 'weatherPane', 'WEATHER · UTC'],
-    ['clock', 'timePane', 'UTC CLOCK'],
-    ['travel', 'travelPane', 'FAST TRAVEL'],
-    ['settings', 'setupPane', 'SETTINGS'],
-  ];
-  function show(id = '') {
-    if (id && state.year) $('yearExit').click();
-    panel = id === panel ? '' : id;
-    $('panel').hidden = !panel;
-    $('panel').scrollTop = 0;
-    $('flights').setAttribute('aria-expanded', String(Boolean(panel)));
-    if (panel === 'travelPane') travel.refresh();
-    for (const [button, pane, name] of panes) {
-      $(button).classList.toggle('active', panel === pane);
-      $(button).setAttribute('aria-pressed', String(panel === pane));
-      $(pane).hidden = panel !== pane;
-      if (panel === pane) $('name').textContent = name;
-    }
-  }
-  for (const [id, pane] of panes) press(id, () => show(pane));
-  press('flights', () => show('flyPane'));
-  for (const button of document.querySelectorAll('[data-route]'))
-    button.onclick = () => $(button.dataset.route).click();
-  // Close the sheet before the local HUD takes over Android touch input.
-  for (const id of ['coastStart', 'harbourStart', 'weatherLabOpen'])
-    on($(id), 'click', () => show());
-  press('close', () => show());
-  press('clean', () => {
-    show();
-    document.body.classList.add('clean');
-  });
+  const deck = bindDeck(state, press, on, () => travel.refresh());
+  const {show} = deck;
   if (!document.fullscreenEnabled) $('full').hidden = true;
   const glyph = $('full').querySelector('path'), expand = glyph.getAttribute('d');
   bindFullscreen($('full'), () => {
@@ -104,37 +71,13 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     window.dispatchEvent(new Event('resize'));
   },
     message => { $('full').title = message; }, signal);
-  let home, beforeYear;
-  function endYear() {
-    if (!state.year) return;
-    annual.stop();
-    utc = beforeYear.utc;
-    $('clouds').checked = beforeYear.clouds;
-    $('run').checked = beforeYear.running;
-    selectFlow(beforeYear.flow,beforeYear.zones);
-    $('freeze22').checked = beforeYear.frozen;
-    state.restartClouds = true;
-    nextHUD = 0;
-  }
-  const annual = yearTour(state, () => {
-    manual();
-    beforeYear = {utc, clouds:$('clouds').checked, flow:state.flow, zones:state.zones,
-      running:$('run').checked, frozen:$('freeze22').checked,
-      up:state.up.clone(), east:state.east.clone(), north:state.north.clone(),
-      km:state.km, tilt:state.tilt, roll:state.roll};
-    show();
-    cycle.reset();
-    dawnEnd = 0;
-    selectFlow(-1);
-    state.cancelWeatherRead?.();
-    $('clouds').checked = true;
-    $('storm').checked = $('freeze22').checked = $('run').checked = false;
-    state.restartClouds = true;
-  }, () => {
-    endYear();
-    const saved=beforeYear;
-    for (const key of ['up','east','north']) state[key].copy(saved[key]);
-    for (const key of ['km','tilt','roll']) state[key]=saved[key];
+  let home;
+  const {annual, endYear} = yearSession(state, {
+    manual, show, selectFlow,
+    currentUTC: () => utc,
+    setUTC(value) { utc = value; },
+    resetCycle() { cycle.reset(); dawnEnd = 0; },
+    refreshHUD() { nextHUD = 0; },
   });
   function manual(keepPass = false) {
     endYear();
@@ -637,7 +580,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
       document.body.classList.remove('clean');
       return;
     }
-    if (panel) {
+    if (deck.open) {
       show();
       return;
     }
@@ -688,7 +631,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
       show();
       document.body.classList.remove('clean');
     }
-    if (e.target.tagName !== 'INPUT' || !panel) keys.add(e.code);
+    if (e.target.tagName !== 'INPUT' || !deck.open) keys.add(e.code);
   });
   on(window, 'keyup', (e) => keys.delete(e.code));
   for (const [id, field] of [
