@@ -3,6 +3,7 @@ import {restoreIndex} from '../forest/geometry.js';
 import {pageVisibility, selectTerrain, selectTrees, terrainBounds, townBounds} from './visibility.js';
 import {detailWeights} from './detail.js';
 import {backdrop} from './backdrop.js';
+import {bindRegionalWater, regionalTexture, REGION_ZOOM} from '../coast/regional.js';
 import {updateShelf} from '../coast/tile.js';
 import {updateWays, stepWays, joinWays, residentWays} from './way-texture.js';
 import {REGION_SIDE} from '../networks/region.js';
@@ -156,6 +157,7 @@ function make(p, scene, common, fallback, ancestor, grand) {
       ),
     },
     shoalMap: {value:null},
+    inlandUV: {value: new T.Vector3()},
     shelfTile: {value:new T.Vector2(1/p.span,0)},
     corridors: {value:null},
     riverMap: {value: null},
@@ -217,6 +219,7 @@ function make(p, scene, common, fallback, ancestor, grand) {
   }
   const view = {up, group, uniforms, local};
   if (p.dem) {
+    if (p.z === REGION_ZOOM) view.inland = regionalTexture(p.dem);
     view.land = mesh(surface(p, fallback, ancestor, grand));
     // The local visibility test includes the moving parent and survey skirt.
     view.land.frustumCulled = false;
@@ -268,7 +271,8 @@ function make(p, scene, common, fallback, ancestor, grand) {
     }
     view.ways?.dispose();
     view.riverMap?.dispose();
-    uniforms.shoalMap.value?.dispose();
+    view.inland?.dispose();
+    view.shelfTexture?.dispose();
     p.texture?.dispose();
     p.texture = null;
     p.view = null;
@@ -488,6 +492,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
               ),
             0,
           ) +
+          (view.inland?.image.data.byteLength || 0) +
           (p.map?.town.byteLength || 0) +
           (p.map?.trees.byteLength || 0);
       }
@@ -522,6 +527,7 @@ export function liveView(scene, u, renderer, fallback, camera) {
       const root = p.z > 12 ? pages.get(id(12, p.x >> (p.z - 12), p.y >> (p.z - 12))) : null;
       p.view.group.visible = p.z <= 12 || !!(parent?.view && root?.view);
       const wide = p.z === 12 ? p.view : root?.view;
+      bindRegionalWater(p, wide);
       p.view.uniforms.riverMap.value = wide?.riverMap ?? null;
       if (rivers && wide?.riverMap) {
         const n = 2 ** (p.z - 12);

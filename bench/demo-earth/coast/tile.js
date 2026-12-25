@@ -41,7 +41,7 @@ export function updateShelf(p, dt, allow, renderer, stats) {
     shoreMetres.needsUpdate = bedDrop.needsUpdate = true;
     position.needsUpdate = normal.needsUpdate = metres.needsUpdate = true;
     view.coastDEM = {h: surface, valid: p.dem.valid};
-    const tex = m.shoalMap.value ?? new DataTexture(data, SIDE, SIDE);
+    const tex = (view.shelfTexture ??= new DataTexture(data, SIDE, SIDE));
     tex.image.data = data;
     tex.magFilter = tex.minFilter = LinearFilter;
     tex.needsUpdate = true;

@@ -1,5 +1,6 @@
 import {seasonalGround} from '../weather/ground.js';
 import {wayAtlasSize, wayBorder, waySize} from './ways.js';
+import {SEA_BLEND_TOP} from '../coast/regional.js';
 import {BANK_CELLS} from '../coast/shelf.js';
 import {GRID} from './grid.js';
 import {liveShelfGLSL} from '../coast/optics.js';
@@ -157,7 +158,7 @@ uniform float heightKm,cloudAmount,fade,hasParent,photoSize,parentSize,baseHeigh
 uniform vec4 edges,parentEdges,photoCorners,parentPhotoCorners;
 uniform sampler2D weather;
 uniform float localWet;
-uniform vec3 sun,vertical,localSun,offsetUV;
+uniform vec3 sun,vertical,localSun,offsetUV,inlandUV;
 uniform vec2 puffSize,viewport;
 ${cellUniforms}
 uniform bool surveyGrid;
@@ -346,7 +347,7 @@ ${cellClip}
  else if(low)ocean=chartOcean(globeUV);
  if(!insideFresh && fresh.x<=0. && seaLook.w>.5&&(low||ocean>.01)){
    // Sea level, flat, and blue rather than bright: beaches, surf and quays stay photographs.
-   float level=(1.-smoothstep(.4,2.2,world.y))*smoothstep(.97,.995,n.y);
+   float level=(1.-smoothstep(.4,${SEA_BLEND_TOP},world.y))*smoothstep(.97,.995,n.y);
    float blue=smoothstep(.05,.17,(raw.b-raw.r)/max(.06,raw.b))*(1.-smoothstep(.5,.72,dot(raw,vec3(.3,.5,.2))));
    float wet=level*max(blue,ocean>.93?smoothstep(.93,1.,offshore(globeUV)):0.);
    wet=mix(ocean,wet,photo);
@@ -354,7 +355,12 @@ ${cellClip}
    // Ownership changes atomically with the uploaded surface. Fade the
    // optical detail only. A blue inland photograph is never a second sea.
    if(shelfTile.y>0.){
-     wet=smoothstep(-.55,.55,bank)*(1.-smoothstep(.75,2.2,world.y));
+     wet=smoothstep(-.55,.55,bank)*(1.-smoothstep(.75,${SEA_BLEND_TOP},world.y));
+   }else if(inlandUV.z>0. && wet>.004 && low){
+     // The same regional texel protects an inland pond through every
+     // photo fade and mesh handoff, until a detailed bank takes over.
+     vec2 q=inlandUV.xy+tile*inlandUV.z;
+     wet*=1.-textureLod(shoalMap,bedUV(q),0.).r;
    }
    float shore=resolved*(1.-smoothstep(165.,278.,abs(bank)));
    vec3 wash=vec3(0.);
