@@ -71,3 +71,14 @@ A few magnetic charges hidden 3 to 5% of the radius under the surface make the w
 - **Two of them** run: small cells, and larger ones that live 30 minutes instead of hours, on every second frame. Heat 512 pixels, flow 256, 10 pressure passes.
 - **No repeats to see:** the square lies in patches turned two ways and at two sizes, with soft borders.
 - **Checked** headless: heat stays at .56 to .57 over 2,000 steps, and no frame jumps.
+
+## Batch 2 as built: arches, relief, living spots
+
+*(Bert: "for plasma jets we have all we need inside 3js library and moon core", "can we add normal map and maybe adaptive normal and tessellation", "great spot shape is static", "real ones are more like veil and let drift leaks along, lava like, or cross between lava and plasma beam")*
+
+- **Arches** (`regions.js` `traceArch`, `arches.js`): lines of the magnets' own field, traced from round the leading spots until they come down again. Lines that never return, or turn back too sharply for a veil, are left out.
+- **Veils:** two sheets of gas hang from each line, wave, tear lower down and leak. Seen edge on they stay as a bright beam. Same colours as the ground (`TONE_GLSL`).
+- **Jets** run from foot to foot and heat the veil they pass, as the current does to the strings of the Moon's core. The plasma current itself drew rings and corkscrews round the lines here, so it is not used. Flashes and rain are the library's plasma arcs and sparks.
+- **Relief** (`convection.js` blue and alpha, `surface.js`): the fluid also gives the slope of its heat, a normal map that moves with it. From near, each ray is searched for where it meets the raised gas, 7 steps, faded out where a pixel is too big to show it. That does the work of adaptive tessellation, which WebGL does not have, with no extra triangles.
+- **Spots** change shape: the boiling round them eats at their borders, two slow clouds move them, and the threads stream outwards. About a minute for a new shape at the page's own pace. Real ones take hours to days.
+- **Not true:** nothing falls along the lines under real gravity, and the arches do not break or join. That is batch 3.

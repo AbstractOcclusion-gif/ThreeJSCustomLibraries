@@ -1,24 +1,30 @@
-// Plasma on the magnetic lines of the Sun: glowing arches that stand on the spots, jets that run along them, flashes at
-// their feet, and gas thrown up that rains down again. A jet heats the strands it passes, as the current does to the
+// Plasma on the magnetic lines of the Sun: veils of gas that hang from arches on the spots and leak, jets that run along
+// them, flashes at their feet, and gas thrown up that rains down again. A jet heats the veils it passes, as the current does to the
 // strings of the hollow Moon's core (demo-core/strings.js). Flashes and rain are the plasma arcs and sparks of the library.
 // In radii of the Sun, round its middle.
-import {AdditiveBlending, Color, DataTexture, DoubleSide, Float32BufferAttribute, FloatType, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, NearestFilter, RGBAFormat, ShaderMaterial, Vector3} from 'three';
-import {NOISE_GLSL} from '../../src/core/lighting.js';
+import {AdditiveBlending, DataTexture, DoubleSide, Float32BufferAttribute, FloatType, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, NearestFilter, RGBAFormat, ShaderMaterial, Vector3} from 'three';
 import {createPlasmaArcs, createPlasmaSparks} from '../../src/plasma/index.js';
 import {sideways} from '../demo-core/layout.js';
 import {traceArch} from './regions.js';
+import {TONE_GLSL} from './surface.js';
 
-const PATH = {points: 72, segments: 71};        // places on a traced line; pieces of a strand
+const PATH = {points: 72, segments: 48, across: 3};   // places on a traced line; pieces of a veil along it and down from it
 // Where lines start, round the leading spot of a region: how far from its middle (its depths), and how many on each ring.
 const FEET = {rings: [.45, .8, 1.25, 1.8], many: 9};
-const LEAST_HIGH = .006;                          // radii: lower arches are not worth a strand
-const STRANDS = {each: 6, wide: .00036, least: .0017, apart: [.0016, .0085]};   // strands to an arch; half width of one, and at least so much of its distance; how far they lie from the arch's middle at its feet and at its top
-const GLOW = {light: .62, high: .075, hot: 0xffc27a, cool: 0xff5a14};   // brightness; radii over which an arch grows fainter with height; colours
-const JETS = {every: 2, pace: [.07, .09], over: 2.6, heat: 1.15, wide: .15, swells: .9};   // one arch in so many carries a jet; lengths a second, and how much more for some; from one jet to the next, in lengths; how much it brightens the strands as it passes, over how much of the arch, and how much wider it makes them
+const LEAST_HIGH = .006;                          // radii: lower arches are not worth a veil
+const SHARPEST = .5;                              // radians between two places: a line that turns back harder would fold its veil
+// A veil hangs from its line towards the ground: so much of the arch's height, at most so many radii, and at its feet; how far it
+// swings out sideways; width it keeps when seen edge on, of its distance; veils to an arch.
+const VEIL = {each: 2, hangs: .42, most: .046, foot: .0022, swings: .8, least: .0045};
+// Gas in a veil, in repeats of the noise: grains along a radius and down the veil for the threads, and for the leaks; how fast
+// threads run along and leaks sink, repeats a second.
+const GAS = {threads: [2.2, 1.7], leaks: [21, .2], runs: .035, sinks: .022};
+const GLOW = {heat: .62, line: .55, high: .11, most: .95, turns: [.05, .6]};   // heat of the gas; of the line it hangs from; radii over which it cools with height; hottest; how far, as a sine, it runs across the view where it starts to show and where it shows whole
+const JETS = {every: 2, pace: [.07, .09], over: 2.6, heat: .5, wide: .15};   // one arch in so many carries a jet; lengths a second, and how much more for some; from one jet to the next, in lengths; how much it heats the gas as it passes, over how much of the arch
 const FLASH = {capacity: 6, width: .001, jaggedness: .22, branches: 3, perSecond: .8, seconds: [.3, .8], long: [.012, .04]};
-const SPRAY = {capacity: 1400, size: .0005, pull: .016, trail: .16, brightness: 2.2, count: 70, speed: .036, spread: .3, seconds: 5.5};
+const SPRAY = {capacity: 1400, size: .0005, pull: .016, trail: .1, brightness: 1, count: 70, speed: .036, spread: .3, seconds: 5.5};
 const COLOR = {flash: 0xffb060, foot: 0xff6a20};
-const {randFloat} = MathUtils, f = value => value.toFixed(5), glsl = hex => `vec3(${new Color(hex).toArray().map(f).join(', ')})`;
+const {randFloat} = MathUtils, f = value => value.toFixed(5), glsl = values => `vec2(${values.map(f).join(', ')})`;
 
 const LINE_GLSL = /* glsl */`
 uniform highp sampler2D tArches;
@@ -39,6 +45,9 @@ vec3 lineAt(float t, float seed, float arch, out vec3 side, out vec3 other) {
 // A jet leaves one foot and runs to the other, then the arch rests.
 float jetAt(float seed) { return fract(uSeconds * (${f(JETS.pace[0])} + ${f(JETS.pace[1])} * seed) + seed * 7.0) * ${f(JETS.over)} - 0.2; }`;
 
+// The hardest turn on a path, radians.
+const sharpest = path => Math.max(...path.slice(1, -1).map((p, i) => p.clone().sub(path[i]).angleTo(path[i + 2].clone().sub(p))));
+
 // Every arch as {path: [Vector3], high, seed}.
 export function createArches(charges) {
   const arches = [];
@@ -50,72 +59,89 @@ export function createArches(charges) {
         const path = traceArch(charges, from, PATH.points);
         if (!path) continue;
         const high = Math.max(...path.map(p => p.length())) - 1;
-        if (high > LEAST_HIGH) arches.push({path, high, seed: arches.length * .618 % 1});
+        if (high > LEAST_HIGH && sharpest(path) < SHARPEST) arches.push({path, high, seed: arches.length * .618 % 1});
       }
     });
   }
   return arches;
 }
 
-export function createPlasmaArches(charges) {
+// tNoise, uExposure: uniforms of the surface.
+export function createPlasmaArches(charges, {tNoise, uExposure}) {
   const arches = createArches(charges), group = new Group(), seconds = {value: 0}, power = {value: 1};
   const paths = new DataTexture(Float32Array.from(arches.flatMap(({path}) => path.flatMap(p => [p.x, p.y, p.z, 0]))), PATH.points, arches.length, RGBAFormat, FloatType);
   paths.minFilter = paths.magFilter = NearestFilter;
   paths.needsUpdate = true;
-  const geometry = new InstancedBufferGeometry(), corners = [], index = [], {segments} = PATH, many = arches.length * STRANDS.each;
-  for (let i = 0; i <= segments; i++) corners.push(i / segments, -1, 0, i / segments, 1, 0);
-  for (let i = 0; i < segments; i++) { const v = i * 2; index.push(v, v + 1, v + 2, v + 2, v + 1, v + 3); }
+  const geometry = new InstancedBufferGeometry(), corners = [], index = [], {segments, across} = PATH;
+  for (let i = 0; i <= segments; i++) for (let j = 0; j <= across; j++) corners.push(i / segments, j / across, 0);
+  for (let i = 0; i < segments; i++) for (let j = 0; j < across; j++) { const v = i * (across + 1) + j, w = v + across + 1; index.push(v, v + 1, w, w, v + 1, w + 1); }
   geometry.setAttribute('position', new Float32BufferAttribute(corners, 3));
   geometry.setIndex(index);
-  geometry.setAttribute('strand', new InstancedBufferAttribute(Float32Array.from(arches.flatMap(({seed}, arch) => Array.from({length: STRANDS.each}, (_, k) => [arch, k, seed]).flat())), 3));
-  geometry.instanceCount = many;
-  const strands = new Mesh(geometry, new ShaderMaterial({
-    uniforms: {tArches: {value: paths}, uSeconds: seconds, uPower: power}, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false,
+  geometry.setAttribute('veil', new InstancedBufferAttribute(Float32Array.from(arches.flatMap(({seed, high, path}, arch) => {
+    const long = path.reduce((sum, p, i) => sum + (i ? p.distanceTo(path[i - 1]) : 0), 0);
+    return Array.from({length: VEIL.each}, (_, k) => [arch, (seed + k * .37) % 1, Math.min(high * VEIL.hangs, VEIL.most), long]).flat();
+  })), 4));
+  geometry.setAttribute('seed', new InstancedBufferAttribute(Float32Array.from(arches.flatMap(({seed}) => Array(VEIL.each).fill(seed))), 1));
+  geometry.instanceCount = arches.length * VEIL.each;
+  const veils = new Mesh(geometry, new ShaderMaterial({
+    uniforms: {tArches: {value: paths}, tNoise, uSeconds: seconds, uPower: power, uExposure}, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false,
     vertexShader: /* glsl */`
-      attribute vec3 strand;   // which arch, which of its strands, seed of the arch
-      uniform float uPower;
-      varying vec3 vLight;     // across, brightness, warmth
-      varying vec2 vAlong;
-      ${NOISE_GLSL}
+      attribute vec4 veil;   // which arch, seed of the veil, how far it hangs, length of the arch
+      attribute float seed;  // of the arch
+      varying vec4 vGas;     // along, radii; down, 0 to 1; seed; along, 0 to 1
+      varying vec3 vHeat;    // heat of the gas, of the jet, and how much of the veil is there
       ${LINE_GLSL}
-      vec3 place(float t) {
-        vec3 side, other, p = lineAt(t, strand.z, strand.x, side, other);
-        float angle = strand.y * 2.4 + strand.z * 20.0 + t * 2.5, away = mix(${STRANDS.apart.map(f).join(', ')}, sin(3.14159 * clamp(t, 0.0, 1.0))) * (0.4 + 0.6 * hash13(vec3(strand.xy, 3.0)));
-        return p + (side * cos(angle) + other * sin(angle)) * away;
-      }
       void main() {
-        float t = position.x, high = length(place(t)) - 1.0;
-        vec4 at = modelViewMatrix * vec4(place(t), 1.0), before = modelViewMatrix * vec4(place(t - 0.01), 1.0), after = modelViewMatrix * vec4(place(t + 0.01), 1.0);
-        vec3 side = cross(after.xyz - before.xyz, at.xyz);
-        float least = ${f(STRANDS.least)} * -at.z, wide = max(${f(STRANDS.wide)}, least);
-        // The jet heats the gas it runs through, with a tail behind it.
-        float off = (t - jetAt(strand.z)) / ${f(JETS.wide)}, jet = mod(strand.x, ${f(JETS.every)}) < 0.5 ? exp(-off * off * (off > 0.0 ? 7.0 : 0.6)) : 0.0;
-        at.xyz += side / max(length(side), 1e-9) * position.y * wide * 3.0 * (1.0 + ${f(JETS.swells)} * jet);
-        // Each strand comes and goes in its own time. Gas is thicker, and brighter, near the ground.
-        float own = hash13(vec3(strand.xy, 7.0)), lives = smoothstep(-0.5, 0.7, sin(uSeconds * (0.12 + 0.14 * own) + own * 50.0));
-        vLight = vec3(position.y, uPower * (lives * (0.3 + exp(-high / ${f(GLOW.high)})) + ${f(JETS.heat)} * jet) * smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.97, 1.0, t)) * min(1.0, ${f(STRANDS.wide)} / least + 0.3), own);
-        vAlong = vec2(t, own * 90.0);
+        float t = position.x, down = position.y, free = sin(3.14159 * t);
+        vec3 side, other, p = lineAt(t, seed, veil.x, side, other);
+        // It hangs into the arch, and waves like a curtain. The veils of one arch swing to either side.
+        float wave = sin(t * 9.0 + veil.y * 30.0 + uSeconds * 0.21) * 0.6 + sin(t * 23.0 - uSeconds * 0.34 + veil.y * 11.0) * 0.25, swing = (veil.y - 0.5) * 2.0 + wave * down;
+        vec3 hangs = normalize(-other + side * ${f(VEIL.swings)} * swing) * down * mix(${f(VEIL.foot)}, veil.z, free * free);
+        p += hangs;
+        vec4 at = modelViewMatrix * vec4(p, 1.0), next = modelViewMatrix * vec4(p + (archAt(t + 0.01, veil.x) - archAt(t - 0.01, veil.x)), 1.0);
+        // Seen edge on it would vanish: spread it over the screen to its least width, to the side it already leans.
+        vec3 across = cross(normalize(next.xyz - at.xyz), normalize(at.xyz));
+        float shows = smoothstep(${GLOW.turns.map(f).join(', ')}, length(across));   // where it runs at the eye it folds over: no hard edge there
+        across = normalize(across);
+        float leans = dot((modelViewMatrix * vec4(hangs, 0.0)).xyz, across);
+        at.xyz += across * (leans < 0.0 ? -1.0 : 1.0) * max(down * ${f(VEIL.least)} * -at.z * smoothstep(0.0, 0.1, free) - abs(leans), 0.0);
+        float high = length(p) - 1.0, off = (t - jetAt(seed)) / ${f(JETS.wide)};
+        float jet = mod(veil.x, ${f(JETS.every)}) < 0.5 ? exp(-off * off * (off > 0.0 ? 7.0 : 0.6)) : 0.0;
+        float lives = smoothstep(-0.7, 0.6, sin(uSeconds * (0.08 + 0.08 * veil.y) + veil.y * 50.0));
+        vGas = vec4(t * veil.w, down, veil.y, t);
+        vHeat = vec3(0.45 + 0.55 * exp(-high / ${f(GLOW.high)}), jet, max(lives, jet) * smoothstep(0.0, 0.25, free) * shows);
         gl_Position = projectionMatrix * at;
       }`,
     fragmentShader: /* glsl */`
-      uniform float uSeconds;
-      varying vec3 vLight;
-      varying vec2 vAlong;
-      ${NOISE_GLSL}
+      precision highp sampler3D;
+      uniform sampler3D tNoise;
+      uniform float uSeconds, uPower, uExposure;
+      varying vec4 vGas;
+      varying vec3 vHeat;
+      ${TONE_GLSL}
+      float noiseAt(vec3 p) { return texture(tNoise, p).r; }
       void main() {
-        float off = vLight.x * vLight.x, core = 0.75 * exp(-off * 7.0) + 0.22 * exp(-off * 2.0);
-        // Clumps of gas run along it.
-        float gas = 0.3 + 1.1 * valueNoise(vec3(vAlong.x * 9.0 - uSeconds * 0.5, vAlong.y, 1.0)) + 0.5 * valueNoise(vec3(vAlong.x * 31.0 - uSeconds * 1.3, vAlong.y, 5.0));
-        float light = core * (1.0 - off) * gas * vLight.y;
-        gl_FragColor = vec4(mix(${glsl(GLOW.cool)}, ${glsl(GLOW.hot)}, clamp(light * 0.9 + 0.35 * vLight.z, 0.0, 1.0)) * light * ${f(GLOW.light)}, 1.0);
+        float down = vGas.y, runs = uSeconds * ${f(GAS.runs)}, sinks = uSeconds * ${f(GAS.sinks)};
+        // The gas folds as it goes.
+        float fold = noiseAt(vec3(vGas.x * 3.0 - runs, down * 0.3, vGas.z)) - 0.5;
+        vec2 threads = vec2(vGas.x, down + fold) * ${glsl(GAS.threads)}, leaks = vec2(vGas.x + fold * 0.02, down) * ${glsl(GAS.leaks)};
+        float thread = noiseAt(vec3(threads.x - runs, threads.y, vGas.z * 3.0)), leak = noiseAt(vec3(leaks.x, leaks.y - sinks, vGas.z * 5.0 + 0.4));
+        // Whole near its line, torn lower down, and at last only what leaks out of it.
+        float gas = mix(thread, leak, smoothstep(0.15, 0.75, down));
+        float there = smoothstep(0.0, 0.34, gas - 0.2 - 0.42 * down) * smoothstep(1.0, 0.7, down) * smoothstep(0.0, 0.06, down);
+        // Bright seams, as in lava, where threads fold over.
+        float seam = 1.0 - smoothstep(0.0, 0.09, abs(thread - 0.5)), line = exp(-pow((down - 0.12) * 11.0, 2.0));
+        float heat = there * (0.2 + 0.9 * gas + 0.4 * seam) * (1.0 - 0.35 * down) * ${f(GLOW.heat)} + line * (0.4 + thread) * ${f(GLOW.line)};
+        heat *= (vHeat.x + ${f(JETS.heat)} * vHeat.y) * vHeat.z;
+        gl_FragColor = vec4(tone(min(heat, ${f(GLOW.most)})) * uPower * uExposure, 1.0);
       }`,
   }));
-  strands.frustumCulled = false;
+  veils.frustumCulled = false;
   const flashes = createPlasmaArcs({capacity: FLASH.capacity, width: FLASH.width, jaggedness: FLASH.jaggedness, branches: FLASH.branches});
   const spray = createPlasmaSparks({capacity: SPRAY.capacity, floor: 1, size: SPRAY.size, pull: SPRAY.pull, trail: SPRAY.trail, brightness: SPRAY.brightness});
   flashes.color.set(COLOR.flash);
   flashes.warm.set(COLOR.foot);
-  group.add(strands, flashes.mesh, spray.mesh);
+  group.add(veils, flashes.mesh, spray.mesh);
   const from = new Vector3(), to = new Vector3();
   let owed = 0;
   // At the foot of an arch: a flash along the ground, and gas that leaves the way the arch does.
@@ -138,7 +164,7 @@ export function createPlasmaArches(charges) {
       spray.update(dt);
     },
     dispose() {
-      for (const part of [flashes, spray, paths, geometry, strands.material]) part.dispose();
+      for (const part of [flashes, spray, paths, geometry, veils.material]) part.dispose();
     },
   };
 }

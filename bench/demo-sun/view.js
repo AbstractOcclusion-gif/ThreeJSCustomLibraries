@@ -23,7 +23,7 @@ export function createView(renderer, post) {
   // pace: minutes of the Sun in a second of ours.
   const options = {pace: 1};
   let minutes = 0, frames = 0, owed = 0;   // owed: time the slow fluid has not run yet, in its lives
-  const arches = createPlasmaArches(surface.charges);
+  const arches = createPlasmaArches(surface.charges, surface.uniforms);
   // Hides what stands behind the Sun. The surface works out its ball for each pixel and writes no depth.
   const solid = new Mesh(new SphereGeometry(SOLID.radius, ...SOLID.sides), new MeshBasicMaterial({colorWrite: false}));
   solid.renderOrder = -1;

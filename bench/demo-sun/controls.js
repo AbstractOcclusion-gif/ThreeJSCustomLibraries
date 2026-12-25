@@ -25,6 +25,7 @@ export function createControls(canvas, flight, view, post, budget, signal) {
   on('pace', 'input', pace);
   pace();
   on('contrast', 'input', event => { uniforms.uContrast.value = event.target.valueAsNumber; });
+  on('relief', 'input', event => { uniforms.uRelief.value = event.target.valueAsNumber; });
   on('swirl', 'input', event => { view.swirl = event.target.valueAsNumber; });
   on('activity', 'input', event => { uniforms.uActivity.value = event.target.valueAsNumber; });
   on('arches', 'input', event => { view.arches.strength = event.target.valueAsNumber; });

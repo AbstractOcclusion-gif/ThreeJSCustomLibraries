@@ -5,11 +5,13 @@
 // fed, cools there and splits; what is squeezed between two of them sinks as a dark lane. The turning of the Sun bends
 // every flow aside (Coriolis), so gas winds up where it sinks.
 // Lengths are shares of the square; time is counted in lives of a cell.
-// heat texture: red: heat, 0 to 1; green: fine grain that only drifts along and is drawn out into threads, around .5.
+// heat texture: red: heat, 0 to 1; green: fine grain that only drifts along and is drawn out into threads, around .5; blue and
+// alpha: how the heat rises across and up the square, for each SLOPE of its width. From far its mipmaps flatten that by themselves.
 import {Camera, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, RepeatWrapping, ShaderMaterial, WebGLRenderTarget} from 'three';
 import {createRenderScope} from '../../src/core/render-state.js';
 
 export const TILE = Object.freeze({size: 512, cells: 15});   // pixels of heat; how many cells find room side by side (measured)
+export const SLOPE = 40;     // slopes are stored divided by this
 const FLOW = 256;            // cells of the flow's grid
 const SIM = Object.freeze({
   most: 1 / 70,              // longest step; a slower page takes several, up to `steps`
@@ -93,10 +95,12 @@ export function createConvection(renderer, noise, seed = 0) {
         float stir = texture(tNoise, vec3(vUv * ${f(SIM.stirs)}, uTime * 0.31)).r - 0.5, grain = texture(tNoise, vec3(vUv.yx * ${f(SIM.grain)}, uTime * 0.17 + 0.5)).r;
         gas.r = (gas.r + uDt * (up + ${f(SIM.stir)} * stir)) / (1.0 + uDt * (up + ${f(SIM.cool)}));
         gas.g = mix(gas.g, grain, 1.0 - exp(-${f(SIM.fresh)} * uDt));
-        gl_FragColor = vec4(clamp(gas, 0.0, 1.0), 0.0, 1.0);
+        const vec2 U = vec2(${f(1.5 / TILE.size)}, 0.0), V = vec2(0.0, ${f(1.5 / TILE.size)});
+        vec2 slope = vec2(textureLod(tHeat, from + U, 0.0).r - textureLod(tHeat, from - U, 0.0).r, textureLod(tHeat, from + V, 0.0).r - textureLod(tHeat, from - V, 0.0).r) * ${f(TILE.size / 3 / SLOPE)};
+        gl_FragColor = vec4(clamp(gas, 0.0, 1.0), slope);
       }`),
     first: pass(/* glsl */`
-      void main() { gl_FragColor = vec4(texture(tNoise, vec3(vUv * ${f(SIM.stirs)}, uTime)).r, 0.5, 0.0, 1.0); }`),
+      void main() { gl_FragColor = vec4(texture(tNoise, vec3(vUv * ${f(SIM.stirs)}, uTime)).r, 0.5, 0.0, 0.0); }`),
   };
   const quad = new Mesh(new PlaneGeometry(2, 2)), camera = new Camera(), scope = createRenderScope(renderer);
   quad.frustumCulled = false;
