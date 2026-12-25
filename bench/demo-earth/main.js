@@ -1,3 +1,4 @@
+import {RELEASE} from './release.js';
 import {publishFrame} from './survey/probe.js';
 import {bindChase} from './aviation/chase.js';
 import './aviation/chase.css';
@@ -33,7 +34,7 @@ import './deck.css';
 const loading = document.getElementById('loading');
 function fail(error) {
   loading.hidden = false;
-  loading.textContent = 'E58.2 could not start. ' + error.message;
+  loading.textContent = `${RELEASE} could not start. ` + error.message;
   console.error(error);
 }
 async function start() {

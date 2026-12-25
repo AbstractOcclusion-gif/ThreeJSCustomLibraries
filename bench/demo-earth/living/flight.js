@@ -1,3 +1,4 @@
+import {RELEASE} from '../release.js';
 import {createChase, updateChase} from '../aviation/chase.js';
 import {worldContact, recover} from './contact.js';
 import {coastPanel} from '../coast/panel.js';
@@ -202,7 +203,7 @@ export async function livingFlight({
   $('baySave').onclick = () =>
     download(
       new Blob([JSON.stringify(result, null, 2)], {type: 'application/json'}),
-      'E58.2-flight-timing.json',
+      `${RELEASE}-flight-timing.json`,
     );
   function sample(now) {
     if (!record) return;

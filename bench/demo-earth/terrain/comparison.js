@@ -1,3 +1,4 @@
+import {RELEASE} from '../release.js';
 import {coast, replay, summarize, FRAMES} from './route.js';
 import {skyAt} from '../sky.js';
 const $ = (id) => document.getElementById(id);
@@ -40,7 +41,7 @@ export function comparison(state, ui, terrain, budget, signal) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {type: 'application/json'}));
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'Earth-E58.2-results.json';
+    a.download = `Earth-${RELEASE}-results.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
@@ -128,7 +129,7 @@ export function comparison(state, ui, terrain, budget, signal) {
         test.summary[name] = summarize(test.log[name]);
         if (test.index === 1) {
           report = {
-            version: 'E58.2',
+            version: RELEASE,
             route: 'E02',
             order: test.order,
             resolution: test.resolution,

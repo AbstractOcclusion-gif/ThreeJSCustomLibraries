@@ -1,3 +1,4 @@
+import {RELEASE} from './release.js';
 import {yearSession} from './flight/year-session.js';
 import {bindDeck} from './flight/deck.js';
 import {SITE_LAT, SITE_LON} from './weather/atlantic.js';
@@ -830,7 +831,7 @@ export function controls(canvas, state, budget, signal, survey, aircraft) {
     $('stats').textContent =
       (state.year ? (state.year.pin
         ? coord(state.year.pin.lat,'NS')+' '+coord(state.year.pin.lon,'EW')
-        : 'TAP OR DRAG EARTH') : $('freeze22').checked ? (state.marine57 && $('run').checked ? 'TIME-LAPSE' : 'FROZEN') : state.cloudPass?.model || 'E58.2') +
+        : 'TAP OR DRAG EARTH') : $('freeze22').checked ? (state.marine57 && $('run').checked ? 'TIME-LAPSE' : 'FROZEN') : state.cloudPass?.model || RELEASE) +
       '  /  ' +
       (budget.fps ? budget.fps.toFixed(0) + ' FPS' : 'WARMING UP');
     $('measure').textContent =

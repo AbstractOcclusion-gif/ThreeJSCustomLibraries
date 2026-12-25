@@ -1,4 +1,5 @@
 // Offline flight and live IGN client. The build itself uses local assets only.
+import {RELEASE} from '../bench/demo-earth/release.js';
 import {readSurvey} from './earth/surveys.mjs';
 import {build} from 'esbuild';
 import {zipSync} from 'three/addons/libs/fflate.module.js';
@@ -156,7 +157,12 @@ const allInOne = process.argv[2] === '--flight';
 const landPack = allInOne
   ? readFileSync(resolve(process.argv[3], 'Thore-Horizon.earthpack'))
   : readSurvey('Horizon');
-const html = read(bench + '/index.html')
+const page = read(bench + '/index.html');
+const title = `Earth to Space · ${RELEASE}</title>`;
+for (const marker of [title, '</head>', '</body>', '<script type="module" src="./main.js"></script>']) {
+  if (page.split(marker).length !== 2) throw Error('Expected one Earth page marker: ' + marker);
+}
+const html = page
   .replace('</body>', () => segmented(landPack) + '</body>')
   .replace('</head>', () => '<style>' + output('.css') + '</style></head>')
   .replace(
@@ -173,7 +179,9 @@ const html = read(bench + '/index.html')
   );
 if (html.includes('src="./main.js"') || !html.includes('base64,')) throw Error('Offline build failed');
 mkdirSync('dist', {recursive: true});
-writeFileSync(privateFlight ? 'dist/Earth-E58.2-Waterline.html' : allInOne ? 'dist/Earth-to-Space-E58.2-Flight.html' : 'dist/Earth-to-Space-E58.2.html', html);
+const filename = privateFlight ? `Earth-${RELEASE}-Flight.html`
+  : allInOne ? `Earth-to-Space-${RELEASE}-Flight.html` : `Earth-to-Space-${RELEASE}.html`;
+writeFileSync(resolve('dist', filename), html);
 // Optional tablet edition. Pico comes from the recovery archive.
 const valley = {'Lacabarede.earthpack': readSurvey('Lacabarede')};
 writeFileSync('dist/E14-Lacabarede.zip', zipSync(valley, {level: 0, mtime: new Date(2026, 11, 21)}));
@@ -193,8 +201,7 @@ if (process.argv[2] === '--tablet') {
   });
   const tablet = html
     .replace('</body>', () => tags.join('') + '</body>')
-    .replaceAll('E58.2 · FRANCE → CATALONIA', 'E58.2 · ALL REGIONS')
-    .replace('Earth to Space · E58.2</title>', 'Earth to Space · E58.2 Tablet</title>');
-  writeFileSync('dist/Earth-to-Space-E58.2-Tablet.html', tablet);
+    .replace(title, `Earth to Space · ${RELEASE} Tablet</title>`);
+  writeFileSync(`dist/Earth-to-Space-${RELEASE}-Tablet.html`, tablet);
   writeFileSync('dist/E14-Regions.zip', zipSync(files, {level: 0, mtime: new Date(2026, 11, 21)}));
 }
