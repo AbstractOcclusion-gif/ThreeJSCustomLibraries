@@ -1,3 +1,4 @@
+import {ORBIT_HANDOFF_KM} from './profile.js';
 import {WIDTH,HEIGHT,STEPS,CELL_SPEED,WIND_SCALE} from './fluid.js';
 import {direction} from '../navigation.js';
 import {MIDNIGHT, WEATHER_DAYS} from './source-time.js';
@@ -139,7 +140,7 @@ vec3 yearTrace(vec2 uv,vec2 flow,float dt,float belt,float pole,float z){
 }
 vec3 yearCloud(vec3 n,out vec2 speed){
  speed=vec2(0.);
- if(heightKm<=205.)return nearCover.xyz;
+ if(heightKm<=${ORBIT_HANDOFF_KM}.)return nearCover.xyz;
  vec2 uv=yearUV(n);
  vec2 st=vec2(uv.x,clamp(uv.y*${HEIGHT}.,.5,${HEIGHT-.5})/${2*HEIGHT}.);
  vec4 f=textureLod(localCover,st,0.);

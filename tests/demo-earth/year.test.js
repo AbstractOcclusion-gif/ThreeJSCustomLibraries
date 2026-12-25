@@ -67,3 +67,23 @@ test('Film anchors pack once and leave replay, June, Atlantic and other samples 
   assert.ok(atlas.clock.replaying);
   assert.equal(atlas.clock.validUtcMs,utc);
 });
+
+test('Annual handoff changes motion only, keeping one signed wind texture through the crossing', async t => {
+  t.mock.method(globalThis,'fetch',async url=>new Response(readFileSync(url)));
+  const atlas=await makeJune();
+  t.after(()=>atlas.dispose());
+  const s={up:direction(-52.26,29.97),year:{day:.25}};
+  let texture,bytes,cover;
+  for (const km of [204.999,205,205.001,400,205,204.999]) {
+    s.km=km;
+    atlas.update(yearShot(.25).utc,0,s,true,false);
+    texture??=atlas.yearMap;
+    bytes??=texture.image.data.slice();
+    cover??=s.year.cover.slice();
+    assert.equal(atlas.yearMap,texture);
+    assert.equal(bytes.length,102400);
+    assert.deepEqual(texture.image.data,bytes);
+    assert.deepEqual(s.year.cover,cover);
+    assert.deepEqual(atlas.uniforms.orbitMotion.value.toArray(),km>205?[21600,-21600,.5]:[0,0,0]);
+  }
+});

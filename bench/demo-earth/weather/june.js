@@ -1,3 +1,4 @@
+import {ORBIT_HANDOFF_KM} from './profile.js';
 import {yearFlow,combineColumn,cloudProfile} from './year-flow.js';
 import {packYear, yearPair, yearMotion, yearColumn, YEAR_LAYERS} from './year.js';
 import {atlanticTime, atlanticCover, bakeAtlantic, FRAMES, siteDrift} from './atlantic.js';
@@ -51,7 +52,9 @@ export function faceUV({x, y, z}) {
 // reference, so changes in direction cannot stretch a whole day of noise.
 // A new texture origin enters at zero weight. Adjacent spans share the
 // exact same origin at the boundary, including the 24 h wrap.
-const ORBIT_BLOCK = 3600;
+const ARCHIVE_TRACE_SECONDS = 3600;
+const FULL_DRIFT_KM = 400; // Archive motion reaches full strength here.
+const DETAIL_SECONDS_PER_DAY = 180; // Local annual detail, independent of solar UTC.
 const origins = Array.from({length: 24}, (_, h) => {
   const angle = (h - 9) * Math.PI / 12;
   return [240 * Math.sin(angle), 180 * (1 - Math.cos(angle))];
@@ -59,17 +62,17 @@ const origins = Array.from({length: 24}, (_, h) => {
 export function orbitalMotion(out, offsets, seconds, km, marine) {
   // A tracked flight already moves its shared light grid and low cloud
   // together. No extra offset there or in the volume below 205 km.
-  if (marine || !(km > 205)) {
+  if (marine || !(km > ORBIT_HANDOFF_KM)) {
     offsets.set(0, 0, 0, 0);
     return out.set(0, 0, 0);
   }
-  const x = Math.min(1, (km - 205) / (400 - 205));
+  const x = Math.min(1, (km - ORBIT_HANDOFF_KM) / (FULL_DRIFT_KM - ORBIT_HANDOFF_KM));
   const scale = x * x * (3 - 2 * x);
-  const h = Math.floor(seconds / ORBIT_BLOCK);
+  const h = Math.floor(seconds / ARCHIVE_TRACE_SECONDS);
   const a = origins[h % 24], b = origins[(h + 1) % 24];
   offsets.set(a[0], a[1], b[0], b[1]).multiplyScalar(scale);
-  const t = (seconds % ORBIT_BLOCK) / ORBIT_BLOCK;
-  return out.set(t * ORBIT_BLOCK * scale, (t - 1) * ORBIT_BLOCK * scale, t * t * (3 - 2 * t));
+  const t = (seconds % ARCHIVE_TRACE_SECONDS) / ARCHIVE_TRACE_SECONDS;
+  return out.set(t * ARCHIVE_TRACE_SECONDS * scale, (t - 1) * ARCHIVE_TRACE_SECONDS * scale, t * t * (3 - 2 * t));
 }
 
 export function lookup(data, p, slot, group, channel) {
@@ -291,13 +294,13 @@ export async function makeJune({prepare = false} = {}) {
       cloudProfile(year,air[1],uniforms);
       // The detail moves at a watchable pace independently of display FPS.
       // Derive it from the scrubber, so pause and seeks are repeatable.
-      year.seconds=(year.elapsed ?? year.day)*180;
+      year.seconds=(year.elapsed ?? year.day)*DETAIL_SECONDS_PER_DAY;
       breeze.set(14,3,28,-5);
       drift.copy(breeze).multiplyScalar(year.seconds*.001);
       localFlow.set(0,0,0);
       uniforms.traceSky.value = false;
       atlantic.set(0,0,0);
-      if(s.km>205) yearMotion(uniforms.orbitMotion.value,uniforms.orbitOrigins.value,year.day);
+      if(s.km>ORBIT_HANDOFF_KM) yearMotion(uniforms.orbitMotion.value,uniforms.orbitOrigins.value,year.day);
       else uniforms.orbitMotion.value.set(0,0,0);
       layers.set(1,1,1);
       return;

@@ -1,3 +1,4 @@
+import {ORBIT_HANDOFF_KM} from './profile.js';
 import {AIR, airGLSL} from './sun-columns.js';
 import {localWeight} from './flyby-field.js';
 import {layers17} from './flyby-compose.js';
@@ -55,6 +56,13 @@ vec3 cloudLayers(vec3 color,vec3 ray,float surfaceKm,vec4 p,vec4 nativeLayer,flo
 }
 `;
 
+// E57.6 tuning. Filtering spans camera altitudes. The storm also falls
+// off horizontally, using chord distance from its site in kilometres.
+const FILTER_FULL_KM = 850, LOD_FULL_KM = 1800;
+const CELL_FADE_START_KM = 142;
+const SITE_FADE_START_KM = 130, SITE_FADE_END_KM = 205;
+const cellWeight = `(1.-smoothstep(${CELL_FADE_START_KM}.,${ORBIT_HANDOFF_KM}.,heightKm))*(1.-smoothstep(${SITE_FADE_START_KM}.,${SITE_FADE_END_KM}.,radius*length(vertical-site)))`;
+
 export const cubeWeather =
   weatherGLSL7 +
   `
@@ -91,7 +99,7 @@ uniform vec4 orbitOrigins;
 uniform bool smoothOrbit;
 float bankGrain(vec2 p,vec2 levels,out vec4 a,out vec4 b){
  a=textureLod(weatherCube,vec3(p/2320.,72.),levels.x);
- if(yearTime.x>0.&&heightKm>205.){
+ if(yearTime.x>0.&&heightKm>${ORBIT_HANDOFF_KM}.){
    // The old 397 km tile left the same dark core in every repeat.
    // Warp a wider, rotated tile with the broad field. Use the finer
    // channels so no single low-frequency trough can punch through a deck.
@@ -105,11 +113,11 @@ float bankGrain(vec2 p,vec2 levels,out vec4 a,out vec4 b){
 }
 vec4 cloudDetail(vec3 n,float pole,float lod,vec2 velocity,float cover){
  vec2 p=plane(n,pole);
- float filterWeight=smoothOrbit?smoothstep(205.,850.,heightKm):0.;
+ float filterWeight=smoothOrbit?smoothstep(${ORBIT_HANDOFF_KM}.,${FILTER_FULL_KM}.,heightKm):0.;
  // lod = log2(km per pixel * 6). Include the chart scale and the warp.
  float span=lod+log2(2./(1.+pole*n.z));
  vec2 levels=filterWeight*clamp(vec2(span-6.1,span-3.35),0.,4.5);
- if(yearTime.x>0.&&heightKm>205.){
+ if(yearTime.x>0.&&heightKm>${ORBIT_HANDOFF_KM}.){
    // The wider year texture covers fewer texels per screen pixel.
    // Keep filtering at the limb where the pixel footprint grows rapidly.
    levels.y=filterWeight*clamp(span-5.25,0.,5.5);
@@ -138,7 +146,7 @@ vec4 cloudDetail(vec3 n,float pole,float lod,vec2 velocity,float cover){
    b=mix(b,bb,f);
  }else mixNoise=bankGrain(p,levels,a,b);
  // Whole-disc pixels have no resolved regional silhouettes or relief.
- if((yearTime.x>0.&&heightKm>205.)||(grouped&&lod>=6.7))return vec4(mixNoise,.42,0.,0.);
+ if((yearTime.x>0.&&heightKm>${ORBIT_HANDOFF_KM}.)||(grouped&&lod>=6.7))return vec4(mixNoise,.42,0.,0.);
  readRegime(n);
  vec4 region=regionalCells(p);
  if(grouped){
@@ -292,7 +300,7 @@ vec3 foreground(vec3 color,vec3 ray,float surfaceKm){
  if(cloudsAfter)return color;
  if(renderCell){
    vec4 storm=puffAt();
-   float f=(1.-smoothstep(142.,205.,heightKm))*(1.-smoothstep(130.,205.,radius*length(vertical-site)));
+   float f=${cellWeight};
    return color*(1.-f*storm.a)+f*storm.rgb;
  }
  if(puffSize.x<1.||(!clipWeather&&!shaftsOn && nearFraction()<=0.))return color;
@@ -321,15 +329,15 @@ vec3 weatherLight(vec3 result,vec3 direct,vec3 n,vec3 ray,float cosine,float day
   vec3 projection=smoothstep(vec3(lowBand.x,midBand.x,iceBand.x),vec3(lowBand.y,midBand.y,iceBand.y),vec3(heightKm));
   float footprint=radius*max(length(dFdx(cn)),length(dFdy(cn)));
   float lod=clamp(log2(max(.01,footprint)*6.),0.,smoothOrbit?10.:7.);
-  if(smoothOrbit)lod+=.66*smoothstep(205.,1800.,heightKm);
+  if(smoothOrbit)lod+=.66*smoothstep(${ORBIT_HANDOFF_KM}.,${LOD_FULL_KM}.,heightKm);
   vec3 lowCentre=grouped?skyColumn(n,ray,b,min(heightKm,columnKm.x)):cn;
   vec4 cells=worldDetail(lowCentre,lod,speed,amounts.x);
   float detail=cells.x;
   vec3 variation=vec3(2.22*detail,1.53*detail,.77*detail);
   variation+=vec3(.65,.38,.17)*(cells.y-.42);
   vec2 chartUV;
-  variation*=1.-(.65-(smoothOrbit?.13:0.)*smoothstep(205.,850.,heightKm))*atlanticWeight(lowCentre,chartUV)*smoothstep(4.,6.8,lod);
-  float wide=smoothOrbit?smoothstep(205.,850.,heightKm)*smoothstep(4.,7.,lod):0.;
+  variation*=1.-(.65-(smoothOrbit?.13:0.)*smoothstep(${ORBIT_HANDOFF_KM}.,${FILTER_FULL_KM}.,heightKm))*atlanticWeight(lowCentre,chartUV)*smoothstep(4.,6.8,lod);
+  float wide=smoothOrbit?smoothstep(${ORBIT_HANDOFF_KM}.,${FILTER_FULL_KM}.,heightKm)*smoothstep(4.,7.,lod):0.;
   variation*=1.-.13*wide;
   vec3 c=amounts+variation*sqrt(max(vec3(0.),amounts));
   vec3 density=smoothstep(vec3(.225,.245,.14),vec3(.91,.97,.99),c);
@@ -352,7 +360,7 @@ vec3 weatherLight(vec3 result,vec3 direct,vec3 n,vec3 ray,float cosine,float day
    float w=1.-smoothstep(445.,711.,r);
    if(cellMotion.z>=0.){
      float d=length(gulfMetres(sc))*.001;
-     float farCell=1.-float(renderCell)*(1.-smoothstep(142.,205.,heightKm))*(1.-smoothstep(130.,205.,radius*length(vertical-site)));
+     float farCell=1.-float(renderCell)*${cellWeight};
      float mainCell=cellShape.y*(1.-smoothstep(3.,7.,d));
      hit.x=hit.x*mix(.24,.74,cellShape.y)*smoothstep(9.,42.,d)+farCell*mainCell;
    }

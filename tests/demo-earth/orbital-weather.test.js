@@ -36,3 +36,14 @@ test('One Sky and the near volume get no second wind displacement', () => {
   }
   assert.equal(trace(1800,302.5).t.x,900);
 });
+
+test('Archive motion enters above 205 km and saturates at 400 km, independent of site distance', () => {
+  for (const km of [204.999,205,205.001,399.999,400,400.001]) {
+    const {o,t}=trace(34200,km);
+    const x=Math.max(0,Math.min(1,(km-205)/195));
+    const weight=x*x*(3-2*x);
+    if(km<=205) assert.equal(o.lengthSq()+t.lengthSq(),0);
+    else assert.deepEqual(t.toArray(),[1800*weight,-1800*weight,.5]);
+    assert.equal(trace(34200,km,true).t.lengthSq(),0);
+  }
+});

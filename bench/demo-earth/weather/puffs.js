@@ -9,7 +9,7 @@ import {cellShader, planetaryCell} from '../storm/cloud-shader.js';
 import {sunColumns, shaftGLSL, useShafts, lightSteps} from './sun-columns.js';
 import {occlusionPass} from './occlusion.js';
 import {rangeGLSL, resolveGLSL} from './range.js';
-import {profileGLSL, bands} from './profile.js';
+import {profileGLSL, bands, ORBIT_HANDOFF_KM} from './profile.js';
 import {weatherVariation} from './variation.js';
 import {STORM_CUT} from '../storm/field.js';
 import {
@@ -27,6 +27,9 @@ import {RADIUS} from '../navigation.js';
 import {cubeSampling} from './sampling.js';
 import {localSunGLSL} from './formations.js';
 import {cloudLightGLSL} from './cloud-light.js';
+
+// Legacy extinction along the viewing ray, in km (inherited E57.6 tuning).
+const RAY_FADE_END_KM = 205;
 
 // R is integrated radiance, G extinction, B the sunlit share of the air and A the
 // transition weight. The upper decks remain in the full-size planet pass.
@@ -137,7 +140,7 @@ void main(){
  // Keep the shaft integral even when the entire shell is local.
  if(fly17)start=min(end,max(start,8.4*${localWeight}));
  float mid=mix(start,end,mix(.56,.23,closeRange));
- float fade=1.-smoothstep(55.,205.,mid);
+ float fade=1.-smoothstep(55.,${RAY_FADE_END_KM}.,mid);
  // Fade through the shared orbital columns across the chart change.
  fade*=smoothstep(0.,.004,abs(vertical.z));
  if(unified22){
@@ -438,7 +441,7 @@ export function puffPass(uniforms, shore) {
       if (
         !uniforms.cloudAmount.value ||
         !uniforms.decks.value.x ||
-        (s.km > 205 && !uniforms.followColumn.value) ||
+        (s.km > ORBIT_HANDOFF_KM && !uniforms.followColumn.value) ||
         !document.getElementById('puffs').checked
       ) {
         columns.invalidate();
@@ -447,7 +450,7 @@ export function puffPass(uniforms, shore) {
         pose = '';
         viewKey = '';
         const status = document.getElementById('cost22');
-        const text = s.km > 205 ? 'Orbital weather' : 'Cumulus off';
+        const text = s.km > ORBIT_HANDOFF_KM ? 'Orbital weather' : 'Cumulus off';
         if (status && status.textContent !== text) status.textContent = text;
         return;
       }
@@ -474,7 +477,7 @@ export function puffPass(uniforms, shore) {
         s.columnRefresh = lightRefresh;
         uniforms.gulf.value = columns.texture;
       } else columns.invalidate();
-      if (s.km > 205) {
+      if (s.km > ORBIT_HANDOFF_KM) {
         pose = viewKey = '';
         const status = document.getElementById('cost22');
         const text = 'Orbital weather · Mediterranean';
