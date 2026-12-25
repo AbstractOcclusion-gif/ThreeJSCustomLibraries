@@ -1,7 +1,7 @@
 // What we see of the Sun: the boiling at three sizes, the net of the large cells, spots and combed gas where the magnets
 // are, darker towards the edge, and a thin fringe of glowing gas on the edge itself. In radii; the eye is the origin.
 // The ball is worked out for every pixel, so its edge is round from anywhere; the mesh only says which pixels to look at.
-import {BackSide, Mesh, ShaderMaterial, SphereGeometry, Vector3, Vector4} from 'three';
+import {BackSide, Mesh, ShaderMaterial, SphereGeometry, Vector3, Vector4, MathUtils} from 'three';
 import {SUN} from './body.js';
 import {SLOPE, TILE} from './convection.js';
 import {createCharges, FIELD_GLSL, MOST_CHARGES} from './regions.js';
@@ -23,6 +23,8 @@ const LIMB = {dark: .5, power: .6};              // light lost at the very edge
 const FRINGE = {high: 3200 * KM, uneven: .9, light: .62};   // the glowing gas on the edge
 const TONE = {light: [1.75, .98, .42], power: [1.25, 2.35, 4.3]};   // heat to colour: dark red, orange, yellow, nearly white
 const DRIFT_MINUTES = 9000;   // in which the slow clouds go once through their noise, which repeats
+// Ground that is struck: how many places at once; how wide one is, radii; how far threads of the gas break it up.
+const FLARES = {many: 8, wide: [.006, .016], threads: 1.6};
 const RELIEF = {small: 420 * KM, large: 1500 * KM, steps: 7, near: [28 * KM, 90 * KM], shade: [.55, .5], most: 2.2};   // how high hot gas stands over cool; looks along a ray at most; pixels between which the height is searched or only shaded; how much a face that turns to the eye gains and one that turns away loses; steepest face
 const f = value => value.toFixed(6), glsl = values => `vec${values.length}(${values.map(f).join(', ')})`;
 // Heat to light, for all the gas of the Sun.
@@ -33,7 +35,7 @@ export function createSurface(noise) {
   const charges = createCharges();
   const uniforms = {
     tSmall: {value: null}, tLarge: {value: null}, tNoise: {value: noise}, uEye: {value: new Vector3()}, uOver: {value: 0}, uPixel: {value: .001}, uDrift: {value: 0}, uStream: {value: 0}, uBoils: {value: 0},
-    uContrast: {value: 1}, uActivity: {value: 1}, uExposure: {value: 1}, uRelief: {value: 1},
+    uContrast: {value: 1}, uActivity: {value: 1}, uExposure: {value: 1}, uRelief: {value: 1}, uFlares: {value: Array.from({length: FLARES.many}, () => new Vector4())}, uFlareWide: {value: new Float32Array(FLARES.many)},
     uCharges: {value: Array.from({length: MOST_CHARGES}, (_, i) => (charges[i] ? new Vector4(...charges[i].at, charges[i].depth) : new Vector4()))},
     uStrengths: {value: Float32Array.from({length: MOST_CHARGES}, (_, i) => charges[i]?.strength ?? 0)}, uChargeCount: {value: charges.length},
   };
@@ -48,6 +50,8 @@ export function createSurface(noise) {
       uniform sampler3D tNoise;
       uniform vec3 uEye;
       uniform float uOver, uPixel, uDrift, uStream, uBoils, uContrast, uActivity, uExposure, uRelief;
+      uniform vec4 uFlares[${FLARES.many}];       // place on the ground, heat
+      uniform float uFlareWide[${FLARES.many}];   // radii
       varying vec3 vRay;
       ${FIELD_GLSL}
       float noiseAt(vec3 p) { return texture(tNoise, p).r; }
@@ -163,6 +167,13 @@ export function createSurface(noise) {
         float spot = abs(up) * (1.0 + ${f(SPOT.ragged[0])} * (noiseAt(p * 13.0 + uBoils) + noiseAt(p.yzx * 17.0 - uBoils) - 1.0) * 2.0 + ${f(SPOT.eaten)} * large.r) + ${f(SPOT.ragged[1])} * (0.5 * comb + threads_) * smoothstep(0.1, 0.3, abs(up)), ring = smoothstep(${SPOT.ring.map(f).join(', ')}, spot), heart = smoothstep(${SPOT.heart.map(f).join(', ')}, spot);
         heat = mix(heat, ${f(SPOT.light[0])} + ${f(THREADS)} * threads_ + 0.7 * comb, ring);
         heat = mix(heat, ${f(SPOT.light[1])} + 0.12 * granule, heart);
+        // Struck from above, the gas glows, along its own threads.
+        for (int i = 0; i < ${FLARES.many}; i++) {
+          if (uFlares[i].w <= 0.0) continue;
+          vec3 away = p - uFlares[i].xyz;
+          float near = dot(away, away) / (uFlareWide[i] * uFlareWide[i]) * (1.0 + ${f(FLARES.threads)} * (0.5 - small.r * 2.0 - large.r));
+          if (near < 6.0) heat += uFlares[i].w * exp(-near);
+        }
         // Relief: gas that turns to the eye shows its deeper, hotter side.
         vec3 rises = ${f(RELIEF.small)} * low.rises + ${f(RELIEF.large)} * wide_.rises;
         rises -= p * dot(rises, p);
@@ -197,7 +208,23 @@ export function createSurface(noise) {
       }`,
   }));
   mesh.frustumCulled = false;
+  // Places that glow: {heat, left, minutes} beside the uniforms.
+  const flares = Array.from({length: FLARES.many}, () => ({heat: 0, left: 0, minutes: 1}));
   return {
+    // The ground at `place` lights up and cools in so many minutes. The one with the least left makes room.
+    flare(place, {heat = .7, minutes = 6, wide = MathUtils.randFloat(...FLARES.wide)} = {}) {
+      const i = flares.reduce((least, {left}, k) => left < flares[least].left ? k : least, 0);
+      flares[i] = {heat, left: minutes, minutes};
+      uniforms.uFlares.value[i].set(place.x, place.y, place.z, 0);
+      uniforms.uFlareWide.value[i] = wide;
+    },
+    cool(minutes) {
+      flares.forEach((flare, i) => {
+        flare.left = Math.max(0, flare.left - minutes);
+        const share = flare.left / flare.minutes;
+        uniforms.uFlares.value[i].w = flare.heat * share * share * Math.min(1, (1 - share) * 12);   // up in a moment, down slowly
+      });
+    },
     mesh, uniforms, charges,
     // small, large: textures of the two fluids. state: createFlight(). half: tangent of half the lens; height: of the picture, pixels. minutes: of the Sun's time.
     update({small, large}, state, half, height, minutes) {

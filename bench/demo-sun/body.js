@@ -3,6 +3,9 @@ import {direction} from '../demo-earth/navigation.js';
 
 export const SUN = Object.freeze({name: 'Sun', radius: 696000, lowest: 6000, highest: 9000000});
 export const EARTH_KM = 12742; // across, to compare
+// What the plasma over it is moved with: radii and minutes, as a second here is a minute there.
+export const KM_S = 60 / SUN.radius;                 // 1 km/s
+export const GRAVITY = .274 * 3600 / SUN.radius;     // 274 m/s2
 const rad = Math.PI / 180;
 const place = (name, lat, lon, km, tilt, heading, note) => ({name, up: direction(lat, lon), km, tilt: tilt * rad, heading: heading * rad, note});
 // km is the height above the surface.

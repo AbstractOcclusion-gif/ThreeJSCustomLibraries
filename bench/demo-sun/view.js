@@ -4,6 +4,7 @@ import {ORIGINAL} from '../demo-flyby/looks.js';
 import {cameraFrame} from '../demo-earth/navigation.js';
 import {SUN} from './body.js';
 import {createPlasmaArches} from './arches.js';
+import {createEruptions} from './eruptions.js';
 import {createConvection} from './convection.js';
 import {createSurface, NOISE} from './surface.js';
 import {createNoiseVolume} from '../../src/core/volume-noise.js';
@@ -23,15 +24,15 @@ export function createView(renderer, post) {
   // pace: minutes of the Sun in a second of ours.
   const options = {pace: 1};
   let minutes = 0, frames = 0, owed = 0;   // owed: time the slow fluid has not run yet, in its lives
-  const arches = createPlasmaArches(surface.charges, surface.uniforms);
+  const arches = createPlasmaArches(surface), eruptions = createEruptions(arches, surface);
   // Hides what stands behind the Sun. The surface works out its ball for each pixel and writes no depth.
   const solid = new Mesh(new SphereGeometry(SOLID.radius, ...SOLID.sides), new MeshBasicMaterial({colorWrite: false}));
   solid.renderOrder = -1;
   solid.frustumCulled = false;
-  scene.add(solid, surface.mesh, arches.group);
+  scene.add(solid, surface.mesh, arches.group, eruptions.group);
   Object.assign(post.settings, SUN_LOOK);
   return {
-    options, surface, arches, camera,
+    options, surface, arches, eruptions, camera,
     get minutes() { return minutes; },
     // How much the gas curls: 1 as built.
     set swirl(value) { for (const fluid of Object.values(fluids)) fluid.swirl.value = value; },
@@ -56,7 +57,11 @@ export function createView(renderer, post) {
       surface.update(textures, state, frame.half, height, minutes);
       solid.position.copy(surface.mesh.position);
       arches.group.position.copy(surface.mesh.position);
-      arches.update(dt * MathUtils.clamp(options.pace, ...LIVELY));
+      eruptions.group.position.copy(surface.mesh.position);
+      const lively = dt * MathUtils.clamp(options.pace, ...LIVELY);
+      eruptions.update(lively);
+      arches.update(lively);
+      surface.cool(lively);
       target.setSize(width, height);
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
@@ -66,6 +71,7 @@ export function createView(renderer, post) {
       for (const fluid of Object.values(fluids)) fluid.dispose();
       noise.dispose();
       surface.dispose();
+      eruptions.dispose();
       arches.dispose();
       solid.geometry.dispose();
       solid.material.dispose();

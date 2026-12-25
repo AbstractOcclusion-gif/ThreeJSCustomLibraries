@@ -4,6 +4,8 @@ import {Vector3} from 'three';
 import {createFlight} from '../../bench/demo-moon/flight.js';
 import {latLon} from '../../bench/demo-moon/body.js';
 import {PLACES, SUN} from '../../bench/demo-sun/body.js';
+import {GRAVITY, KM_S} from '../../bench/demo-sun/body.js';
+import {createEruption, ENDS, RISE} from '../../bench/demo-sun/eruption.js';
 import {createArches} from '../../bench/demo-sun/arches.js';
 import {createCharges, fieldAt, MOST_CHARGES, traceArch} from '../../bench/demo-sun/regions.js';
 
@@ -63,4 +65,24 @@ test('arches stand on the ground with both feet, come down where the field turns
     assert.ok(Math.abs(fieldAt(charges, path[i], field).normalize().dot(along)) > .99, 'along the field');
   }
   assert.equal(traceArch([charges[0]], charges[0].at, 8), null, 'one magnet alone has only open lines');
+});
+
+test('an eruption creeps up, is flung up at real speeds, stops where it should, and always comes to its end', () => {
+  for (const end of ENDS) for (const chance of [0, .5, .999]) for (const dt of [1 / 60, .5]) {
+    const it = createEruption(end, () => chance), events = [], highest = RISE.highest[0] + (RISE.highest[1] - RISE.highest[0]) * chance;
+    let top = 0, fastest = 0, last = it.high;
+    for (let i = 0; !it.over && it.minutes < 200; i++) {
+      const event = it.step(dt);
+      if (event) events.push(event);
+      assert.ok(Number.isFinite(it.high + it.wave + it.writhe + it.drained + it.bubble.high) && it.high >= 0);
+      if (event !== 'landed') assert.ok(Math.abs(it.high - last) <= 345 * KM_S * dt, `${end}: no jumps`);
+      last = it.high; top = Math.max(top, it.high); fastest = Math.max(fastest, it.speed);
+    }
+    assert.ok(it.over && it.minutes > 20 && it.minutes < 90, `${end} ends after ${it.minutes} minutes`);
+    assert.ok(top > highest * .8 && top < highest * 1.1 + 345 * KM_S * dt, `${end} reaches ${top} of ${highest}`);
+    assert.ok(fastest > 100 * KM_S && fastest <= 340 * KM_S + 1e-9, 'as fast as measured');
+    assert.deepEqual(events, {falls: ['flung', 'landed'], fades: ['flung'], bursts: ['flung', 'popped']}[end]);
+  }
+  assert.ok(Math.abs(GRAVITY / (KM_S * 60) - .274) < 1e-9, '274 m/s2');
+  assert.throws(() => createEruption('melts'), RangeError);
 });

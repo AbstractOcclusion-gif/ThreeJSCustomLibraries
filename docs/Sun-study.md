@@ -82,3 +82,26 @@ A few magnetic charges hidden 3 to 5% of the radius under the surface make the w
 - **Relief** (`convection.js` blue and alpha, `surface.js`): the fluid also gives the slope of its heat, a normal map that moves with it. From near, each ray is searched for where it meets the raised gas, 7 steps, faded out where a pixel is too big to show it. That does the work of adaptive tessellation, which WebGL does not have, with no extra triangles.
 - **Spots** change shape: the boiling round them eats at their borders, two slow clouds move them, and the threads stream outwards. About a minute for a new shape at the page's own pace. Real ones take hours to days.
 - **Not true:** nothing falls along the lines under real gravity, and the arches do not break or join. That is batch 3.
+
+## Batch 3a as built: eruptions
+
+*(Bert: "growing arch that pops then undulates and re-reaches the Sun then vanishes, or some that vanish before they fall back, plasma bubble explosions, search for physics, framed videos")*
+
+**What was measured, and is used** (`eruption.js`; a second on the page is a minute there, so no speed is invented):
+
+| Step | On the Sun | Source |
+|---|---|---|
+| Creeps up | 10 to 33 km/s; here 17 | [arXiv 1709.10035](https://arxiv.org/abs/1709.10035v1), [2603.10534](https://arxiv.org/abs/2603.10534) |
+| Flung up, faster and faster | To 228 and 338 km/s; here 200 to 340 | [2008.08299](https://arxiv.org/pdf/2008.08299), [2603.10534](https://arxiv.org/abs/2603.10534) |
+| Stopped by the field over it | At 70,000 to 250,000 km, as a shredded arch; here 70,000 to 188,000 | [2003.12988](https://arxiv.org/pdf/2003.12988) |
+| Its top turns, it sways | Kinked ropes unwind; jets sway for 7 to 22 minutes | [2008.08299](https://arxiv.org/pdf/2008.08299), [2603.10534](https://arxiv.org/abs/2603.10534) |
+| Its gas runs down both legs, the rest fades | Seen in failed eruptions | [2003.12988](https://arxiv.org/pdf/2003.12988) |
+| Falls | Pull of 274 m/s2; the field carries part of it, here 60 % (chosen) | |
+
+**Films gone through frame by frame:** NASA, [7 June 2011](https://svs.gsfc.nasa.gov/10801) (dark torn gas that falls back), [30 September 2014](https://svs.gsfc.nasa.gov/11797) (an arch shredded before it got away), [19 July 2012](https://svs.gsfc.nasa.gov/4026) (the flash at the foot of a flare).
+
+- **Three ends, in turn:** it falls back and vanishes; it is torn apart up there; or it bursts in a bubble. Up to three at once, in different regions, always where the eye can see them.
+- **The veil** has its own file now (`veils.js`), shared by the arches and the eruptions. An eruption is five veils wound round one line: low, that line is the traced field line; flung up, it becomes a round loop.
+- **The arches over it open** and close again when it is gone.
+- **The ground lights up** at the feet, where jets start and where gas lands (`surface.js` `flare`). This took the place of the library's plasma arcs, which looked like staples from near.
+- **Not true:** the bubble. A real one, the front of a mass ejection, is far larger, fainter and leaves the Sun. Its size, colour and tearing are made up.
