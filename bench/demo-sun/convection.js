@@ -1,67 +1,145 @@
-// The boiling of the Sun, drawn once a frame into a small picture that repeats (surface.js lays it over the ball at three
-// sizes). Hot gas comes up in the middle of a cell and sinks in the dark lanes between cells. Every cell is born small
-// between the others, swells, pushes them aside and is swallowed again, each in its own time: nothing ever jumps.
-// Red: cells that live one life per unit of `time`. Green: larger ones of the same kind, SLOWER times slower. 0 to 1: heat.
-import {Camera, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, RepeatWrapping, ShaderMaterial, WebGLRenderTarget} from 'three';
+// The boiling of the Sun: a fluid seen from above, run on the GPU in a small square that repeats (surface.js lays it over
+// the ball). The scheme is that of the fire tool (src/fire/fluid.js): the flow carries itself, swirls are kept alive, and a
+// pressure sets how much it may spread. A fire may not spread at all. Here hot gas comes up from below, so it pushes out,
+// and cool gas goes down, so it draws in. Nothing draws a cell: gas that is hotter than its surroundings spreads until its middle is no longer
+// fed, cools there and splits; what is squeezed between two of them sinks as a dark lane. The turning of the Sun bends
+// every flow aside (Coriolis), so gas winds up where it sinks.
+// Lengths are shares of the square; time is counted in lives of a cell.
+// heat texture: red: heat, 0 to 1; green: fine grain that only drifts along and is drawn out into threads, around .5.
+import {Camera, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, RepeatWrapping, ShaderMaterial, WebGLRenderTarget} from 'three';
 import {createRenderScope} from '../../src/core/render-state.js';
 
-export const TILE = Object.freeze({size: 512, cells: 32, slow: 24});   // pixels; cells across it, of the red and of the green picture
-const SLOWER = 15;                                          // a granule lives 12 minutes, the next larger kind 3 hours
-const CELL = {
-  aside: .72,                // how far from the middle of its square a cell may be born (share of the square)
-  swallowed: .62, swells: .16,   // how much smaller than its distance says it is at birth and death, and how much larger in its prime, in squares
-  lane: [.0, .42],           // the lane: from the middle of it to where the cell is as hot as inside, in squares
-  hot: [.62, .38],           // heat of the coolest cell, and how much more the hottest has
-  dark: .1,                  // heat in the middle of a lane
-  dome: .3,                  // a cell cools from its middle outwards by this share
-  // No lane is straight: waves bend the whole picture. How many there are across it, and how far they push, in squares.
-  bends: [[13, .2], [31, .06], [71, .022]],
-};
-const f = value => value.toFixed(4);
+export const TILE = Object.freeze({size: 512, cells: 15});   // pixels of heat; how many cells find room side by side (measured)
+const FLOW = 256;            // cells of the flow's grid
+const SIM = Object.freeze({
+  most: 1 / 70,              // longest step; a slower page takes several, up to `steps`
+  steps: 2,
+  pressure: 10,              // passes a step. The last pressure is the first guess, so few are enough
+  reach: [1 / 70, 1 / 24],   // how far round itself gas compares its heat, least and most: this sets the size of a cell, which changes from place to place
+  spread: 24, fastest: 10,    // how hard it spreads for being hotter, and at most
+  rise: 1.5, cool: 2.1,      // new hot gas for each spreading; heat it radiates away
+  drag: .7,                  // speed lost
+  storm: 1.4, storms: 3,     // large slow eddies that drag everything along, times uSwirl; how many patches of them lie side by side. These numbers of patches share no divisor, or the square would repeat inside itself
+  turn: 3,                   // Coriolis: radians a flow is bent aside, times uSwirl. Far more than the real Sun does to gas this small
+  curl: 1.3,                  // how strongly small swirls are kept alive, times uSwirl
+  stir: 1.5, stirs: 5,        // random warmth, so that no pattern ever settles; how many of its patches lie side by side
+  grain: 11, fresh: 2.2,     // patches of fine grain side by side; how fast it is renewed
+  warmUp: 260,               // steps before the first picture
+});
+const f = value => value.toFixed(5);
+const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
-export function createConvection(renderer) {
-  const target = new WebGLRenderTarget(TILE.size, TILE.size, {depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping});
-  const uniforms = {uTime: {value: 0}}, camera = new Camera(), scope = createRenderScope(renderer);
-  const quad = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
-    uniforms, depthTest: false, depthWrite: false, toneMapped: false,
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: /* glsl */`
-      uniform float uTime;
-      varying vec2 vUv;
-      vec3 hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
-      // The same waves on both sides of the picture, so that it still repeats.
-      vec2 bent(vec2 uv, float many, float time) {
-        vec2 push = vec2(0.0);
-        ${CELL.bends.map(([waves, far], i) => `push += ${f(far)} * vec2(sin(${f(Math.PI * 2)} * (${waves}.0 * uv.y + ${i + 2}.0 * uv.x) + time * ${f(.5 + i * .23)}), sin(${f(Math.PI * 2)} * (${waves}.0 * uv.x - ${i + 3}.0 * uv.y) - time * ${f(.41 + i * .3)} + ${i + 1}.0));`).join(' ')}
-        return uv * many + push;
-      }
-      float cells(vec2 at, float many, float time, float seed) {
-        vec2 square = floor(at), in_ = at - square;
-        float nearest = 9.0, next = 9.0, heat = 0.0;
-        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-          vec2 step_ = vec2(float(x), float(y)), own = mod(square + step_, many);
-          vec3 pace = hash(vec3(own, seed));
-          float age = time * (0.75 + 0.5 * pace.x) + pace.y * 7.0, t = fract(age), prime = 1.0 - pow(abs(2.0 * t - 1.0), 3.0);
-          vec3 born = hash(vec3(own, seed + 1.0 + mod(floor(age), 512.0)));
-          float off = length(step_ + 0.5 + (born.xy - 0.5) * ${f(CELL.aside)} - in_) + mix(${f(CELL.swallowed)}, ${f(-CELL.swells)}, prime);
-          if (off < nearest) { next = nearest; nearest = off; heat = ${f(CELL.hot[0])} + ${f(CELL.hot[1])} * born.z; }
-          else next = min(next, off);
-        }
-        heat *= 1.0 - ${f(CELL.dome)} * smoothstep(0.0, 0.8, nearest);
-        return mix(${f(CELL.dark)}, heat, smoothstep(${CELL.lane.map(f).join(', ')}, next - nearest));
-      }
+// noise: createNoiseVolume(): it repeats, so what is read at whole multiples of the square does too. seed: 0 to 1.
+export function createConvection(renderer, noise, seed = 0) {
+  const target = (size, options) => new WebGLRenderTarget(size, size, {type: HalfFloatType, depthBuffer: false, wrapS: RepeatWrapping, wrapT: RepeatWrapping, minFilter: LinearFilter, magFilter: LinearFilter, ...options});
+  const pair = (size, options) => ({read: target(size, options), write: target(size, options), swap() { [this.read, this.write] = [this.write, this.read]; }});
+  const flow = pair(FLOW), pressure = pair(FLOW), heat = pair(TILE.size, {generateMipmaps: true, minFilter: LinearMipmapLinearFilter}), spreading = target(FLOW);
+  const shared = {tFlow: {value: null}, tHeat: {value: null}, tPressure: {value: null}, tSpreading: {value: null}, tNoise: {value: noise}, uDt: {value: 0}, uTime: {value: 0}, uSwirl: {value: 1}};
+  const COMMON = /* glsl */`
+    precision highp float; precision highp sampler3D;
+    uniform sampler2D tFlow, tHeat, tPressure, tSpreading;
+    uniform sampler3D tNoise;
+    uniform float uDt, uTime, uSwirl;
+    varying vec2 vUv;
+    const float CELL = ${f(1 / FLOW)};
+    const vec2 X = vec2(CELL, 0.0), Y = vec2(0.0, CELL);`;
+  const pass = body => new ShaderMaterial({uniforms: shared, vertexShader: VERTEX, fragmentShader: COMMON + body, depthTest: false, depthWrite: false, toneMapped: false});
+  const passes = {
+    // The flow carries itself. Then the Sun turns it aside, and what already swirls is pushed on.
+    carry: pass(/* glsl */`
+      float curlAt(vec2 at) { return texture2D(tFlow, at + X).y - texture2D(tFlow, at - X).y - texture2D(tFlow, at + Y).x + texture2D(tFlow, at - Y).x; }
       void main() {
-        gl_FragColor = vec4(cells(bent(vUv, ${f(TILE.cells)}, uTime), ${f(TILE.cells)}, uTime, 3.0), cells(bent(vUv, ${f(TILE.slow)}, uTime / ${f(SLOWER)}), ${f(TILE.slow)}, uTime / ${f(SLOWER)}, 600.0), 0.0, 1.0);
-      }`,
-  }));
+        vec2 v = texture2D(tFlow, vUv - texture2D(tFlow, vUv).xy * uDt).xy;
+        float angle = ${f(SIM.turn)} * uSwirl * uDt, c = cos(angle), s = sin(angle);
+        v = vec2(c * v.x + s * v.y, c * v.y - s * v.x);
+        vec2 slope = vec2(abs(curlAt(vUv + X)) - abs(curlAt(vUv - X)), abs(curlAt(vUv + Y)) - abs(curlAt(vUv - Y)));
+        float steep = length(slope);
+        if (steep > 1e-5) v += ${f(SIM.curl)} * uSwirl * uDt * curlAt(vUv) * vec2(slope.y, -slope.x) / steep;
+        // Eddies: the turn of a noise, which neither spreads nor draws in.
+        vec3 at = vec3(vUv * ${f(SIM.storms)}, uTime * 0.09);
+        const float E = 0.03;
+        vec2 eddy = vec2(texture(tNoise, at + vec3(0.0, E, 0.0)).r - texture(tNoise, at - vec3(0.0, E, 0.0)).r, texture(tNoise, at - vec3(E, 0.0, 0.0)).r - texture(tNoise, at + vec3(E, 0.0, 0.0)).r);
+        v += ${f(SIM.storm)} * uSwirl * uDt * eddy;
+        gl_FragColor = vec4(v / (1.0 + ${f(SIM.drag)} * uDt), 0.0, 1.0);
+      }`),
+    // red: how much more than wanted the flow spreads, which the pressure takes away. green: how much it is wanted to.
+    spread: pass(/* glsl */`
+      void main() {
+        float R = mix(${SIM.reach.map(f).join(', ')}, smoothstep(0.3, 0.7, texture(tNoise, vec3(vUv.yx, uTime * 0.07 + 0.3)).r)), D = R * ${f(Math.SQRT1_2)}, LEVEL = log2(R * ${f(TILE.size * .8)});
+        float own = textureLod(tHeat, vUv, 1.0).r, round_ = 0.0;
+        round_ += textureLod(tHeat, vUv + vec2(R, 0.0), LEVEL).r + textureLod(tHeat, vUv - vec2(R, 0.0), LEVEL).r + textureLod(tHeat, vUv + vec2(0.0, R), LEVEL).r + textureLod(tHeat, vUv - vec2(0.0, R), LEVEL).r;
+        round_ += textureLod(tHeat, vUv + vec2(D, D), LEVEL).r + textureLod(tHeat, vUv - vec2(D, D), LEVEL).r + textureLod(tHeat, vUv + vec2(D, -D), LEVEL).r + textureLod(tHeat, vUv + vec2(-D, D), LEVEL).r;
+        float more = ${f(SIM.spread)} * (own - round_ * 0.125), wanted = ${f(SIM.fastest)} * tanh(more / ${f(SIM.fastest)});
+        float is_ = 0.5 * (texture2D(tFlow, vUv + X).x - texture2D(tFlow, vUv - X).x + texture2D(tFlow, vUv + Y).y - texture2D(tFlow, vUv - Y).y);
+        gl_FragColor = vec4(is_ - wanted * CELL, wanted, 0.0, 1.0);
+      }`),
+    press: pass(/* glsl */`
+      void main() {
+        float sum = texture2D(tPressure, vUv + X).r + texture2D(tPressure, vUv - X).r + texture2D(tPressure, vUv + Y).r + texture2D(tPressure, vUv - Y).r;
+        gl_FragColor = vec4((sum - texture2D(tSpreading, vUv).r) * 0.25, 0.0, 0.0, 1.0);
+      }`),
+    push: pass(/* glsl */`
+      void main() {
+        vec2 slope = 0.5 * vec2(texture2D(tPressure, vUv + X).r - texture2D(tPressure, vUv - X).r, texture2D(tPressure, vUv + Y).r - texture2D(tPressure, vUv - Y).r);
+        gl_FragColor = vec4(texture2D(tFlow, vUv).xy - slope, 0.0, 1.0);
+      }`),
+    // Heat and grain go with the flow. Where it spreads, hot gas comes up; everywhere it radiates.
+    warm: pass(/* glsl */`
+      void main() {
+        // Half way back first: the path is bent.
+        vec2 half_ = vUv - 0.5 * uDt * texture2D(tFlow, vUv).xy, from = vUv - uDt * texture2D(tFlow, half_).xy;
+        vec2 gas = textureLod(tHeat, from, 0.0).rg;
+        float up = max(texture2D(tSpreading, vUv).g, 0.0) * ${f(SIM.rise)};
+        float stir = texture(tNoise, vec3(vUv * ${f(SIM.stirs)}, uTime * 0.31)).r - 0.5, grain = texture(tNoise, vec3(vUv.yx * ${f(SIM.grain)}, uTime * 0.17 + 0.5)).r;
+        gas.r = (gas.r + uDt * (up + ${f(SIM.stir)} * stir)) / (1.0 + uDt * (up + ${f(SIM.cool)}));
+        gas.g = mix(gas.g, grain, 1.0 - exp(-${f(SIM.fresh)} * uDt));
+        gl_FragColor = vec4(clamp(gas, 0.0, 1.0), 0.0, 1.0);
+      }`),
+    first: pass(/* glsl */`
+      void main() { gl_FragColor = vec4(texture(tNoise, vec3(vUv * ${f(SIM.stirs)}, uTime)).r, 0.5, 0.0, 1.0); }`),
+  };
+  const quad = new Mesh(new PlaneGeometry(2, 2)), camera = new Camera(), scope = createRenderScope(renderer);
   quad.frustumCulled = false;
+  const draw = (material, into) => { quad.material = material; renderer.setRenderTarget(into); renderer.render(quad, camera); };
+  // Draws into the spare of a pair and makes it the one that is read. No pass may read what it draws into.
+  const turn = (name, material, both) => { shared[name].value = both.read.texture; draw(material, both.write); both.swap(); shared[name].value = both.read.texture; };
+  function step(dt) {
+    shared.uDt.value = dt;
+    shared.uTime.value += dt;
+    turn('tFlow', passes.carry, flow);
+    draw(passes.spread, spreading);
+    shared.tSpreading.value = spreading.texture;
+    for (let i = 0; i < SIM.pressure; i++) turn('tPressure', passes.press, pressure);
+    turn('tFlow', passes.push, flow);
+    turn('tHeat', passes.warm, heat);
+  }
+  function reset() {
+    shared.uTime.value = seed;
+    scope(() => {
+      renderer.setClearColor(0x000000, 0);
+      for (const cleared of [flow.read, pressure.read, spreading]) { renderer.setRenderTarget(cleared); renderer.clear(); }
+      shared.tHeat.value = null;
+      draw(passes.first, heat.read);
+      shared.tHeat.value = heat.read.texture;
+      for (let i = 0; i < SIM.warmUp; i++) step(SIM.most);
+    });
+  }
+  reset();
   return {
-    texture: target.texture,
-    // time: in lives of a granule.
-    draw(time) {
-      uniforms.uTime.value = time;
-      scope(() => { renderer.setRenderTarget(target); renderer.render(quad, camera); });
+    get texture() { return heat.read.texture; },
+    swirl: shared.uSwirl,
+    // After a lost context: from the start.
+    reset,
+    // lives: how much time has passed, in lives of a cell. Time that is too much for a frame is left out.
+    advance(lives) {
+      const steps = Math.min(SIM.steps, Math.ceil(lives / SIM.most));
+      if (steps > 0) scope(() => { for (let i = 0; i < steps; i++) step(Math.min(lives / steps, SIM.most)); });
     },
-    dispose() { target.dispose(); quad.geometry.dispose(); quad.material.dispose(); },
+    dispose() {
+      for (const {read, write} of [flow, pressure, heat]) { read.dispose(); write.dispose(); }
+      spreading.dispose();
+      for (const material of Object.values(passes)) material.dispose();
+      quad.geometry.dispose();
+    },
   };
 }

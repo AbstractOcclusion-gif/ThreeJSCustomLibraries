@@ -3,25 +3,31 @@ import {DepthTexture, FloatType, MathUtils, PerspectiveCamera, RGBFormat, Scene,
 import {ORIGINAL} from '../demo-flyby/looks.js';
 import {cameraFrame} from '../demo-earth/navigation.js';
 import {createConvection} from './convection.js';
-import {createSurface} from './surface.js';
+import {createSurface, NOISE} from './surface.js';
+import {createNoiseVolume} from '../../src/core/volume-noise.js';
 
 export const SUN_LOOK = {...ORIGINAL, exposure: 1, contrast: 1.12, saturation: 1.05, vignette: .22, bloom: .3, threshold: .95, radius: 1.3, shafts: false};
-const LIFE = 12;                       // minutes that a granule lives
+const LIFE = {small: 12, large: 30};   // minutes that a cell lives. On the real Sun the larger ones live 3 hours and more: faster here, to see them move
 const RANGE = {near: .001, far: 40};   // radii
 const NO_SUN = new Vector3(0, 0, 1);   // the post effects throw no rays here
 
 export function createView(renderer, post) {
-  const scene = new Scene(), camera = new PerspectiveCamera(50, 1, RANGE.near, RANGE.far), boiling = createConvection(renderer), surface = createSurface(boiling.texture);
+  const scene = new Scene(), camera = new PerspectiveCamera(50, 1, RANGE.near, RANGE.far), noise = createNoiseVolume(NOISE), surface = createSurface(noise);
+  const fluids = {small: createConvection(renderer, noise, .1), large: createConvection(renderer, noise, .6)}, textures = {small: null, large: null};
   const target = new WebGLRenderTarget(1, 1, {type: UnsignedInt101111Type, format: RGBFormat, depthTexture: new DepthTexture(1, 1, FloatType)});
   const picture = {color: target.texture, depth: target.depthTexture}, ahead = new Vector3();
   // pace: minutes of the Sun in a second of ours.
   const options = {pace: 1};
-  let minutes = 0;
+  let minutes = 0, frames = 0, owed = 0;   // owed: time the slow fluid has not run yet, in its lives
   scene.add(surface.mesh);
   Object.assign(post.settings, SUN_LOOK);
   return {
     options, surface, camera,
     get minutes() { return minutes; },
+    // How much the gas curls: 1 as built.
+    set swirl(value) { for (const fluid of Object.values(fluids)) fluid.swirl.value = value; },
+    // After a lost context.
+    reset() { for (const fluid of Object.values(fluids)) fluid.reset(); },
     // state: createFlight(). share: of the best quality, from the page's budget.
     draw(state, dt, share) {
       const {width, height} = renderer.domElement, aspect = width / height, frame = cameraFrame(state, aspect);
@@ -32,15 +38,20 @@ export function createView(renderer, post) {
       camera.lookAt(ahead.copy(frame.forward));
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-      surface.update(state, frame.half, height, minutes);
-      boiling.draw(minutes / LIFE);
+      fluids.small.advance(dt * options.pace / LIFE.small);
+      // The slow one moves so little in a frame that every second one is enough.
+      owed += dt * options.pace / LIFE.large;
+      if (frames++ % 2 === 0) { fluids.large.advance(owed); owed = 0; }
+      for (const size in fluids) textures[size] = fluids[size].texture;
+      surface.update(textures, state, frame.half, height, minutes);
       target.setSize(width, height);
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
       post.draw(picture, camera, NO_SUN, 0, share, 0, 0);
     },
     dispose() {
-      boiling.dispose();
+      for (const fluid of Object.values(fluids)) fluid.dispose();
+      noise.dispose();
       surface.dispose();
       target.depthTexture.dispose();
       target.dispose();

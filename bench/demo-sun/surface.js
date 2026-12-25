@@ -2,16 +2,16 @@
 // are, darker towards the edge, and a thin fringe of glowing gas on the edge itself. In radii; the eye is the origin.
 // The ball is worked out for every pixel, so its edge is round from anywhere; the mesh only says which pixels to look at.
 import {BackSide, Mesh, ShaderMaterial, SphereGeometry, Vector3, Vector4} from 'three';
-import {createNoiseVolume} from '../../src/core/volume-noise.js';
 import {SUN} from './body.js';
 import {TILE} from './convection.js';
 import {createCharges, FIELD_GLSL, MOST_CHARGES} from './regions.js';
 
 const KM = 1 / SUN.radius, SHELL = 1.035;      // SHELL: radii of the mesh: the fringe ends inside it
+const MEAN = [.56, .48];                       // of the fluid's heat and grain (measured)
 const CELLS = {granule: 1250 * KM, middle: 7000 * KM, net: 31000 * KM};   // how wide a cell is
-const NOISE = {size: 32, period: 4, octaves: 3, seed: 29};
+export const NOISE = {size: 32, period: 4, octaves: 3, seed: 29};
 // How much each size adds to the heat, and the heat of quiet gas.
-const HEAT = {quiet: .52, granule: .46, middle: .26, net: .3, cloud: .42, grain: .12};   // grain: wisps inside a cell, seen from near
+const HEAT = {quiet: .52, granule: .46, middle: .42, net: .62, cloud: .46, grain: .12, wisps: .8};   // grain: of what is too fine for the fluid, seen from near; wisps: of the threads in it
 // Where the field is this strong: gas is combed along it and glows; the ring of a spot; its heart. light: of the ring and the heart.
 const SPOT = {busy: [.012, .13], ring: [.25, .36], heart: [.55, .68], light: [.5, .1], ragged: [.34, .3]};   // ragged: how much clouds and threads push those borders about
 const GLOWS = .3, COMBED = .8, THREADS = 1.5;   // extra heat of active gas; how much of its pattern follows the field; contrast of the ring's threads
@@ -25,11 +25,11 @@ const TONE = {light: [1.75, .98, .42], power: [1.25, 2.35, 4.3]};   // heat to c
 const DRIFT_MINUTES = 9000;   // in which the slow clouds go once through their noise, which repeats
 const f = value => value.toFixed(6), glsl = values => `vec${values.length}(${values.map(f).join(', ')})`;
 
-// boiling: createConvection().texture.
-export function createSurface(boiling) {
-  const charges = createCharges(), noise = createNoiseVolume(NOISE);
+// noise: createNoiseVolume(NOISE). The boiling comes from two fluids (convection.js) through update().
+export function createSurface(noise) {
+  const charges = createCharges();
   const uniforms = {
-    tBoiling: {value: boiling}, tNoise: {value: noise}, uEye: {value: new Vector3()}, uOver: {value: 0}, uPixel: {value: .001}, uDrift: {value: 0},
+    tSmall: {value: null}, tLarge: {value: null}, tNoise: {value: noise}, uEye: {value: new Vector3()}, uOver: {value: 0}, uPixel: {value: .001}, uDrift: {value: 0},
     uContrast: {value: 1}, uActivity: {value: 1}, uExposure: {value: 1},
     uCharges: {value: Array.from({length: MOST_CHARGES}, (_, i) => (charges[i] ? new Vector4(...charges[i].at, charges[i].depth) : new Vector4()))},
     uStrengths: {value: Float32Array.from({length: MOST_CHARGES}, (_, i) => charges[i]?.strength ?? 0)}, uChargeCount: {value: charges.length},
@@ -41,24 +41,35 @@ export function createSurface(boiling) {
       void main() { vec4 at = modelMatrix * vec4(position, 1.0); vRay = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }`,
     fragmentShader: /* glsl */`
       precision highp sampler3D;
-      uniform sampler2D tBoiling;
+      uniform sampler2D tSmall, tLarge;
       uniform sampler3D tNoise;
       uniform vec3 uEye;
       uniform float uOver, uPixel, uDrift, uContrast, uActivity, uExposure;
       varying vec3 vRay;
       ${FIELD_GLSL}
       float noiseAt(vec3 p) { return texture(tNoise, p).r; }
-      // The boiling on the ball: laid on the six sides of a cube, bent so that cells keep their size. wide: of a cell, radii.
-      // Near the edges of the cube two or three sides melt into each other.
-      vec2 boil(vec3 d, float wide, float many, float pixel) {
+      // A fluid on the ball: laid on the six sides of a cube, bent so that its cells keep their size. Near the edges of the
+      // cube two or three sides melt into each other. wide: of its square, radii.
+      vec2 laid(sampler2D map, vec3 d, float wide, float pixel) {
         vec3 size = abs(d), share = max(size - 0.52, 0.0);
         share *= share; share *= share;
         share /= share.x + share.y + share.z;
-        float repeats = 1.0 / (wide * many), level = max(log2(pixel * repeats * ${f(TILE.size)}), 0.0);
+        float repeats = 1.0 / wide, level = max(log2(pixel * repeats * ${f(TILE.size)}), 0.0);
         vec2 sum = vec2(0.0);
-        if (share.x > 0.004) sum += share.x * textureLod(tBoiling, atan(d.yz / d.x) * repeats + step(0.0, d.x) * 0.37, level).rg;
-        if (share.y > 0.004) sum += share.y * textureLod(tBoiling, atan(d.zx / d.y) * repeats + step(0.0, d.y) * 0.61 + 0.13, level).rg;
-        if (share.z > 0.004) sum += share.z * textureLod(tBoiling, atan(d.xy / d.z) * repeats + step(0.0, d.z) * 0.83 + 0.29, level).rg;
+        if (share.x > 0.004) sum += share.x * textureLod(map, atan(d.yz / d.x) * repeats + step(0.0, d.x) * 0.37, level).rg;
+        if (share.y > 0.004) sum += share.y * textureLod(map, atan(d.zx / d.y) * repeats + step(0.0, d.y) * 0.61 + 0.13, level).rg;
+        if (share.z > 0.004) sum += share.z * textureLod(map, atan(d.xy / d.z) * repeats + step(0.0, d.z) * 0.83 + 0.29, level).rg;
+        return sum;
+      }
+      // The south is a mirror image, for there the Sun turns every flow the other way. patch: 0 or 1: the fluid lies in patches,
+      // turned to two sides and of two sizes, with soft borders, so that the eye finds no repeat.
+      const mat3 TURNED = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
+      vec2 boil(sampler2D map, vec3 d, float wide, float pixel, float patch_) {
+        float south = smoothstep(-0.05, 0.05, -d.z);
+        vec2 sum = vec2(0.0);
+        if (south < 1.0) sum += (1.0 - south) * (patch_ <= 0.0 ? laid(map, d, wide, pixel) : patch_ >= 1.0 ? laid(map, TURNED * d, wide * 1.23, pixel) : mix(laid(map, d, wide, pixel), laid(map, TURNED * d, wide * 1.23, pixel), patch_));
+        vec3 m = d.yxz;
+        if (south > 0.0) sum += south * (patch_ <= 0.0 ? laid(map, m, wide, pixel) : patch_ >= 1.0 ? laid(map, TURNED * m, wide * 1.23, pixel) : mix(laid(map, m, wide, pixel), laid(map, TURNED * m, wide * 1.23, pixel), patch_));
         return sum;
       }
       // Noise drawn out along a way: threads. size: of a grain, radii.
@@ -74,9 +85,13 @@ export function createSurface(boiling) {
         vec3 bend = vec3(noiseAt(p * 1.9 + uDrift), noiseAt(p.zxy * 1.9 + 0.31 - uDrift), noiseAt(p.yzx * 1.9 + 0.67)) - 0.5;
         float cloud = noiseAt(p * 0.83 + bend * 0.3) - 0.5, patchy = noiseAt(p * 5.1 + bend);
         vec3 fine = vec3(noiseAt(p * 11.0), noiseAt(p.zxy * 11.0 + 0.4), noiseAt(p.yzx * 11.0 + 0.7)) - 0.5, bent = normalize(p + bend * 0.05 + fine * 0.034);
-        float granule = boil(p, ${f(CELLS.granule)}, ${f(TILE.cells)}, pixel).r - 0.52, middle = boil(bent, ${f(CELLS.middle)}, ${f(TILE.slow)}, pixel).g - 0.52;
-        // The large cells carry their light in the lanes, where they sweep the field together: a net of bright lace.
-        float net = (0.6 - boil(bent, ${f(CELLS.net)}, ${f(TILE.slow)}, pixel).g) * (0.15 + 1.7 * patchy);
+        float patch_ = smoothstep(0.44, 0.56, noiseAt(p * 3.7 + bend * 0.4 + 0.23)), finer = smoothstep(0.42, 0.58, noiseAt(p * 16.0 + bend + 0.6));
+        vec2 small = boil(tSmall, p, ${f(CELLS.granule * TILE.cells)}, pixel, finer) - vec2(${MEAN.map(f).join(', ')}), large = boil(tLarge, bent, ${f(CELLS.middle * TILE.cells)}, pixel, patch_) - vec2(${MEAN.map(f).join(', ')});
+        // The grain that drifts in the gas shows as wisps.
+        float granule = small.r + ${f(HEAT.wisps)} * small.g, middle = large.r + ${f(HEAT.wisps)} * large.g;
+        // The largest cells carry their light in the lanes, where they sweep the field together: a net of bright lace.
+        float net = -boil(tLarge, bent.zxy, ${f(CELLS.net * TILE.cells)}, pixel, patch_).r + ${f(MEAN[0])};
+        net = (net + 0.06) * (0.2 + 1.6 * patchy);
         vec3 field = fieldAt(p) * uActivity;
         float up = dot(field, p), strong = length(field), busy = smoothstep(${SPOT.busy.map(f).join(', ')}, strong);
         float comb = 0.0, threads_ = 0.0;
@@ -131,8 +146,10 @@ export function createSurface(boiling) {
   mesh.frustumCulled = false;
   return {
     mesh, uniforms, charges,
-    // state: createFlight(). half: tangent of half the lens; height: of the picture, pixels. minutes: of the Sun's time.
-    update(state, half, height, minutes) {
+    // small, large: textures of the two fluids. state: createFlight(). half: tangent of half the lens; height: of the picture, pixels. minutes: of the Sun's time.
+    update({small, large}, state, half, height, minutes) {
+      uniforms.tSmall.value = small;
+      uniforms.tLarge.value = large;
       const over = state.clearance * KM;
       uniforms.uEye.value.copy(state.up).multiplyScalar(1 + over);
       uniforms.uOver.value = over * (2 + over);
@@ -140,6 +157,6 @@ export function createSurface(boiling) {
       uniforms.uDrift.value = minutes / DRIFT_MINUTES % 1;
       mesh.position.copy(uniforms.uEye.value).negate();
     },
-    dispose() { mesh.geometry.dispose(); mesh.material.dispose(); noise.dispose(); },
+    dispose() { mesh.geometry.dispose(); mesh.material.dispose(); },
   };
 }

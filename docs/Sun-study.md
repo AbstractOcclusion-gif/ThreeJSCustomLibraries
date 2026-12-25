@@ -33,7 +33,7 @@ A few magnetic charges hidden 3 to 5% of the radius under the surface make the w
 | `createPlasma` | Base of the corona. It knows one magnet, it needs several |
 | Ripples of `liquid-metal` | Shock wave of a flare |
 
-**Fluid:** not for the surface. Ours is a flat flame, not a ball. It stays an option for one eruption seen from near.
+**Fluid:** first planned without. Bert asked for it after batch 1: see batch 1b.
 
 ## Batches
 
@@ -42,7 +42,7 @@ A few magnetic charges hidden 3 to 5% of the radius under the surface make the w
 3. Corona, flares, ripples, plasma rain
 4. The UFO flies through the arches
 
-**Tablet:** 30 FPS on the Galaxy Tab A9 at Auto. The boiling is the risk, so it is drawn once a frame into a small tile that the whole ball shares.
+**Tablet:** 30 FPS on the Galaxy Tab A9 at Auto. The boiling is the risk, so it runs in a small square that the whole ball shares.
 
 ## Sources
 
@@ -57,7 +57,17 @@ A few magnetic charges hidden 3 to 5% of the radius under the surface make the w
 
 - **The page** (`main.js`, `view.js`, `controls.js`): header, panels and footer of the Moon page, its flight with the Sun's radius, Flyby's budget and post effects. True size: 6,000 km to 9 million km up, with the height in Earths.
 - **Shared with the Moon now** (`kit/flight-controls.js`): fingers, mouse, keys, stick and panels, moved out of `demo-moon/controls.js`. `createFlight` takes the ball it flies round. The same gestures on the Moon before and after give the same numbers.
-- **The boiling** (`convection.js`): one picture of 512 pixels a frame, which repeats. Each cell is born small between the others, swells, pushes and is swallowed, so nothing jumps. The green channel holds larger cells, 15 times slower.
-- **The surface** (`surface.js`): that picture at three sizes (1,250, 7,000 and 31,000 km), clouds that hide the repeats, dark ribbons, a darker edge and a fringe of glowing gas. The ball is worked out for each pixel, so its edge is round from anywhere.
+- **The surface** (`surface.js`): the boiling at three sizes (1,250, 7,000 and 31,000 km), clouds that hide the repeats, dark ribbons, a darker edge and a fringe of glowing gas. The ball is worked out for each pixel, so its edge is round from anywhere.
 - **The magnets** (`regions.js`): eight regions of three charges, placed as on the real Sun: two belts, the leading spot nearer the equator, north and south turned round. They make the spots and comb the gas.
 - **Not true:** the regions never move or age, and the Sun does not turn yet. The look mixes light we see (cells, spots) with ultraviolet (colours, net, ribbons).
+
+## Batch 1b as built: a real fluid
+
+*(Bert: "the voronoi cells are too defined and tiled, and their animation is not cool. Will we move to fluid advections, swirls?", "check earth clouds, we have Coriolis forces")*
+
+- **What Earth had:** its winds are recorded maps. The Coriolis formula there only turns the comparison arrows, and fine cloud detail drifts with the wind. Both ideas are used here; the solver is that of the fire tool (`src/fire/fluid.js`), as in the desert blast.
+- **The fluid** (`convection.js`): seen from above, in a square that repeats. The flow carries itself, its swirls are kept alive, and a pressure sets how much it spreads: hot gas pushes out, cool gas draws in. Nothing draws a cell. Large ones starve in the middle, cool and split, as the real "exploding granules" do.
+- **Coriolis** bends every flow aside, so gas winds up where it sinks. The south is a mirror image of the north. It is far stronger than on the real Sun, where gas this small hardly feels it: *Swirls* in the Sun panel sets it, 0 for none.
+- **Two of them** run: small cells, and larger ones that live 30 minutes instead of hours, on every second frame. Heat 512 pixels, flow 256, 10 pressure passes.
+- **No repeats to see:** the square lies in patches turned two ways and at two sizes, with soft borders.
+- **Checked** headless: heat stays at .56 to .57 over 2,000 steps, and no frame jumps.

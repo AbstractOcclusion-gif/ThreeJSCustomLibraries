@@ -28,7 +28,7 @@ function start() {
   let level = -1, resized = true, lost = false, read = 0;
   addEventListener('resize', () => { resized = true; }, {signal});
   canvas.addEventListener('webglcontextlost', () => { lost = true; }, {signal});
-  canvas.addEventListener('webglcontextrestored', () => { lost = false; resized = true; budget.reset(); }, {signal});
+  canvas.addEventListener('webglcontextrestored', () => { view.reset(); lost = false; resized = true; budget.reset(); }, {signal});
   function resize() {
     const shape = innerWidth / innerHeight, pixels = Math.min(innerWidth * innerHeight * devicePixelRatio ** 2, probe?.pixels ?? budget.tier.pixels);
     renderer.setPixelRatio(1);
