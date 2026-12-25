@@ -1,3 +1,4 @@
+import {fastFlight, regionalDetail, leadMetres} from './prediction.js';
 import {SEA_NOISE} from '../coast/waterline.js';
 import {Shelves} from '../coast/stream.js';
 import {horizonDemand} from './horizon.js';
@@ -92,17 +93,11 @@ export class Stream {
     const {lat, lon, heading, look, sim} = f;
     // Keep predictive loading continuous when roll wraps at ±180 degrees.
     const bank = Math.asin(Math.sin(f.bank));
-    if (f.jet && this.opts.adapt) {
-      if (sim.speed > 255) this.fast = true;
-      else if (sim.speed < 235) this.fast = false;
-    } else this.fast = false;
-    const saver = this.opts.saver || f.high || this.fast || (f.jet && sim.pos?.y > 6500 && this.opts.adapt);
+    this.fast = fastFlight(f, this.opts.adapt, this.fast);
+    const saver = regionalDetail(f, this.opts, this.fast);
     const overlays = !!this.opts.overlays && this.opts.online && !saver;
     this.regional = !!saver;
-    const lead = Math.min(
-      f.jet ? 4200 : 1050,
-      250 + sim.speed * (1.5 + (this.latency || 3200) / 1000) + Math.max(0, -sim.vel.y) * 8,
-    );
+    const lead = leadMetres(f, this.latency);
     const far = this.opts.horizon && !this.opts.saver;
     const tag = [
       +!!far,
