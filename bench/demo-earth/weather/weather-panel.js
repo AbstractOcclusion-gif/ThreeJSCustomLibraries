@@ -17,6 +17,11 @@ const labels = () => Object.fromEntries([...$('homeSky').options].map((o) => [o.
 export function weatherPanel(state, view, signal, ui) {
   const {sky, fog, sea, harmony, season, detail, light, order, cloudLight, air: model, atlas, post, banks} = view;
   const ab = $('groundAB');
+  state.airSettings = () => ({
+    light: {...light}, rays: post.settings.shafts, gain: post.settings.rayGain,
+    adaptation: post.daylight.adapt, exposure: post.settings.exposure, source: sky.source,
+    baseMetres: sky.base, cloudsAfter: order.after, post: post.enabled,
+  });
   state.groundRun = () => ({match: {...harmony.tweaks}, detail: {...detail.tweaks}, waves: sea.tweaks.on, cloudsAfter: order.after});
   state.groundCounters = harmony.counters;
   ab.onchange = () => {

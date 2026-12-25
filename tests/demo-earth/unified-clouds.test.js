@@ -183,13 +183,21 @@ test('Elapsed frame statistics and holds stay distinct without GPU timers', (t) 
     new AbortController().signal,
   );
   nodes.measure22.onclick();
+  assert.equal(nodes.export22.hidden, true);
   for (let i = 1; i <= 1801; i++) {
     meter.begin();
     meter.end();
     if (i === 90) state.plane.holds += 2;
+    state.columnRefresh = i % 2 === 0;
+    if (i === 900) state.cloudPass = {model: 'E24', width: 320, height: 180, steps: 22};
     meter.tick((i * 1000) / 30, {mode: 'eco'});
   }
   assert.ok(Math.abs(state.cloudReport.medianFPS - 30) < 0.001);
+  assert.equal(nodes.export22.hidden, false);
+  assert.equal(state.cloudReport.transitions, 1);
+  assert.equal(state.cloudReport.intervalsMs.over50, 0);
+  assert.ok(Math.abs(state.cloudReport.intervalsMs.p99 - 1000/30) < .001);
+  assert.deepEqual(state.cloudReport.columns, {refreshes: 900, projected: 1800});
   assert.equal(state.cloudReport.holds, 2);
   assert.equal(state.cloudReport.stalls, 0);
   assert.equal(state.cloudReport.gpuMedian, null);

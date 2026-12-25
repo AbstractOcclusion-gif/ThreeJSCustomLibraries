@@ -1,3 +1,5 @@
+import {download} from '../france/storage.js';
+import {RELEASE} from '../release.js';
 import {localLimit} from './flyby-field.js';
 import {measures} from '../flight/recorder.js';
 
@@ -8,6 +10,18 @@ export function cloudMeter(renderer, state, signal) {
   const output = document.getElementById('result22');
   const routeOutput = document.getElementById('routeResult57');
   const gl = renderer.getContext();
+  const save = document.getElementById('export22');
+  save.onclick = () => {
+    if (state.cloudReport)
+      download(new Blob([JSON.stringify(state.cloudReport, null, 2)], {type: 'application/json'}), RELEASE + '-clouds.json');
+  };
+  let priorTier, transitions, startSettings, peakTextures;
+  const settings = () => ({
+    ...state.airSettings?.(),
+    engine: state.surveyStats?.traversal?.engine,
+    beams: document.getElementById('beams').checked,
+    shadows: document.getElementById('shadows').checked,
+  });
   let route = false, refreshes = 0, projected = 0;
   let bands;
   function report(message) {
@@ -42,7 +56,10 @@ export function cloudMeter(renderer, state, signal) {
     route = flight;
     refreshes = projected = 0;
     bands = {Orbit: [], Approach: [], Hybrid: [], Low: []};
-    state.cloudReport = null;
+    state.cloudReport = priorTier = null;
+    save.hidden = true;
+    transitions = peakTextures = 0;
+    startSettings = settings();
     ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     first = last = nextLabel = 0;
     startHold = state.plane?.holds || 0;
@@ -89,19 +106,20 @@ export function cloudMeter(renderer, state, signal) {
       if (now > last) {
         const sample = {interval: now - last};
         frames.push(sample);
+        if (state.columnRefresh != null) {
+          projected++;
+          if (state.columnRefresh) refreshes++;
+        }
         if (route) {
           const band = state.km >= 27 ? 'Orbit' : state.km >= localLimit ? 'Approach'
             : state.km >= 5 ? 'Hybrid' : 'Low';
           bands[band].push(sample);
-          if (state.columnRefresh != null) {
-            projected++;
-            if (state.columnRefresh) refreshes++;
-          }
         }
       }
       last = now;
       const p = state.cloudPass;
-      const tier = p
+      const canvas = renderer.domElement;
+      const tier = [canvas?.width, canvas?.height].join('×') + ' · ' + (p
         ? [
             p.model,
             p.width + '×' + p.height,
@@ -109,7 +127,10 @@ export function cloudMeter(renderer, state, signal) {
             p.separateDepth ? 'depth' : 'standard',
             budget.mode,
           ].join(' · ')
-        : 'Other';
+        : 'Other');
+      if (priorTier && tier !== priorTier) transitions++;
+      priorTier = tier;
+      peakTextures = Math.max(peakTextures, renderer.info?.memory.textures ?? 0);
       tiers[tier] = (tiers[tier] || 0) + 1;
       if (now >= nextLabel) {
         nextLabel = now + 1000;
@@ -119,6 +140,9 @@ export function cloudMeter(renderer, state, signal) {
       const f = measures(frames),
         g = measures(gpu);
       const result = {
+        release: RELEASE, startSettings, endSettings: settings(),
+        intervalsMs: f, transitions, peakTextures,
+        columns: {refreshes, projected},
         medianFPS: 1000 / f.median,
         p95: f.p95,
         worst: f.worst,
@@ -131,7 +155,6 @@ export function cloudMeter(renderer, state, signal) {
       let summary = '';
       if (route) {
         result.bands = Object.fromEntries(Object.entries(bands).map(([name, rows]) => [name, measures(rows)]));
-        result.columns = {refreshes, projected};
         result.overBudget = f.over33;
         result.samples = f.frames;
         const sections = Object.entries(result.bands).filter(([, m]) => m)
@@ -141,6 +164,7 @@ export function cloudMeter(renderer, state, signal) {
           ' · Over 33.3 ms ' + f.over33 + '/' + f.frames;
       }
       state.cloudReport = result;
+      save.hidden = false;
       stop(
         result.medianFPS.toFixed(1) +
           ' FPS median · p95 ' +
