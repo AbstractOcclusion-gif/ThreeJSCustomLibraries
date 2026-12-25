@@ -16,14 +16,14 @@ const NEXT = {rests: 'rises', rises: 'stands', stands: 'goes', goes: 'rests'};
 const LEANS = {least: .06, column: .34};          // how far over a column leans when it is up, and at last: 1 is an arch with both feet down
 const SWELLS = {from: .55, to: 1.2, breathes: .07, turns: 1.7, bulge: .55};   // height of an arch when it comes up and when it goes, of its own; how much it goes in and out as it grows, radians a minute; how much wider its top gets than its feet
 const RUNS = {up: 70 * KM_S, down: 40 * KM_S, held: .3};   // how fast gas comes up and rains down; share of the Sun's pull it falls with when all is over
-const SNAKES = {least: .075, born: .1, most: .4, calms: 9, turns: [.5, 1.05]};   // sideways, of its height: always, when it comes up, at most; minutes until e times less; radians a minute, slower for tall ones
+const SNAKES = {least: .075, born: .1, most: .4, calms: 9, builds: 1.2, turns: [.5, 1.05]};   // sideways, of its height: always, when it comes up, at most; minutes until e times less, and over which a shake builds up; radians a minute, slower for tall ones
 
 // high: of the plume. Starts somewhere in its life. step(minutes) returns 'born' when it breaks through the ground, 'goes'
 // when it begins to go, or null.
 export function createArchLife(high, random = Math.random) {
   const size = Math.min(high / TALL.high, 1), slow = 1 + (TALL.longer - 1) * size, turns = MathUtils.lerp(SNAKES.turns[1], SNAKES.turns[0], size);
   const {smoothstep, lerp} = MathUtils;
-  let total = 1, left = 0, shaken = 0, falls = 0, breath = random() * 6, was = null;
+  let total = 1, left = 0, shaken = 0, push = 0, falls = 0, breath = random() * 6, was = null;
   const pick = () => { let at = random(); return Object.keys(KINDS).find(kind => (at -= KINDS[kind]) < 0) ?? 'arch'; };
   const it = {
     kind: pick(), stage: 'rests', way: WAYS[0],
@@ -31,19 +31,20 @@ export function createArchLife(high, random = Math.random) {
     // how much of it is there, and torn; radii its gas has run down; how far it snakes, and the phase of that.
     reach: 0, bend: 0, swell: 1, bulge: 0, there: 0, torn: 0, drained: 0, wave: 0, phase: random() * 60,
     // Something went off near it.
-    shake(amount) { shaken = Math.min(shaken + amount, SNAKES.most - SNAKES.least); },
+    shake(amount) { push = Math.min(push + amount, SNAKES.most - SNAKES.least); },
     step(dt) {
       let event = null;
       left -= dt;
       while (left <= 0) {
         it.stage = NEXT[it.stage];
-        if (it.stage === 'rises') { it.kind = pick(); it.drained = 0; shaken = SNAKES.born; event = 'born'; }
+        if (it.stage === 'rises') { it.kind = pick(); it.drained = 0; shaken = push = SNAKES.born; event = 'born'; }
         if (it.stage === 'goes') { it.way = WAYS[Math.min(Math.floor(random() * WAYS.length), WAYS.length - 1)]; falls = 0; was = {...it}; event = 'goes'; }
         total = lerp(...STAGES[it.kind][it.stage], random()) * slow;
         left += total;
       }
       const done = 1 - left / total, arch = it.kind === 'arch';
-      shaken *= Math.exp(-dt / SNAKES.calms);
+      push *= Math.exp(-dt / SNAKES.calms);
+      shaken += (push - shaken) * (1 - Math.exp(-dt / SNAKES.builds));
       it.wave = SNAKES.least + shaken;
       it.phase += turns * dt;
       breath += SWELLS.turns * turns * dt;

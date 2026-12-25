@@ -24,8 +24,8 @@ const LIMB = {dark: .5, power: .6};              // light lost at the very edge
 const FRINGE = {high: 3200 * KM, uneven: .9, light: .62};   // the glowing gas on the edge
 const TONE = {light: [1.75, .98, .42], power: [1.25, 2.35, 4.3]};   // heat to colour: dark red, orange, yellow, nearly white
 const DRIFT_MINUTES = 9000;   // in which the slow clouds go once through their noise, which repeats
-// Ground that is struck: how many places at once; how wide one is, radii; how far threads of the gas break it up.
-const FLARES = {many: 8, wide: [.006, .016], threads: 1.6};
+// Ground that is struck: how many places at once; how wide one is, radii; how far threads of the gas break it up; heat below which one is as good as out.
+const FLARES = {many: 8, wide: [.006, .016], threads: 1.6, out: .02};
 const RELIEF = {small: 420 * KM, large: 1500 * KM, steps: 7, stride: 260 * KM, near: [28 * KM, 90 * KM], shade: [.55, .5], most: 2.2};   // how high hot gas stands over cool; looks along a ray at most, and how far apart at least; pixels between which the height is searched or only shaded; how much a face that turns to the eye gains and one that turns away loses; steepest face
 const REACH = [.35, .5];                         // radians past the horizon over which magnets stop to matter
 const f = value => value.toFixed(6), glsl = values => `vec${values.length}(${values.map(f).join(', ')})`;
@@ -228,9 +228,11 @@ export function createSurface(noise) {
   // Places that glow: {heat, left, minutes} beside the uniforms.
   const flares = Array.from({length: FLARES.many}, () => ({heat: 0, left: 0, minutes: 1}));
   return {
-    // The ground at `place` lights up and cools in so many minutes. The one with the least left makes room.
-    flare(place, {heat = .7, minutes = 6, wide = MathUtils.randFloat(...FLARES.wide)} = {}) {
-      const i = flares.reduce((least, {left}, k) => left < flares[least].left ? k : least, 0);
+    // The ground at `place` lights up and cools in so many minutes. When all
+    // places glow it is left out, unless it must be shown: then the faintest makes room.
+    flare(place, {heat = .7, minutes = 6, wide = MathUtils.randFloat(...FLARES.wide), must = false} = {}) {
+      const glows = k => uniforms.uFlares.value[k].w, i = flares.reduce((least, _, k) => glows(k) < glows(least) ? k : least, 0);
+      if (glows(i) > FLARES.out && !must) return;
       flares[i] = {heat, left: minutes, minutes};
       uniforms.uFlares.value[i].set(place.x, place.y, place.z, 0);
       uniforms.uFlareWide.value[i] = wide;

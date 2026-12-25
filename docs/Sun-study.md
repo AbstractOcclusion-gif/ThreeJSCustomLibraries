@@ -139,3 +139,15 @@ Milliseconds a picture in a software renderer, 607 x 379 pixels, eruptions off. 
 - **Magnets** well past the horizon are left out, and arches that cannot show over it are not worked out. Small arches have fewer pieces.
 - **More:** 12 active regions instead of 8, five rings of feet instead of four, and 110 lone plumes over the quiet Sun up to the poles: 580 in all, 222 before.
 - **Not true:** no Sun has ever so many plumes up at once. The new regions are as likely as the old ones, near the most active years.
+
+## Jumps in the arches, found and gone
+
+*(Bert: "we have some jumps in arches")*
+
+Filmed at 30 pictures a second and compared block by block: a jump is a block that changes far more than in the pictures before and after. Under the arches, 900 pictures: 800 blocks jumped, all in the very pictures in which an eruption was flung up or stopped. Now 6, too small to see.
+
+- What an eruption does to the arches round it, its own wave and its heat were set at a stroke. They build up over about a minute now.
+- A veil that turned its edge to the eye flipped to its other side. It goes thin and over, as a ribbon does.
+- The veils of a column that leaned over unwound through every turn they had ever made.
+- Ground that still glowed was taken away for the next place. A small one is left out now when all are in use.
+- Plumes that lean towards the eye from behind the horizon were left out too early.

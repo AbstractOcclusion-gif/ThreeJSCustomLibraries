@@ -71,12 +71,14 @@ test('arches stand on the ground with both feet, come down where the field turns
 test('an eruption creeps up, is flung up at real speeds, stops where it should, and always comes to its end', () => {
   for (const end of ENDS) for (const chance of [0, .5, .999]) for (const dt of [1 / 60, .5]) {
     const it = createEruption(end, () => chance), events = [], highest = RISE.highest[0] + (RISE.highest[1] - RISE.highest[0]) * chance;
-    let top = 0, fastest = 0, last = it.high;
+    let top = 0, fastest = 0, last = it.high, wave = 0, heat = 0;
     for (let i = 0; !it.over && it.minutes < 200; i++) {
       const event = it.step(dt);
       if (event) events.push(event);
       assert.ok(Number.isFinite(it.high + it.wave + it.writhe + it.drained + it.bubble.high) && it.high >= 0);
       if (event !== 'landed') assert.ok(Math.abs(it.high - last) <= 345 * KM_S * dt, `${end}: no jumps`);
+      assert.ok(Math.abs(it.wave - wave) < .24 * dt && Math.abs(it.heat - heat) < .7 * dt, 'wave and heat build up');
+      ({wave, heat} = it);
       last = it.high; top = Math.max(top, it.high); fastest = Math.max(fastest, it.speed);
     }
     assert.ok(it.over && it.minutes > 20 && it.minutes < 90, `${end} ends after ${it.minutes} minutes`);
@@ -111,8 +113,12 @@ test('every plume comes up, never keeps its shape, fades or falls back, and some
       ({stage, kind, there, torn} = life);
     }
     assert.ok(born >= 5, `${born} born`);
+    const {wave} = life;
     life.shake(9);
     life.step(dt);
+    assert.ok(life.wave - wave < .015, 'a shake builds up');
+    for (let i = 0; i < 2 / dt; i++) life.step(dt);
+    assert.ok(life.wave > wave || life.stage === 'rises', 'and is felt');
     assert.ok(life.wave < .5, 'however hard it is shaken');
   }
   assert.deepEqual([...ways].sort(), [...WAYS].sort());

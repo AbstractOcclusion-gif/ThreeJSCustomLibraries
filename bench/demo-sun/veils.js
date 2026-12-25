@@ -5,8 +5,8 @@ import {TONE_GLSL} from './surface.js';
 
 export const PATH = {points: 72, fine: [48, 3], coarse: [18, 2]};   // places on a traced line; pieces of a veil along it and down from it, large ones and small ones
 // A veil hangs from its line towards the ground: so much of the arch's height, at most so many radii, and at its feet; how far it
-// swings out sideways; width it keeps when seen edge on, of its distance; veils to an arch.
-const VEIL = {each: 2, hangs: .42, most: .046, foot: .0022, swings: .8, least: .0045};
+// swings out sideways; width it keeps when seen edge on, of its distance; share of that over which it turns over; veils to an arch.
+const VEIL = {each: 2, hangs: .42, most: .046, foot: .0022, swings: .8, least: .0045, turns: .3};
 // Gas in a veil, in repeats of the noise: grains along a radius and down the veil for the threads, and for the leaks; how fast
 // threads run along and leaks sink, repeats a second; knots: grains along a radius, and how much light is left between them.
 const GAS = {threads: [2.2, 1.7], leaks: [21, .2], runs: .035, sinks: .022, knots: [6, .4]};
@@ -76,7 +76,9 @@ export function createVeils({veils, paths = null, glsl: hooks, uniforms, pieces 
         float shows = smoothstep(${GLOW.turns.map(f).join(', ')}, length(across));   // where it runs at the eye it folds over: no hard edge there
         across = normalize(across);
         float leans = dot((modelViewMatrix * vec4(hangs, 0.0)).xyz, across);
-        at.xyz += across * (leans < 0.0 ? -1.0 : 1.0) * max(down * ${f(VEIL.least)} * -at.z * smoothstep(0.0, 0.1, free) - abs(leans), 0.0);
+        // Where it turns its edge to the eye it goes thin and over to its other side, as a ribbon does, not at a stroke.
+        float least = ${f(VEIL.least)} * -at.z * smoothstep(0.0, 0.1, free);
+        at.xyz += across * down * leans / sqrt(leans * leans + ${f(VEIL.turns ** 2)} * least * least + 1e-12) * max(least - abs(leans) / max(down, 0.01), 0.0);
         vGas = vec4(t * veil.w - gas.flowed, down, veil.y, t);
         vHeat = vec4(0.45 + 0.55 * exp((1.0 - length(p)) / ${f(GLOW.high)}), gas.heat, gas.there * smoothstep(0.0, 0.25, free) * shows, gas.torn);
         gl_Position = projectionMatrix * at;

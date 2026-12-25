@@ -12,8 +12,8 @@ const BASE = {high: [.012, .09], apart: .24, shows: .006};   // arches it can sw
 const ROPE = {veils: 5, wide: .075, winds: 6, heat: -.3};     // veils wound round its middle line; how far out, of its height; radians from foot to foot; less heat in each, as they lie over one another
 const BULGE = 1.3;                                // how much wider its top gets than its feet are apart, when it stands tall
 const LONG = .5, HANGS = .11;                     // length its gas is drawn for; height its veils hang for, when it stands highest
-const LANDS = {places: 6, heat: .55, minutes: 8};   // where it comes down the ground lights up: at how many places along it, how hot and for how long
-const RIBBONS = {along: 3, apart: .014, heat: .8, minutes: 14, wide: .009};   // the ground lights up on both sides of what is flung up: places on each side, how far apart
+const LANDS = {places: 6, heat: .55, minutes: 8, must: true};   // where it comes down the ground lights up: at how many places along it, how hot and for how long
+const RIBBONS = {along: 3, apart: .014, heat: .8, minutes: 14, wide: .009, must: true};   // the ground lights up on both sides of what is flung up: places on each side, how far apart
 const SHELL = {sides: [72, 44], heat: .9, least: 1e-3, rises: .05, streaks: [1.5, .22]};   // the bubble: pieces; heat; smallest worth drawing, radii; height over which it comes out of the ground; grain of its gas round it and up it, repeats of the noise
 const UP = new Vector3(0, 0, 1);
 const f = value => value.toFixed(5), {randInt, randFloat} = MathUtils;

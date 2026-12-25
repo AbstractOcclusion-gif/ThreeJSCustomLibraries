@@ -54,7 +54,7 @@ Line lineAt(float t, float row, float seed, float owner) {
   Line line = Line(plumeAt(t, plume, seed), normalize(plumeAt(t + 0.02, plume, seed) - plumeAt(t - 0.02, plume, seed)), vec3(0.0), vec3(0.0));
   // Ways across it that hold when it stands straight up. Round a column its veils wind.
   vec3 aside = cross(plume.way.xyz, plume.foot.xyz), side = normalize(aside - line.along * dot(aside, line.along)), other = cross(side, line.along);
-  float winds = (1.0 - smoothstep(0.3, 0.9, plume.shape.y)) * (seed * 12.566 + t * ${f(WINDS)} - plume.wave.y * 0.6), c = cos(winds), s = sin(winds);
+  float winds = (1.0 - smoothstep(0.3, 0.9, plume.shape.y)) * (seed * 12.566 + t * ${f(WINDS)} + 1.4 * sin(plume.wave.y * 0.45)), c = cos(winds), s = sin(winds);
   line.side = side * c + other * s;
   line.other = other * c - side * s;
   return line;
@@ -127,7 +127,7 @@ export function createPlasmaArches(surface) {
   }));
   group.add(...veils.map(({mesh}) => mesh));
   // How far round the Sun, radians, each can be from the eye's horizon and still show over it.
-  const peeks = arches.map(({path, high}) => Math.acos(1 / (1 + high * HIGHEST)) + path[0].angleTo(path.at(-1)));
+  const peeks = arches.map(({path, high}) => Math.acos(1 / (1 + high * HIGHEST)) + HIGHEST * Math.max(...path.map(p => p.angleTo(path[0]))));
   const from = new Vector3(), to = new Vector3();
   // The ground lights up at a foot of it. One that swells comes up between its feet.
   function burst({path}, {kind, bend, reach}) {
@@ -146,9 +146,8 @@ export function createPlasmaArches(surface) {
       seconds.value += dt;
       const eye = uEye.value, horizon = Math.acos(Math.min(1, 1 / eye.length()));
       lives.forEach((life, row) => {
-        const event = life.step(dt);
-        if (event && Math.random() < BURSTS[event] * power.value) burst(arches[row], life);
-        const seen = arches[row].path[0].angleTo(eye) < horizon + peeks[row];
+        const event = life.step(dt), seen = arches[row].path[0].angleTo(eye) < horizon + peeks[row];
+        if (event && seen && Math.random() < BURSTS[event] * power.value) burst(arches[row], life);
         data.set([life.reach, seen ? life.there : 0, life.torn, life.drained, life.wave, life.phase, life.bend, life.swell, life.bulge, life.kind === 'arch' ? 1 : 0], row * LIFE_TEXELS * 4);
       });
       tLives.needsUpdate = true;
