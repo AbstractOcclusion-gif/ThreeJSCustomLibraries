@@ -4,7 +4,7 @@ import {createNoiseVolume} from '../../src/core/volume-noise.js';
 import {CRATERS, HULL, MOUTH} from './layout.js';
 
 const END = {radius: .62, at: .7};   // it opens on its way and ends inside the metal
-const INSIDE = .12;                  // share of its strength from inside it
+const INSIDE = .05;                  // share of its strength from inside it
 const FILLS = .95;                   // of the opening in the hull: it never touches the wall of the shaft above
 export function createTychoBeam() {
   const {direction, radius} = CRATERS.tycho, length = MOUTH - END.at, inShaft = (MOUTH - HULL) / length, top = (radius * FILLS - END.radius * inShaft) / (1 - inShaft), noise = createNoiseVolume({size: 32, period: 4, octaves: 3, seed: 41});

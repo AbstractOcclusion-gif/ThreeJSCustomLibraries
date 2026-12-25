@@ -7,6 +7,7 @@ import {loadCraft} from '../demo-moon/craft-model.js';
 import {createSaucer} from '../demo-moon/saucer.js';
 import {createPlasmaArcs} from '../../src/plasma/index.js';
 import {CRADLE, HIT, pullAt, UNIT_KM} from './layout.js';
+import {ARC_LAYER} from './lift.js';
 
 const METRE = 1 / (UNIT_KM * 1000);
 // Speed (m/s) per metre of free space, and its bounds; climb: share of it up and down; how fast it follows more room, and
@@ -33,6 +34,7 @@ const {clamp, damp, lerp} = MathUtils;
 export async function createVoidCraft({renderer, scene: around, nearest, paceAt = () => null, lift = null, onHit = () => {}}) {
   const {craft} = await loadCraft();
   const scene = new Scene(), camera = new PerspectiveCamera(), key = new DirectionalLight(LIGHT.core);
+  camera.layers.enable(ARC_LAYER);
   key.position.set(0, -1, 0);   // the core is always straight below
   const fill = new HemisphereLight(LIGHT.sky, LIGHT.ground, LIGHT.faint);
   scene.add(craft.model, key, fill);
@@ -44,8 +46,7 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
   const pilot = makeHoverPilot(), handling = {...craft}, still = {vel: new Vector3(), mean: new Vector3()};
   const input = {power: .5, pitch: 0, roll: 0, yaw: 0, strafe: false, precision: false};
   const sim = {q: new Quaternion(), pos: new Vector3(), vel: new Vector3(), rate: new Vector3(), rpm: .4, time: 0, speed: 0};
-  // Inside, the core below draws the eye down: ahead stays level all the same.
-  const saucer = createSaucer({dives: false}), {view: chase} = saucer, motion = new Vector3();
+  const saucer = createSaucer(), {view: chase} = saucer, motion = new Vector3();
   const wall = new Vector3(), away = new Vector3(), aim = new Vector3(), basis = new Matrix4(), turn = new Quaternion(), spin = new Euler();
   const tilt = new Quaternion(), rockAxis = new Vector3(1, 0, 0), arcFrom = new Vector3(), arcTo = new Vector3();
   let gap = 1, room = PACE.least, since = LONG_AGO, hard = 0, lifting = 0;   // room: the pace it has; since: s since the last hit, hard: how hard it was; lifting: up or down as asked, -1 to 1
@@ -134,7 +135,7 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     // In the lift: it stands level where the lift has it. high: units from the centre.
     ride(dt, high, view) {
       if (!dt) return;
-      saucer.rest(dt, input);
+      saucer.rest(dt, input, lift.ride.room);
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
       position.addScaledVector(east, sim.pos.x * METRE).addScaledVector(south, sim.pos.z * METRE).setLength(high);
@@ -149,7 +150,8 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     // stick: {x, y, lift}.
     advance(dt, stick, view) {
       if (!dt) return;
-      lifting = saucer.steer(dt, stick, input, handling.turn);
+      lifting = stick.lift;
+      saucer.steer(dt, stick, input, handling.turn);
       const own = paceAt(position, lifting), {share, least, most, climb, dive, response} = own ?? PACE, wanted = clamp(gap / METRE * share, least, most);
       room = own ? wanted : damp(room, wanted, wanted > room ? PACE.quicken : PACE.slow, dt);
       const pace = room;

@@ -1,26 +1,18 @@
 // How the UFO is flown and seen, the same in both worlds. A saucer has no front: ahead is where the eye looks, and the stick
-// goes by the picture. It flies with Flyby's hover pilot (demo-flyby/fleet.js), whose heading is turned at once to
-// wherever the stick points. Only the pilot turns the view; the craft leans the way it goes, and never has to turn first.
+// goes by the picture, always level: only the buttons go up and down. It flies with Flyby's hover pilot
+// (demo-flyby/fleet.js), whose heading is turned at once to wherever the stick points. Only the pilot turns the view; the craft leans the way it goes, and never has to turn first.
 // In the craft's own axes: metres, x east, y up, z south.
 import {MathUtils, Quaternion, Vector3} from 'three';
 
 const {clamp, damp} = MathUtils;
 // lens: degrees; opens: degrees a second; distance, near, far: m from the eye to the craft; pitch: rad that the eye looks down.
 // aim: how far over the craft it looks, rad. ease: how fast the eye goes to its own distance until the pilot sets one.
-export const SAUCER_VIEW = Object.freeze({lens: 72, opens: 22, distance: 44, near: 13, far: 400, pitch: .32, least: -1.2, most: 1.35, aim: .13, ease: 1.1, ride: 24, follow: 5});
-// Looking up or down by more than this from the usual pitch, ahead leads up or down too: straight at the ends of the view.
-const LEVEL = .2;
+export const SAUCER_VIEW = Object.freeze({lens: 72, opens: 22, distance: 44, near: 13, far: 400, pitch: .32, least: -1.2, most: 1.35, aim: .13, ease: 1.1, ride: 15, follow: 5});
 const LEAN = 9;              // per second: how fast it leans the other way
 const WISH = .01;            // of the stick: below it nothing is asked for
 const UP = new Vector3(0, 1, 0);
-// The angle at which ahead climbs, rad, below 0 down.
-export function climbOf(pitch) {
-  const {pitch: usual, least, most} = SAUCER_VIEW, off = pitch - usual, beyond = Math.max(0, Math.abs(off) - LEVEL);
-  return -Math.sign(off) * beyond / ((off > 0 ? most - usual : usual - least) - LEVEL) * Math.PI / 2;
-}
 
-// dives: whether looking down or up leads there too. Without it ahead is always level, and only the buttons go up and down.
-export function createSaucer({dives = true} = {}) {
+export function createSaucer() {
   const view = {yaw: 0, pitch: SAUCER_VIEW.pitch, distance: SAUCER_VIEW.distance}, lean = new Quaternion(), wanted = new Quaternion(), turn = new Quaternion();
   let heading = 0, face = 0, easing = true;   // heading: of the pilot; face: how the craft itself stands turned, which nothing changes
   return {
@@ -38,19 +30,18 @@ export function createSaucer({dives = true} = {}) {
     look(x, y) { view.yaw += x; view.pitch = clamp(view.pitch + y, SAUCER_VIEW.least, SAUCER_VIEW.most); },
     zoom(change) { easing = false; view.distance = clamp(view.distance * Math.exp(change), SAUCER_VIEW.near, SAUCER_VIEW.far); },
     // The stick (x to the right, y ahead) and the up and down buttons, into the pilot's `input`. turn: the pilot's rate.
-    // Returns how much of up or down that asks for, -1 to 1.
     steer(dt, {x, y, lift}, input, rate) {
-      const climb = dives ? climbOf(view.pitch) : 0, ahead = y * Math.cos(climb), up = clamp(lift + y * Math.sin(climb), -1, 1), strength = Math.min(1, Math.hypot(x, ahead));
-      const wish = strength > WISH ? view.yaw + Math.atan2(-x, ahead) : heading, by = Math.atan2(Math.sin(wish - heading), Math.cos(wish - heading));
+      const strength = Math.min(1, Math.hypot(x, y));
+      const wish = strength > WISH ? view.yaw + Math.atan2(-x, y) : heading, by = Math.atan2(Math.sin(wish - heading), Math.cos(wish - heading));
       heading += by;
-      Object.assign(input, {yaw: by / (rate * dt), pitch: strength, roll: 0, power: .5 + .5 * up});
+      Object.assign(input, {yaw: by / (rate * dt), pitch: strength, roll: 0, power: .5 + .5 * lift});
       if (easing) view.distance = damp(view.distance, SAUCER_VIEW.distance, SAUCER_VIEW.ease, dt);
-      return up;
     },
-    // Held by the lift: it asks for nothing, and the eye comes near.
-    rest(dt, input) {
+    // Held by the lift: it asks for nothing. room: m the eye has above and below the craft, or 0: it comes near, to ride inside.
+    rest(dt, input, room) {
       Object.assign(input, {yaw: 0, pitch: 0, roll: 0, power: .5});
-      view.distance = damp(view.distance, SAUCER_VIEW.ride, SAUCER_VIEW.follow, dt);
+      const {ride, distance, follow} = SAUCER_VIEW;
+      view.distance = damp(view.distance, room > 0 ? clamp(room / Math.max(Math.abs(Math.sin(view.pitch)), .01), ride, distance) : ride, follow, dt);
       easing = true;
     },
     // How the craft stands, from the pilot's own attitude, into `out`.

@@ -4,24 +4,23 @@ import {Vector3} from 'three';
 import {CRATERS, MOUTH, ROOF, SHAFT_KM, toInside, toOutside, turnInside, turnOutside, UNIT_KM} from '../../bench/demo-core/layout.js';
 import {eastAt} from '../../bench/demo-earth/navigation.js';
 import {latLon, MOON} from '../../bench/demo-moon/body.js';
-import {clearOfWall, HOLE, irisDaylight, irisLid, onSteel, overPlate, pilotGround, shutGround} from '../../bench/demo-moon/hole.js';
+import {clearOfWall, HOLE, onSteel, overLift, pilotGround} from '../../bench/demo-moon/hole.js';
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what ?? ''} ${a} is not within ${by} of ${b}`);
 // A place this many km east of the hole's middle.
 const east = eastAt(HOLE.axis), at = km => HOLE.axis.clone().addScaledVector(east, km / MOON.radius).normalize();
 const REAL = -3.25, real = () => REAL;   // a floor that is not quite the hole's own
 
-test('the hole is where the inside has Tycho, and the plate of its chamber lies over the roof of the shaft', () => {
+test('the hole is where the inside has Tycho, and the lift comes up in it over the roof of the inside', () => {
   const [lat, lon] = latLon(HOLE.axis);
   near(lat, -43.3, 1e-9, 'latitude');
   near(lon, -11.4, 1e-9, 'longitude');
   near(HOLE.axis.length(), 1, 1e-12);
-  near(MOON.radius + HOLE.plate - ROOF * UNIT_KM, SHAFT_KM.roof - SHAFT_KM.plate, 1e-9, 'thickness of the plate, km');
-  assert.ok(HOLE.floor > HOLE.iris && HOLE.iris > HOLE.plate);
+  near(MOON.radius + HOLE.lift - ROOF * UNIT_KM, SHAFT_KM.roof - SHAFT_KM.lift, 1e-9, 'the way the lift hides, km');
   assert.ok(HOLE.radius + 1.5 < 20, 'opening and collar stay on the flat floor, which ends 20 km from the middle');
 });
-test('a surface pilot reads the real ground outside, the floor of the chamber in the mouth, and a slope at the wall', () => {
-  const deep = HOLE.plate;
+test('a surface pilot reads the real ground outside, the depth of the lift in the mouth, and a slope at the wall', () => {
+  const deep = HOLE.lift;
   assert.equal(pilotGround(at(40), real), REAL);
   assert.equal(pilotGround(new Vector3().copy(HOLE.axis).negate(), real), REAL, 'the far side of the Moon');
   near(pilotGround(at(0), real), deep, 1e-9, 'middle');
@@ -48,21 +47,13 @@ test('a place is the same in both worlds, and a craft in the mouth knows how dee
   near(turnOutside(turnInside(place, inside), back).distanceTo(place), 0, 1e-9, 'a direction keeps its length');
   near(inside.length(), place.length(), 1e-9);
 });
-test('the lift finds a craft over the plate, and nowhere else', () => {
+test('the lift finds a craft in the tube, and nowhere else', () => {
   const high = (km, r = 7) => at(r).multiplyScalar(MOON.radius + km);
-  near(overPlate(high(HOLE.plate + .3)), 300, 1e-6, 'm over the plate');
-  assert.equal(overPlate(high(HOLE.iris + .1)), Infinity, 'over the iris');
-  assert.equal(overPlate(high(HOLE.plate + .3, HOLE.radius - 1)), Infinity, 'beside the wall');
-  assert.equal(overPlate(high(HOLE.plate + .3).negate()), Infinity, 'the far side');
-  const beside = high(HOLE.plate, HOLE.radius - .3), length = beside.length(), moved = clearOfWall(beside.clone());
+  near(overLift(high(HOLE.lift + .3)), 300, 1e-6, 'm over the lift');
+  assert.equal(overLift(high(HOLE.floor + .1)), Infinity, 'over the crater');
+  assert.equal(overLift(high(HOLE.lift + .3, HOLE.radius - 1)), Infinity, 'beside the wall');
+  assert.equal(overLift(high(HOLE.lift + .3).negate()), Infinity, 'the far side');
+  const beside = high(HOLE.lift, HOLE.radius - .3), length = beside.length(), moved = clearOfWall(beside.clone());
   near(moved.length(), length, 1e-9);
-  assert.ok(overPlate(moved.setLength(length + .1)) < Infinity && moved.angleTo(beside) < 2 / MOON.radius, 'clear of the wall, on the same side');
-});
-test('the shut iris stops a craft and the daylight on both sides, an open one neither', () => {
-  const {iris} = HOLE, up = at(5);
-  assert.ok(irisLid(up, 0, iris + 1, iris - 1) > iris && irisLid(up, 0, iris - .5, iris + 1) < iris);
-  assert.equal(irisLid(up, 1, iris + 1, iris - 1), iris - 1);
-  assert.equal(irisLid(at(HOLE.radius + 1), 0, iris + 1, iris - 1), iris - 1, 'beside the hole');
-  assert.deepEqual([irisDaylight(up, 0, iris - .1), irisDaylight(up, 1, iris - .1), irisDaylight(up, 0, iris + .1)], [0, 1, 1]);
-  near(shutGround(up, real), iris, 1e-9, 'an eye without a craft stays over it');
+  assert.ok(overLift(moved.setLength(length + .1)) < Infinity && moved.angleTo(beside) < 2 / MOON.radius, 'clear of the wall, on the same side');
 });

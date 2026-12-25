@@ -7,7 +7,7 @@ import {createLift, LAYERS} from '../demo-core/lift.js';
 import {createInside} from '../demo-core/part.js';
 import {createControls} from './controls.js';
 import {createFlight, headingOf} from './flight.js';
-import {clearOfWall, HOLE, overPlate} from './hole.js';
+import {clearOfWall, HOLE, overLift} from './hole.js';
 import {SAUCER_VIEW} from './saucer.js';
 import {createSpeedTest} from './speed-test.js';
 import {createView, GPU_MB} from './view.js';
@@ -20,8 +20,7 @@ import './style.css';
 const $ = (id) => document.getElementById(id);
 const LEAVE = {km: 0.5, tilt: 1.15};
 const PAGE_LENS = 50; // degrees, of cameraFrame() in demo-earth/navigation.js
-const DOOR_KM = 200; // from Tycho's mouth: its iris opens for whoever comes nearer, long before they are there
-const CATCH = {over: 700, under: 1100}; // m from the lift's hatch, over the plate and under the roof, where it takes a craft that comes to it
+const CATCH = {over: 700, under: 1100}; // m from the lift's hatch, over its depth and under the roof, where it takes a craft that comes to it
 const PREPARE_KM = 100; // from Tycho's mouth: the inside of the Moon is made ready while the eye is nearer
 const READOUT_MS = 250,
   START = Date.UTC(2020, 5, 28, 8, 16);
@@ -87,7 +86,6 @@ async function start() {
     if (up) {
       clearOfWall(toOutside(inside.craft.position, at));
       turnOutside(inside.craft.forward(way), way);
-      view.door.open = 0;
     }
     inside.leave();
     flown();
@@ -100,8 +98,8 @@ async function start() {
     lens = SAUCER_VIEW.lens;
     controls.flew(true);
   }
-  // The real way between the two worlds, each frame. The iris over Tycho's chamber opens for whoever comes near. The lift takes a
-  // craft that sinks to the chamber's floor, or that climbs to the roof of the shaft from inside. The page changes world
+  // The real way between the two worlds, each frame. In Tycho's tube the lift comes for a craft that sinks
+  // to its depth, or that climbs to it from inside. The page changes world
   // in the middle of the ride, where neither is in sight, once the other world is ready.
   function passage(dt) {
     const within = !worlds.inside && ufo?.active,
@@ -111,15 +109,13 @@ async function start() {
       prepare().catch(fail);
     }
     if (held !== ride.active) release();
-    // Shut behind a craft the lift takes down, and until the lift has let go of one it brought up.
-    view.door.want = apart < DOOR_KM && (!ride.active || (!ride.descending && ride.phase === 'free'));
     if (ride.active) {
       if (ride.between && !worlds.busy && (worlds.inside ? ufo : inside.ready)) {
         ride.crossed();
         (worlds.inside ? worlds.leave : worlds.enter)(null).catch(fail);
       }
     } else if (within && ufo.lifting < 0) {
-      const over = overPlate(ufo.position(at));
+      const over = overLift(ufo.position(at));
       if (over < CATCH.over) caught(true, over, -ufo.velocity(speed).dot(at.normalize()));
     } else if (worlds.inside && inside.flying && inside.craft.lifting > 0 && !worlds.busy) {
       const under = inside.under * 1000;
@@ -128,8 +124,7 @@ async function start() {
         caught(false, under, inside.craft.velocity(speed).dot(at.copy(inside.craft.position).normalize()));
       }
     }
-    const {foot, roof} = inside.inside.shaft;
-    lift.update(dt, ride.descending ? view.door.open === 0 : foot.open === 0 && roof.open === 0);
+    lift.update(dt);
   }
   function caught(down, away, toward) {
     lift.prepare();
@@ -293,7 +288,7 @@ async function start() {
   function labelRide() {
     $('where').textContent = 'The lift';
     $('coords').textContent = ride.way < LAYERS.rock ? 'Rock' : 'Armour of the Moon';
-    $('height').textContent = MathUtils.lerp(SHAFT_KM.plate, SHAFT_KM.roof, ride.way).toFixed(1) + ' km';
+    $('height').textContent = MathUtils.lerp(SHAFT_KM.lift, SHAFT_KM.roof, ride.way).toFixed(1) + ' km';
     $('mode').textContent = 'under the crater';
   }
   function drawOutside(now, dt) {
@@ -302,7 +297,7 @@ async function start() {
     lens += MathUtils.clamp(wide - lens, -SAUCER_VIEW.opens * dt, SAUCER_VIEW.opens * dt);
     flight.magnification = Math.tan(MathUtils.degToRad(PAGE_LENS / 2)) / Math.tan(MathUtils.degToRad(lens / 2));
     if (test.active) test.step(dt, now);
-    else if (ufo?.active && ride.active) ufo.ride(dt, HOLE.plate - ride.up / 1000, view.sky.sun);
+    else if (ufo?.active && ride.active) ufo.ride(dt, HOLE.lift - ride.up / 1000, view.sky.sun);
     else if (ufo?.active) ufo.advance(dt, controls.read(), view.sky.sun);
     else {
       flight.advance(dt, controls.read());

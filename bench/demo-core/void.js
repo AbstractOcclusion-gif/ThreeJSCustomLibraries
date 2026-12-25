@@ -121,9 +121,7 @@ export function createVoid({renderer, scene}) {
     // craft: where one flies, or null.
     update(dt, camera, craft = null) {
       const {power} = core.options;
-      shaft.update(dt, power, craft, camera.position);
-      // The sun comes down only while no iris stands in its way.
-      const sun = power * shaft.clear();
+      shaft.update(power);
       if (frame++ % NEAR_EVERY === 0) {
         camera.getWorldDirection(ahead);
         for (const field of [...Object.values(near), towers.heads]) field.update(camera.position, ahead);
@@ -137,13 +135,13 @@ export function createVoid({renderer, scene}) {
       bounce.intensity = lamp.intensity / HULL ** 2 * BOUNCE;
       syncLighting(light, {hemi: bounce});
       rig.update(focus.copy(camera.position), 1 + arcLights);
-      light.uSunLight.value.set(GLOW.sun).multiplyScalar(SUN_LEVEL * sun);
+      light.uSunLight.value.set(GLOW.sun).multiplyScalar(SUN_LEVEL * power);
       light.uHaze.value.lerpColors(haze[0], haze[1], power);
       hull.open.set(power, OPEN.linne, OPEN.shackleton, OPEN.tsiolkovskiy);
       strings.update(dt, power, bundle => core.note(ANCHORS[bundle], NOTE_RING));
       towers.update(dt, power, camera.position, point => { core.sparks.burst(point, falling.copy(point).normalize().negate(), {count: CAGE_SPARKS, speed: .35, spread: 1, seconds: 2.6}); });
-      beam.update(dt, sun, camera.position);
-      beam.mesh.visible = sun > 0;
+      beam.update(dt, power, camera.position);
+      beam.mesh.visible = power > 0;
       core.update(dt, camera);
     },
     reflect() {

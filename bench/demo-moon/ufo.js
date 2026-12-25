@@ -2,6 +2,7 @@ import {MathUtils, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3} from 
 import {nav} from '../demo-earth/navigation.js';
 import {makeHoverPilot} from '../demo-flyby/fleet.js';
 import {MOON} from './body.js';
+import {ARC_LAYER} from '../demo-core/lift.js';
 import {createCraftLight} from './craft-light.js';
 import {loadCraft} from './craft-model.js';
 import {createLunarDust, DUST_LAYER} from './dust.js';
@@ -74,7 +75,7 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
   }
   function lightUp(sun) {
     localSun.set(sun.dot(base.east), sun.dot(base.up), -sun.dot(base.north));
-    lit = relief.sunlit(base.up, localSun.y) * relief.daylight(base.up, base.km);
+    lit = relief.sunlit(base.up, localSun.y);
   }
   return {
     original,
@@ -121,7 +122,7 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
     get view() {
       return saucer.carry();
     },
-    // Up or down, as the pilot asks for it with the buttons or by looking there: -1 to 1.
+    // Up or down, as the pilot asks for it with the buttons: -1 to 1.
     get lifting() {
       return lifting;
     },
@@ -134,7 +135,7 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
     // In the lift: it stands level where the lift has it. km: from the mean sphere.
     ride(dt, km, sun) {
       if (!dt) return;
-      saucer.rest(dt, input);
+      saucer.rest(dt, input, lift.ride.room);
       input.precision = false;
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
@@ -151,7 +152,8 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
     // stick: {x, y, lift}.
     advance(dt, stick, sun) {
       if (!dt) return;
-      let lift = (lifting = saucer.steer(dt, stick, input, handling.turn));
+      let lift = (lifting = stick.lift);
+      saucer.steer(dt, stick, input, handling.turn);
       if (lift || (arriving && height - arriving < 0.5)) arriving = 0;
       if (arriving) lift = -clamp((height - arriving) * ARRIVAL.gain, 0.08, 1);
       // Finer relief may have arrived under the craft since the last frame: move with it.
@@ -168,7 +170,7 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
       travelled.z += sim.pos.z;
       const floor = ground(),
         hold = 1 - smoothstep(height, ...FOLLOW);
-      let altitude = relief.lid(base.up, base.km, base.km + (sim.pos.y + (floor - settled) * hold) / 1000) * 1000;
+      let altitude = base.km * 1000 + sim.pos.y + (floor - settled) * hold;
       if (altitude < floor + GAP) {
         altitude = floor + GAP;
         sim.vel.y = Math.max(0, sim.vel.y);
@@ -235,14 +237,16 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
       // The ground works out the craft's shadow itself. Only the whale and the lit dust read this one.
       if (whale.near || air) light.shadow(camera);
     },
-    // Solid parts first, so that the ground behind them costs nothing. Dust goes over the ground at the end.
+    // Solid parts first, so that the ground behind them costs nothing. Dust and arcs go over the ground at the end.
     drawSolid() {
       camera.layers.set(0);
       renderer.render(scene, camera);
     },
     drawDust() {
-      if (!dust.active) return;
-      camera.layers.set(DUST_LAYER);
+      const {active: riding, sealed} = lift.ride;
+      if (!dust.active && !riding) return;
+      camera.layers.set(ARC_LAYER);
+      if (!sealed) camera.layers.enable(DUST_LAYER);
       renderer.render(scene, camera);
       camera.layers.set(0);
     },

@@ -66,7 +66,6 @@ export function createInside({renderer, budget, post, lift = null}) {
     // Between the worlds only the lift is in sight.
     const sealed = withCraft && lift?.ride.sealed;
     if (!sealed) {
-      if (withCraft && lift) inside.shaft.light(craft.position, lift.ride.share);
       inside.update(dt, camera, withCraft ? craft.position : null);
       inside.reflect();
     }
@@ -142,7 +141,7 @@ export function createInside({renderer, budget, post, lift = null}) {
     // place: one of PLACES. Not while flying: land first.
     visit({at, look}) { trip = {t: 0, from: camera.position.clone(), to: at, lookFrom: orbit.target.clone(), look}; },
     // at, towards: where the craft starts and which way it faces; without them, where the eye is. seen: how it was seen in
-    // the world it comes from. It starts from rest. In Tycho's shaft it finds both irises shut.
+    // the world it comes from. It starts from rest.
     async fly(at, towards, seen) {
       // With its craft at hand it takes over at once: the next picture shows it.
       if (!craft) await summon();
@@ -156,7 +155,6 @@ export function createInside({renderer, budget, post, lift = null}) {
       // From the other world it is seen through the same lens.
       if (seen) lens = SAUCER_VIEW.lens;
       craft.enter(at ?? camera.position, towards ?? camera.getWorldDirection(hit), camera, null, seen);
-      if (inside.shaft.holds(craft.position)) inside.shaft.shut();
     },
     land() {
       flying = false;

@@ -21,8 +21,9 @@ function trip(down, ready = 0) {
   let time = 0, met = null;
   for (; ride.active && time < 60; time += DT) {
     ride.update(DT);
+    if (!ride.active) break;
     if (ride.between && time > ready) { met = {time, up: ride.up, down: ride.down}; ride.crossed(); }
-    log.push({time, phase: ride.phase, up: ride.up, down: ride.down, share: ride.share, sealed: ride.sealed, crossed: met !== null});
+    log.push({time, away: ride.away, built: ride.built, phase: ride.phase, up: ride.up, down: ride.down, share: ride.share, sealed: ride.sealed, crossed: met !== null});
   }
   return {ride, log, met, time};
 }
@@ -37,6 +38,9 @@ for (const down of [true, false]) test(`the lift takes a craft ${down ? 'down' :
   const caught = log.filter(l => l.phase === 'catch');
   for (let i = 1; i < caught.length; i++) assert.ok(away(caught[i]) <= away(caught[i - 1]) + 1e-9 && away(caught[i]) >= (down ? RIDE.above : RIDE.under) - 1e-9, `${away(caught[i])}`);
   for (const l of log) if (l.sealed) assert.equal(l.share, 1, 'no light of a world while sealed');
+  // The lift comes along the tube and stands there before it opens; it leaves once the car is back.
+  assert.ok(log[0].away > RIDE.deep * .9 && end.away > RIDE.deep * .9, `${log[0].away} ${end.away}`);
+  for (const l of log) if (l.away > 0) assert.ok(l.built === 0 && (l.phase === 'catch' || l.phase === 'free'));
 });
 test('the lift goes on until the other world is ready, then arrives as ever', () => {
   const {log, met, time} = trip(true, 20);

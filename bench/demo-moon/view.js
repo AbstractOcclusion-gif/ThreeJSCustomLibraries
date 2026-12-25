@@ -7,7 +7,7 @@ import {MOON, moonSky} from './body.js';
 import {LAMPS} from './craft-light.js';
 import {createRelief, LAYERS, TILE_BYTES} from './relief.js';
 import {createFades} from './fades.js';
-import {createHole, HOLE, irisDaylight, irisLid, onSteel, pilotGround, shutGround} from './hole.js';
+import {createHole, HOLE, onSteel, pilotGround} from './hole.js';
 import {LOOK as INSIDE_LOOK} from '../demo-core/part.js';
 import {createSky, STAR_PICTURES} from './sky.js';
 import {createEye} from './eye.js';
@@ -89,12 +89,10 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
     backdrop = createSky(earthMap, {stars, galaxy}),
     hole = createHole(surface.uniforms, rig.lights.glsl),
     // What the pilots fly over: the relief, and Tycho's opening in it.
-    ground = (up) => (hole.door.open < 1 ? shutGround : pilotGround)(up, relief.ground),
+    ground = (up) => pilotGround(up, relief.ground),
     flown = Object.create(relief, {
-      ground: {value: (up) => pilotGround(up, relief.ground)},
+      ground: {value: ground},
       soil: {value: (up) => !onSteel(up)},
-      lid: {value: (up, from, to) => irisLid(up, hole.door.open, from, to)},
-      daylight: {value: (up, km) => irisDaylight(up, hole.door.open, km)},
     }),
     pupil = createEye(renderer),
     options = {exposure: 1, autoExposure: true, earthshine: 1, shadows: 1, detail: 1, bigSky: true, look: 'Moon', mode: 'Readable', stars: true};
@@ -171,7 +169,7 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
     surface.show(around);
     ufo.mark(surface.uniforms, stand);
     backdrop.set(sky, e, PROBE.sunless, softbox, stand);
-    hole.update(stand, holeLit(), 0);
+    hole.update(stand, holeLit());
     ufo.surround(probe.capture());
   }
   return {
@@ -184,8 +182,6 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
     uniforms: surface.uniforms,
     relief,
     ground,
-    // The iris over Tycho's chamber: `want` opens or shuts it.
-    door: hole.door,
     // After a lost context.
     async reset() {
       pupil?.reset();
@@ -204,7 +200,6 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
         // In the lift, between the worlds, nothing of this one is in sight.
         riding = ufo?.active && lift.ride.active,
         sealed = riding && lift.ride.sealed;
-      hole.door.update(dt);
       relief.settle(now);
       const {width, height} = renderer.domElement,
         aspect = width / height,
@@ -230,7 +225,7 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
       surface.uniforms.bounceLight.value = mode.bounce * options.shadows;
       if (ufo?.active) {
         // What reaches the craft and its dust without the sun, as a share of sunlight.
-        const ambient = (mode.fill * options.shadows * fillShare(state.up.dot(sky.sun)) + earthOnGround(sky, state.up) * earthLift) * irisDaylight(state.up, hole.door.open, state.km) * (riding ? 1 - lift.ride.share : 1);
+        const ambient = (mode.fill * options.shadows * fillShare(state.up.dot(sky.sun)) + earthOnGround(sky, state.up) * earthLift) * (riding ? 1 - lift.ride.share : 1);
         ufo.prepare(e, aspect, frame, rich, ambient);
         if (!riding) surroundings(e, dt, mode.softbox);
       }
@@ -244,7 +239,7 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
           ? destinationTiles(place)
           : footprint(eye, state.clearance, tiles.horizonAt(eye));
         surface.update(drawn, eye, now, undefined, support);
-        hole.update(eye, holeLit(), riding ? lift.ride.share : 0);
+        hole.update(eye, holeLit());
         // Stars are drawn only once the eye is open enough to show them.
         const starLight = options.stars ? starBrightness(mode, e) : 0,
           seen = starLight > FAINTEST;
@@ -288,7 +283,7 @@ export async function createView(renderer, pack, makeWorker, ms, post, lift) {
         renderer.render(scene, camera);
       }
       gl.depthRange(0, 1 / 3);
-      if (ufo?.active && !sealed) ufo.drawDust();
+      if (ufo?.active) ufo.drawDust();
       gl.depthRange(0, 1);
       const picture = {color: target.texture, depth: target.depthTexture},
         lit = ufo?.active && rich && !riding ? ufo.addAir(picture) : picture;

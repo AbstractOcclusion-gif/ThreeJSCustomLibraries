@@ -1,6 +1,6 @@
-// The lift between the two worlds, as it looks (ride.js holds its timing): a well through the plate under the crater,
-// first rock, then the armour of the Moon, with rings of light; a car that closes round the craft and holds it with arcs;
-// a hatch at both ends. It stands in the craft's own space, in metres, the craft at the origin, and is the same mesh with
+// The lift between the two worlds, as it looks (ride.js holds its timing): a well little wider than the craft, that comes
+// along Tycho's wide tube to fetch it, with rings of light; a car that closes round the craft and holds it with arcs; a hatch
+// at both ends. Great arcs jump to it from the wall of the tube. It stands in the craft's own space, in metres, the craft at the origin, and is the same mesh with
 // the same light in both worlds: so nothing shows when the page changes world.
 import {BackSide, BufferGeometry, Color, CylinderGeometry, DoubleSide, Euler, Float32BufferAttribute, Group, LatheGeometry, MathUtils, Mesh, PointLight, Scene, ShaderMaterial, Vector2, Vector3} from 'three';
 import {FINISH_GLSL} from '../../src/core/surface-finish.js';
@@ -9,18 +9,23 @@ import {createPlasmaArcs} from '../../src/plasma/index.js';
 import {createIrisGeometry, IRIS_GLSL} from './iris.js';
 import {createRide, RIDE} from './ride.js';
 
-const WELL = 55;                          // m: radius of the well
+const WELL = 18;                          // m: radius of the well: the eye rides inside it (saucer.js)
 const REACH = 1000, HAZE = 230;           // m of it that are drawn each way, and over which its light dies out
 const RINGS = {every: 42, collar: 2.2, strip: .42, rails: 8, rail: .055};   // m between two rings of light, half height of a ring's collar and of its strip; rails down the wall, half width as a share of the space between two
 export const LAYERS = {rock: .42, blend: .035};  // share of the way that is rock; how soft the border is
-const RIM = {wide: 9, high: 1.4, inset: .5};   // m: the kerb round a hatch, and how far it stands out from the wall
+const RIM = {wide: 3, high: 1.4, inset: .5, skin: REACH};   // m: the kerb round a hatch, how far it stands out from the wall, and how far the lift's own outside goes on from there
 const GLOW = {ring: 0xd3e4f5, arc: 0x9fb0ff, strip: 5.5, wall: 4, deck: 1.2};   // colours; brightness of a strip, of its light on the wall and on the car
 // The craft sees the rings as point lights, two for each of the two nearest: candela, m from the axis.
-const LAMP = {count: 4, light: 5200, off: 34, arc: 2600};
-const CAR = {parts: 6, inner: 8.6, outer: 17.5, y: -5.6, thick: .9, gap: .05, claw: [[17, -5.4, 1.5], [18.4, -1.5, 1.2], [17.4, 2.6, .85], [13.6, 5, .4], [11.2, 5.3, .16]]};
+const LAMP = {count: 4, light: 1300, off: 15, arc: 1500};
+const CAR = {parts: 6, inner: 8, outer: 13.5, y: -5.6, below: 13, above: 3, thick: .9, gap: .05, claw: [[12.4, -5.4, 1.1], [13.9, -1.5, .95], [13.2, 2.6, .7], [11, 4.6, .35], [9.4, 4.9, .14]]};   // below, above: m beyond the hatch where it waits, all of it out of the way of the blades
 const CLEAR = [7, 11];                    // m from the eye: nearer than that the car is not drawn
-const COME = {aside: 26, late: .45};      // m from the side that a part comes, and how much later the last one leaves (share)
-const ARC = {capacity: 9, width: .07, jaggedness: .2, branches: 2, from: [9, 17], seconds: [.5, 1.2], perSecond: 9, hull: 5.5, hullY: -.35, flash: 5};
+const COME = {aside: 3, late: .45};      // m from the side that a part comes, and how much later the last one leaves (share)
+const ARC = {capacity: 9, width: .07, jaggedness: .2, branches: 2, from: [8, 13], seconds: [.5, 1.2], perSecond: 9, hull: 5.5, hullY: -.35, flash: 5};
+// From the wall of the tube to the lift. The wall is 15 km off, too far to draw to in short steps: an arc starts this many m away, on the
+// line to it, and from there it looks the same. high: m up or down of where it leaves;
+// turn: rad round from one to the next, so that some always show.
+const GREAT = {capacity: 8, width: .35, jaggedness: .2, branches: 4, brightness: 3.5, from: 300, high: 60, seconds: [.35, .8], perSecond: 9, turn: 2.4, near: 60, flash: 3};
+export const ARC_LAYER = 3;               // arcs write no depth: a page that draws the craft before the world draws this layer again, after it
 const PROBE = {resolution: 64, near: 1, far: REACH};
 
 const {clamp, smoothstep, randFloat, randInt} = MathUtils;
@@ -152,7 +157,7 @@ export function createLift(renderer) {
   const cap = way => new Mesh(new CylinderGeometry(WELL * 1.01, WELL * 1.01, .1, 24).translate(0, way * REACH, 0), new ShaderMaterial({vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }', side: DoubleSide}));
   const caps = [cap(1), cap(-1)];
   // A hatch: the iris of the great doors, small, in a kerb with a ring of light. side: 1 at the top of the well, -1 at its foot.
-  const kerb = side => new LatheGeometry([[WELL - RIM.inset, -2], [WELL - RIM.inset, RIM.high], [WELL - RIM.inset, RIM.high], [WELL + RIM.wide * .55, RIM.high], [WELL + RIM.wide * .55, RIM.high], [WELL + RIM.wide, -.5]].map(([r, y]) => new Vector2(r, y * side)), 72);
+  const kerb = side => new LatheGeometry([[WELL - RIM.inset, -2], [WELL - RIM.inset, RIM.high], [WELL - RIM.inset, RIM.high], [WELL + RIM.wide * .55, RIM.high], [WELL + RIM.wide * .55, RIM.high], [WELL + RIM.wide, -.5], [WELL + RIM.wide, -.5], [WELL + RIM.wide, -RIM.skin]].map(([r, y]) => new Vector2(r, y * side)), 72);
   const hatches = [[1, ride.upper], [-1, ride.lower]].map(([side, door]) => {
     const own = {uOpen: {value: 0}, uY: {value: 0}, uSide: {value: side}};
     const blades = new Mesh(createIrisGeometry(), make(VERTEX(`at = vec3(at.x * ${f(WELL)}, uY, at.z * ${f(WELL)}); face = vec3(0.0, 1.0, 0.0);`), /* glsl */`
@@ -172,7 +177,9 @@ export function createLift(renderer) {
       uniform float uY;
       void main() {
         vec3 n = normalize(vFace) * (dot(vFace, transpose(mat3(viewMatrix)) * vViewPosition) < 0.0 ? -1.0 : 1.0);
-        float r = length(vAt.xz), strip = 1.0 - smoothstep(0.35, 0.35 + fwidth(r), abs(r - ${f(WELL + 1.3)}));
+        float r = length(vAt.xz), on_ = vAt.y - uY, strip = 1.0 - smoothstep(0.35, 0.35 + fwidth(r), abs(r - ${f(WELL + .8)}));
+        // Down its outside the same rings of light as within.
+        if (abs(on_) > 1.5) strip = 1.0 - smoothstep(${f(RINGS.strip)}, ${f(RINGS.strip)} + fwidth(vAt.y), abs(strips(vAt.y)));
         vec3 colour = steel(vAt - vec3(0.0, uY, 0.0), n, vec3(0.2, 0.205, 0.215)) * (ringLight(vAt, n) + ${glsl(GLOW.ring)} * 1.2);
         gl_FragColor = vec4(mix(colour, ${glsl(GLOW.ring)} * ${f(GLOW.strip)}, strip) * hazeOf(vAt) * uShare, 1.0);
       }`, own));
@@ -193,10 +200,12 @@ export function createLift(renderer) {
       gl_FragColor = vec4(colour * uShare, 1.0);
     }`));
   const arcs = createPlasmaArcs({capacity: ARC.capacity, width: ARC.width, jaggedness: ARC.jaggedness, branches: ARC.branches});
-  group.add(wall, ...caps, ...hatches.flatMap(({blades, rim}) => [blades, rim]), car, arcs.mesh);
+  const great = createPlasmaArcs({capacity: GREAT.capacity, width: GREAT.width, jaggedness: GREAT.jaggedness, branches: GREAT.branches, brightness: GREAT.brightness});
+  group.add(wall, ...caps, ...hatches.flatMap(({blades, rim}) => [blades, rim]), car, arcs.mesh, great.mesh);
   for (const mesh of group.children) mesh.frustumCulled = false;
+  for (const {mesh} of [arcs, great]) mesh.layers.set(ARC_LAYER);
   const tip = new Vector3(), foot = new Vector3(), tone = {ring: new Color(GLOW.ring), arc: new Color(GLOW.arc)};
-  let owed = 0, probe = null, flash = 0, scroll = 0;   // scroll: m the wall has passed
+  let owed = 0, owedGreat = 0, turned = 0, probe = null, flash = 0, scroll = 0;   // scroll: m the wall has passed
   // From the point of a claw, or from the wall while there is no car yet, to the rim of the hull.
   function strike() {
     const angle = randInt(0, CAR.parts - 1) / CAR.parts * Math.PI * 2, [r, y] = ride.built > .9 ? CAR.claw.at(-1) : [randFloat(...ARC.from), ride.descending ? ride.up : -ride.down];
@@ -204,22 +213,35 @@ export function createLift(renderer) {
     arcs.strike(tip.set(Math.cos(angle) * r, y, Math.sin(angle) * r), foot.set(Math.cos(land) * ARC.hull, ARC.hullY, Math.sin(land) * ARC.hull), randFloat(...ARC.seconds));
     flash = 1;
   }
+  // From the wall of the tube to the kerb of the hatch the craft is at.
+  function strikeGreat() {
+    const angle = (turned += GREAT.turn), high = ends()[ride.up < ride.down ? 0 : 1];
+    great.strike(tip.set(Math.cos(angle) * GREAT.from, high + randFloat(-GREAT.high, GREAT.high), Math.sin(angle) * GREAT.from), foot.set(Math.cos(angle) * (WELL + RIM.wide * .55), high, Math.sin(angle) * (WELL + RIM.wide * .55)), randFloat(...GREAT.seconds));
+    flash = Math.max(flash, GREAT.flash / ARC.flash);
+  }
+  // m from the craft up to the top of the well and to its foot. It comes from below for a craft from above, and the other way round.
+  function ends() {
+    const way = ride.descending === (ride.phase === 'catch') ? -ride.away : ride.away;
+    return [ride.up + way, way - ride.down];
+  }
   function pose() {
-    uniforms.uTop.value = ride.up;
-    uniforms.uBottom.value = -ride.down;
+    const [top, bottom] = ends(), lit = ride.phase === 'catch' ? 1 : ride.share;
+    uniforms.uTop.value = top;
+    uniforms.uBottom.value = bottom;
     // The rings are fixed to the wall: they pass as the craft goes.
     uniforms.uScroll.value = scroll;
-    uniforms.uShare.value = ride.share;
+    uniforms.uShare.value = lit;   // coming, it brings its own light out of the dark
     uniforms.uBuilt.value = ride.built;
-    uniforms.uFromY.value = (ride.descending ? ride.phase === 'free' : ride.phase !== 'free') ? -ride.down : ride.up;
+    // It comes from beyond the hatch: over a craft from above it, under one from below.
+    uniforms.uFromY.value = (ride.descending ? ride.phase === 'free' : ride.phase !== 'free') ? CAR.above - ride.down : ride.up - CAR.below;
     uniforms.uArc.value = flash * ARC.flash;
-    for (const {side, door, own} of hatches) { own.uY.value = side > 0 ? ride.up : -ride.down; own.uOpen.value = door.open; }
+    for (const {side, door, own} of hatches) { own.uY.value = side > 0 ? top : bottom; own.uOpen.value = door.open; }
     caps[0].visible = ride.up > REACH;
     caps[1].visible = ride.down > REACH;
     hatches[0].blades.visible = hatches[0].rim.visible = ride.up < REACH;
     hatches[1].blades.visible = hatches[1].rim.visible = ride.down < REACH;
     car.visible = ride.built > 0;
-    group.visible = ride.active && ride.share > 0;
+    group.visible = ride.active && lit > 0;
     // The two rings of light nearest to the craft, each as strong as it is near: together they never change.
     const pass = ((scroll % RINGS.every) + RINGS.every) % RINGS.every;
     for (const set of lamps) set.forEach((lamp, i) => {
@@ -264,20 +286,23 @@ export function createLift(renderer) {
       room.remove(group);
       pose();
     },
-    // shut: as for ride.update().
-    update(dt, shut) {
-      if (!ride.active) { if (group.visible) { pose(); arcs.update(ARC.seconds[1]); } return; }
-      ride.update(dt, shut);
+    update(dt) {
+      if (!ride.active) { if (group.visible) { pose(); arcs.update(ARC.seconds[1]); great.update(GREAT.seconds[1]); } return; }
+      ride.update(dt);
       scroll += (ride.descending ? 1 : -1) * ride.speed * dt;
       const holds = ride.phase === 'catch' ? smoothstep(ride.share, 0, .3) * .8 + .2 : ride.phase === 'free' ? 0 : ride.phase === 'build' ? 1 : .55;
       for (owed += dt * ARC.perSecond * holds; owed >= 1; owed--) strike();
+      // While it stands in the tube, and nothing shuts the craft off from it.
+      if (!ride.sealed && ride.away < GREAT.near) for (owedGreat += dt * GREAT.perSecond; owedGreat >= 1; owedGreat--) strikeGreat();
       flash *= Math.exp(-7 * dt);
       arcs.update(dt);
+      great.update(dt);
       pose();
     },
     dispose() {
       probe?.dispose();
       arcs.dispose();
+      great.dispose();
       for (const mesh of group.children) { mesh.geometry.dispose(); mesh.material.dispose(); }
       group.removeFromParent();
     },

@@ -252,7 +252,7 @@ Study of 24 December 2026 *(Bert: all recommended)*. `bench/demo-moon` hosts bot
 
 **The airlock, batch 4 as built: a saucer without a front** *(Bert: "it can get rid of gravity and go faster", "front should always be front no matter ufo orientation", the wide view at the surface too)*
 
-- **One way to fly in both worlds** (`bench/demo-moon/saucer.js`): the stick goes by the picture. Ahead is where the eye looks; beyond 0.2 rad from the usual pitch it leads down or up too. Only the pilot turns the view. The craft leans the way it goes and never turns first. It is still Flyby's hover pilot, its heading turned at once to where the stick points.
+- **One way to fly in both worlds** (`bench/demo-moon/saucer.js`): the stick goes by the picture. Ahead is where the eye looks, always level (since batch 6). Only the pilot turns the view. The craft leans the way it goes and never turns first. It is still Flyby's hover pilot, its heading turned at once to where the stick points.
 - **One view** (`SAUCER_VIEW`): a lens of 72 degrees and 44 m from the craft, at the surface, in the lift (24 m) and inside.
 - **Faster:** outside three times along and twice up and down (`PACE` in `ufo.js`), the shaft at 7 km/s (`DIVE`), the void up to 150 km/s (`PACE` in `craft.js`). So fast, the inside's craft looks ahead up to four times in a frame, never further than there is room: nothing is jumped over.
 
@@ -262,3 +262,11 @@ Study of 24 December 2026 *(Bert: all recommended)*. `bench/demo-moon` hosts bot
 - **Dust on the iris and the collar** (`dust()` in `hole.js`): the soil of the ground's own shader (`SOIL_GLSL` in `surface.js`: colour maps, invented craters, grain, reflectance), at the very same places, so that every crater goes on over the edge. It lies where it lay when the door was shut, and rides on the blades as they open. Their edges show as steel once they move.
 - **The iris lies nearly flush** with the crater's floor, 20 m under it instead of 400 m.
 
+**The airlock, batch 6 as built: an open tube, and an elevator that comes for the UFO** *(Bert: "iris is not needed, we should just keep a large tube and an elevator that builds around ufo", "open hole to let sun pass through", "elevator a bit bigger than ufo, so way smaller than tube", "electric arc from borders to elevator", "an open hole blends with craters' shadows")*. It replaces the irises of the crater, the roof and the foot, the chamber and its floor, and batch 5's hidden door. Iris blades remain only as the elevator's own hatches.
+
+- **The tube** (`hole.js` outside, `shaft.js` inside): open for its whole 31 km, the same plates and the same nine rings of light in both worlds. Outside, the core shows in its foot. The sun shines down it all the time.
+- **From far it is one more crater in shadow:** its rim lies under the ground's own soil, and its lights only come up from 60 km of the mouth (`SEEN`).
+- **The elevator** (`ride.js`, `lift.js`): 36 m wide. It comes out of the deep, 700 m in 1.6 s, opens, closes its car round the UFO and takes it inside; it leaves the same way (`away`). The eye stays far back until the UFO sinks in (`room`, `rest` in `saucer.js`).
+- **Great arcs** (`GREAT` in `lift.js`) jump from the tube's wall to the elevator while it stands there. The wall is 15 km off, so each starts 300 m away on the line to it. Arcs write no depth: outside they are drawn after the ground, in the dust's pass (`ARC_LAYER`).
+- **Plates in two sizes** (`twoSizes` in `shaft.js`): every large plate is made of small ones, seam on seam, and they change over before the large ones show their rivets. Before, the two sizes melted into each other.
+- **Ahead and back are always level**, in both worlds: only the buttons go up and down. Looking down or up no longer leads there.
