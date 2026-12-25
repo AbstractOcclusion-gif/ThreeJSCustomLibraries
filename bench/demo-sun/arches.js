@@ -16,7 +16,8 @@ const LEAST_HIGH = .006;                          // radii: lower arches are not
 const SHARPEST = .5;                              // radians between two places: a line that turns back harder would fold its veil
 const VEILS = 2;                                  // to an arch
 const JETS = {every: 2, pace: [.07, .09], over: 2.6, heat: .5, wide: .15, measured: [70 * KM_S, 200 * KM_S]};   // one arch in so many carries a jet; lengths a second, and how much more for some; from one jet to the next, in lengths; how much it heats the gas as it passes, over how much of the arch; measured: how fast real gas runs along an arch, radii a minute (docs/Sun-study.md, part 1)
-const PLUME = {column: [1.3, .2], tall: 3.5, body: .62};    // height of a column, of the field line it stands for and at most in radii; how wide it is, of the veil of an arch; an arch is at most so many times as high as a round one
+// tall was 3.5: an arch so much higher than wide is a hairpin, and its two sides stood as straight as rays.
+const PLUME = {column: [1.3, .2], tall: 1.4, body: .62};    // height of a column, of the field line it stands for and at most in radii; how wide it is, of the veil of an arch; an arch is at most so many times as high as a round one
 // The waves of the arcs in the hollow Moon's core (src/plasma/arcs.js): how many along it, their share, how fast they run. They
 // die out at a foot that stands: over how much of its length.
 const WAVES = [[1.15, .62, 1.3], [2.4, .3, 2.6], [3.7, .08, 4.1]], CALM = .24;
@@ -30,6 +31,9 @@ const WINDS = 7;                                 // radians the two veils of a c
 const BURSTS = {born: .5, lands: .35, goes: .25, heat: [.2, .5], minutes: [2, 5]};   // share of arches that light up the ground when they come up, when their gas lands at the other foot and when they go; how hot the ground gets, and for how long
 export const MOST_ERUPTIONS = 3;                 // at once
 const OPENS = {around: [.1, .24], left: .12, shakes: .3};    // an eruption opens the arches this near, radii, whole and not at all; what is left of them; how far it makes them sway, of their height
+// Radians between the feet of an arch at most, 209,000 km. Nine in ten are under 110,000 km; the few from one region to a far
+// one left their spot nearly flat, and from near a foot they were straight lines across the picture.
+const LONGEST = .3;
 const SMALL = .035, HIGHEST = 1.6;                // height, radii, up to which a plume is drawn with fewer pieces; how much higher than its own height any part of it gets
 const LIVELY = .35;                               // how the arches move as the page starts: 0 as measured on the Sun, 1 as first built, when they danced
 const LIFE_TEXELS = 6, MOVES = 3;                // numbers of a plume, four to a texel; the first ones change
@@ -105,7 +109,7 @@ export function createArches(charges) {
         const path = traceArch(charges, from, PATH.points);
         if (!path) continue;
         const high = Math.max(...path.map(p => p.length())) - 1;
-        if (high > LEAST_HIGH && sharpest(path) < SHARPEST) arches.push({path, high, seed: arches.length * .618 % 1});
+        if (high > LEAST_HIGH && sharpest(path) < SHARPEST && path[0].angleTo(path.at(-1)) < LONGEST) arches.push({path, high, seed: arches.length * .618 % 1});
       }
     });
   }

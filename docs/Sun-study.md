@@ -492,3 +492,18 @@ Bert: "Reuse what we have, don't create a new controller." Nothing new flies it:
 Bert took the upright streaks along the edge for light shafts and asked for them to go. They were the fringe of glowing gas, whose
 height followed a noise (`FRINGE.uneven`). The fringe now has one height all round, and its two noise lookups a pixel of the edge are
 gone. Plainer than before: an even glowing rim. No light shafts were ever on (`SUN_LOOK.shafts` is false).
+
+## Arches that stood as straight lines
+
+Bert, from 150,000 km up: "tangent rays that move when the camera moves", "some arc that goes in straight lines". Two kinds found
+by counting the 580 arches and by stills of the same moment before and after:
+
+- **Hairpins**: 132 arches were more than twice as high as a round arch on the same feet, up to 220,000 km high on feet 98,000 km
+  apart. Their two sides stood side by side as straight lines. `PLUME.tall` 3.5 → 1.4: an arch is at most 1.4 times as high as a
+  round one, so those are now lower and rounder.
+- **Arches from one region to a far one**: 35 had their feet more than 200,000 km apart (up to 890,000 km; nine in ten are under
+  110,000 km). They left their spot nearly flat, and from near a foot they crossed the picture as straight lines. `LONGEST`: an
+  arch whose feet are more than .3 radians apart, 209,000 km, is not made. 545 arches are left.
+- Tried and taken back: shorter, more bent columns. In the same still it changed next to nothing.
+- What still can look straight: a column (straight by design, up to 139,000 km), and any arch seen exactly edge on.
+- Duller in one way: the tallest things over the Sun are gone, and the great arcs from region to region with them.
