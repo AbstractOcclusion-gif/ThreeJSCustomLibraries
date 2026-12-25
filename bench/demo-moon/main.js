@@ -2,12 +2,12 @@ import {MathUtils, Vector3, WebGLRenderer} from 'three';
 import {onLeave} from '../kit/page-lifecycle.js';
 import {flightBudget} from '../demo-flyby/performance.js';
 import {createFlightPost} from '../demo-flyby/post.js';
-import {SHAFT_KM, toInside, toOutside, turnInside, turnOutside} from '../demo-core/layout.js';
+import {CRATERS, SHAFT_KM, toInside, toOutside, turnInside, turnOutside, UNIT_KM} from '../demo-core/layout.js';
 import {createLift} from '../demo-core/lift.js';
 import {createInside} from '../demo-core/part.js';
 import {createControls} from './controls.js';
 import {createFlight, headingOf} from './flight.js';
-import {clearOfWall, HOLE, overLift} from './hole.js';
+import {HOLE, overLift} from './hole.js';
 import {SAUCER_VIEW} from './saucer.js';
 import {createSpeedTest} from './speed-test.js';
 import {createView, GPU_MB} from './view.js';
@@ -84,7 +84,7 @@ async function start() {
     const up = ride.active && inside.flying,
       seen = up && inside.craft.view;
     if (up) {
-      clearOfWall(toOutside(inside.craft.position, at));
+      toOutside(inside.craft.position, at);
       turnOutside(inside.craft.forward(way), way);
     }
     inside.leave();
@@ -116,19 +116,22 @@ async function start() {
       }
     } else if (within && ufo.lifting < 0) {
       const over = overLift(ufo.position(at));
-      if (over < CATCH.over) caught(true, over, -ufo.velocity(speed).dot(at.normalize()));
+      // By the wall a pilot does not get as deep (pilotGround in hole.js): it is caught where that ends.
+      if (over < CATCH.over || (over < Infinity && ufo.height < CATCH.over)) caught(true, over, ufo.position(at).multiplyScalar(1000), ufo.velocity(speed), HOLE.axis);
     } else if (worlds.inside && inside.flying && inside.craft.lifting > 0 && !worlds.busy) {
       const under = inside.under * 1000;
       if (under < CATCH.under) {
         if (!summoned) summon().catch(fail);
-        caught(false, under, inside.craft.velocity(speed).dot(at.copy(inside.craft.position).normalize()));
+        caught(false, under, at.copy(inside.craft.position).multiplyScalar(UNIT_KM * 1000), inside.craft.velocity(speed), CRATERS.tycho.direction);
       }
     }
     lift.update(dt);
   }
-  function caught(down, away, toward) {
+  // away: m to where the lift takes it. from, going: where the craft is and its speed, in m from the middle of the Moon.
+  function caught(down, away, from, going, axis) {
     lift.prepare();
-    ride.start(down, away, toward);
+    const rises = going.dot(way.copy(from).normalize()), aside = way.copy(from).addScaledVector(axis, -from.dot(axis)).length();
+    ride.start(down, away, down ? -rises : rises, aside, aside > 0 ? -going.dot(way) / aside : 0);
     held = true;
   }
   // The lift has let go of the craft: the page shows the panels of the world it is in.
@@ -297,7 +300,7 @@ async function start() {
     lens += MathUtils.clamp(wide - lens, -SAUCER_VIEW.opens * dt, SAUCER_VIEW.opens * dt);
     flight.magnification = Math.tan(MathUtils.degToRad(PAGE_LENS / 2)) / Math.tan(MathUtils.degToRad(lens / 2));
     if (test.active) test.step(dt, now);
-    else if (ufo?.active && ride.active) ufo.ride(dt, HOLE.lift + ride.off / 1000, view.sky.sun);
+    else if (ufo?.active && ride.active) ufo.ride(dt, HOLE.lift + ride.off / 1000, ride.aside, HOLE.axis, view.sky.sun);
     else if (ufo?.active) ufo.advance(dt, controls.read(), view.sky.sun);
     else {
       flight.advance(dt, controls.read());

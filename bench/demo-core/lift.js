@@ -40,9 +40,9 @@ export function createLift(renderer) {
     arcs.strike(tip.set(Math.cos(angle) * r, y, Math.sin(angle) * r), foot.set(Math.cos(land) * ARC.hull, ARC.hullY, Math.sin(land) * ARC.hull), randFloat(...ARC.seconds));
     flash = 1;
   }
-  // From the wall of the tube to the kerb of the cabin.
+  // From the wall of the tube to the craft, which they pull to the middle, then to the kerb of the cabin.
   function strikeGreat() {
-    const angle = (turned += GREAT.turn), high = cabin.base(ride), {from, rim} = GREAT;
+    const angle = (turned += GREAT.turn), pulls = ride.phase === 'pull', high = pulls ? ARC.hullY : cabin.base(ride), {from} = GREAT, rim = pulls ? ARC.hull : GREAT.rim;
     great.strike(tip.set(Math.cos(angle) * from, high + randFloat(-GREAT.high, GREAT.high), Math.sin(angle) * from), foot.set(Math.cos(angle) * rim, high, Math.sin(angle) * rim), randFloat(...GREAT.seconds));
     flash = Math.max(flash, GREAT.flash / ARC.flash);
   }
@@ -53,7 +53,7 @@ export function createLift(renderer) {
       const passes = i >> 1, side = i % 2 ? -1 : 1;
       lamp.position.set(passes ? 0 : side * LAMP.off, passes ? y : LAMP.high, passes ? side * LAMP.off : 0);
       lamp.color.copy(tone.ring).lerp(tone.arc, clamp(flash * .7, 0, 1));
-      lamp.intensity = ride.active ? ((passes ? share * LAMP.passing : LAMP.own) + flash * LAMP.arc) * ride.share : 0;
+      lamp.intensity = ride.active ? (passes ? share * LAMP.passing : LAMP.own) * ride.share + flash * LAMP.arc * (ride.phase === 'pull' ? 1 : ride.share) : 0;
     });
   }
   function fade(dt) {
@@ -99,10 +99,10 @@ export function createLift(renderer) {
       if (!ride.active) { if (group.visible) { fade(ARC.seconds[1]); pose(); } return; }
       ride.update(dt);
       scroll += (ride.descending ? 1 : -1) * ride.speed * dt / 1000;
-      const holds = ride.phase === 'catch' ? smoothstep(ride.share, 0, .3) * .8 + .2 : ride.phase === 'free' ? 0 : ride.phase === 'build' ? 1 : .55;
+      const holds = ride.phase === 'pull' ? 0 : ride.phase === 'catch' ? smoothstep(ride.share, 0, .3) * .8 + .2 : ride.phase === 'free' ? 0 : ride.phase === 'build' ? 1 : .55;
       for (owed += dt * ARC.perSecond * holds; owed >= 1; owed--) strike();
-      // While the cabin stands in the tube, and through its windows.
-      if (ride.away < GREAT.near && (!ride.sealed || ride.windows.open > 0)) for (owedGreat += dt * GREAT.perSecond; owedGreat >= 1; owedGreat--) strikeGreat();
+      // While they pull, while the cabin stands in the tube, and through its windows.
+      if ((ride.phase === 'pull' || ride.away < GREAT.near) && (!ride.sealed || ride.windows.open > 0)) for (owedGreat += dt * GREAT.perSecond; owedGreat >= 1; owedGreat--) strikeGreat();
       fade(dt);
       pose();
     },

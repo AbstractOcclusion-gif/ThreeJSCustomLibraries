@@ -165,17 +165,10 @@ export function createHole(uniforms, lampsGLSL) {
 const fromAxis = up => (up.dot(HOLE.axis) > 0 ? MOON.radius * Math.sqrt(Math.max(0, 1 - up.dot(HOLE.axis) ** 2)) : Infinity);
 // No soil in the opening or on its collar: nothing there for a craft to stir.
 export const onSteel = up => fromAxis(up) < HOLE.radius + COLLAR.width;
-// m over where the lift comes up to, for a craft in the tube and clear of its wall; Infinity elsewhere. at: km from the
-// Moon's centre.
+// m over where the lift comes up to, for a craft in the tube; Infinity elsewhere. at: km from the Moon's centre.
 export function overLift(at) {
   const along = at.dot(HOLE.axis), km = at.length() - MOON.radius;
-  return along > 0 && km < HOLE.floor && at.lengthSq() - along * along < (HOLE.radius - HOLE.ramp) ** 2 ? (km - HOLE.lift) * 1000 : Infinity;
-}
-// A place at least that far from the wall, over the same side of the hole. at: changed in place.
-export function clearOfWall(at) {
-  const length = at.length(), most = (HOLE.radius - HOLE.ramp) * .98, along = at.dot(HOLE.axis), off = Math.sqrt(Math.max(0, length * length - along * along));
-  if (off <= most) return at;
-  return at.addScaledVector(HOLE.axis, -along).multiplyScalar(most / off).addScaledVector(HOLE.axis, along).setLength(length);
+  return along > 0 && km < HOLE.floor && at.lengthSq() - along * along < HOLE.radius ** 2 ? (km - HOLE.lift) * 1000 : Infinity;
 }
 // The ground as a surface pilot reads it, km from the mean sphere. In the opening it is where the lift comes up
 // to, which rises to the crater's floor at the wall: a pilot that follows the ground takes the wall for a slope. Over the collar it is

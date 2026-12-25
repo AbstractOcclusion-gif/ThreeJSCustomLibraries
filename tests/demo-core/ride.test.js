@@ -17,12 +17,12 @@ test('an iris is light-tight when shut and clear when open, and one blade is on 
 const DT = 1 / 30;
 function trip(down, ready = 0) {
   const ride = createRide(), log = [];
-  ride.start(down, 600, 900);
+  ride.start(down, 600, 900, 9000, -400);
   let time = 0, met = null;
   for (; ride.active && time < 60; time += DT) {
     ride.update(DT);
     if (!ride.active) break;
-    log.push({time, phase: ride.phase, off: ride.off, away: ride.away, built: ride.built, share: ride.share, sealed: ride.sealed, window: ride.windows.open, speed: ride.speed, way: ride.way, crossed: met !== null});
+    log.push({time, phase: ride.phase, off: ride.off, aside: ride.aside, away: ride.away, built: ride.built, share: ride.share, sealed: ride.sealed, window: ride.windows.open, speed: ride.speed, way: ride.way, crossed: met !== null});
     if (ride.between && time > ready) { met = {time, window: ride.windows.open}; ride.crossed(); }
   }
   return {ride, log, met, time};
@@ -30,16 +30,18 @@ function trip(down, ready = 0) {
 for (const down of [true, false]) test(`the lift takes a craft ${down ? 'down' : 'up'}: caught, closed in, handed over, freed`, () => {
   const {ride, log, met, time} = trip(down), end = log.at(-1);
   assert.equal(ride.active, false);
-  assert.ok(time > 10 && time < 17, `${time.toFixed(1)} s`);
+  assert.ok(time > 10 && time < 18, `${time.toFixed(1)} s`);
   assert.equal(met.window, 0, 'the world changes behind closed shutters');
   assert.equal(end.off, RIDE.rest);
-  // Caught: it never goes past its resting place, nor back.
-  const caught = log.filter(l => l.phase === 'catch');
+  // Pulled to the middle first, never past its resting place, nor back; only then the lift comes.
+  const caught = log.filter(l => l.phase === 'pull');
+  assert.ok(caught[0].aside > 8900 && caught.at(-1).aside < 100);
+  for (const l of log) if (l.phase !== 'pull') assert.equal(l.aside, 0);
   for (let i = 1; i < caught.length; i++) assert.ok(caught[i].off <= caught[i - 1].off + 1e-9 && caught[i].off >= RIDE.rest - 1e-9, `${caught[i].off}`);
   for (const l of log) {
     assert.ok(l.window === 0 || l.sealed, 'the shutters only open in a closed cabin');
     if (l.sealed) assert.ok(l.share === 1 && l.built === 1, 'no light of a world in there');
-    if (l.away > 0) assert.ok(l.built === 0 && (l.phase === 'catch' || l.phase === 'free'));
+    if (l.away > 0) assert.ok(l.built === 0 && ['pull', 'catch', 'free'].includes(l.phase));
   }
   assert.ok(log[0].away > RIDE.deep * .9 && end.away > RIDE.deep * .9, `${log[0].away} ${end.away}`);
   assert.ok(log.some(l => l.window === 1 && l.speed === RIDE.speed), 'there is something to see on the way');

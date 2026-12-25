@@ -194,7 +194,7 @@ export function createInside({renderer, budget, post, lift = null}) {
       // What the craft is about to touch is in the picture too: the nearer it is, the nearer the picture begins.
       if (flying) camera.near = riding ? VIEW.liftNear : MathUtils.clamp(craft.gap / UNIT_KM * VIEW.clear, VIEW.liftNear, VIEW.near);
       if (flying || lens !== wide) openLens(lens + MathUtils.clamp(wide - lens, -SAUCER_VIEW.opens * dt, SAUCER_VIEW.opens * dt));
-      if (riding) craft.ride(dt, ROOF - lift.ride.off / (UNIT_KM * 1000), camera);
+      if (riding) craft.ride(dt, ROOF - lift.ride.off / (UNIT_KM * 1000), lift.ride.aside / (UNIT_KM * 1000), tycho, camera);
       else if (flying) craft.advance(dt, input, camera);
       else orbit.update();
       paint(dt, flying);

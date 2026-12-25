@@ -20,8 +20,8 @@ const RIM = {wide: 2, high: .6, inset: .5, skirt: 3};   // m: the kerb round flo
 const PASS = 42;                          // m: rings of the tube that go by light the cabin as if they were this far apart
 // Shares of `built`: the car is up, the wall starts to rise with the roof, it stands, and then the roof shuts.
 const STAGE = {car: .6, rises: .25, stands: .8};
-// The tube outside, drawn much smaller and nearer than it is: m of its radius and half its length, and km of it that the light reaches.
-const TUBE = {radius: 900, half: 1700, reach: 11};
+// The tube outside, drawn much smaller and nearer than it is: m of its radius and half its length, and km up and down where it goes dark, as deep as Tycho's own is.
+const TUBE = {radius: 900, half: 1700, dark: [20, 28]};
 const CLEAR = [7, 11];                    // m from the eye: nearer than that the car is not drawn
 const COME = {aside: 3, late: .45};       // m from the side that a part comes, and how much later the last one leaves (share)
 
@@ -202,7 +202,7 @@ export function createCabin() {
       vec3 n = normalize(-out_ + round_ * plated.lean.x + vec3(0.0, plated.lean.y, 0.0));
       vec3 rings = shaftRings(${f(SHAFT_KM.radius)}, ring, vec2(dot(n, out_), n.y), pixel, strip);
       // Far up and far down it ends in the dark.
-      gl_FragColor = vec4(mix(plated.steel * plated.shade * rings, RING_GLOW, strip) * exp(-abs(km.y) / ${f(TUBE.reach)}), 1.0);
+      gl_FragColor = vec4(mix(plated.steel * plated.shade * rings, RING_GLOW, strip) * (1.0 - smoothstep(${TUBE.dark.map(f).join(', ')}, abs(km.y))), 1.0);
     }`, {}, BackSide));
   group.add(tube, wall, roof.blades, roof.rim, floor.blades, floor.rim, car);
   for (const mesh of group.children) mesh.frustumCulled = false;
@@ -218,7 +218,7 @@ export function createCabin() {
       uniforms.uGrows.value = built < 1 && stands > 0 ? 1 - smoothstep(built, STAGE.stands, 1) : 0;
       uniforms.uBuilt.value = Math.min(1, built / STAGE.car);
       uniforms.uWindow.value = windows.open;
-      uniforms.uShare.value = ride.phase === 'catch' ? 1 : ride.share;   // coming, it brings its own light out of the dark
+      uniforms.uShare.value = ride.phase === 'pull' || ride.phase === 'catch' ? 1 : ride.share;   // coming, it brings its own light out of the dark
       uniforms.uArc.value = arc;
       uniforms.uScroll.value = scroll;
       // Where between two of them the tube's rings stand, from -.5 to .5.
@@ -226,6 +226,8 @@ export function createCabin() {
       roof.own.uOpen.value = 1 - smoothstep(built, STAGE.stands, 1);
       // On the way the floor opens too: the tube goes down into the dark under the craft.
       floor.own.uOpen.value = windows.open;
+      // While the arcs pull the craft to the middle nothing of it has come yet.
+      floor.blades.visible = floor.rim.visible = car.visible = ride.phase !== 'pull';
       wall.visible = roof.rim.visible = stands > 0;
       roof.blades.visible = roof.own.uOpen.value < 1;
       tube.visible = windows.open > 0;

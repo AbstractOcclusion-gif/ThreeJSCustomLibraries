@@ -273,9 +273,10 @@ Study of 24 December 2026 *(Bert: all recommended)*. `bench/demo-moon` hosts bot
 
 **The airlock, batch 7 as built: only the big tube, and a steel cabin with windows** *(Bert: "we have like 2 tubes, the small one has an inner crust view, let's keep only the big one, make its bottom dark, no ball", "steel and window ok")*. It replaces the elevator's own well with its rock and armour, and batch 6's "leaves the way it came".
 
+- **First the arcs pull the UFO to the middle of the tube** *(Bert: "arcs should bring ufo at center first")*: great arcs from the wall, 1.4 to 3.2 s by how far off it is (`pull` in `ride.js`). It is caught anywhere in the tube, also right by the wall. Only then the cabin comes.
 - **The cabin** (`cabin.js`): 36 m wide, 34 m high, riveted steel with six windows. It comes up from the deep under the UFO with its floor and claws; then the claws close, the wall grows up round the UFO with the roof's kerb, and the roof's iris shuts. It goes back to the deep the same way.
-- **The ride** (`ride.js`): the page changes world behind closed shutters, at once if the other world is ready. Then shutters and floor open, and the tube goes by at 6.5 km/s, a ring of light every half second, with the light sweeping over the UFO. It lasts at least 8 s, longer if a world still loads.
-- **The tube outside the windows** is the lift's own: the same plates and rings (`SHAFT_GLSL`), without end, drawn small and near. So it is the same picture in both worlds.
+- **The ride** (`ride.js`): the page changes world behind closed shutters, at once if the other world is ready. Then shutters and floor open, and the tube goes by at 3.4 km/s, a ring of light every second, with the light sweeping over the UFO. It lasts at least 7 s, longer if a world still loads.
+- **The tube outside the windows** is the lift's own: the same plates and rings (`SHAFT_GLSL`), without end, drawn small and near, and dark from 20 to 28 km off, about as deep as the real one is. So it is the same picture in both worlds.
 - **Dark at the bottom:** outside, the foot is black. Inside, a dark disc over the foot clears between 14 and 2 km from it (`DARK` in `shaft.js`), so the core only shows to who comes near.
 - **One colour of steel in the tube** in both worlds and through the windows (`RINGS.steel` in `shaft.js`).
 

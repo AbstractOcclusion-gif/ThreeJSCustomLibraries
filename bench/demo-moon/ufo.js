@@ -132,14 +132,16 @@ export async function createUfo(renderer, flight, relief, rig, lift) {
     },
     look: saucer.look,
     zoom: saucer.zoom,
-    // In the lift: it stands level where the lift has it. km: from the mean sphere.
-    ride(dt, km, sun) {
+    // In the lift: it stands level where the lift has it. km: from the mean sphere; aside: m from `axis`, the tube's.
+    ride(dt, km, aside, axis, sun) {
       if (!dt) return;
       saucer.rest(dt, input, lift.ride.inside);
       input.precision = false;
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
       base.move(sim.pos.x / R, -sim.pos.z / R);
+      const x = axis.dot(base.east), y = axis.dot(base.north), far = Math.hypot(x, y), step = far > 0 ? 1 - aside / R / far : 0;
+      base.move(x * step, y * step);
       sim.vel.y = arriving = 0;
       base.km = km;
       lastGround = ground();

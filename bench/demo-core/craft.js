@@ -132,13 +132,15 @@ export async function createVoidCraft({renderer, scene: around, nearest, paceAt 
     get view() { return saucer.carry(); },
     look: saucer.look,
     zoom: saucer.zoom,
-    // In the lift: it stands level where the lift has it. high: units from the centre.
-    ride(dt, high, view) {
+    // In the lift: it stands level where the lift has it. high: units from the centre; aside: units from `axis`, the shaft's.
+    ride(dt, high, aside, axis, view) {
       if (!dt) return;
       saucer.rest(dt, input, lift.ride.inside);
       sim.pos.setScalar(0);
       pilot.advance(sim, dt, input, still, handling);
-      position.addScaledVector(east, sim.pos.x * METRE).addScaledVector(south, sim.pos.z * METRE).setLength(high);
+      position.addScaledVector(east, sim.pos.x * METRE).addScaledVector(south, sim.pos.z * METRE);
+      const along = position.dot(axis);
+      position.addScaledVector(axis, -along).setLength(aside).addScaledVector(axis, along).setLength(high);
       sim.vel.y = 0;
       arcs.update(dt);
       gap = nearest(position, wall);

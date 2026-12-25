@@ -4,7 +4,7 @@ import {Vector3} from 'three';
 import {CRATERS, MOUTH, ROOF, SHAFT_KM, toInside, toOutside, turnInside, turnOutside, UNIT_KM} from '../../bench/demo-core/layout.js';
 import {eastAt} from '../../bench/demo-earth/navigation.js';
 import {latLon, MOON} from '../../bench/demo-moon/body.js';
-import {clearOfWall, HOLE, onSteel, overLift, pilotGround} from '../../bench/demo-moon/hole.js';
+import {HOLE, onSteel, overLift, pilotGround} from '../../bench/demo-moon/hole.js';
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what ?? ''} ${a} is not within ${by} of ${b}`);
 // A place this many km east of the hole's middle.
@@ -51,9 +51,7 @@ test('the lift finds a craft in the tube, and nowhere else', () => {
   const high = (km, r = 7) => at(r).multiplyScalar(MOON.radius + km);
   near(overLift(high(HOLE.lift + .3)), 300, 1e-6, 'm over the lift');
   assert.equal(overLift(high(HOLE.floor + .1)), Infinity, 'over the crater');
-  assert.equal(overLift(high(HOLE.lift + .3, HOLE.radius - 1)), Infinity, 'beside the wall');
+  assert.equal(overLift(high(HOLE.lift + .3, HOLE.radius + .1)), Infinity, 'behind the wall');
+  assert.ok(overLift(high(HOLE.lift + .3, HOLE.radius - .1)) < Infinity, 'right by the wall');
   assert.equal(overLift(high(HOLE.lift + .3).negate()), Infinity, 'the far side');
-  const beside = high(HOLE.lift, HOLE.radius - .3), length = beside.length(), moved = clearOfWall(beside.clone());
-  near(moved.length(), length, 1e-9);
-  assert.ok(overLift(moved.setLength(length + .1)) < Infinity && moved.angleTo(beside) < 2 / MOON.radius, 'clear of the wall, on the same side');
 });
