@@ -1,3 +1,4 @@
+import {captureControls} from '../kit/capture.js';
 import {destructionControls} from './controls.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -93,6 +94,10 @@ bindSceneTap(renderer.domElement, e => {
   if (hit) targetId = hit.object.parent.userData.id;
 }, {distance: PICK_DISTANCE});
 
+const capture = captureControls(gui, {
+  renderer, scene, camera, name: 'destruction',
+  status: () => `${state.shots} shots · ${state.impacts} impact breaks · ${state.detached} overload breaks`,
+});
 const unbindResize = bindResize(renderer, camera);
 startFrameLoop(renderer, dt => {
   clock.advance(dt * (state.slowMotion ? SLOW_MOTION_SCALE : 1), step => run.step(step));
@@ -104,8 +109,10 @@ startFrameLoop(renderer, dt => {
   state.detached = run.broken;
   controls.update();
   renderer.render(scene, camera);
+  capture.frame();
 });
 onLeave(() => {
+  capture.dispose();
   unbindResize();
   renderer.setAnimationLoop(null);
   view.dispose();

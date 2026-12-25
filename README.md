@@ -11,6 +11,7 @@ When adding a tweak, put its control in the module panel and pass scene settings
 
 | Panel | Definition | Where it is used |
 | --- | --- | --- |
+| Capture | `bench/kit/capture.js` | Destruction and Fire |
 | UI Tool | `src/ui/index.js` | UI Tool demo and the library's other bench demos |
 | Stage | `bench/kit/controls.js` (`stageControls`) | Every module page on the basic stage: sun, light and wind |
 | Weather | `src/weather/three/dev-panel.js` | Weather page; the two demos through `bench/kit/weather.js` |
@@ -147,10 +148,32 @@ Continue to update and render the view normally. Sample `cumulus.budget.sample(f
 
 The repeating field stores signed distance, ambient exposure and two baked sun directions. Switch between `daylight` and `sunset` with `setLight`, which fixes the day clock to the matching sun. Nearby turbulence comes from a second, smaller volume. Use the standard sky for continuous time of day or evolving cloud coverage. To regenerate the shipped assets offline, run `python tools/cumulus/rebuild.py` with NumPy, SciPy, g++ with OpenMP and gzip installed.
 
+## Photos and video
+
+Open **Capture** in [Destruction](bench/destruction/) or [Fire](bench/fire/). Choose a photo size and PNG, JPEG or WebP, then **Save photo**. **Include UI · HUD** adds the demo heading and live counters. Controls and other page elements stay out of the picture. **Record WebM** and **Stop and save** appear when the browser supports video.
+
+```js
+import {createCapture} from '@abstractocclusion/three-kit/capture';
+
+const capture = createCapture({renderer, scene, camera, drawUI(ctx, w, h) {
+  ctx.fillStyle = 'white';
+  ctx.font = 'bold 24px system-ui';
+  ctx.fillText('Flight', 32, 48);
+}});
+
+// Call between frames. The view and pixel ratio are restored before encoding finishes.
+const photo = await capture.still({width: 3840, height: 2160, format: 'JPEG', quality: .92, ui: true});
+```
+
+Stills redraw the current pose once at the requested pixel dimensions. A perspective camera keeps its vertical field of view, so a portrait crop shows less of the scene horizontally. High resolutions can stall the live loop. Start at HD on mobile. Limits include the GPU viewport, renderbuffer and a 16 megapixel budget. Call from the default WebGL framebuffer outside XR. A custom synchronous `draw()` can run a final post pass if the host also manages its targets. Avoid advancing the simulation inside it. A static viewer should redraw its normal view after resizing.
+
+For silent real-time clips, call `capture.frame()` immediately after each normal render. Start with `const clip = capture.record({fps: 30, ui: false})` if `capture.videoSupported`. Later call `capture.stop()` and await `clip` for the WebM Blob. Frame rate depends on live rendering. Video keeps the initial canvas size, letterboxing after a resize. Stop before taking a still. Call `capture.dispose()` on teardown. The shared `captureControls(gui, {renderer, scene, camera, name, status})` helper supplies downloads and an optional HUD from the demo title and a live status callback.
+
 ## Modules
 
 | Module | Entry | Bench | Status |
 | --- | --- | --- | --- |
+| Capture (high-resolution stills, optional HUD, live WebM) | `three-kit/capture` | Destruction, Fire | ✓ |
 | core (environment contract, lighting hook, sky, hash, value noise, triplanar GLSL, fixed step, presets, validation) | `three-kit/core` | — | ✓ |
 | stage (basic sky, sun, ambient, ground and environment for standalone use) | `three-kit/stage` | every module page | ✓ |
 | weather & sky (sim + Three adapter + dev panel; height fog banks, cloud shadows, sun rays through cloud, rainbow, wind streaks and debris, fly-through clouds, rain curtains, rain on the lens) | `three-kit/weather`, `/weather/three`, `/weather/dev-panel`, `/weather/cumulus` | `bench/weather/`, `bench/cumulus/` | ✓ |
