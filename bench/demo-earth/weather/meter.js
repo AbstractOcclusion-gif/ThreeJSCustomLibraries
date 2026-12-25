@@ -59,7 +59,7 @@ export function cloudMeter(renderer, state, signal) {
     state.cloudReport = priorTier = null;
     save.hidden = true;
     transitions = peakTextures = 0;
-    startSettings = settings();
+    startSettings = null;
     ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     first = last = nextLabel = 0;
     startHold = state.plane?.holds || 0;
@@ -102,7 +102,11 @@ export function cloudMeter(renderer, state, signal) {
     },
     tick(now, budget) {
       if (!recording) return;
-      if (!first) first = last = now;
+      if (!startSettings) {
+        // A departure changes sky, engine and cloud base during the first draw.
+        startSettings = settings();
+        first = last = now;
+      }
       if (route && !state.marine57) return stop('Route interrupted');
       if (now > last) {
         const sample = {interval: now - last};
@@ -122,7 +126,7 @@ export function cloudMeter(renderer, state, signal) {
       const canvas = renderer.domElement;
       const tier = [canvas?.width, canvas?.height].join('×') + ' · ' + (p
         ? [
-            p.model,
+            p.model, 'L' + (p.level + 1),
             p.width + '×' + p.height,
             p.localSteps ? p.localSteps + '+' + p.steps : p.steps,
             p.separateDepth ? 'depth' : 'standard',

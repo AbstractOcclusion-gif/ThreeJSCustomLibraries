@@ -1,3 +1,5 @@
+import {DAWN, dawnFlight} from '../../bench/demo-earth/flight/dawn.js';
+import {nav} from '../../bench/demo-earth/navigation.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector2, Vector3, Vector4} from 'three';
@@ -51,9 +53,6 @@ test('The fog and shafts share nine heights, reject an isolated pit and reset on
   assert.equal(fog.floor, 1000);
   assert.equal(reads, 27);
 });
-
-import {DAWN, dawnFlight} from '../../bench/demo-earth/flight/dawn.js';
-import {nav} from '../../bench/demo-earth/navigation.js';
 
 test('Dawn route turns back, crosses the reference cloud base and seeks without drift', () => {
   const s = nav(), other = nav();
