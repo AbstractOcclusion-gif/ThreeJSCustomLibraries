@@ -403,3 +403,13 @@ Under the arches the sky is drawn now where nothing was drawn before: that is th
 ### Left for Bert
 
 The bubble, the exposure, the brightness of the edge, strands instead of sheets, gas without outlines, spicules, rain as drops, spot threads, and arches that light up instead of growing. Each is in the tables of parts 1 to 3.
+
+## The post effects on the page
+
+*(Bert: "Do we use our post fx, is there tweaks?", "check flyby volumetric lighting. Can you add missing tweaks", 25 December 2026)*
+
+- **Ours all through:** `createFlightPost` of Flyby (`demo-flyby/post.js`), with `SUN_LOOK` in `view.js`: film tone map, contrast, saturation, vignette, bloom, the soft glow and FXAA.
+- **Added to Options:** *Tone mapping*, *Exposure*, *Contrast*, *Saturation* and *Vignette*. They are the kit's own controls (`src/camera/panel.js`), picked out of its post panel as Flyby does, in this page's rows. Bloom, its threshold and its spread already had *Glow*, *Glow only above* and *Glow spread*. With nothing moved the picture is the same, pixel for pixel.
+- **Two exposures:** the one in the Sun panel is the gas's own light, before the glow; the one in Options is the film's, after it.
+- **Flyby's volumetric light** is the kit's gather of sun rays (`src/weather/three/sun-ray-shader.js`), run in `post.js`: it collects what is brighter than .86 and lies at the far end of the depth, along the way to the sun on the screen. Tried here from the middle of the Sun, in stills: with the arches as its only source it gives faint dotted streaks; with the whole disc counted as a source, hardly more, in blocks. It is built for a small lamp many times brighter than the picture, behind clouds. It is not on the page, and no control was added for it.
+- **What rays round the Sun would take:** a lower threshold and a finer buffer for this page. The threshold is a constant in `post.js`, which Flyby, the Moon, the Core and Earth share: Bert's call.

@@ -1,4 +1,5 @@
 // The panels and the readout of the Sun page. Flying itself is the kit's (flight-controls.js).
+import {createCameraPostPanel} from '../../src/camera/panel.js';
 import {createFlightControls, showPanel} from '../kit/flight-controls.js';
 import {EARTH_KM, PLACES, SUN} from './body.js';
 import {latLon} from '../demo-moon/body.js';
@@ -7,6 +8,8 @@ const $ = id => document.getElementById(id);
 const NEAR = .12;                              // radians: how close a named place has to be to show its name
 const WHOLE = SUN.radius;                      // km up from which it is the whole Sun
 const count = value => Math.round(value).toLocaleString('en');
+// Of the kit's post panel: what this page's post effects have and no control of its own sets. step: fine enough for the look's own values.
+const GRADE = {titles: ['Tone mapping', 'Exposure', 'Contrast', 'Saturation', 'Vignette'], step: .01};
 
 export function createControls(canvas, flight, view, post, budget, signal) {
   const on = (id, name, act) => $(id).addEventListener(name, act, {signal});
@@ -35,6 +38,14 @@ export function createControls(canvas, flight, view, post, budget, signal) {
   on('shade', 'input', event => { view.arches.shade.value = event.target.valueAsNumber; });
   on('lively', 'input', event => { view.arches.lively.value = event.target.valueAsNumber; });
   on('many', 'input', event => { view.arches.options.many = event.target.valueAsNumber; });
+  // The kit's tone selector and grading sliders, as Flyby mounts them, in this page's rows.
+  const kit = createCameraPostPanel({post, parent: document.createDocumentFragment()});
+  $('grade').append(...GRADE.titles.map(title => {
+    const input = kit.root.querySelector(`[aria-label="${title}"]`), label = input.closest('label');
+    if (input.type === 'range') { label.className = 'wide'; input.step = GRADE.step; input.value = post.settings[title.toLowerCase()]; }
+    return label;
+  }));
+  kit.dispose();
   for (const name of Object.keys(post.softGlow)) on('glow-' + name, 'input', event => { post.softGlow[name] = event.target.valueAsNumber; });
   on('cap', 'change', event => budget.limit(event.target.checked));
   return {
