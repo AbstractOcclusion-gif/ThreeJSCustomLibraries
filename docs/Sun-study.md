@@ -247,3 +247,77 @@ Proposals only. None is written.
 - How many loops stand on one region, and how many regions at once: no clean count found.
 - How wide the threads inside our veils are in kilometres: it takes a still.
 - All eight films, frame by frame, and the comparison sheets.
+
+## Realism study, part 2: the arches in stills
+
+*(Bert: "Go", 25 December 2026)*
+
+Three sheets, real stills over ours. They were sent to Bert and are not in the repo: the real ones are NASA's. No rendering code was changed.
+
+- **Ours:** `dist/Sun.html?sun-test` in headless Chrome with a software renderer, 960 x 540, the page's clock stepped a tenth of a minute at a time. Scripts outside the repo.
+- **Real:** stills NASA publishes with each film, opened one by one.
+- **Not done:** no film was played frame by frame. The film files only download, they do not play in the browser used here. The page of 30 September 2014 could not be opened, and the gallery page of 24 February 2011 was not gone through.
+- **Links:** NASA moved its studio. The old addresses still lead to the files, now under `assets.science.nasa.gov`. And `svs.gsfc.nasa.gov/10610` is the eruption of 30 March 2010, not that of 24 February 2011.
+
+### The stills
+
+| Real | Still | Ours next to it |
+|---|---|---|
+| [30 March 2010](https://svs.gsfc.nasa.gov/10610), eruption from near | `AIA_red_2_00000`, `_00094`, `_00136`, `_00194`, `_00236`. Whole-disc frames of the same film run from 18:01 to 18:32 UT | *Under the arches*, every 6 minutes; the same edge from 25,000 km, every 2 minutes |
+| [12 July 2011](https://svs.gsfc.nasa.gov/4277), whole disc | Frame 400, and the still of 04:00 UT | Whole Sun, every 10 minutes |
+| [19 July 2012](https://svs.gsfc.nasa.gov/4026), rain along arches | Still of 20:00:07 UT, one second of film is 6 minutes | Whole Sun |
+| [7 June 2011](https://svs.gsfc.nasa.gov/10801), torn gas falling back | `June_7_Still_4`, `June_7_Still_5` | *The great spots*, every 6 minutes |
+
+### Sheet 1: an arch at the edge, from near
+
+- **Matches:** gas that stands on the edge with both feet down, tears and hangs in sheets. Orange on black.
+- **Gives us away:** ours are ribbons with bright outlines. The real one is a smoky bundle of hairs with no outline, brightest at its feet and fading with height. Ours stand by the dozen, as a fountain; the real edge carries one. After 6 minutes hardly one of ours can be recognised; the real one is the same arch, grown, through the whole half hour.
+- **It would take:** no outline; far fewer, that last; strands; a haze over the edge.
+
+### Sheet 2: the whole Sun
+
+Screen values of the stills, not physical ones. The real colour is NASA's choice for this ultraviolet.
+
+| | Real, 2011 and 2012 | Ours |
+|---|---|---|
+| Sky at 1.02, 1.05, 1.1 and 1.2 radii, against the middle of the disc | .53 to .59, .41 to .46, .27 to .32, .12 to .17 | .06, .01, 0, 0 |
+| Edge of the disc (.97 radii) against its middle | 1.04 to 1.11 | .92 |
+| Disc colour, average red, green, blue | 196 54 9 and 156 25 5 | 235 132 29 |
+| Brightest channel in the middle of the disc | .58 to .76 | .98 |
+| On the edge at once | One prominence or one fan of loops, .13 to .14 radii high, and small bumps | 8 to 10 groups, up to .35 radii high |
+
+- **Matches:** a mottled disc with brighter regions, and gas over the edge.
+- **Gives us away:** the black sky from the edge on; an edge that gets darker where this light gets brighter; a disc so bright that nothing can burn out; arches all round, three times too high.
+- **It would take:** a haze that falls to half at 1.02 radii and to an eighth at 1.2; a lower exposure; fewer and lower arches.
+
+### Sheet 3: gas in front of the disc
+
+- **Matches:** nothing yet.
+- **Gives us away:** real cool gas is dark in front of the disc and in front of the haze. Ours only adds light, on a ground that is already near white.
+- **It would take:** plasma that takes light away where the disc or the haze is behind it, and adds it against black sky.
+
+### Bert's suspicions, so far
+
+| | Verdict | By |
+|---|---|---|
+| 1. Gas in front of the disc should be dark | Proved | Sheet 3 |
+| 2. The edge: we mix visible light and ultraviolet | Proved for the edge: darker with us, brighter in the films | Sheet 2 |
+| 3. No corona | Proved, with the fall-off to copy | Sheet 2 |
+| 4. Too much waving | Proved: ten times too far, and as a snake | Part 1; sheet 1 |
+| 5. One thickness and one colour | Proved by eye: hairs against ribbons | Sheet 1; widths in part 1 |
+| 6. Time | Open: the surface is not gone through yet | |
+| 7. The bubble | Open | |
+| 8. Exposure | Half proved: no room left to burn out. Flares not looked at yet | Sheet 2 |
+
+### What the stills add to the fixes
+
+Proposals only. None is written.
+
+| Fix | Shows | Costs in FPS | Reuses | Less spectacular? |
+|---|---|---|---|---|
+| Haze over the edge | Much, from far | Small: one more term for each pixel of sky | The fringe of `surface.js` | No: darker and more mysterious |
+| Dark in front of the disc | Much | Small, to be measured: the veils blend otherwise, in the same pass | `createVeils` | No |
+| Lower exposure, so that flares can burn out | Much | None | `SUN_LOOK` | Bert's choice: darker |
+| Edge a little brighter, not darker | Some | None | `surface.js` | No |
+| Soft gas without outlines, fading with height | Much, from near | None | `GLOW`, `GAS` | Different: smoke, not neon |
+| Far fewer arches at once, with an "activity" control from quiet to as now | Much | Gains | `FEET`, `QUIET` | Yes, clearly. Bert's choice |
