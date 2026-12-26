@@ -154,11 +154,13 @@ test('the gas of an arch is thrown from one foot to the other: its head only goe
   let seed = 5;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, life = createArchLife(.044, random), dt = 1 / 30;
   let arches = 0, last = 0, lands = 0, slowest = [1, 0], was = null;
+  const forces = new Set();
   for (let i = 0; i < 600 / dt; i++) {
     const event = life.step(dt), under = life.stage === 'rises' && life.kind === 'arch';
     if (event === 'lands') lands++;
     if (under) {
-      if (was !== 'rises') { arches++; last = 0; }
+      if (was !== 'rises') { arches++; last = 0; forces.add(life.force); }
+      assert.ok(life.force > 0 && life.force <= 1, `spat with ${life.force}`);
       assert.ok(life.front >= last && life.front <= 1, `${life.front} after ${last}`);
       assert.equal(life.reach, 1, 'its line stands on both feet while its gas is under way');
       if (last > 0 && life.front - last < slowest[0]) slowest = [life.front - last, life.front];
@@ -167,6 +169,7 @@ test('the gas of an arch is thrown from one foot to the other: its head only goe
     was = life.stage;
   }
   assert.ok(arches > 2 && lands >= arches - 1, `${arches} arches, ${lands} landings`);
+  assert.equal(forces.size, arches, 'no two are spat alike');
   assert.ok(Math.abs(slowest[1] - .5) < .1, `slowest at ${slowest[1]} of its length`);
 });
 

@@ -42,6 +42,7 @@ export function createControls(canvas, flight, view, post, budget, signal, {craf
   on('fringe', 'input', event => { uniforms.uFringe.value = event.target.valueAsNumber; });
   on('fringeHigh', 'input', event => { uniforms.uFringeHigh.value = event.target.valueAsNumber; });
   on('shade', 'input', event => { view.arches.shade.value = event.target.valueAsNumber; });
+  on('drops', 'input', event => { view.arches.drops.value = event.target.valueAsNumber; });
   on('falls', 'input', event => { view.arches.falls.value = event.target.valueAsNumber; });
   on('lively', 'input', event => { view.arches.lively.value = event.target.valueAsNumber; });
   on('many', 'input', event => { view.arches.options.many = event.target.valueAsNumber; });

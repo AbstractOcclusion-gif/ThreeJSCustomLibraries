@@ -6,7 +6,7 @@ import {sideways} from '../demo-core/layout.js';
 import {KM_S} from './body.js';
 import {createArchLife} from './arch-life.js';
 import {traceArch} from './regions.js';
-import {createVeils, FALLS, hangsBelow, lengthOf, PATH} from './veils.js';
+import {createVeils, DROPS, FALLS, hangsBelow, lengthOf, PATH} from './veils.js';
 
 // Where lines start, round the leading spot of a region: how far from its middle (its depths), and how many on each ring.
 const FEET = {rings: [.45, .8, 1.25, 1.8, 2.5], many: 11};
@@ -32,12 +32,15 @@ const SWING = {across: 1, along: .25, turns: WAVES[0][2]};
 // tail: how much gas is left behind the head of an arch that is spat out: a clot, not a hose. What lands splashes back and fills
 // the arch: splash.back: how far the head has run on, of its length, when that has come back to the first foot; splash.heat: of its front.
 // nose: how far behind its head, in `long`, its veil hangs whole: a rounded drop, not a sail cut off at the head.
-const BLAST = {soft: .06, long: .22, heat: .55, swells: 1.2, ahead: 1e-4, tail: .3, nose: .5, splash: {back: .3, heat: .3}};
+// No two are spat alike (arch-life.js, `force`). clot: how long the clot of the weakest and of the hardest is, in place of `long`;
+// hard: how bright their flashes are, of those below.
+const BLAST = {soft: .06, long: .22, heat: .55, swells: 1.2, ahead: 1e-4, tail: .3, nose: .5, splash: {back: .3, heat: .3}, clot: [.13, .32], hard: [.4, 1.2]};
 // The burp as an arch is spat out: its foot flashes, and a thin thread flickers along the whole line ahead of the gas, as
 // lightning: what heats a real arch runs down its field far faster than its gas (docs/Sun-study.md). Chosen for the look.
 // lasts: until the head has come so far, of the arch's length; heat, wide: of the flash at the foot, and over how much of the arch.
-// bolt: how much of a veil the thread is, how hot, how far it hangs, of a veil; radians a second it flickers with, and what is left between.
-const BURP = {lasts: .15, heat: .9, wide: .1, bolt: {there: 1, heat: 1.2, thin: .06, flickers: 40, steady: .35}};
+// bolt: how much of a veil the thread is, how hot, how far it hangs, of a veil; radians a second it flickers with, and what is left
+// between; from: how hard an arch must be spat to have one at all.
+const BURP = {lasts: .15, heat: .9, wide: .1, bolt: {there: 1, heat: 1.2, thin: .06, flickers: 40, steady: .35, from: .4}};
 // Where the gas lands the foot flashes: how hot, over how much of the arch, and until the head has run on so far, e times less.
 const IMPACT = {heat: .8, wide: .1, lasts: .08};
 const WINDS = 7;                                 // radians the two veils of a column wind round it from foot to top
@@ -57,8 +60,8 @@ uniform vec4 uOpened[${MOST_ERUPTIONS}];   // where an eruption goes on, and how
 uniform highp sampler2D tLives;           // for each plume: what moves, then where it stands
 uniform float uLively;                    // how it moves: 0 as measured on the Sun, 1 as built
 vec4 lifeOf(float row, int i) { return texelFetch(tLives, ivec2(i, int(row + 0.5)), 0); }
-// reach, bend, swell, bulge; how far it snakes, phase, 1 when it swells from its middle (then, for gasAt(): how far the head
-// of its gas has come, and 1 when that left from its other foot); foot and height; the way to its other
+// reach, bend, swell, bulge; how far it snakes, phase, how hard it is spat when it is an arch, else 0 (then, for gasAt(): how far
+// the head of its gas has come, and 1 when that left from its other foot); foot and height; the way to its other
 // foot and how far that is; how far it leans aside, height over that of a round arch, height of a column over its length, its length.
 struct Plume {vec4 shape, wave, foot, way, stands;};
 // A line of even bend: straight up at first, half a circle when its other foot has come down.
@@ -66,7 +69,7 @@ vec3 plumeAt(float t_, Plume plume, float seed) {
   float t = clamp(t_, 0.0, 1.0), bend = clamp(plume.shape.y, 0.02, 1.15), turn = 3.14159 * bend, far = plume.way.w, long_ = 1.5708 * far * plume.shape.x;
   float along = long_ * (1.0 - cos(turn * t)) / turn, tall = mix(plume.stands.z, plume.stands.y, smoothstep(0.0, 0.8, bend)) * plume.shape.z;
   float high = max(long_ * sin(turn * t) / turn * tall, 0.0), free = sin(3.14159 * t);
-  along += (along - 0.5 * long_ * 2.0 / 3.14159) * plume.shape.w * free * free + plume.wave.z * 0.5 * far * (1.0 - plume.shape.x);
+  along += (along - 0.5 * long_ * 2.0 / 3.14159) * plume.shape.w * free * free;
   // Waves run up it. At the top a column is free, an arch stands on both its feet.
   float size = plume.foot.w * min(plume.shape.x * 1.5, 1.0) * plume.shape.z, calm = smoothstep(0.0, ${f(CALM)}, t) * mix(1.0, smoothstep(0.0, ${f(CALM)}, 1.0 - t), smoothstep(0.5, 1.0, bend));
   vec2 snake = vec2(0.0);
@@ -94,14 +97,16 @@ Gas gasAt(float t, float row, float seed, float owner) {
   float arch = smoothstep(0.4, 1.0, lifeOf(row, 1).z);
   // Its gas is thrown along it: none ahead of the head, and the head is hot and heavy.
   vec4 more = lifeOf(row, 2);
-  float from = mix(t, 1.0 - t, more.w), behind = (more.z - from) / ${f(BLAST.long)}, filled = smoothstep(${f(-BLAST.soft / BLAST.long)}, 0.0, behind), blast = behind > 0.0 ? exp(-behind * behind) : 0.0;
-  // An arch (more.y) is spat out as a clot, with a burp: a flash at its foot, and lightning along its line ahead of the gas.
-  float spat = more.y, landed = spat * step(1.0, more.z), back = 1.0 - (more.z - 1.0) / ${f(BLAST.splash.back)}, burp = spat * max(1.0 - more.z / ${f(BURP.lasts)}, 0.0);
+  // How hard an arch is spat (more.y; 0 for other plumes): the harder, the longer its clot and the brighter its flashes.
+  float spat = step(0.01, more.y), force = more.y, long_ = mix(${f(BLAST.long)}, mix(${BLAST.clot.map(f).join(', ')}, force), spat), hard = mix(${BLAST.hard.map(f).join(', ')}, force);
+  float from = mix(t, 1.0 - t, more.w), ahead = more.z - from, behind = ahead / long_, filled = smoothstep(${f(-BLAST.soft)}, 0.0, ahead), blast = behind > 0.0 ? exp(-behind * behind) : 0.0;
+  // It is spat out as a clot, with a burp: a flash at its foot, and lightning along its line ahead of the gas.
+  float landed = spat * step(1.0, more.z), back = 1.0 - (more.z - 1.0) / ${f(BLAST.splash.back)}, burp = spat * max(1.0 - more.z / ${f(BURP.lasts)}, 0.0);
   float clot = mix(1.0, max(mix(${f(BLAST.tail)}, 1.0, blast), landed * smoothstep(back - ${f(BLAST.soft)}, back + ${f(BLAST.soft)}, from)), spat);
-  float bolt = burp * (1.0 - filled) * mix(${f(BURP.bolt.steady)}, 1.0, 0.5 + 0.5 * sin(uSeconds * ${f(BURP.bolt.flickers)} + row));
+  float bolt = burp * smoothstep(${f(BURP.bolt.from)}, 1.0, force) * (1.0 - filled) * mix(${f(BURP.bolt.steady)}, 1.0, 0.5 + 0.5 * sin(uSeconds * ${f(BURP.bolt.flickers)} + row));
   // Where it lands that foot flashes, and what splashes back fills the arch.
   float near = from / ${f(BURP.wide)}, far_ = (1.0 - from) / ${f(IMPACT.wide)}, splash = (from - back) / ${f(BLAST.long)};
-  float flash = ${f(BURP.heat)} * burp * exp(-near * near) + landed * (${f(IMPACT.heat)} * exp(-(more.z - 1.0) / ${f(IMPACT.lasts)} - far_ * far_) + ${f(BLAST.splash.heat)} * step(0.0, back) * exp(-splash * splash));
+  float flash = hard * ${f(BURP.heat)} * burp * exp(-near * near) + hard * landed * (${f(IMPACT.heat)} * exp(-(more.z - 1.0) / ${f(IMPACT.lasts)} - far_ * far_) + ${f(BLAST.splash.heat)} * step(0.0, back) * exp(-splash * splash));
   // A jet leaves one foot and runs to the other, then the arch rests.
   // Built, it crosses any arch in the same time; measured, it runs at the speed of real gas, so a long arch takes it longer.
   float often = mix(mix(${JETS.measured.map(f).join(', ')}, owner) / (max(lifeOf(row, 5).w, 1e-4) * ${f(JETS.over)}), ${f(JETS.pace[0])} + ${f(JETS.pace[1])} * owner, uLively);
@@ -112,7 +117,7 @@ Gas gasAt(float t, float row, float seed, float owner) {
   for (int i = 0; i < ${MOST_ERUPTIONS}; i++) stands *= 1.0 - ${f(1 - OPENS.left)} * uOpened[i].w * (1.0 - smoothstep(${OPENS.around.map(f).join(', ')}, distance(lifeOf(row, 3).xyz, uOpened[i].xyz)));
   // A veil tapers to both its ends; a column is widest low down and thins out towards its top.
   float free = sin(3.14159 * t), body = ${f(PLUME.body)} * smoothstep(0.0, 0.25, t) * (1.0 - 0.6 * t) / max(free * free, 0.06);
-  return Gas(${f(JETS.heat)} * jet + ${f(BLAST.heat)} * blast + flash + ${f(BURP.bolt.heat)} * bolt, stands * max(filled * clot, max(${f(BLAST.ahead)}, ${f(BURP.bolt.there)} * bolt)), life.z, min(life.x, 1.0) * mix(body, 1.0, arch) * (1.0 + ${f(BLAST.swells)} * blast) * mix(1.0, mix(${f(BURP.bolt.thin)}, 1.0, smoothstep(${f(-BLAST.soft / BLAST.long)}, ${f(BLAST.nose)}, behind)), spat), mix(-life.w, bothWays(t, life.w), arch));
+  return Gas(${f(JETS.heat)} * jet + ${f(BLAST.heat)} * blast + flash + ${f(BURP.bolt.heat)} * bolt, stands * max(filled * clot, max(${f(BLAST.ahead)}, ${f(BURP.bolt.there)} * bolt)), life.z, min(life.x, 1.0) * mix(body, 1.0, arch) * (1.0 + ${f(BLAST.swells)} * blast) * mix(1.0, mix(${f(BURP.bolt.thin)}, 1.0, smoothstep(${f(-BLAST.soft)}, ${f(BLAST.nose)} * long_, ahead)), spat), mix(-life.w, bothWays(t, life.w), arch));
 }`;
 
 // The hardest turn on a path, radians.
@@ -157,13 +162,13 @@ function standing({path, high}) {
 }
 
 export function createPlasmaArches(surface) {
-  const {charges, uniforms: {tNoise, uExposure, uEye}} = surface, uOpened = {value: Array.from({length: MOST_ERUPTIONS}, () => new Vector4())}, shade = {value: 1}, falls = {value: FALLS}, lively = {value: LIVELY}, options = {many: 1};
+  const {charges, uniforms: {tNoise, uExposure, uEye}} = surface, uOpened = {value: Array.from({length: MOST_ERUPTIONS}, () => new Vector4())}, shade = {value: 1}, falls = {value: FALLS}, drops = {value: DROPS}, lively = {value: LIVELY}, options = {many: 1};
   const arches = [...createArches(charges), ...createQuietArches()], group = new Group(), seconds = {value: 0}, power = {value: 1};
   const lives = arches.map(({high}) => createArchLife(high)), data = new Float32Array(arches.length * LIFE_TEXELS * 4), tLives = new DataTexture(data, LIFE_TEXELS, arches.length, RGBAFormat, FloatType);
   arches.forEach((arch, row) => data.set(standing(arch), (row * LIFE_TEXELS + MOVES) * 4));
   // Small ones are most of them, and need fewer pieces.
   const veils = [PATH.coarse, PATH.fine].map(pieces => createVeils({
-    pieces, glsl: LINE_GLSL, uniforms: {uOpened, tLives: {value: tLives}, tNoise, uExposure, uEye, uShade: shade, uFalls: falls, uLively: lively, uSeconds: seconds, uPower: power},
+    pieces, glsl: LINE_GLSL, uniforms: {uOpened, tLives: {value: tLives}, tNoise, uExposure, uEye, uShade: shade, uFalls: falls, uDrops: drops, uLively: lively, uSeconds: seconds, uPower: power},
     veils: arches.flatMap(({path, high, seed}, row) => (high < SMALL) === (pieces === PATH.coarse) ? Array.from({length: VEILS}, (_, k) => ({row, seed: (seed + k * .37) % 1, hangs: hangsBelow(high), long: lengthOf(path), owner: seed})) : []),
   }));
   group.add(...veils.map(({mesh}) => mesh));
@@ -179,6 +184,7 @@ export function createPlasmaArches(surface) {
   return {
     group, arches, lives, opened: uOpened.value,
     shade,   // {value}: how dark the gas is before the Sun: 0 not at all, 1 as measured. The eruptions share it
+    drops,   // {value}: how much drops run down the strands that leak: 0 none, as before. The eruptions share it
     falls,   // {value}: how far the leaking edge of a veil turns straight down: 0 not at all, 1 wholly. The eruptions share it
     lively,  // {value}: how the arches move: 0 as measured on the Sun (they swing as a whole, a hundredth of their length, and jets run at 70 to 200 km/s), 1 as built
     options, // many: share of the places that carry a plume, 1 as built. The Sun shows far fewer at once
@@ -193,7 +199,7 @@ export function createPlasmaArches(surface) {
       lives.forEach((life, row) => {
         const event = life.step(dt), seen = arches[row].seed < options.many && arches[row].path[0].angleTo(eye) < horizon + peeks[row];   // seeds are spread evenly from 0 to 1
         if (event && seen && Math.random() < BURSTS[event] * power.value) burst(arches[row], life, event);
-        data.set([life.reach, seen ? life.there : 0, life.torn, life.drained, MathUtils.lerp(life.calm, life.wave, lively.value), life.phase, life.bend, life.swell, life.bulge, life.kind === 'arch' ? 1 : 0, life.front, life.back ? 1 : 0], row * LIFE_TEXELS * 4);
+        data.set([life.reach, seen ? life.there : 0, life.torn, life.drained, MathUtils.lerp(life.calm, life.wave, lively.value), life.phase, life.bend, life.swell, life.bulge, life.kind === 'arch' ? life.force : 0, life.front, life.back ? 1 : 0], row * LIFE_TEXELS * 4);
       });
       tLives.needsUpdate = true;
     },

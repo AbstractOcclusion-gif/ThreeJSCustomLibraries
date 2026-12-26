@@ -646,3 +646,26 @@ most; what fell back on 7 June 2011 hit at 300 to 450 km/s and flashed for 1 to 
 - Not checked: in motion, the tablet, many at once. Before the disc, with "Gas dark before the Sun" at 1, the flashes lose 85 % of
   their light as all gas does. The old arch that swelled from its middle is gone, not behind a slider.
 - Left out for now: the long arches from region to region (`LONGEST`), to test one thing at a time.
+
+## No two throws alike, and lava drops in the leaks
+
+Bert: "Very cool. We should maybe randomize them more", and before that "leak drift can look more lava like".
+
+- **Each throw has its own force** (`arch-life.js` `BLAST.force`, .15 to 1, drawn as it is born; `arches.js` `BLAST.clot`, `hard`,
+  `BURP.bolt.from`): a weak one is a short clot (13 % of the arch) with dim flashes and no lightning, a hard one a long clot
+  (32 %) with bright flashes and lightning. About 3 throws in 10 have no lightning.
+- **Its own height and pace**: from the same feet a throw goes .75 to 1.3 times as high as the arch stands (`SWELLS.varies`), and
+  slows over its top by .5 to .85 (`BLAST.slows`, was .7 for all). How long it takes and from which foot were already drawn.
+- The force goes to the shader in the number that said "this is an arch" (0 for other plumes): no new texel.
+- Taken out: the line that let an arch swell from its middle, which nothing reaches any more.
+- **Lava drops** (`veils.js` `DRIP`, `DROPS`, `uDrops`): down the middle of each strand that leaks, drops run: more gas and more
+  heat, slow at first and then drawn out, as the square root of how far down they are. Neighbouring strands are out of step. The
+  strands themselves sink as before. Slider "Lava drops in the leaks", 0 to 1.5, at .7; at 0 the leaks are as before. The
+  eruptions share it. Real rain: a dense head that falls fastest and a long warm tail, .2 to 2 thousand km wide (part 3).
+- Tried and dropped: thinning the strand between drops (it cut the long drips to stubs), and drops as wide as the strand
+  (blocks with zigzag edges).
+- Cost: no new lookup. Timed with the first version of the drops: 160 to 170 ms a picture against 155 to 163 before, within the
+  7 % from one run to the next. The last version was not timed again.
+- Checked: one standing arch from near at the same moment without and with drops (at 1): bright beads at the lower ends of the
+  strands, which change from still to still. Tests: 12 pass, with one more check: no two throws have the same force.
+- Not checked: in motion, the tablet, how different many throws look side by side.

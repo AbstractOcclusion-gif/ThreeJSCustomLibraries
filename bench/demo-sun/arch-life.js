@@ -14,16 +14,17 @@ const STAGES = {   // minutes
 const TALL = {high: .12, longer: 1.5};            // a plume this high takes so many times as long for each
 const NEXT = {rests: 'rises', rises: 'stands', stands: 'goes', goes: 'rests'};
 const LEANS = {least: .06, column: .34};          // how far over a column leans when it is up, and at last: 1 is an arch with both feet down
-const SWELLS = {from: .55, to: 1.2, breathes: .07, turns: 1.7, bulge: .55};   // height of an arch when it comes up and when it goes, of its own; how much it goes in and out as it grows, radians a minute; how much wider its top gets than its feet
+const SWELLS = {from: .55, to: 1.2, breathes: .07, turns: 1.7, bulge: .55, varies: [.75, 1.3]};   // height of an arch when it comes up and when it goes, of its own; how much it goes in and out as it grows, radians a minute; how much wider its top gets than its feet; how much lower or higher one throw goes than another from the same feet
 const RUNS = {up: 70 * KM_S, down: 40 * KM_S, held: .3};   // how fast gas comes up and rains down; share of the Sun's pull it falls with when all is over
 // What was measured on real arches (docs/Sun-study.md, part 1): at rest they hardly move, 170 km; shaken by a flare, 1 % of their
 // length. rest: sideways, of its height; shaken: of what ours do when shaken.
 export const SWAY = {rest: .005, shaken: .15};
 // An arch is a blast of gas thrown from one foot along its line: fast at first, nearly stopped by the Sun's pull at the top,
 // fast again as it falls to the other foot. slows: how much slower it is at the top and faster at the feet than on average.
-// With .7 a middle arch, 130,000 km long, leaves at some 350 km/s and crosses its top at 60.
+// With .7 a middle arch, 130,000 km long, leaves at some 350 km/s and crosses its top at 60. No two throws are alike: from, to.
 // out: share of its rise after which it is wholly there: it is spat out, where other plumes come up softly.
-const BLAST = {slows: .7, out: .03};
+// force: how hard one is spat, weakest and hardest: its clot, its lightning and its flashes go by it (arches.js).
+const BLAST = {slows: [.5, .85], out: .03, force: [.15, 1]};
 const SNAKES = {least: .075, born: .1, most: .4, calms: 9, builds: 1.2, turns: [.5, 1.05]};   // sideways, of its height: always, when it comes up, at most; minutes until e times less, and over which a shake builds up; radians a minute, slower for tall ones
 
 // high: of the plume. Starts somewhere in its life. step(minutes) returns 'born' when it breaks through the ground, 'lands'
@@ -31,15 +32,15 @@ const SNAKES = {least: .075, born: .1, most: .4, calms: 9, builds: 1.2, turns: [
 export function createArchLife(high, random = Math.random) {
   const size = Math.min(high / TALL.high, 1), slow = 1 + (TALL.longer - 1) * size, turns = MathUtils.lerp(SNAKES.turns[1], SNAKES.turns[0], size);
   const {smoothstep, lerp} = MathUtils;
-  let total = 1, left = 0, shaken = 0, push = 0, falls = 0, breath = random() * 6, was = null;
+  let total = 1, left = 0, shaken = 0, push = 0, falls = 0, breath = random() * 6, was = null, slows = BLAST.slows[0], tall = 1;
   const pick = () => { let at = random(); return Object.keys(KINDS).find(kind => (at -= KINDS[kind]) < 0) ?? 'arch'; };
   const it = {
     kind: pick(), stage: 'rests', way: WAYS[0],
     // Share of its length that is out; how far over it leans, 0 a column, 1 an arch; its height and how much wider its top is;
     // how much of it is there, and torn; radii its gas has run down; how far it snakes, how far a real one would sway, and the
     // phase of both; how far along it the head of its gas has come, 0 to 1 and over when all of it is there; whether that
-    // left from its other foot.
-    reach: 0, bend: 0, swell: 1, bulge: 0, there: 0, torn: 0, drained: 0, wave: 0, calm: 0, phase: random() * 60, front: 2, back: false,
+    // left from its other foot; how hard it was spat.
+    reach: 0, bend: 0, swell: 1, bulge: 0, there: 0, torn: 0, drained: 0, wave: 0, calm: 0, phase: random() * 60, front: 2, back: false, force: BLAST.force[0],
     // Something went off near it.
     shake(amount) { push = Math.min(push + amount, SNAKES.most - SNAKES.least); },
     step(dt) {
@@ -47,7 +48,7 @@ export function createArchLife(high, random = Math.random) {
       left -= dt;
       while (left <= 0) {
         it.stage = NEXT[it.stage];
-        if (it.stage === 'rises') { it.kind = pick(); it.drained = 0; shaken = push = SNAKES.born; it.back = it.kind === 'arch' && random() < .5; event = 'born'; }
+        if (it.stage === 'rises') { it.kind = pick(); it.drained = 0; shaken = push = SNAKES.born; it.back = it.kind === 'arch' && random() < .5; slows = lerp(...BLAST.slows, random()); tall = lerp(...SWELLS.varies, random()); it.force = lerp(...BLAST.force, random()); event = 'born'; }
         if (it.stage === 'stands' && it.kind === 'arch') event = 'lands';
         if (it.stage === 'goes') { it.way = WAYS[Math.min(Math.floor(random() * WAYS.length), WAYS.length - 1)]; falls = 0; was = {...it}; event = 'goes'; }
         total = lerp(...STAGES[it.kind][it.stage], random()) * slow;
@@ -61,7 +62,7 @@ export function createArchLife(high, random = Math.random) {
       it.wave = (SNAKES.least + shaken) * settled;
       it.calm = (SWAY.rest + SWAY.shaken * shaken) * settled;
       // The head of the gas: along an arch as it comes up, at the tip of a column; then it runs on and is gone.
-      it.front = it.stage === 'rises' ? (arch ? done + BLAST.slows * Math.sin(2 * Math.PI * done) / (2 * Math.PI) : 1) : it.stage === 'stands' ? 1 + done : 2;
+      it.front = it.stage === 'rises' ? (arch ? done + slows * Math.sin(2 * Math.PI * done) / (2 * Math.PI) : 1) : it.stage === 'stands' ? 1 + done : 2;
       it.phase += turns * dt;
       breath += SWELLS.turns * turns * dt;
       if (it.stage === 'rests') { it.reach = it.there = it.torn = 0; return event; }
@@ -86,7 +87,7 @@ export function createArchLife(high, random = Math.random) {
         // Like a bubble: it swells in breaths, and its top gets wider than its feet.
         const grown = rises ? done * .5 : .5 + .5 * done;
         it.bend = 1;
-        it.swell = lerp(SWELLS.from, SWELLS.to, grown * (2 - grown)) + SWELLS.breathes * Math.sin(breath) * smoothstep(grown, 0, .3);
+        it.swell = tall * (lerp(SWELLS.from, SWELLS.to, grown * (2 - grown)) + SWELLS.breathes * Math.sin(breath) * smoothstep(grown, 0, .3));
         it.bulge = SWELLS.bulge * smoothstep(grown, .1, 1);
       } else {
         const over = it.kind === 'column' ? LEANS.column * done : smoothstep(done, 0, .75);
