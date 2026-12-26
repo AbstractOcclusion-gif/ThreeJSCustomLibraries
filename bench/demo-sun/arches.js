@@ -6,7 +6,7 @@ import {sideways} from '../demo-core/layout.js';
 import {KM_S} from './body.js';
 import {createArchLife} from './arch-life.js';
 import {traceArch} from './regions.js';
-import {createVeils, hangsBelow, lengthOf, PATH} from './veils.js';
+import {createVeils, FALLS, hangsBelow, lengthOf, PATH} from './veils.js';
 
 // Where lines start, round the leading spot of a region: how far from its middle (its depths), and how many on each ring.
 const FEET = {rings: [.45, .8, 1.25, 1.8, 2.5], many: 11};
@@ -140,13 +140,13 @@ function standing({path, high}) {
 }
 
 export function createPlasmaArches(surface) {
-  const {charges, uniforms: {tNoise, uExposure, uEye}} = surface, uOpened = {value: Array.from({length: MOST_ERUPTIONS}, () => new Vector4())}, shade = {value: 1}, lively = {value: LIVELY}, options = {many: 1};
+  const {charges, uniforms: {tNoise, uExposure, uEye}} = surface, uOpened = {value: Array.from({length: MOST_ERUPTIONS}, () => new Vector4())}, shade = {value: 1}, falls = {value: FALLS}, lively = {value: LIVELY}, options = {many: 1};
   const arches = [...createArches(charges), ...createQuietArches()], group = new Group(), seconds = {value: 0}, power = {value: 1};
   const lives = arches.map(({high}) => createArchLife(high)), data = new Float32Array(arches.length * LIFE_TEXELS * 4), tLives = new DataTexture(data, LIFE_TEXELS, arches.length, RGBAFormat, FloatType);
   arches.forEach((arch, row) => data.set(standing(arch), (row * LIFE_TEXELS + MOVES) * 4));
   // Small ones are most of them, and need fewer pieces.
   const veils = [PATH.coarse, PATH.fine].map(pieces => createVeils({
-    pieces, glsl: LINE_GLSL, uniforms: {uOpened, tLives: {value: tLives}, tNoise, uExposure, uEye, uShade: shade, uLively: lively, uSeconds: seconds, uPower: power},
+    pieces, glsl: LINE_GLSL, uniforms: {uOpened, tLives: {value: tLives}, tNoise, uExposure, uEye, uShade: shade, uFalls: falls, uLively: lively, uSeconds: seconds, uPower: power},
     veils: arches.flatMap(({path, high, seed}, row) => (high < SMALL) === (pieces === PATH.coarse) ? Array.from({length: VEILS}, (_, k) => ({row, seed: (seed + k * .37) % 1, hangs: hangsBelow(high), long: lengthOf(path), owner: seed})) : []),
   }));
   group.add(...veils.map(({mesh}) => mesh));
@@ -162,6 +162,7 @@ export function createPlasmaArches(surface) {
   return {
     group, arches, lives, opened: uOpened.value,
     shade,   // {value}: how dark the gas is before the Sun: 0 not at all, 1 as measured. The eruptions share it
+    falls,   // {value}: how far the leaking edge of a veil turns straight down: 0 not at all, 1 wholly. The eruptions share it
     lively,  // {value}: how the arches move: 0 as measured on the Sun (they swing as a whole, a hundredth of their length, and jets run at 70 to 200 km/s), 1 as built
     options, // many: share of the places that carry a plume, 1 as built. The Sun shows far fewer at once
     // 0: none; 1: as built.

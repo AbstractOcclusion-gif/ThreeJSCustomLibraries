@@ -603,3 +603,19 @@ were found in the relief search of `heatAt()`, both circles round the place unde
   (the terraces far off changed shape, they did not go).
 - **Still there**: far off, where the slant is long, 7 looks are far apart and the ground shows fine terraces that follow the
   camera. Not in motion checked, nor on the tablet.
+
+## Gas that leaks falls
+
+Bert, from the tablet: the ribbon effect of the veils is cool, but all arches bank and roll too much; "the leak moves rotate where
+they should stay vertical", "once it leaks it should fall".
+
+- **Cause** (`veils.js`): a veil hung across its line all the way down, not towards the Sun. On a leg or a column that is sideways,
+  and as the veil wound round a column or swung as a curtain, its leaks turned with it.
+- **Fix** (`FALLS`, `uFalls`): off its line a veil still hangs as a ribbon; further down it turns straight down, wholly so at its
+  lower edge when the value is 1. It starts at .7. Slider "Leaks fall straight" in the Sun panel, 0 to 1; at 0 as before. The
+  eruptions share it.
+- Also damped by it: the curtain swing of the lower edge, by as much. A column's veils are a little narrower.
+- Checked in stills of one moment with only the value changed (Under the arches, Across the southern belt; 0, .7 and 1): under
+  leaning arches the drips hang straight down as a comb, no streaks. Tests: 12 pass. Not checked: in motion, the tablet, the cost
+  (one mix and one normalize a corner of a veil; not timed).
+- Not changed: how the veils wind round a column and unwind as it leans over, and the veil that turns over when seen edge on.

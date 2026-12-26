@@ -6,6 +6,10 @@ import {TONE_GLSL} from './surface.js';
 export const PATH = {points: 72, fine: [48, 3], coarse: [18, 2]};   // places on a traced line; pieces of a veil along it and down from it, large ones and small ones
 // A veil hangs from its line towards the ground: so much of the arch's height, at most so many radii, and at its feet; how far it
 // swings out sideways; width it keeps when seen edge on, of its distance; share of that over which it turns over; veils to an arch.
+// Gas that leaks falls: how far the lower edge of a veil turns from the way it hangs off its line to straight down, towards the
+// Sun, as the page starts. At 0 it hung across its line all the way, so on a leg or a column the leaks sank sideways and turned
+// with the veil as it wound or swung.
+export const FALLS = .7;
 const VEIL = {each: 2, hangs: .42, most: .046, foot: .0022, swings: .8, least: .0045, turns: .3};
 // Gas in a veil, in repeats of the noise: grains along a radius and down the veil for the threads, and for the leaks; how fast
 // threads run along and leaks sink, repeats a second; knots: grains along a radius, and how much light is left between them.
@@ -46,7 +50,8 @@ void crossed(inout Line line) { line.side = normalize(cross(line.along, line.at)
 
 // veils: [{row, seed, hangs, long, owner}]: which line, its own seed, how far it hangs, length of the line, seed of the line.
 // glsl: Line lineAt(float t, float row, float seed, float owner) and Gas gasAt(the same), t from 0 to 1. paths: createPaths(), for those that read pathAt().
-// uniforms: with uEye, where the eye is, and uShade, how dark the gas is before the Sun: 0 not at all, 1 as measured.
+// uniforms: with uEye, where the eye is, uShade, how dark the gas is before the Sun: 0 not at all, 1 as measured, and uFalls,
+// how far the leaking edge of a veil turns straight down: 0 not at all (FALLS).
 export function createVeils({veils, paths = null, glsl: hooks, uniforms, pieces = PATH.fine}) {
   const geometry = new InstancedBufferGeometry(), corners = [], index = [], [segments, across] = pieces;
   for (let i = 0; i <= segments; i++) for (let j = 0; j <= across; j++) corners.push(i / segments, j / across, 0);
@@ -66,7 +71,7 @@ export function createVeils({veils, paths = null, glsl: hooks, uniforms, pieces 
       varying vec4 vHeat;    // heat of the gas, how much is added, how much of the veil is there, how much is torn
       varying float vBehind; // how much the Sun's disc is behind it
       uniform vec3 uEye;
-      uniform float uShade;
+      uniform float uShade, uFalls;
       ${HOOKS_GLSL}
       ${hooks}
       void main() {
@@ -77,7 +82,8 @@ export function createVeils({veils, paths = null, glsl: hooks, uniforms, pieces 
         vec3 p = line.at;
         // It hangs into the arch, and waves like a curtain. The veils of one arch swing to either side.
         float wave = sin(t * 9.0 + veil.y * 30.0 + uSeconds * 0.21) * 0.6 + sin(t * 23.0 - uSeconds * 0.34 + veil.y * 11.0) * 0.25, swing = (veil.y - 0.5) * 2.0 + wave * down;
-        vec3 hangs = normalize(-line.other + line.side * ${f(VEIL.swings)} * swing) * down * mix(${f(VEIL.foot)}, veil.z * gas.hangs, free * free);
+        // Off its line it hangs as a ribbon; further down it falls. Not made of unit length again: two ways that oppose would flip it.
+        vec3 hangs = mix(normalize(-line.other + line.side * ${f(VEIL.swings)} * swing), -normalize(p), uFalls * down) * down * mix(${f(VEIL.foot)}, veil.z * gas.hangs, free * free);
         p += hangs;
         // The ray from the eye through it meets the ball where hit is over 0.
         vec3 ray = normalize(p - uEye);
