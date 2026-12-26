@@ -669,3 +669,19 @@ Bert: "Very cool. We should maybe randomize them more", and before that "leak dr
 - Checked: one standing arch from near at the same moment without and with drops (at 1): bright beads at the lower ends of the
   strands, which change from still to still. Tests: 12 pass, with one more check: no two throws have the same force.
 - Not checked: in motion, the tablet, how different many throws look side by side.
+
+## Leaks that are not all alike
+
+Bert, from the tablet: "leaks are too equally distributed", "they are all same size also and disappear at same time".
+
+- **Causes** (`veils.js`): the strands came from one noise of one grain, so they stood at even gaps; one rule cut them all, so
+  they ended at one length; and what put the drops of two strands out of step was the strand's own gas, which is about the same
+  in the middle of every strand, so they fell in step and ended together.
+- **Fix** (`UNEVEN`, `GAS.wanders`): the noise of the knots along the line, which was already read, now says how much leaks under
+  it. Under a knot strands hang far and carry few, long, fast drops; between knots they are stubs with many small ones; and it
+  puts strands up to 6 drops out of step. The folding gas pushes the strands 2.5 times as far along the line (`wanders` .05, was
+  .02), so their gaps are uneven. No new lookup.
+- With "Lava drops in the leaks" at 0 the strands are no longer exactly as before: their lengths and gaps are uneven there too.
+- Cost: none measured (175 to 177 ms a picture before, 175 to 180 after, three stills each, software renderer).
+- Checked in stills of the same moments before and after (Under the arches): the comb under the leaning arches has long strands,
+  stubs and bare stretches where it was even. Tests: 12 pass. Not checked: in motion, the tablet, whether drops still end together.

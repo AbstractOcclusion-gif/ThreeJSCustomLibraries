@@ -12,8 +12,9 @@ export const PATH = {points: 72, fine: [48, 3], coarse: [18, 2]};   // places on
 export const FALLS = .7;
 const VEIL = {each: 2, hangs: .42, most: .046, foot: .0022, swings: .8, least: .0045, turns: .3};
 // Gas in a veil, in repeats of the noise: grains along a radius and down the veil for the threads, and for the leaks; how fast
-// threads run along and leaks sink, repeats a second; knots: grains along a radius, and how much light is left between them.
-const GAS = {threads: [2.2, 1.7], leaks: [21, .2], runs: .035, sinks: .022, knots: [6, .4]};
+// threads run along and leaks sink, repeats a second; knots: grains along a radius, and how much light is left between them;
+// wanders: radii the folding gas pushes the strands that leak along the line, so that they do not stand at even gaps.
+const GAS = {threads: [2.2, 1.7], leaks: [21, .2], runs: .035, sinks: .022, knots: [6, .4], wanders: .05};
 // Down the strands that leak, drops run as on lava: slowly at first and then drawn out (their place goes with the square of the
 // time, as anything that falls). many: drops one behind the other down a veil; falls: drops a second past a place; leads: how
 // many drops the middle of a strand is ahead of its edges, which puts neighbours out of step; gathers: how much more gas there
@@ -21,6 +22,10 @@ const GAS = {threads: [2.2, 1.7], leaks: [21, .2], runs: .035, sinks: .022, knot
 // its head, and over which that ends; core: how much of the strand's gas there must be for a drop, none and whole: only its
 // middle carries one; hot: how much hotter a drop is.
 const DRIP = {many: 4, falls: .35, leads: 1.5, gathers: .45, fat: .5, round: .12, core: [.45, .7], hot: .6};
+// No two stretches of a veil leak alike: where the line carries a knot of gas, strands hang far and carry few, long, fast drops;
+// between the knots they are stubs with many small ones. knot: between which values of the knots' noise; hangs: how much sooner
+// or later a strand ends; many: of DRIP.many; apart: drops by which the noise puts strands out of step, or all fell and ended together.
+const UNEVEN = {knot: [.3, .7], hangs: [1.9, .5], many: [1.6, .6], apart: 6};
 export const DROPS = .7;   // how much of that there is as the page starts: 0 none, strands only, as before
 const GLOW = {heat: .62, line: .55, high: .11, most: .95, turns: [.05, .6]};   // heat of the gas; of the line it hangs from; radii over which it cools with height; hottest; how far, as a sine, it runs across the view where it starts to show and where it shows whole
 // In front of the Sun cool gas is dark: it takes the light behind it away and shows little of its own, as in NASA's film of
@@ -123,17 +128,18 @@ export function createVeils({veils, paths = null, glsl: hooks, uniforms, pieces 
         float down = vGas.y, runs = uSeconds * ${f(GAS.runs)}, sinks = uSeconds * ${f(GAS.sinks)};
         // The gas folds as it goes.
         float fold = noiseAt(vec3(vGas.x * 3.0 - runs, down * 0.3, vGas.z)) - 0.5;
-        vec2 threads = vec2(vGas.x, down + fold) * ${glsl(GAS.threads)}, leaks = vec2(vGas.x + fold * 0.02, down) * ${glsl(GAS.leaks)};
+        vec2 threads = vec2(vGas.x, down + fold) * ${glsl(GAS.threads)}, leaks = vec2(vGas.x + fold * ${f(GAS.wanders)}, down) * ${glsl(GAS.leaks)};
         float thread = noiseAt(vec3(threads.x - runs, threads.y, vGas.z * 3.0)), leak = noiseAt(vec3(leaks.x, leaks.y - sinks, vGas.z * 5.0 + 0.4));
+        // Along its line the gas is in knots, that run. Under a knot much leaks, between two little.
+        float knot = noiseAt(vec3(vGas.x * ${f(GAS.knots[0])}, vGas.z * 7.0, 0.3)), much = smoothstep(${UNEVEN.knot.map(f).join(', ')}, knot);
         // Down the middle of each strand drops fall, fat and hot.
-        float drop = fract(sqrt(down) * ${f(DRIP.many)} - uSeconds * ${f(DRIP.falls)} - leak * ${f(DRIP.leads)});
+        float drop = fract(sqrt(down) * ${f(DRIP.many)} * mix(${UNEVEN.many.map(f).join(', ')}, much) - uSeconds * ${f(DRIP.falls)} - leak * ${f(DRIP.leads)} - knot * ${f(UNEVEN.apart)});
         float bead = uDrops * smoothstep(${f(1 - DRIP.fat)}, ${f(1 - DRIP.round)}, drop) * (1.0 - smoothstep(${f(1 - DRIP.round)}, 1.0, drop)) * smoothstep(${DRIP.core.map(f).join(', ')}, leak) * smoothstep(0.15, 0.75, down);
         // Whole near its line, torn lower down, and at last only what leaks out of it.
         float gas = mix(thread, leak * (1.0 + ${f(DRIP.gathers)} * bead), smoothstep(0.15, 0.75, down));
-        float there = smoothstep(0.0, 0.34, gas - 0.2 - 0.42 * down) * smoothstep(1.0, 0.7, down) * smoothstep(0.0, 0.06, down);
+        float there = smoothstep(0.0, 0.34, gas - 0.2 - 0.42 * down * mix(${UNEVEN.hangs.map(f).join(', ')}, much)) * smoothstep(1.0, 0.7, down) * smoothstep(0.0, 0.06, down);
         // Bright seams, as in lava, where threads fold over.
-        float seam = 1.0 - smoothstep(0.0, 0.09, abs(thread - 0.5)), knot = noiseAt(vec3(vGas.x * ${f(GAS.knots[0])}, vGas.z * 7.0, 0.3)), line = exp(-pow((down - 0.12 - fold * 0.12) * 11.0, 2.0));
-        // Along its line too the gas is in knots, that run.
+        float seam = 1.0 - smoothstep(0.0, 0.09, abs(thread - 0.5)), line = exp(-pow((down - 0.12 - fold * 0.12) * 11.0, 2.0));
         line *= ${f(GAS.knots[1])} + 1.3 * smoothstep(0.42, 0.75, knot);
         float heat = there * (0.2 + 0.9 * gas + 0.4 * seam) * (1.0 - 0.35 * down) * (1.0 + ${f(DRIP.hot)} * bead) * ${f(GLOW.heat)} + line * (0.4 + thread) * ${f(GLOW.line)};
         // Torn, it is gone here and still there next to it, with hot rims.
