@@ -57,7 +57,7 @@ export function createSurface(noise) {
   const charges = createCharges();
   const uniforms = {
     tSmall: {value: null}, tLarge: {value: null}, tNoise: {value: noise}, tBends: {value: createBendNoise(noise)}, uEye: {value: new Vector3()}, uOver: {value: 0}, uPixel: {value: .001}, uDrift: {value: 0}, uStream: {value: 0}, uBoils: {value: 0},
-    uContrast: {value: 1}, uActivity: {value: 1}, uExposure: {value: 1}, uRelief: {value: 1}, uHaze: {value: 1}, uFur: {value: 0}, uFurAge: {value: 0}, uFlares: {value: Array.from({length: FLARES.many}, () => new Vector4())}, uFlareWide: {value: new Float32Array(FLARES.many)},
+    uContrast: {value: 1}, uActivity: {value: 1}, uExposure: {value: 1}, uRelief: {value: 1}, uHaze: {value: 1}, uFringe: {value: 1}, uFringeHigh: {value: 1}, uFur: {value: 0}, uFurAge: {value: 0}, uFlares: {value: Array.from({length: FLARES.many}, () => new Vector4())}, uFlareWide: {value: new Float32Array(FLARES.many)},
     uCharges: {value: Array.from({length: MOST_CHARGES}, () => new Vector4())}, uStrengths: {value: new Float32Array(MOST_CHARGES)}, uChargeCount: {value: 0},   // those in reach, set in update()
   };
   const mesh = new Mesh(new SphereGeometry(1 + HAZE.ends, 96, 64), new ShaderMaterial({
@@ -71,6 +71,7 @@ export function createSurface(noise) {
       uniform sampler3D tNoise, tBends;
       uniform vec3 uEye;
       uniform float uOver, uPixel, uDrift, uStream, uBoils, uContrast, uActivity, uExposure, uRelief, uHaze, uFur, uFurAge;
+      uniform float uFringe, uFringeHigh;   // the glowing gas on the edge: how bright, and how high it reaches, 1 as built
       uniform vec4 uFlares[${FLARES.many}];       // place on the ground, heat
       uniform float uFlareWide[${FLARES.many}];   // radii
       varying vec3 vRay;
@@ -281,7 +282,7 @@ export function createSurface(noise) {
         float high = max(-hit, 0.0) / (1.0 + sqrt(1.0 + max(-hit, 0.0))), wide = uPixel * max(-b, 0.0);
         vec3 fringe = vec3(0.0), color = vec3(0.0);
         if (b < 0.0 && high < ${f((SHELL - 1) * .95)}) {
-          fringe = tone(${f(FRINGE.light)}) * exp(-high / ${f(FRINGE.high)}) * smoothstep(0.0, ${f(FRINGE.eases)}, -b);
+          fringe = uFringe * tone(${f(FRINGE.light)}) * exp(-high / (${f(FRINGE.high)} * uFringeHigh)) * smoothstep(0.0, ${f(FRINGE.eases)}, -b);
           fringe *= 1.0 - smoothstep(${f((SHELL - 1) * .6)}, ${f((SHELL - 1) * .95)}, high);
         }
         // The haze thins out with height, so along a ray it lies round where the ray passes nearest the middle, as a bell. The eye

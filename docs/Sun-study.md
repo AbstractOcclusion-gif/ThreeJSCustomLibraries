@@ -572,3 +572,17 @@ at 8,000 km: the fur on the edge was other fur in every still.
   distance whatever the height (`FUR.skyline`, .18 radii, where the edge is from 11,500 km up). From lower the strands on the edge
   are a little thinner than true, from higher wider. Measured climbing from 9,100 to 12,300 km, six stills .15 s apart: likeness
   from one still to the next .54 before, .69 after; in the stills the same strands stay. Not checked: the tablet.
+
+## The halo on the edge, and the relief that travels with the camera
+
+- **The halo** Bert could not find a slider for is the fringe of glowing gas on the edge (`FRINGE`), not the haze and not the post
+  glow: with Haze and Glow both at 0 the band over the edge was still there (stills at 8,000 km). From low down it fills the sky
+  from the edge up to eye level, where it ends. Two sliders in the Sun panel: "Glow on the edge" (`uFringe`, 0 to 2) and "Glow on
+  the edge: height" (`uFringeHigh`, .25 to 2). At 1 and 1 the picture is the same to the pixel.
+- **"The boiling surface effect moves around the camera"**, not changed yet. Measured: the ground pattern itself is fixed to the
+  ground (two stills 3,160 km apart at the same moment: it moves 100 to 130 pixels down the picture, with the relief on or off).
+  What travels with the camera is where the relief works: its shift is scaled by `search`, which goes from whole to none between 28
+  and 90 km a pixel (7,400 to 23,700 km from the eye on the tablet with the UFO's lens), and is held back within about 22 degrees
+  of straight down. So ground coming nearer is pushed sideways as it comes: 6 to 8 pixels of those 100. Letting the relief reach
+  much further (150 to 450 km a pixel) costs 10 % at a tilt of 55 degrees and 15 to 18 % at 84 (software renderer, 8,000 km up).
+  Bert's call, once he has seen whether "Relief" at 0 makes it go away.
