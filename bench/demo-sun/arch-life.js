@@ -1,4 +1,4 @@
-// The life of one plume of plasma as numbers. It swells up as an arch, or shoots up as a column that waves and is gone, or
+// The life of one plume of plasma as numbers. It is spat from one foot to the other as an arch, or shoots up as a column that waves and is gone, or
 // as a column that waves, leans over and lands as an arch; then it fades or falls back, and after a rest something else
 // comes up there. It has another shape at every moment. Lengths in radii of the Sun, times in minutes.
 import {MathUtils} from 'three';
@@ -22,7 +22,8 @@ export const SWAY = {rest: .005, shaken: .15};
 // An arch is a blast of gas thrown from one foot along its line: fast at first, nearly stopped by the Sun's pull at the top,
 // fast again as it falls to the other foot. slows: how much slower it is at the top and faster at the feet than on average.
 // With .7 a middle arch, 130,000 km long, leaves at some 350 km/s and crosses its top at 60.
-const BLAST = {slows: .7};
+// out: share of its rise after which it is wholly there: it is spat out, where other plumes come up softly.
+const BLAST = {slows: .7, out: .03};
 const SNAKES = {least: .075, born: .1, most: .4, calms: 9, builds: 1.2, turns: [.5, 1.05]};   // sideways, of its height: always, when it comes up, at most; minutes until e times less, and over which a shake builds up; radians a minute, slower for tall ones
 
 // high: of the plume. Starts somewhere in its life. step(minutes) returns 'born' when it breaks through the ground, 'lands'
@@ -77,9 +78,10 @@ export function createArchLife(high, random = Math.random) {
       }
       const rises = it.stage === 'rises', out = rises ? done * (2 - done) : 1;
       it.torn = 0;
-      it.there = rises ? smoothstep(done, 0, .25) : 1;
+      it.there = rises ? smoothstep(done, 0, arch ? BLAST.out : .25) : 1;
       it.drained += (rises ? -RUNS.up : RUNS.down) * dt;
-      it.reach = out;
+      // The line of an arch stands on both its feet from the start: its gas is thrown along it (front).
+      it.reach = arch ? 1 : out;
       if (arch) {
         // Like a bubble: it swells in breaths, and its top gets wider than its feet.
         const grown = rises ? done * .5 : .5 + .5 * done;

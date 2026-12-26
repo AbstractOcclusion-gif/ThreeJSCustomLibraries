@@ -619,3 +619,30 @@ they should stay vertical", "once it leaks it should fall".
   leaning arches the drips hang straight down as a comb, no streaks. Tests: 12 pass. Not checked: in motion, the tablet, the cost
   (one mix and one normalize a corner of a veil; not timed).
 - Not changed: how the veils wind round a column and unwind as it leans over, and the veil that turns over when seen edge on.
+
+## Arches spat out: clot, burp, landing
+
+Bert: "a more spit and land like effect with a lighting burp". Only the plumes of the kind `arch` (4 in 10); columns and those
+that lean over are as they were. What the Sun does, from the papers (25 and 26 December): surges shoot out at up to 200 km/s for
+10 to 20 minutes and begin with a bright point that lasts a minute; flare loops fill from their feet at 139 km/s on average, 400 at
+most; what fell back on 7 June 2011 hit at 300 to 450 km/s and flashed for 1 to 5 minutes; rain that lands throws hot gas back up.
+
+- **The line stands from the start** (`arch-life.js`): an arch no longer grows from its middle while its gas runs along it. Its
+  line is on both feet at once (`reach` 1), and it is wholly there after 3 % of its rise (`BLAST.out`), not a quarter. Speeds are
+  unchanged: fast at the feet, slow over the top (`BLAST.slows`), 150 to 310 km/s on average for a middle arch.
+- **A clot, not a hose** (`arches.js`, `BLAST.tail`, `nose`): behind the head 30 % of the gas is left, and the veil hangs whole
+  only a little behind the head, so it flies as a drop.
+- **The burp** (`BURP`): the launch foot flashes, and a thin thread flickers along the whole line ahead of the gas until the head
+  has come 15 % of the way. Chosen for the look, as lightning; what is real in it is that the heat runs down the field far faster
+  than the gas.
+- **The landing** (`IMPACT`, `BLAST.splash`): the other foot flashes as the head comes down, then a splash runs back and fills the
+  arch, which then stands as before.
+- **The ground** (`BURSTS`): lights up for 8 in 10 launches (was 5) and 7 in 10 landings (was 3.5), where one of its 8 places is free.
+- Cost: none measured. Six stills each of the same moments, software renderer: 151 to 161 ms a picture before, 155 to 163 after.
+  No new texel and no new lookup: all from `front` and `back`, which were already there.
+- Checked: one throw followed in 12 stills from the side (thread, clot leaving, over the top, landing flash, splash back), with
+  "Gas dark before the Sun" at 0 and the other plumes hidden. Tests: 12 pass; the one for coming and going softly now lets an
+  arch be there within a few pictures.
+- Not checked: in motion, the tablet, many at once. Before the disc, with "Gas dark before the Sun" at 1, the flashes lose 85 % of
+  their light as all gas does. The old arch that swelled from its middle is gone, not behind a slider.
+- Left out for now: the long arches from region to region (`LONGEST`), to test one thing at a time.

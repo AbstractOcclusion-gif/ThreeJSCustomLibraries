@@ -29,9 +29,19 @@ const SWING = {across: 1, along: .25, turns: WAVES[0][2]};
 // ahead: how much gas there is ahead of the head: too little to see, but not none. A veil throws a corner without gas off the
 // screen (veils.js), which is right for a whole plume; with gas on one corner of a piece and none on the next, the piece was
 // drawn as a long straight streak from the arch to the top right of the screen.
-const BLAST = {soft: .06, long: .22, heat: .55, swells: 1.2, ahead: 1e-4};
+// tail: how much gas is left behind the head of an arch that is spat out: a clot, not a hose. What lands splashes back and fills
+// the arch: splash.back: how far the head has run on, of its length, when that has come back to the first foot; splash.heat: of its front.
+// nose: how far behind its head, in `long`, its veil hangs whole: a rounded drop, not a sail cut off at the head.
+const BLAST = {soft: .06, long: .22, heat: .55, swells: 1.2, ahead: 1e-4, tail: .3, nose: .5, splash: {back: .3, heat: .3}};
+// The burp as an arch is spat out: its foot flashes, and a thin thread flickers along the whole line ahead of the gas, as
+// lightning: what heats a real arch runs down its field far faster than its gas (docs/Sun-study.md). Chosen for the look.
+// lasts: until the head has come so far, of the arch's length; heat, wide: of the flash at the foot, and over how much of the arch.
+// bolt: how much of a veil the thread is, how hot, how far it hangs, of a veil; radians a second it flickers with, and what is left between.
+const BURP = {lasts: .15, heat: .9, wide: .1, bolt: {there: 1, heat: 1.2, thin: .06, flickers: 40, steady: .35}};
+// Where the gas lands the foot flashes: how hot, over how much of the arch, and until the head has run on so far, e times less.
+const IMPACT = {heat: .8, wide: .1, lasts: .08};
 const WINDS = 7;                                 // radians the two veils of a column wind round it from foot to top
-const BURSTS = {born: .5, lands: .35, goes: .25, heat: [.2, .5], minutes: [2, 5]};   // share of arches that light up the ground when they come up, when their gas lands at the other foot and when they go; how hot the ground gets, and for how long
+const BURSTS = {born: .8, lands: .7, goes: .25, heat: [.2, .5], minutes: [2, 5]};   // share of arches that light up the ground when they come up, when their gas lands at the other foot and when they go; how hot the ground gets, and for how long
 export const MOST_ERUPTIONS = 3;                 // at once
 const OPENS = {around: [.1, .24], left: .12, shakes: .3};    // an eruption opens the arches this near, radii, whole and not at all; what is left of them; how far it makes them sway, of their height
 // Radians between the feet of an arch at most, 209,000 km. Nine in ten are under 110,000 km; the few from one region to a far
@@ -84,7 +94,14 @@ Gas gasAt(float t, float row, float seed, float owner) {
   float arch = smoothstep(0.4, 1.0, lifeOf(row, 1).z);
   // Its gas is thrown along it: none ahead of the head, and the head is hot and heavy.
   vec4 more = lifeOf(row, 2);
-  float behind = (more.z - mix(t, 1.0 - t, more.w)) / ${f(BLAST.long)}, filled = smoothstep(${f(-BLAST.soft / BLAST.long)}, 0.0, behind), blast = behind > 0.0 ? exp(-behind * behind) : 0.0;
+  float from = mix(t, 1.0 - t, more.w), behind = (more.z - from) / ${f(BLAST.long)}, filled = smoothstep(${f(-BLAST.soft / BLAST.long)}, 0.0, behind), blast = behind > 0.0 ? exp(-behind * behind) : 0.0;
+  // An arch (more.y) is spat out as a clot, with a burp: a flash at its foot, and lightning along its line ahead of the gas.
+  float spat = more.y, landed = spat * step(1.0, more.z), back = 1.0 - (more.z - 1.0) / ${f(BLAST.splash.back)}, burp = spat * max(1.0 - more.z / ${f(BURP.lasts)}, 0.0);
+  float clot = mix(1.0, max(mix(${f(BLAST.tail)}, 1.0, blast), landed * smoothstep(back - ${f(BLAST.soft)}, back + ${f(BLAST.soft)}, from)), spat);
+  float bolt = burp * (1.0 - filled) * mix(${f(BURP.bolt.steady)}, 1.0, 0.5 + 0.5 * sin(uSeconds * ${f(BURP.bolt.flickers)} + row));
+  // Where it lands that foot flashes, and what splashes back fills the arch.
+  float near = from / ${f(BURP.wide)}, far_ = (1.0 - from) / ${f(IMPACT.wide)}, splash = (from - back) / ${f(BLAST.long)};
+  float flash = ${f(BURP.heat)} * burp * exp(-near * near) + landed * (${f(IMPACT.heat)} * exp(-(more.z - 1.0) / ${f(IMPACT.lasts)} - far_ * far_) + ${f(BLAST.splash.heat)} * step(0.0, back) * exp(-splash * splash));
   // A jet leaves one foot and runs to the other, then the arch rests.
   // Built, it crosses any arch in the same time; measured, it runs at the speed of real gas, so a long arch takes it longer.
   float often = mix(mix(${JETS.measured.map(f).join(', ')}, owner) / (max(lifeOf(row, 5).w, 1e-4) * ${f(JETS.over)}), ${f(JETS.pace[0])} + ${f(JETS.pace[1])} * owner, uLively);
@@ -95,7 +112,7 @@ Gas gasAt(float t, float row, float seed, float owner) {
   for (int i = 0; i < ${MOST_ERUPTIONS}; i++) stands *= 1.0 - ${f(1 - OPENS.left)} * uOpened[i].w * (1.0 - smoothstep(${OPENS.around.map(f).join(', ')}, distance(lifeOf(row, 3).xyz, uOpened[i].xyz)));
   // A veil tapers to both its ends; a column is widest low down and thins out towards its top.
   float free = sin(3.14159 * t), body = ${f(PLUME.body)} * smoothstep(0.0, 0.25, t) * (1.0 - 0.6 * t) / max(free * free, 0.06);
-  return Gas(${f(JETS.heat)} * jet + ${f(BLAST.heat)} * blast, stands * max(filled, ${f(BLAST.ahead)}), life.z, min(life.x, 1.0) * mix(body, 1.0, arch) * (1.0 + ${f(BLAST.swells)} * blast), mix(-life.w, bothWays(t, life.w), arch));
+  return Gas(${f(JETS.heat)} * jet + ${f(BLAST.heat)} * blast + flash + ${f(BURP.bolt.heat)} * bolt, stands * max(filled * clot, max(${f(BLAST.ahead)}, ${f(BURP.bolt.there)} * bolt)), life.z, min(life.x, 1.0) * mix(body, 1.0, arch) * (1.0 + ${f(BLAST.swells)} * blast) * mix(1.0, mix(${f(BURP.bolt.thin)}, 1.0, smoothstep(${f(-BLAST.soft / BLAST.long)}, ${f(BLAST.nose)}, behind)), spat), mix(-life.w, bothWays(t, life.w), arch));
 }`;
 
 // The hardest turn on a path, radians.

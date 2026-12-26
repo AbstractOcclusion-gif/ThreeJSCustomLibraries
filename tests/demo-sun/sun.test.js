@@ -105,7 +105,8 @@ test('every plume comes up, never keeps its shape, fades or falls back, and some
         assert.ok(Math.abs(life.torn - torn) < .02);
         assert.notDeepEqual(now, last, `${life.kind} moves while it ${life.stage}`);
       }
-      assert.ok(Math.abs(life.there - there) < .05, 'comes and goes softly');
+      // An arch is spat out: there within a few pictures. All else comes and goes softly.
+      assert.ok(Math.abs(life.there - there) < (life.kind === 'arch' && life.stage === 'rises' ? .3 : .05), `${life.kind} ${life.stage}: comes and goes softly`);
       if (life.stage === 'goes') { ways.add(life.way); kinds.add(life.kind); }
       if (life.stage === 'stands') bend = Math.max(bend, life.bend);
       if (life.stage === 'goes' && stage === 'stands') assert.ok(life.kind === 'column' ? bend < .5 : bend > .99, `a ${life.kind} leans ${bend}`);
@@ -159,6 +160,7 @@ test('the gas of an arch is thrown from one foot to the other: its head only goe
     if (under) {
       if (was !== 'rises') { arches++; last = 0; }
       assert.ok(life.front >= last && life.front <= 1, `${life.front} after ${last}`);
+      assert.equal(life.reach, 1, 'its line stands on both feet while its gas is under way');
       if (last > 0 && life.front - last < slowest[0]) slowest = [life.front - last, life.front];
       last = life.front;
     } else if (life.stage !== 'rises') assert.ok(life.front >= 1, 'all its gas is there once it stands');
