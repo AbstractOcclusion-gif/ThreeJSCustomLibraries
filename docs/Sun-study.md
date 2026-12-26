@@ -685,3 +685,26 @@ Bert, from the tablet: "leaks are too equally distributed", "they are all same s
 - Cost: none measured (175 to 177 ms a picture before, 175 to 180 after, three stills each, software renderer).
 - Checked in stills of the same moments before and after (Under the arches): the comb under the leaning arches has long strands,
   stubs and bare stretches where it was even. Tests: 12 pass. Not checked: in motion, the tablet, whether drops still end together.
+
+## Arches off their grid, and thrown anew each time
+
+Bert: "Are the arches and jets evenly distributed on the Sun with defined zones? If so we should add randomness", then "even in
+active regions randomize them more ... some that are beautiful but very repetitive".
+
+- **What was even** (read in `arches.js`, `regions.js`): 12 regions from a table, the same on every load; round each leading spot
+  5 rings of 11 feet at even angles; 110 lone arches on an even spiral over the ball; a jet on every second arch, each on its own
+  fixed period. And each place gave the same line again every 30 to 60 minutes of the Sun: only its kind, force and height changed.
+- **Feet** (`FEET.strays`): each is off its place by up to half the gap to the next on its ring and a quarter of its ring's
+  distance. 423 arches came of it in one load, where there were 435: the count changes a little from load to load.
+- **Lone arches** (`QUIET.strays`): each up to .25 radians off the spiral either way, where they are .34 apart.
+- **Jets** (`JETS.picks`, `fires`, `GOLDEN`): on half of the arches, chosen by their seed and no longer every second one, and each
+  fires in 6 of 10 of its turns, in an order that never repeats.
+- **Thrown anew** (`arch-life.js` `THROWS`; `arches.js` `lineAt`, `farFoot`): each time a plume comes up, its way to its other foot
+  is turned by up to .7 radians either way, that foot is .65 to 1.35 times as far, and it leans aside by up to half its height.
+  One more texel a plume in the table of lives (7 instead of 6); no lookup more in the picture. The ground lights up where the
+  foot now is. Chosen for variety, not real: a turned arch no longer runs along the field it was traced on.
+- Not changed: where the 12 regions are. The page's named places and the tests point at them: Bert's call.
+- Checked in stills, before and after: the great spots from above, and Under the arches (arcs of other sizes and ways, the largest
+  1.35 times as wide and higher than before). Tests: 12 pass, three runs in a row, with one more check on where the other foot is.
+  Cost: none measured (160 ms a picture against 175 to 180; 290 against 329 over the spots; one still each, software renderer).
+- Not checked: in motion, the tablet, whether the larger arcs bring back arches that read as straight lines from near a foot.

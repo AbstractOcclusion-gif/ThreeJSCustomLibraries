@@ -9,13 +9,17 @@ import {traceArch} from './regions.js';
 import {createVeils, DROPS, FALLS, hangsBelow, lengthOf, PATH} from './veils.js';
 
 // Where lines start, round the leading spot of a region: how far from its middle (its depths), and how many on each ring.
-const FEET = {rings: [.45, .8, 1.25, 1.8, 2.5], many: 11};
-// Away from the spots, all over the Sun: lone ones on weak fields. How many; how far apart their feet and how high, radii.
-const QUIET = {many: 110, far: [.018, .06], high: [.012, .075]};
+// strays: how far a foot is off its place, each way: of the gap to the next on its ring, and of its ring's distance. Without it
+// the feet stood on rings at even angles.
+const FEET = {rings: [.45, .8, 1.25, 1.8, 2.5], many: 11, strays: [1, .5]};
+// Away from the spots, all over the Sun: lone ones on weak fields. How many; how far apart their feet and how high, radii;
+// strays: radians across within which each is off its place on the even spiral, .34 from one to the next.
+const QUIET = {many: 110, far: [.018, .06], high: [.012, .075], strays: .5};
 const LEAST_HIGH = .006;                          // radii: lower arches are not worth a veil
 const SHARPEST = .5;                              // radians between two places: a line that turns back harder would fold its veil
 const VEILS = 2;                                  // to an arch
-const JETS = {every: 2, pace: [.07, .09], over: 2.6, heat: .5, wide: .15, measured: [70 * KM_S, 200 * KM_S]};   // one arch in so many carries a jet; lengths a second, and how much more for some; from one jet to the next, in lengths; how much it heats the gas as it passes, over how much of the arch; measured: how fast real gas runs along an arch, radii a minute (docs/Sun-study.md, part 1)
+const GOLDEN = .618;                              // times a count, its fraction never falls into step
+const JETS = {every: 2, picks: 13, fires: .6, pace: [.07, .09], over: 2.6, heat: .5, wide: .15, measured: [70 * KM_S, 200 * KM_S]};   // one arch in so many carries a jet: which, by the fraction of its seed times `picks`; share of its turns in which it fires, so that it does not tick as a clock; lengths a second, and how much more for some; from one jet to the next, in lengths; how much it heats the gas as it passes, over how much of the arch; measured: how fast real gas runs along an arch, radii a minute (docs/Sun-study.md, part 1)
 // tall was 3.5: an arch so much higher than wide is a hairpin, and its two sides stood as straight as rays.
 const PLUME = {column: [1.3, .2], tall: 1.4, body: .62};    // height of a column, of the field line it stands for and at most in radii; how wide it is, of the veil of an arch; an arch is at most so many times as high as a round one
 // The waves of the arcs in the hollow Moon's core (src/plasma/arcs.js): how many along it, their share, how fast they run. They
@@ -52,7 +56,7 @@ const OPENS = {around: [.1, .24], left: .12, shakes: .3};    // an eruption open
 const LONGEST = .3;
 const SMALL = .035, HIGHEST = 1.6;                // height, radii, up to which a plume is drawn with fewer pieces; how much higher than its own height any part of it gets
 const LIVELY = .35;                               // how the arches move as the page starts: 0 as measured on the Sun, 1 as first built, when they danced
-const LIFE_TEXELS = 6, MOVES = 3;                // numbers of a plume, four to a texel; the first ones change
+const LIFE_TEXELS = 7, MOVES = 4;                // numbers of a plume, four to a texel; the first ones change
 const {randFloat} = MathUtils, f = value => value.toFixed(5);
 
 const LINE_GLSL = /* glsl */`
@@ -81,8 +85,11 @@ ${WAVES.map(([many, share, speed], i) => `  snake += ${f(share)} * sin(vec2(${f(
   return normalize(plume.foot.xyz + plume.way.xyz * (along + snake.x) + aside * (plume.stands.x * high + snake.y)) * (1.0 + max(high + 0.5 * snake.x * bend, 0.0));
 }
 Line lineAt(float t, float row, float seed, float owner) {
-  vec4 one = lifeOf(row, 0), two = lifeOf(row, 1), three = lifeOf(row, 2);
-  Plume plume = Plume(vec4(one.x, two.zw, three.x), vec4(two.xy, three.y, 0.0), lifeOf(row, 3), lifeOf(row, 4), lifeOf(row, 5));
+  vec4 one = lifeOf(row, 0), two = lifeOf(row, 1), three = lifeOf(row, 2), thrown = lifeOf(row, 3);
+  Plume plume = Plume(vec4(one.x, two.zw, three.x), vec4(two.xy, three.y, 0.0), lifeOf(row, ${MOVES}), lifeOf(row, ${MOVES + 1}), lifeOf(row, ${MOVES + 2}));
+  // No two that come up at one place are alike (arch-life.js, THROWS): its way is turned, its other foot nearer or farther, and it leans.
+  plume.way = vec4(plume.way.xyz * cos(thrown.x) + cross(plume.way.xyz, plume.foot.xyz) * sin(thrown.x), plume.way.w * thrown.y);
+  plume.stands.x += thrown.z;
   Line line = Line(plumeAt(t, plume, seed), normalize(plumeAt(t + 0.02, plume, seed) - plumeAt(t - 0.02, plume, seed)), vec3(0.0), vec3(0.0));
   // Ways across it that hold when it stands straight up. Round a column its veils wind.
   vec3 aside = cross(plume.way.xyz, plume.foot.xyz), side = normalize(aside - line.along * dot(aside, line.along)), other = cross(side, line.along);
@@ -109,12 +116,14 @@ Gas gasAt(float t, float row, float seed, float owner) {
   float flash = hard * ${f(BURP.heat)} * burp * exp(-near * near) + hard * landed * (${f(IMPACT.heat)} * exp(-(more.z - 1.0) / ${f(IMPACT.lasts)} - far_ * far_) + ${f(BLAST.splash.heat)} * step(0.0, back) * exp(-splash * splash));
   // A jet leaves one foot and runs to the other, then the arch rests.
   // Built, it crosses any arch in the same time; measured, it runs at the speed of real gas, so a long arch takes it longer.
-  float often = mix(mix(${JETS.measured.map(f).join(', ')}, owner) / (max(lifeOf(row, 5).w, 1e-4) * ${f(JETS.over)}), ${f(JETS.pace[0])} + ${f(JETS.pace[1])} * owner, uLively);
-  float head = fract(uSeconds * often + owner * 7.0) * ${f(JETS.over)} - 0.2, off = (t - head) / ${f(JETS.wide)};
-  float jet = mod(row, ${f(JETS.every)}) < 0.5 ? exp(-off * off * (off > 0.0 ? 7.0 : 0.6)) : 0.0, half_ = t - 0.5;
+  float often = mix(mix(${JETS.measured.map(f).join(', ')}, owner) / (max(lifeOf(row, ${MOVES + 2}).w, 1e-4) * ${f(JETS.over)}), ${f(JETS.pace[0])} + ${f(JETS.pace[1])} * owner, uLively);
+  float turns = uSeconds * often + owner * 7.0, head = fract(turns) * ${f(JETS.over)} - 0.2, off = (t - head) / ${f(JETS.wide)};
+  // Not every arch carries one, and not in every turn.
+  float fires = step(fract(owner * ${f(JETS.picks)}), ${f(1 / JETS.every)}) * step(fract(floor(turns) * ${f(GOLDEN)} + owner * 3.0), ${f(JETS.fires)});
+  float jet = fires * exp(-off * off * (off > 0.0 ? 7.0 : 0.6)), half_ = t - 0.5;
   // As it goes its top runs empty first.
   float stands = life.y * (1.0 - 0.8 * arch * smoothstep(0.0, 0.7, life.z) * exp(-half_ * half_ * 22.0));
-  for (int i = 0; i < ${MOST_ERUPTIONS}; i++) stands *= 1.0 - ${f(1 - OPENS.left)} * uOpened[i].w * (1.0 - smoothstep(${OPENS.around.map(f).join(', ')}, distance(lifeOf(row, 3).xyz, uOpened[i].xyz)));
+  for (int i = 0; i < ${MOST_ERUPTIONS}; i++) stands *= 1.0 - ${f(1 - OPENS.left)} * uOpened[i].w * (1.0 - smoothstep(${OPENS.around.map(f).join(', ')}, distance(lifeOf(row, ${MOVES}).xyz, uOpened[i].xyz)));
   // A veil tapers to both its ends; a column is widest low down and thins out towards its top.
   float free = sin(3.14159 * t), body = ${f(PLUME.body)} * smoothstep(0.0, 0.25, t) * (1.0 - 0.6 * t) / max(free * free, 0.06);
   return Gas(${f(JETS.heat)} * jet + ${f(BLAST.heat)} * blast + flash + ${f(BURP.bolt.heat)} * bolt, stands * max(filled * clot, max(${f(BLAST.ahead)}, ${f(BURP.bolt.there)} * bolt)), life.z, min(life.x, 1.0) * mix(body, 1.0, arch) * (1.0 + ${f(BLAST.swells)} * blast) * mix(1.0, mix(${f(BURP.bolt.thin)}, 1.0, smoothstep(${f(-BLAST.soft)}, ${f(BLAST.nose)} * long_, ahead)), spat), mix(-life.w, bothWays(t, life.w), arch));
@@ -124,17 +133,18 @@ Gas gasAt(float t, float row, float seed, float owner) {
 const sharpest = path => Math.max(...path.slice(1, -1).map((p, i) => p.clone().sub(path[i]).angleTo(path[i + 2].clone().sub(p))));
 
 // Every arch as {path: [Vector3], high, seed}.
-export function createArches(charges) {
+export function createArches(charges, random = Math.random) {
   const arches = [];
   for (const {at, depth} of charges.filter(charge => charge.leading)) {
     const up = at.clone().normalize(), [one, two] = sideways(up);
     FEET.rings.forEach((ring, r) => {
       for (let i = 0; i < FEET.many; i++) {
-        const angle = (i + r * .5) / FEET.many * Math.PI * 2, from = up.clone().addScaledVector(one, Math.cos(angle) * ring * depth).addScaledVector(two, Math.sin(angle) * ring * depth);
+        const angle = (i + r * .5 + (random() - .5) * FEET.strays[0]) / FEET.many * Math.PI * 2, far = ring * depth * (1 + (random() - .5) * FEET.strays[1]);
+        const from = up.clone().addScaledVector(one, Math.cos(angle) * far).addScaledVector(two, Math.sin(angle) * far);
         const path = traceArch(charges, from, PATH.points);
         if (!path) continue;
         const high = Math.max(...path.map(p => p.length())) - 1;
-        if (high > LEAST_HIGH && sharpest(path) < SHARPEST && path[0].angleTo(path.at(-1)) < LONGEST) arches.push({path, high, seed: arches.length * .618 % 1});
+        if (high > LEAST_HIGH && sharpest(path) < SHARPEST && path[0].angleTo(path.at(-1)) < LONGEST) arches.push({path, high, seed: arches.length * GOLDEN % 1});
       }
     });
   }
@@ -145,6 +155,8 @@ export function createArches(charges) {
 export function createQuietArches(random = Math.random) {
   return Array.from({length: QUIET.many}, (_, i) => {
     const z = 1 - (i + .5) / QUIET.many * 2, round = i * 2.39996, up = new Vector3(Math.cos(round) * Math.sqrt(1 - z * z), Math.sin(round) * Math.sqrt(1 - z * z), z);
+    const [east, north] = sideways(up);
+    up.addScaledVector(east, (random() - .5) * QUIET.strays).addScaledVector(north, (random() - .5) * QUIET.strays).normalize();
     const [one, two] = sideways(up), turn = random() * Math.PI * 2, along = one.multiplyScalar(Math.cos(turn)).addScaledVector(two, Math.sin(turn));
     const half = MathUtils.lerp(...QUIET.far, random()) / 2, high = MathUtils.lerp(...QUIET.high, random() ** 2);
     const path = Array.from({length: PATH.points}, (_, k) => { const angle = k / (PATH.points - 1) * Math.PI; return up.clone().addScaledVector(along, -half * Math.cos(angle)).setLength(1 + high * Math.sin(angle)); });
@@ -161,6 +173,17 @@ function standing({path, high}) {
   return [...foot, high, ...way, far, leans, Math.min(high / (far / 2), PLUME.tall), Math.min(high * PLUME.column[0], PLUME.column[1]) / (Math.PI / 2 * far), lengthOf(path)];
 }
 
+const foot = new Vector3(), way = new Vector3(), aside = new Vector3();
+// Where the other foot of a plume is in this life of it, into `out`: its way turned and stretched as the shader does (lineAt).
+export function farFoot({path}, {turn, span}, out) {
+  foot.copy(path[0]).normalize();
+  way.copy(path.at(-1)).normalize();
+  way.divideScalar(way.dot(foot)).sub(foot);
+  const far = way.length() * span;
+  aside.crossVectors(way.normalize(), foot);
+  return out.copy(foot).addScaledVector(way, Math.cos(turn) * far).addScaledVector(aside, Math.sin(turn) * far).normalize();
+}
+
 export function createPlasmaArches(surface) {
   const {charges, uniforms: {tNoise, uExposure, uEye}} = surface, uOpened = {value: Array.from({length: MOST_ERUPTIONS}, () => new Vector4())}, shade = {value: 1}, falls = {value: FALLS}, drops = {value: DROPS}, lively = {value: LIVELY}, options = {many: 1};
   const arches = [...createArches(charges), ...createQuietArches()], group = new Group(), seconds = {value: 0}, power = {value: 1};
@@ -174,11 +197,13 @@ export function createPlasmaArches(surface) {
   group.add(...veils.map(({mesh}) => mesh));
   // How far round the Sun, radians, each can be from the eye's horizon and still show over it.
   const peeks = arches.map(({path, high}) => Math.acos(1 / (1 + high * HIGHEST)) + HIGHEST * Math.max(...path.map(p => p.angleTo(path[0]))));
-  const from = new Vector3();
+  const from = new Vector3(), other = new Vector3();
   // The ground lights up at a foot of it: where the gas of an arch leaves and where it lands, else at either foot.
-  function burst({path}, {kind, bend, back}, event) {
-    if (kind === 'arch' && event !== 'goes') from.copy((event === 'lands') === back ? path[0] : path.at(-1));
-    else from.copy(bend > .9 && Math.random() < .5 ? path.at(-1) : path[0]);
+  function burst(arch, life, event) {
+    const {path} = arch, {kind, bend, back} = life;
+    farFoot(arch, life, other);
+    if (kind === 'arch' && event !== 'goes') from.copy((event === 'lands') === back ? path[0] : other);
+    else from.copy(bend > .9 && Math.random() < .5 ? other : path[0]);
     surface.flare(from, {heat: randFloat(...BURSTS.heat), minutes: randFloat(...BURSTS.minutes)});
   }
   return {
@@ -199,7 +224,7 @@ export function createPlasmaArches(surface) {
       lives.forEach((life, row) => {
         const event = life.step(dt), seen = arches[row].seed < options.many && arches[row].path[0].angleTo(eye) < horizon + peeks[row];   // seeds are spread evenly from 0 to 1
         if (event && seen && Math.random() < BURSTS[event] * power.value) burst(arches[row], life, event);
-        data.set([life.reach, seen ? life.there : 0, life.torn, life.drained, MathUtils.lerp(life.calm, life.wave, lively.value), life.phase, life.bend, life.swell, life.bulge, life.kind === 'arch' ? life.force : 0, life.front, life.back ? 1 : 0], row * LIFE_TEXELS * 4);
+        data.set([life.reach, seen ? life.there : 0, life.torn, life.drained, MathUtils.lerp(life.calm, life.wave, lively.value), life.phase, life.bend, life.swell, life.bulge, life.kind === 'arch' ? life.force : 0, life.front, life.back ? 1 : 0, life.turn, life.span, life.lean, 0], row * LIFE_TEXELS * 4);
       });
       tLives.needsUpdate = true;
     },

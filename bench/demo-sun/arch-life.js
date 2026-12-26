@@ -25,6 +25,9 @@ export const SWAY = {rest: .005, shaken: .15};
 // out: share of its rise after which it is wholly there: it is spat out, where other plumes come up softly.
 // force: how hard one is spat, weakest and hardest: its clot, its lightning and its flashes go by it (arches.js).
 const BLAST = {slows: [.5, .85], out: .03, force: [.15, 1]};
+// No two plumes that come up at one place are alike: radians its way to its other foot is turned, either way; how much nearer
+// or farther that foot is; how far it leans aside, of its height, either way. Drawn anew each time it comes up.
+const THROWS = {turn: .7, span: [.65, 1.35], lean: .5};
 const SNAKES = {least: .075, born: .1, most: .4, calms: 9, builds: 1.2, turns: [.5, 1.05]};   // sideways, of its height: always, when it comes up, at most; minutes until e times less, and over which a shake builds up; radians a minute, slower for tall ones
 
 // high: of the plume. Starts somewhere in its life. step(minutes) returns 'born' when it breaks through the ground, 'lands'
@@ -39,8 +42,8 @@ export function createArchLife(high, random = Math.random) {
     // Share of its length that is out; how far over it leans, 0 a column, 1 an arch; its height and how much wider its top is;
     // how much of it is there, and torn; radii its gas has run down; how far it snakes, how far a real one would sway, and the
     // phase of both; how far along it the head of its gas has come, 0 to 1 and over when all of it is there; whether that
-    // left from its other foot; how hard it was spat.
-    reach: 0, bend: 0, swell: 1, bulge: 0, there: 0, torn: 0, drained: 0, wave: 0, calm: 0, phase: random() * 60, front: 2, back: false, force: BLAST.force[0],
+    // left from its other foot; how hard it was spat; how its way is turned, stretched and leant this time (THROWS).
+    reach: 0, bend: 0, swell: 1, bulge: 0, there: 0, torn: 0, drained: 0, wave: 0, calm: 0, phase: random() * 60, front: 2, back: false, force: BLAST.force[0], turn: 0, span: 1, lean: 0,
     // Something went off near it.
     shake(amount) { push = Math.min(push + amount, SNAKES.most - SNAKES.least); },
     step(dt) {
@@ -48,7 +51,8 @@ export function createArchLife(high, random = Math.random) {
       left -= dt;
       while (left <= 0) {
         it.stage = NEXT[it.stage];
-        if (it.stage === 'rises') { it.kind = pick(); it.drained = 0; shaken = push = SNAKES.born; it.back = it.kind === 'arch' && random() < .5; slows = lerp(...BLAST.slows, random()); tall = lerp(...SWELLS.varies, random()); it.force = lerp(...BLAST.force, random()); event = 'born'; }
+        if (it.stage === 'rises') { it.kind = pick(); it.drained = 0; shaken = push = SNAKES.born; it.back = it.kind === 'arch' && random() < .5; slows = lerp(...BLAST.slows, random()); tall = lerp(...SWELLS.varies, random()); it.force = lerp(...BLAST.force, random());
+          it.turn = THROWS.turn * (random() * 2 - 1); it.span = lerp(...THROWS.span, random()); it.lean = THROWS.lean * (random() * 2 - 1); event = 'born'; }
         if (it.stage === 'stands' && it.kind === 'arch') event = 'lands';
         if (it.stage === 'goes') { it.way = WAYS[Math.min(Math.floor(random() * WAYS.length), WAYS.length - 1)]; falls = 0; was = {...it}; event = 'goes'; }
         total = lerp(...STAGES[it.kind][it.stage], random()) * slow;

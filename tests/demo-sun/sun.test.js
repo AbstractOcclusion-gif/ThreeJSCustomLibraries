@@ -7,7 +7,7 @@ import {PLACES, SUN} from '../../bench/demo-sun/body.js';
 import {GRAVITY, KM_S} from '../../bench/demo-sun/body.js';
 import {createEruption, ENDS, RISE} from '../../bench/demo-sun/eruption.js';
 import {createArchLife, KINDS, SWAY, WAYS} from '../../bench/demo-sun/arch-life.js';
-import {createArches, createQuietArches} from '../../bench/demo-sun/arches.js';
+import {createArches, farFoot, createQuietArches} from '../../bench/demo-sun/arches.js';
 import {createCharges, fieldAt, MOST_CHARGES, traceArch} from '../../bench/demo-sun/regions.js';
 
 const charges = createCharges(), out = new Vector3();
@@ -66,6 +66,10 @@ test('arches stand on the ground with both feet, come down where the field turns
     assert.ok(Math.abs(fieldAt(charges, path[i], field).normalize().dot(along)) > .99, 'along the field');
   }
   assert.equal(traceArch([charges[0]], charges[0].at, 8), null, 'one magnet alone has only open lines');
+  // The other foot of a plume, as it is thrown this time: where the line ends when nothing is changed, and on the ground and as far as asked when it is.
+  const [arch] = arches, end = arch.path.at(-1), far = arch.path[0].angleTo(end), turned = farFoot(arch, {turn: .7, span: 1.3}, new Vector3());
+  assert.ok(farFoot(arch, {turn: 0, span: 1}, out).distanceTo(end) < 1e-6, 'the foot it was traced to');
+  assert.ok(Math.abs(turned.length() - 1) < 1e-9 && turned.angleTo(end) > .3 * far && Math.abs(Math.atan(1.3 * Math.tan(far)) - arch.path[0].angleTo(turned)) < 1e-6, 'turned and farther');
 });
 
 test('an eruption creeps up, is flung up at real speeds, stops where it should, and always comes to its end', () => {
