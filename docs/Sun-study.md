@@ -586,3 +586,20 @@ at 8,000 km: the fur on the edge was other fur in every still.
   of straight down. So ground coming nearer is pushed sideways as it comes: 6 to 8 pixels of those 100. Letting the relief reach
   much further (150 to 450 km a pixel) costs 10 % at a tilt of 55 degrees and 15 to 18 % at 84 (software renderer, 8,000 km up).
   Bert's call, once he has seen whether "Relief" at 0 makes it go away.
+
+## Circles in front of the camera: the relief's steps
+
+Bert: "sort of circles in front of camera ... the print of a distance lod", "or print of steps", "moving make them visible". Two
+were found in the relief search of `heatAt()`, both circles round the place under the eye, so fixed to the camera:
+
+- **The number of looks along a ray** is a whole number that grows with the slant (1 to 7). The looks were spread evenly, so where
+  the number changed they all moved at once. Now they stand one stride apart from the top down, with the last on the ground: as
+  the slant grows one more comes in at the bottom and the rest keep their places.
+- **Where the wide cells are read anew** (a slant of more than 7 strides) instead of from their slope: a jump of up to 93 of 255 in
+  the still, right on that circle. Now a share of each between 5 and 7 strides.
+- Cost: none measured (160 and 161 ms a picture before and after, looking down at 35 degrees from 8,000 km, software renderer).
+  Tests: 12 pass.
+- Tried and dropped: starting each pixel's looks at its own height (it printed a hatch over the ground), and 12 looks instead of 7
+  (the terraces far off changed shape, they did not go).
+- **Still there**: far off, where the slant is long, 7 looks are far apart and the ground shows fine terraces that follow the
+  camera. Not in motion checked, nor on the tablet.

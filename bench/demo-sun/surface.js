@@ -197,20 +197,28 @@ export function createSurface(noise) {
         float looks = length(slide) / ${f(RELIEF.stride)}, steps = min(ceil(looks), ${f(RELIEF.steps)});
         slide *= smoothstep(0.8, 3.0, looks);
         if (steps > 1.0) {
-          float last = 0.0, at = 1.0;
+          // The looks stand a stride apart from the top down, and the last is on the ground: as the slant grows, one more comes
+          // in at the bottom and the others keep their places. Spread evenly over a whole number of them, they all moved at once
+          // where that number changed, which printed circles round the place under the eye.
+          float last = 0.0, at = 1.0, was = 1.0, strides = min(looks, ${f(RELIEF.steps)});
           for (float i = 0.0; i <= steps; i++) {
-            float high = 1.0 - i / steps;
+            float high = max(1.0 - i / strides, 0.0);
             vec3 q = normalize(p + slide * high);
             // The wide cells hardly change along it: their slope is enough.
             float wide = clamp(wide_.is_.r + clamp(dot(wide_.rises, q - p), -0.2, 0.2), 0.0, 1.0);
             float above = high - (${f(RELIEF.small)} * boil(tSmall, q, ${f(CELLS.granule * TILE.cells)}, pixel, finer).is_.r + ${f(RELIEF.large)} * wide) / TOP;
-            if (above <= 0.0) { at = mix(high, high + 1.0 / steps, clamp(-above / max(last - above, 1e-4), 0.0, 1.0)); break; }
-            last = above; at = high;
+            if (above <= 0.0) { at = mix(high, was, clamp(-above / max(last - above, 1e-4), 0.0, 1.0)); break; }
+            last = above; at = was = high;
           }
           p = normalize(p + slide * at);
           bent = normalize(bent + p - start);
-          if (looks > ${f(RELIEF.steps)}) wide_ = boil(tLarge, bent, ${f(CELLS.middle * TILE.cells)}, pixel, patch_);
-          else wide_.is_.r += clamp(dot(wide_.rises, p - start), -0.2, 0.2);
+          // The wide cells where the ray ends: from their slope for a short slant, looked up anew for a long one, and between the two
+          // a share of each, or a circle shows where the one takes over from the other.
+          float anew = smoothstep(${f(RELIEF.steps - 2)}, ${f(RELIEF.steps)}, looks);
+          Gas sloped = wide_;
+          sloped.is_.r += clamp(dot(wide_.rises, p - start), -0.2, 0.2);
+          wide_ = sloped;
+          if (anew > 0.0) wide_ = both(sloped, boil(tLarge, bent, ${f(CELLS.middle * TILE.cells)}, pixel, patch_), anew);
         }
         Gas low = boil(tSmall, p, ${f(CELLS.granule * TILE.cells)}, pixel, finer);
         vec2 small = low.is_ - vec2(${MEAN.map(f).join(', ')}), large = wide_.is_ - vec2(${MEAN.map(f).join(', ')});
