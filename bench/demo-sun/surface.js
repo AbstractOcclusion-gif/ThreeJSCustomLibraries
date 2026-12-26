@@ -38,8 +38,9 @@ const HAZE = {heat: .16, high: .12, ends: .5};
 // deep, tip: light of the ground between strands and of a tip, of the gas's own; glow: heat of the fur seen from the side, and
 // how many of the rows have to stand in the way for it to glow fully, as a share; shows: kilometres to a pixel up to which it is whole, and from which it is
 // gone; near: and under which it is gone and from which whole, as from that near the noise has no more to give; rim: how much
+// skyline: radii from the line between the Sun's middle and the eye at which the fur on the edge is read (skylineFor()): as far as the edge is from 11,500 km up, so from lower the strands are a little thinner than true and from higher wider;
 // of the darkening towards the edge it undoes, as there the eye looks along its bright tips; turns: of its noise a minute, so that strands come and go in a few minutes.
-const FUR = {high: 8000 * KM, grain: 1100 * KM, leans: 2.2, stands: .35, cut: [.5, .82], tufts: .45, warp: [3.1, 1.6], looks: [5, 8], rows: 3, lower: .22, thins: 1.5, flat: .16, deep: .42, tip: 1.4, glow: [.9, .6], shows: [500, 1400], near: [25, 60], turns: .03, rim: .85};
+const FUR = {high: 8000 * KM, grain: 1100 * KM, leans: 2.2, stands: .35, cut: [.5, .82], tufts: .45, warp: [3.1, 1.6], looks: [5, 8], rows: 3, lower: .22, thins: 1.5, flat: .16, deep: .42, tip: 1.4, glow: [.9, .6], skyline: .18, shows: [500, 1400], near: [25, 60], turns: .03, rim: .85};
 const TONE = {light: [1.75, .98, .42], power: [1.25, 2.35, 4.3]};   // heat to colour: dark red, orange, yellow, nearly white
 const DRIFT_MINUTES = 9000;   // in which the slow clouds go once through their noise, which repeats
 // Ground that is struck: how many places at once; how wide one is, radii; how far threads of the gas break it up; heat below which one is as good as out.
@@ -166,12 +167,13 @@ export function createSurface(noise) {
       // Where the fur on the edge is read for a ray: the edge turned a quarter round the line from the Sun's middle to the eye.
       // Read on the edge itself, which runs over the ground as fast as the eye flies, the fur there was other fur every moment.
       // The real skyline is the tallest of all the fur along the ray, and stays as the eye flies at it; so does this, which
-      // changes only as the eye goes sideways or turns its line to the middle, and as wide on the screen as before.
-      vec3 skylineFor(vec3 edge) { return cross(uEye, edge) * inversesqrt(1.0 + uOver); }
+      // changes only as the eye goes sideways or turns its line to the middle. It lies at one distance from that line whatever the
+      // eye's height, or the fur would change as the eye goes up and down: FUR.skyline.
+      vec3 skylineFor(vec3 edge) { vec3 turned = cross(uEye, edge); return turned * inversesqrt(max(dot(turned, turned), 1e-12)) * ${f(FUR.skyline)}; }
       // The same fur past the edge, seen from the side: what stands on the skyline, in rows one behind the other. n: edgeFor(); foot: skylineFor(n); high: how high the ray passes over the edge;
       // tall: how tall the fur is there, of its tallest. Returns the share of the rows that stand in the way.
       float furOver(vec3 n, vec3 foot, float high, float tall) {
-        vec3 lay = skylineFor(combed(texture(tBends, n * 1.9 + uDrift).rgb - 0.5, n));   // it leans on the skyline as it does on the edge
+        vec3 lay = cross(uEye, combed(texture(tBends, n * 1.9 + uDrift).rgb - 0.5, n)) * inversesqrt(1.0 + uOver);   // turned as the skyline is: it leans there as it does on the edge
         float up = high / ${f(FUR.high)}, sum = 0.0;
         for (float i = 0.0; i < ${f(FUR.rows)}; i++) sum += step(up, pow(strandAt(foot - lay * ${f(FUR.stands * FUR.high)} * up + i * 0.37, n), ${f(FUR.thins)}) * tall * (1.0 - ${f(FUR.lower)} * i));
         return sum / ${f(FUR.rows)};

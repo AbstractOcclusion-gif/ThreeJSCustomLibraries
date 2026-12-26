@@ -567,3 +567,8 @@ at 8,000 km: the fur on the edge was other fur in every still.
 - Measured on a quiet horizon, six stills half a second apart at 6,800 km/s, likeness of the fur from one still to the next
   (1 is the same, letting it slide sideways): ahead .56 before and .88 after, to the left .49 and .71, to the right .57 and .63.
   Straight ahead the same strands now stay; to the sides they still change faster than they slide. Not checked: the tablet.
+- **Up and down** (Bert: "horizontal moves are fixed but fur still moves when I go up down"): the skyline lay as far from the
+  eye's line to the middle as the edge does, which grows with height, so the fur slid as the eye climbed. It now lies at one
+  distance whatever the height (`FUR.skyline`, .18 radii, where the edge is from 11,500 km up). From lower the strands on the edge
+  are a little thinner than true, from higher wider. Measured climbing from 9,100 to 12,300 km, six stills .15 s apart: likeness
+  from one still to the next .54 before, .69 after; in the stills the same strands stay. Not checked: the tablet.
