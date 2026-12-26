@@ -23,8 +23,8 @@ export function createView(renderer, post) {
   const fluids = {small: createConvection(renderer, noise, .1), large: createConvection(renderer, noise, .6)}, textures = {small: null, large: null};
   const target = new WebGLRenderTarget(1, 1, {type: UnsignedInt101111Type, format: RGBFormat, depthTexture: new DepthTexture(1, 1, FloatType)});
   const picture = {color: target.texture, depth: target.depthTexture}, ahead = new Vector3();
-  // pace: minutes of the Sun in a second of ours. shimmer: how much the heat bends the picture near the Sun, 1 as built.
-  const options = {pace: 1, shimmer: 1}, heat = createHeat(renderer, noise);
+  // pace: minutes of the Sun in a second of ours. shimmer: how much the heat bends the picture near the Sun, 1 as built. Off as the page starts, while Bert looks at the fur without it.
+  const options = {pace: 1, shimmer: 0}, heat = createHeat(renderer, noise);
   const owed = {small: 0, large: 0};     // minutes each fluid has not run yet
   let minutes = 0, frames = 0, seconds = 0;
   const arches = createPlasmaArches(surface), eruptions = createEruptions(arches, surface);

@@ -548,3 +548,22 @@ arches standing on it (the "fur") into wavy lines, and since it is fixed to the 
 - Cost: one more normalize and dot a pixel of the pass. Not timed again.
 - Checked in stills of the UFO approach: the edge is a smooth line again, the far arches are straight, the ground still moves.
   Not checked: in motion, on the tablet.
+
+## The fur on the edge, read from a skyline
+
+Bert: with Fur up, low and tilted, the vertical fur on the far edge "deforms weirdly" as he moves. It was not the shimmer (now
+off as the page starts, `options.shimmer` 0, until he has looked). Reproduced with six stills half a second apart, flying the UFO
+at 8,000 km: the fur on the edge was other fur in every still.
+
+- **Cause**: it was read at the edge itself, the place where each ray passes nearest the Sun. That place runs over the ground as
+  fast as the eye flies, 6,800 km/s there, a dozen strands in half a second.
+- **Fix** (`skylineFor()` in `surface.js`): the fur on the edge is read from the edge turned a quarter round the line from the
+  Sun's middle to the eye. It does not change as the eye flies straight at it, as a real skyline hardly does (it is the tallest of
+  all the fur along the ray), and is as wide on the screen as before. Flying sideways it slides, slower from near than the ground
+  does. Chosen, not physical.
+- Not changed: the fur seen from above, on the disc, which was always fixed to the ground. The two no longer meet strand for strand
+  at the edge.
+- Cost: one cross product a pixel of the edge. Fur itself still costs what it did (30 to 23 pictures a second on the tablet).
+- Measured on a quiet horizon, six stills half a second apart at 6,800 km/s, likeness of the fur from one still to the next
+  (1 is the same, letting it slide sideways): ahead .56 before and .88 after, to the left .49 and .71, to the right .57 and .63.
+  Straight ahead the same strands now stay; to the sides they still change faster than they slide. Not checked: the tablet.

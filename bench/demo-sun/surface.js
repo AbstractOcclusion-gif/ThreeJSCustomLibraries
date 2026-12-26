@@ -163,12 +163,17 @@ export function createSurface(noise) {
         vec3 toEye = uEye * inversesqrt(1.0 + uOver), aside = ray - toEye * dot(ray, toEye);
         return (toEye + aside * inversesqrt(max(dot(aside, aside), 1e-12)) * sqrt(uOver)) * inversesqrt(1.0 + uOver);
       }
-      // The same fur past the edge, seen from the side: what stands on the edge itself, in rows one behind the other. n: edgeFor(); high: how high the ray passes over the edge;
+      // Where the fur on the edge is read for a ray: the edge turned a quarter round the line from the Sun's middle to the eye.
+      // Read on the edge itself, which runs over the ground as fast as the eye flies, the fur there was other fur every moment.
+      // The real skyline is the tallest of all the fur along the ray, and stays as the eye flies at it; so does this, which
+      // changes only as the eye goes sideways or turns its line to the middle, and as wide on the screen as before.
+      vec3 skylineFor(vec3 edge) { return cross(uEye, edge) * inversesqrt(1.0 + uOver); }
+      // The same fur past the edge, seen from the side: what stands on the skyline, in rows one behind the other. n: edgeFor(); foot: skylineFor(n); high: how high the ray passes over the edge;
       // tall: how tall the fur is there, of its tallest. Returns the share of the rows that stand in the way.
-      float furOver(vec3 n, float high, float tall) {
-        vec3 lay = combed(texture(tBends, n * 1.9 + uDrift).rgb - 0.5, n);
+      float furOver(vec3 n, vec3 foot, float high, float tall) {
+        vec3 lay = skylineFor(combed(texture(tBends, n * 1.9 + uDrift).rgb - 0.5, n));   // it leans on the skyline as it does on the edge
         float up = high / ${f(FUR.high)}, sum = 0.0;
-        for (float i = 0.0; i < ${f(FUR.rows)}; i++) sum += step(up, pow(strandAt(n - lay * ${f(FUR.stands * FUR.high)} * up + i * 0.37, n), ${f(FUR.thins)}) * tall * (1.0 - ${f(FUR.lower)} * i));
+        for (float i = 0.0; i < ${f(FUR.rows)}; i++) sum += step(up, pow(strandAt(foot - lay * ${f(FUR.stands * FUR.high)} * up + i * 0.37, n), ${f(FUR.thins)}) * tall * (1.0 - ${f(FUR.lower)} * i));
         return sum / ${f(FUR.rows)};
       }
       // eye: which way the eye is. p moves to where the ray meets the gas that stands up from the ball.
@@ -284,9 +289,9 @@ export function createSurface(noise) {
         // The fur stands on the edge too, in tufts.
         float sideways = b < 0.0 && high < ${f(FUR.high * 1.6)} ? furShows(wide) : 0.0;
         if (sideways > 0.0) {
-          vec3 edge = edgeFor(ray);
-          float tall = 0.4 + 1.2 * (0.6 * noiseAt(edge * 9.0 + uDrift * 3.0) + 0.4 * noiseAt(edge * 41.0 - uDrift * 5.0));
-          fringe += tone(${f(FUR.glow[0])} * sideways * smoothstep(0.0, ${f(FUR.glow[1])}, furOver(edge, high, tall)));
+          vec3 edge = edgeFor(ray), foot = skylineFor(edge);
+          float tall = 0.4 + 1.2 * (0.6 * noiseAt(foot * 9.0 + uDrift * 3.0) + 0.4 * noiseAt(foot * 41.0 - uDrift * 5.0));
+          fringe += tone(${f(FUR.glow[0])} * sideways * smoothstep(0.0, ${f(FUR.glow[1])}, furOver(edge, foot, high, tall)));
         }
         float covers = b < 0.0 ? smoothstep(0.0, 2.0 * wide, hit * 0.5) : 0.0;   // over one pixel, all of it on the ball: hit is twice the height under the edge
         if (hit > 0.0 && b < 0.0) {
