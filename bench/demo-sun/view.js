@@ -73,7 +73,7 @@ export function createView(renderer, post) {
       renderer.render(scene, camera);
       // Only near the Sun: higher up the pass is not drawn at all. The UFO, metres from the eye, is drawn over it unbent.
       const shimmer = options.shimmer * shimmerAt(state.clearance);
-      picture.color = shimmer > 0 ? heat.draw(target.texture, shimmer, seconds, width, height).texture : target.texture;
+      picture.color = shimmer > 0 ? heat.draw(target.texture, shimmer, seconds, width, height, camera, state.up, state.clearance).texture : target.texture;
       if (craft?.active) {
         renderer.autoClear = false;
         renderer.clearDepth();

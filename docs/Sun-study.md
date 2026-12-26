@@ -536,3 +536,15 @@ far outside the Sun with it.
 - **Checked**: whole Sun at two moments, lit pixels beyond 1.56 radii: 8 and 108 before, 0 and 0 after. Tests: 12 pass.
 - **Wrong turns on the way**: the hairpin and far-reaching arches removed in the section above were real straight-looking arches,
   but not what Bert was seeing. They can come back (`PLUME.tall` 3.5, no `LONGEST`) if he wants them.
+
+## The shimmer kept off the Sun's edge
+
+Bert, driving the UFO low: "Vertical distant fur streaks at edge moves weirdly ... almost like they were distorted by a lens."
+Six stills of the same approach with the shimmer off and on showed it: the shimmer bent the Sun's edge into bumps and the far
+arches standing on it (the "fur") into wavy lines, and since it is fixed to the screen it moved over them with the eye.
+
+- **Fix** (`HEAT.edge`, `dipAt()`): the bending begins 1 degree below the Sun's edge and is whole from 12 degrees below it. The
+  edge, the sky and what stands on the edge are not bent; the ground under the craft shimmers as before.
+- Cost: one more normalize and dot a pixel of the pass. Not timed again.
+- Checked in stills of the UFO approach: the edge is a smooth line again, the far arches are straight, the ground still moves.
+  Not checked: in motion, on the tablet.
