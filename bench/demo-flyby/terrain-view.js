@@ -1,3 +1,4 @@
+import {showerSurface} from './shower-shader.js';
 import {bankShader} from './bank-shader.js';
 import {createLandmarks} from './landmarks.js';
 import * as T from 'three';
@@ -25,7 +26,8 @@ void main(){
 
 // Land and village see the same cached cloud coverage, solar/lunar direction,
 // exposure and storm front as the sea. Use the actual height of each surface.
-export const lighting = `
+const makeLighting = (local) => `
+${local ? showerSurface : ''}
 ${bankShader}
 uniform vec3 uSkySun,uMoonDir,seaHorizon;
 uniform vec4 flightLight,stormFront;
@@ -41,6 +43,14 @@ vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
  float beam=facing*lit*smoothstep(.01,.13,light.y)*(1.-stormFront.x*.92);
  vec3 gold=mix(vec3(1.42,1.34,1.18),vec3(2.15,1.04,.47),dusk);
  vec3 ambient=mix(vec3(.47,.53,.67),vec3(.40,.35,.37),dusk);
+ ${
+   local
+     ? `
+ float shade=showerShade(p.xz);
+ ambient*=mix(vec3(1.),vec3(.39,.55,.72),shade);
+ beam*=1.-.94*shade;`
+     : ''
+ }
  vec3 day=ambient*(1.-.6*stormFront.x)+gold*beam;
  vec3 night=vec3(.047,.075,.16)*(.5+beam);
  vec3 col=base*mix(night,day,sun)+emission*(1.-sun)+lightning*base;
@@ -50,7 +60,8 @@ vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
  return bankColour(mix(col,mist,haze),cameraPosition,p-cameraPosition);
 }
 `;
-const terrainShader = (networks, colours) => `
+export const lighting = makeLighting(false);
+const terrainShader = (networks, colours, lighting) => `
 varying vec3 site,slope;
 uniform sampler2D regionPhoto,bayPhoto;
 ${colours ? 'uniform bool trueColours;uniform sampler2D harbourPhoto;' : ''}
@@ -144,7 +155,9 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   ])
     shared[key] = water[key];
   if (landing) gradeStrip(world);
-  const extra = networks?.attach(scene, world, shared, lighting);
+  const illumination = water.shower ? makeLighting(true) : lighting;
+  if (water.shower) shared.shower = water.shower;
+  const extra = networks?.attach(scene, world, shared, illumination);
   const clip = createTerrainClipmap({
     world,
     ...RINGS,
@@ -160,16 +173,16 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
           terrainMorph: field.morph ?? {value: new T.Vector4(0, 0, 1e6, 2e6)},
         },
         vertexShader,
-        fragmentShader: terrainShader(networks, colours),
+        fragmentShader: terrainShader(networks, colours, illumination),
       }),
   });
   // Depth-test land first so inland pixels skip expensive water shading.
   for (const ring of clip.rings) for (const mesh of ring.meshes) mesh.renderOrder = -2;
   const buildings = landing ? createBuildings() : null;
-  const village = createVillage(new Int16Array(roofs), world, shared, lighting, buildings, colours);
-  const markings = landing ? createMarkings(scene, buildings.pads, shared, lighting) : null;
-  const landmarks = createLandmarks(world, shared, lighting, buildings);
-  const forest = createForest(world, shared, lighting, water);
+  const village = createVillage(new Int16Array(roofs), world, shared, illumination, buildings, colours);
+  const markings = landing ? createMarkings(scene, buildings.pads, shared, illumination) : null;
+  const landmarks = createLandmarks(world, shared, illumination, buildings);
+  const forest = createForest(world, shared, illumination, water);
   scene.add(clip.group, village.mesh, forest.group, landmarks.mesh);
   let lastX = Infinity,
     lastZ = Infinity;

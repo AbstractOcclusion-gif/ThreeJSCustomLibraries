@@ -1,3 +1,4 @@
+import {createHarbourWeather} from './shower-panel.js';
 import {harbourView} from './architecture-views.js';
 import {loadColours} from './true-colours.js';
 import {makeLanding, makeContactShadow} from './landing.js';
@@ -100,25 +101,32 @@ async function start() {
   const fill = new T.DirectionalLight(0xffedcd, 1.55);
   fill.target = rig;
   foreground.add(fill);
-  const {view, system, weather, front, flash, shadows} = await makeWeather({scene, camera, renderer, volume, signal});
+  const shower = createHarbourWeather(foreground);
+  const {view, system, weather, front, flash, shadows} = await makeWeather({
+    scene,
+    camera,
+    renderer,
+    volume,
+    signal,
+    localWeather: shower,
+  });
   // Separate the razor-thin struts and near rain from the low-resolution volume.
-  const nearWeather = view.group.children.filter((m) => m.material?.uniforms?.uSnow);
-  for (const mesh of nearWeather) foreground.add(mesh);
+  const nearWeather = shower.meshes;
   const glassRain = createGlassRain(foreground, nearWeather);
   const wind = view.sky.cloudUniforms.uCloudOffset.value;
   const rays = sunlight(renderer, view, volume);
   const banks = createFog(view, volume, wind, weather);
+  shower.attachSky(volume);
   const scenery = await createScenery(scene, view, volume, wind, weather, banks, undefined, true, colours);
-  function paint(on) {
-    colours.architecture.enabled = on;
-    $('colourCheck').checked = on;
-    $('before').setAttribute('aria-pressed', String(!on));
-    $('after').setAttribute('aria-pressed', String(on));
-  }
-  $('before').onclick = () => paint(false);
-  $('after').onclick = () => paint(true);
-  $('colourCheck').onchange = () => paint($('colourCheck').checked);
-  paint(true);
+  $('colourCheck').onchange = () => {
+    colours.architecture.enabled = $('colourCheck').checked;
+  };
+  shower.bind(() => {
+    volume.resetHistory();
+    rays.reset();
+    glassRain.clear();
+    air.last = -1;
+  });
   const post = createFlightPost(renderer);
   const fx = bindPostPanel(post);
   const syncWaves = bindWavePanel($('waveControls'), scenery);
@@ -176,6 +184,7 @@ async function start() {
     entryUntil = 0,
     settled = 0,
     gLoad = 1,
+    bump = 0,
     screenRoll = 0;
   const controls = {power: 0.65, roll: 0, pitch: 0, yaw: 0, shear: 0};
   const env = {ground: scenery.ground, time: 0, detail: 1, storm: 0, rain: 0, enabled: true};
@@ -224,9 +233,9 @@ async function start() {
     sound: (hit, soft) => audio.impact(hit, soft),
   });
   let trial = null;
-  function refreshMean() {
+  function refreshMean(extra = 0) {
     const ang = (weather.windHeading * Math.PI) / 180;
-    air.mean.set(Math.cos(ang) * weather.wind, 0, Math.sin(ang) * weather.wind);
+    air.mean.set(Math.cos(ang) * (weather.wind + extra), 0, Math.sin(ang) * (weather.wind + extra));
   }
   let tour = null;
   function takeOver() {
@@ -335,7 +344,7 @@ async function start() {
       $('line').style.transform = 'translateY(' + Math.round(Math.asin(clamp(forward.y, -1, 1)) * 28) + 'px)';
     }
     const shake = sim.buffet * 0.012 + Math.min(air.rough, 2) * 0.005;
-    const bump = shake * (Math.sin(t * 37) + 0.5 * Math.sin(t * 54));
+    if (dt) bump = shake * (Math.sin(t * 37) + 0.5 * Math.sin(t * 54));
     const fov = cam === cockpit ? cockpitFov : exteriorFov;
     if (camera.fov !== fov) {
       camera.fov = fov;
@@ -427,6 +436,7 @@ async function start() {
   }
   function teleport(zone) {
     if (inspecting) inspect(false);
+    shower.leave();
     $('comparison').hidden = true;
     trial = null;
     landing.reset(aircraft.craft?.id ?? 'cessna');
@@ -448,7 +458,7 @@ async function start() {
     sim.reset(pos, air.mean);
     recovery(false);
     down = false;
-    stallUntil = entryUntil = accumulator = screenRoll = 0;
+    stallUntil = entryUntil = accumulator = bump = screenRoll = 0;
     gLoad = 1;
     chaseUp.copy(up);
     prevForward.set(0, 0, -1);
@@ -603,9 +613,10 @@ async function start() {
       sim.q.setFromAxisAngle(up, code === '01' ? 0.14 : -1.88);
       hoverStart();
       $('comparison').hidden = false;
+      shower.start();
       $('facadeView').hidden = $('roofsView').hidden = code !== '01';
-      orbit = code === '01' ? 1.19 : 0.7;
-      lift = code === '01' ? 0.46 : 0.54;
+      orbit = code === '01' ? 0.92 : 0.7;
+      lift = code === '01' ? 0.215 : 0.54;
       say(pad.site.name + ' · Ease down or tap Land');
     } else {
       power(0);
@@ -616,12 +627,12 @@ async function start() {
     }
     prevForward.set(0, 0, -1).applyQuaternion(sim.q);
   }
-  $('roofStart').onclick = () => practice('01');
+  $('showerStart').onclick = $('roofStart').onclick = () => practice('01');
   $('roofNext').onclick = () => practice('02');
   $('roofThird').onclick = () => practice('03');
   $('stripStart').onclick = () => practice(null);
   if (['helicopter', 'ufo', 'drone'].every((k) => $(k).hidden)) {
-    $('roofStart').hidden = $('roofNext').hidden = $('roofThird').hidden = true;
+    $('showerStart').hidden = $('roofStart').hidden = $('roofNext').hidden = $('roofThird').hidden = true;
     $('practiceHint').textContent = 'Take off with full throttle and pitch up at rotation speed.';
   }
   function launch(key) {
@@ -738,7 +749,7 @@ async function start() {
     }
     if (e.code === 'KeyC') switchCam();
     if (e.code === 'KeyL') recovery(!recovering);
-    if (e.code === 'KeyB') paint(!colours.architecture.enabled);
+    if (e.code === 'KeyB') shower.toggle();
     if (e.code === 'KeyM') $('mapKey').click();
     if (e.code === 'KeyR') teleport('reset');
     if (e.code === 'Escape') {
@@ -769,6 +780,7 @@ async function start() {
     t += animation;
 
     system.update(animation);
+    shower.update(tick, pos, weather, hud);
     const w = weather.weightsByName,
       storm = w.stormy,
       rain = w.rainy,
@@ -810,12 +822,13 @@ async function start() {
       yaw: rudder,
       strafe: twin && !!aircraft.vehicle,
     });
-    refreshMean();
+    refreshMean($('gusts').checked ? shower.local.gust : 0);
     Object.assign(env, {
       time: volume.uniforms.elapsed.value,
       detail: 0.29 * weather.cloudProfile[3] * 3.1,
       storm,
-      rain,
+      rain: Math.max(rain, shower.local.showerRain),
+      gust: shower.local.gust,
       enabled: $('gusts').checked,
     });
     if (approachHold && Math.abs(bank) + Math.abs(climb) + Math.abs(controls.yaw) > 0.13) approachHold = null;
@@ -972,13 +985,22 @@ async function start() {
       nextBolt = 5 + Math.random() * 5;
     }
     view.update(animation);
+    shower.precipitate(animation, camera.position, system.day);
     for (const mesh of nearWeather)
       if (mesh.visible) {
         const u = mesh.material.uniforms;
         u.uVelocity.value.sub(sim.vel);
         u.uOffset.value.addScaledVector(sim.vel, -animation);
       }
-    glassRain.update(animation, camera, rig, cam === cockpit, weather.rain, $('lens').checked, system.day.daylight);
+    glassRain.update(
+      animation,
+      camera,
+      rig,
+      cam === cockpit,
+      shower.local.rain,
+      $('lens').checked,
+      system.day.daylight,
+    );
     scenery.update(camera, animation, !running);
     if (hud && !$('sky').hidden && !$('water').hidden) {
       choose('seaState', (b) => b.dataset.mode === scenery.mode);
@@ -1034,12 +1056,17 @@ async function start() {
     const direct = system.day.moonLit ? moonBeam * (1 - sunlight) : solarBeam;
     sun.intensity = view.sun.intensity * (0.2 + 0.8 * exposure) * direct;
     hemi.intensity = (2.15 - 0.8 * storm - 0.36 * rain - 0.5 * mist) * (0.32 + 0.68 * sunlight);
+    const shade = shower.local.shade;
+    sun.intensity *= 1 - 0.93 * shade;
+    hemi.intensity *= 1 - 0.43 * shade;
+    fill.intensity *= 1 - 0.61 * shade;
+    const visibleSun = solarBeam * (1 - 0.94 * shade);
     lab.begin();
     const image = rays.draw(
       scene,
       camera,
       budget.tier,
-      $('rays').value * 0.01 * solarBeam,
+      $('rays').value * 0.01 * visibleSun,
       air.mass,
       $('beams').checked,
     );
@@ -1050,7 +1077,7 @@ async function start() {
         system.day.sunDir,
         air.mass,
         volume.budget.tier.share,
-        solarBeam,
+        visibleSun,
         darkAdaptation,
         !lab.active && (banks.active === 'C' || banks.active === 'D' || banks.active === 'E') && $('softEdges').checked,
       );
@@ -1097,7 +1124,8 @@ async function start() {
     wind,
     view.sky.cloudUniforms.uCloudMapScale.value,
   );
-  const audio = bindAudio({camera, prop, sim, air, weather, scenery, view}, () => running);
+  air.shower = shower.field.cell;
+  const audio = bindAudio({camera, prop, sim, air, weather: shower.local, scenery, view}, () => running);
   document.onvisibilitychange = () => {
     lab.stop();
     budget.reset();
@@ -1118,7 +1146,7 @@ async function start() {
       nextBolt = 2.7;
     },
   });
-  drawMap = createMap($('scope'), air, scenery.ground);
+  drawMap = createMap($('scope'), air, scenery.ground, shower.field.cell);
   banks.path = 'E';
   const updateClimatePanel = bindFog(banks, {volume, choose});
   $('watchDawn').onclick = () => {
@@ -1137,6 +1165,7 @@ async function start() {
     document.onvisibilitychange = null;
     audio.dispose();
     glassRain.dispose();
+    shower.dispose();
     contactShadow.dispose();
     crash.dispose();
     aircraft.dispose();

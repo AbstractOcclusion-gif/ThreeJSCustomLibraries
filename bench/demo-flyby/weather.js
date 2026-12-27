@@ -5,7 +5,8 @@ import {createThreeWeather} from '../../src/weather/three/index.js';
 import {bundledWeatherAssets} from '../../src/weather/three/bundled-assets.js';
 import * as T from 'three';
 import {CUMULUS_LIGHTS} from '../../src/weather/three/cumulus.js';
-export async function makeWeather({scene, camera, renderer, volume, signal}) {
+const drops = {count: 1380, radius: 19, height: 25};
+export async function makeWeather({scene, camera, renderer, volume, signal, localWeather}) {
   // Keep the weather bench profiles, remapping layer height into the fixed flight cache.
   const cloudShapes = {
     'cloudy 1': [0.35, 0.52, 0.95, 1.25, 0.15],
@@ -74,6 +75,7 @@ export async function makeWeather({scene, camera, renderer, volume, signal}) {
     );
   const shadows = await makeCover(volume, signal);
   attachSky(volume);
+  localWeather?.attachDrops(drops);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.getElementById('strikes').checked = !reduced;
   const view = createThreeWeather({
@@ -109,7 +111,7 @@ export async function makeWeather({scene, camera, renderer, volume, signal}) {
       lensRain: false, // Flyby uses the aircraft and camera relative impact field.
       hemiIntensity: 1.8,
     },
-    precipitation: {count: 1380, radius: 19, height: 25},
+    precipitation: localWeather ? false : drops,
   });
 
   return {view, system, weather, front, flash, shadows};

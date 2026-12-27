@@ -1,4 +1,5 @@
 import {Vector3 as V, MathUtils as M} from 'three';
+import {shelfDistance} from './shower.js';
 const {clamp, smoothstep: S, lerp: L, damp} = M;
 const wrap = (n, len) => n - len * Math.floor(n / len);
 function sample(buf, n, zCount, u, v, w, out, repeatZ = true) {
@@ -101,12 +102,14 @@ export class Atmosphere {
   // Mirror the close-range march including the three scales of advected curl.
   density(X, Y, Z, time, detail = 1, coarse = false) {
     const h = (Y - 520) / 2304;
-    if (this.amount <= 0 || h <= 0 || h >= 1) return 0;
+    if ((this.amount <= 0 && !this.shower?.w) || h <= 0 || h >= 1) return 0;
     const x = X - this.wind.x,
       y = Y,
       z = Z - this.wind.y;
     this.field(this.tower, 224, 72, x, z, h);
     let d = c[0] * 1030 - 720 - this.cut;
+    const shelf = this.shower?.w ? shelfDistance(this.shower, X, Z, Y, c[0]) : -1000;
+    d = Math.max(d, shelf);
     if (d < -112) return 0;
     const region = this.region(X, Z);
     if (!coarse) {
@@ -146,7 +149,7 @@ export class Atmosphere {
       d = c[0] * 1030 - 720 - this.cut + (signed(n[3]) * 32 + signed(f[3]) * 17 + signed(w[3]) * 10) * freq;
     }
     d += (region[0] - 0.5) * 106 + (region[1] - 0.4) * 100 * S(h, 0.52, 0.9);
-    return S(d, -38, 109) * S(h, 0, 0.062) * (1 - S(h, 0.95, 1));
+    return S(Math.max(d, shelf), -38, 109) * S(h, 0, 0.062) * (1 - S(h, 0.95, 1));
   }
   sunAt(pos, data, direction, weights) {
     if (pos.y > 2824 || !this.amount) return 1;
@@ -179,7 +182,14 @@ export class Atmosphere {
     const x = p.x - this.wind.x,
       z = p.z - this.wind.y;
     const b = (this.rough = enabled
-      ? local * (0.025 + storm * 0.6 + rain * 0.26 + mass * 0.47 + this.edge * 0.85 + this.shock * 0.77)
+      ? local *
+        (0.044 * (env.gust ?? 0) +
+          0.025 +
+          storm * 0.6 +
+          rain * 0.26 +
+          mass * 0.47 +
+          this.edge * 0.85 +
+          this.shock * 0.77)
       : 0);
     // Spatial gusts convect with the cloud. The difference in upwash across the
     // span produces a rolling moment, even if the centre is still in clear air.

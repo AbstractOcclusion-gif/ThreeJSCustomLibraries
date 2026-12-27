@@ -109,6 +109,7 @@ export function createGlassRain(foreground, weatherMeshes) {
     drops.visible = false;
   }
   return {
+    clear,
     get visible() {
       return drops.visible;
     },
