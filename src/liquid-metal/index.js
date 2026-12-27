@@ -28,6 +28,7 @@ export const LIQUID_METAL_DEFAULTS = Object.freeze({
   room: 1, tint: 1, drift: .25, mirrorGain: 1, mirrorBlur: .5, touchGlow: .5, touchSize: .24,
 });
 const DETAIL = [192, 128];        // facets round and from pole to pole: about eight to a spike at the default spacing
+const LEAST_FACETS = 8;           // fewer no longer make a ball
 const MAGNET_EASE = 4;            // 1/s: the spikes rise and sink this fast after the magnet
 const TOUCH_COOLS = 7, TOUCH_COLD = .004;   // 1/s, and the strength below which it is forgotten
 const TOUCH_COLOR = 0xd428c8;
@@ -35,11 +36,13 @@ const RIPPLE_LIFE = 5;            // fades: a ring this many fades old is forgot
 const DRIFT_COLORS = [0x2f6bff, 0xff7a3c];
 const uniformName = key => 'u' + key[0].toUpperCase() + key.slice(1);
 
-// radius: in the units of the scene. Settings: LIQUID_METAL_DEFAULTS. Returns {mesh, look, ripple(direction, strength),
+// radius: in the units of the scene. detail: [facets round, from pole to pole]: fewer do for a ball that no magnet will
+// raise spikes on. Settings: LIQUID_METAL_DEFAULTS. Returns {mesh, look, ripple(direction, strength),
 // touch(index, direction, strength), setMagnet(index, direction, strength), setMirror(cubeTexture | null, distance), update(dt), dispose()}.
 // look: one {value} per setting, live. Directions are from the centre, in the axes of the mesh.
-export function createLiquidMetal({radius = 1, ...overrides} = {}) {
+export function createLiquidMetal({radius = 1, detail = DETAIL, ...overrides} = {}) {
   if (!(radius > 0) || !Number.isFinite(radius)) throw new RangeError('Liquid metal needs a positive radius');
+  if (!Array.isArray(detail) || detail.length !== 2 || !detail.every(facets => Number.isInteger(facets) && facets >= LEAST_FACETS)) throw new RangeError(`Liquid metal detail is [facets round, from pole to pole], ${LEAST_FACETS} or more each`);
   checkFields(LIQUID_METAL_FIELDS, overrides, 'liquid metal');
   const settings = {...LIQUID_METAL_DEFAULTS, ...overrides};
   const look = Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, {value}]));
@@ -54,7 +57,7 @@ export function createLiquidMetal({radius = 1, ...overrides} = {}) {
     uMirror: {value: null}, uMirrorOn: {value: 0}, uMirrorRadius: {value: 1},
   };
   const material = new ShaderMaterial({vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms});
-  const mesh = new Mesh(new SphereGeometry(1, ...DETAIL), material);
+  const mesh = new Mesh(new SphereGeometry(1, ...detail), material);
   mesh.scale.setScalar(radius);
   mesh.onBeforeRender = () => uniforms.uCentre.value.setFromMatrixPosition(mesh.matrixWorld);
   let next = 0;
