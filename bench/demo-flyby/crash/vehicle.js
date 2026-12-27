@@ -1,6 +1,30 @@
 import {Vector3} from 'three';
 const part = (center, half, mass, limit) => ({center, half, mass, limit});
 const profiles = {
+  jet: {
+    labels: ['Port wing', 'Starboard wing', 'Nose', 'Engines', 'Wheels'],
+    parts: {
+      cabin: part([0, 0, 0], [1.7, 1.12, 3.55], 6500),
+      port: part([-4.1, 0.12, 2.7], [1.74, 0.19, 2.6], 975, 232000),
+      starboard: part([4.1, 0.12, 2.7], [1.74, 0.19, 2.6], 975, 232000),
+      engine: part([0, 0, -6.8], [0.8, 0.82, 3.65], 1750, 430000),
+      tail: part([0, 0.52, 6.1], [2.3, 1.31, 2.47], 3100, 715000),
+      gear: part([0, -1.7, -1.98], [2.25, 0.51, 3.24], 385, 103000),
+    },
+    section: (name, x, y, z) =>
+      name === 'wheels'
+        ? 'gear'
+        : z > 5.5
+          ? 'tail'
+          : Math.abs(x) > 2.5
+            ? x < 0
+              ? 'port'
+              : 'starboard'
+            : z < -3.5
+              ? 'engine'
+              : 'cabin',
+    radius: 1.38,
+  },
   helicopter: {
     labels: ['Left rotor', 'Right rotor', 'Nose', 'Tail boom', 'Skids'],
     parts: {
@@ -47,7 +71,7 @@ const profiles = {
             : z > 0.7
               ? 'tail'
               : 'cabin',
-    radius: 0.34,
+    radius: 0.145,
   },
   ufo: {
     labels: ['Port rim', 'Starboard rim', 'Front rim', 'Aft rim', 'Lower disc'],
@@ -74,6 +98,14 @@ const profiles = {
     radius: 1,
   },
 };
+// The S9 was prototyped at five times its final scale.
+const droneScale = 0.2;
+for (const piece of Object.values(profiles.drone.parts)) {
+  piece.center = piece.center.map((n) => n * droneScale);
+  piece.half = piece.half.map((n) => n * droneScale);
+}
+const section = profiles.drone.section;
+profiles.drone.section = (name, x, y, z) => section(name, x / droneScale, y / droneScale, z / droneScale);
 export function profileFor(craft) {
   const profile = profiles[craft.id];
   if (profile.probes) return profile;
@@ -90,6 +122,24 @@ export function profileFor(craft) {
         profile.probes.push({key, local: new Vector3(x + w * side, y - h, z + d * end * 0.68)});
       }
     profile.probes.push({key, local: new Vector3(x, y + h, z)});
+  }
+  if (craft.id === 'helicopter')
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8;
+      profile.probes.push({
+        key: Math.cos(a) < 0 ? 'port' : 'starboard',
+        local: new Vector3(5.15 * Math.cos(a), 1.62, 5.15 * Math.sin(a)),
+      });
+    }
+  if (craft.id === 'jet') {
+    profile.probes = profile.probes.filter((p) => p.key !== 'gear');
+    for (const [x, z] of [
+      [-2.25, 1.26],
+      [2.25, 1.26],
+      [0, -5.22],
+    ])
+      profile.probes.push({key: 'gear', local: new Vector3(x, -2.21, z)});
+    profile.probes.push({key: 'engine', local: new Vector3(0, 0, -10.51)});
   }
   return profile;
 }

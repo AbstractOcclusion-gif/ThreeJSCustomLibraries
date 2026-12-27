@@ -3,7 +3,7 @@ import outlines from './assets/landmarks.json' with {type: 'json'};
 
 // One static batch for the irregular BD TOPO footprints around the harbour.
 // The rooflines, parapets and bell tower are authored at flight scale.
-export function createLandmarks(world, uniforms, lighting) {
+export function createLandmarks(world, uniforms, lighting, buildings) {
   const positions = [],
     normals = [],
     swatches = [];
@@ -26,10 +26,12 @@ export function createLandmarks(world, uniforms, lighting) {
     const heights = outline.map(([x, z]) => world.heightAt(x, z)).sort((a, b) => a - b);
     const top = (kind === 'fort' ? Math.min(11, heights[heights.length >> 1]) : heights[heights.length >> 1]) + wall;
     const bottom = Math.min(heights[0] - 5, top - 5);
+    buildings?.block(outline, top, bottom);
     const body = new T.ExtrudeGeometry(shape, {depth: top - bottom, bevelEnabled: false}).rotateX(-Math.PI / 2);
     add(body, 0, bottom, 0, kind === 'block' ? [0.54, 0.365, 0.249, 1] : [...stone, 2]);
   }
   function box(x, z, base, w, h, d, yaw, color) {
+    buildings?.box(x, z, base, w, h, d, yaw);
     add(new T.BoxGeometry(w, h, d), x, base + h / 2, z, color, yaw);
   }
   // Fortified seaward bastions and a tiled hall behind the curtain wall.
@@ -49,6 +51,8 @@ export function createLandmarks(world, uniforms, lighting) {
   // Church by the jetty. The cylindrical tower sits at the tip of its footprint.
   const nave = new T.Shape([new T.Vector2(-10, 0), new T.Vector2(10, 0), new T.Vector2(0, 5)]);
   const roof = new T.ExtrudeGeometry(nave, {depth: 38, bevelEnabled: false}).translate(0, 0, -19);
+  buildings?.box(115, 343, 13, 16, 4, 38, Math.PI / 2 - 0.55);
+  buildings?.box(124, 369, -5, 10.6, 35, 10.6, 0);
   add(roof, 115, 13, 343, [...brick, 0], Math.PI / 2 - 0.55);
   function tower(y, h, a, b, color) {
     add(new T.CylinderGeometry(a, b, h, 16), 124, y + h / 2, 369, [...color, 0]);

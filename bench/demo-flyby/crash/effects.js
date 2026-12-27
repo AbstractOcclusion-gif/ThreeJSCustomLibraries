@@ -69,7 +69,7 @@ export async function makeEffects(group, scenery, renderer, volumeEnabled) {
     if (!wet) {
       const big = broken.length >= 2 || closing > 19;
       const metal = id === 'ufo' ? 0x89bacc : 0xbac7cd;
-      const size = small ? 0.4 : 1;
+      const size = small ? 0.12 : 1;
       chips.emit(p, {color: metal, size, chips: big ? 78 : broken.length ? 29 : 7}, 218 * scale, v);
       plates.emit(p, {color: metal, size, chips: big ? 21 : broken.length ? 8 : 2}, 172 * scale, v);
       plates.emit(p, {color: 0x283039, size, chips: big ? 11 : 3}, 246 * scale, v);
@@ -78,7 +78,7 @@ export async function makeEffects(group, scenery, renderer, volumeEnabled) {
         opacity: 0.74,
       });
       if (big && !burning) {
-        radius = (small ? 0.41 : id === 'ufo' ? 1.12 : 1) * T.MathUtils.clamp(scale, 0.78, 1.18);
+        radius = (small ? 0.15 : id === 'ufo' ? 1.12 : 1) * T.MathUtils.clamp(scale, 0.78, 1.18);
         ignite(p, v, id);
       }
     }

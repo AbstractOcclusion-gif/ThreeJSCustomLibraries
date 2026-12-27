@@ -33,7 +33,7 @@ export function simulateWreck(sim, first, scenery, camera, onHit, profile) {
     angularDamping: 0.55,
     linearDamping: 0.21,
   });
-  hull.position.y += first.depth + 0.025;
+  hull.position.addScaledVector(first.depth + 0.025, vec(first.normal), hull.position);
   hull.quaternion.copy(sim.q);
   hull.angularVelocity.copy(sim.rate.clone().applyQuaternion(sim.q));
   const add = (key, half, center) => {
@@ -52,14 +52,19 @@ export function simulateWreck(sim, first, scenery, camera, onHit, profile) {
   }
   world.addBody(hull);
   const bodies = [hull];
-  let patch;
+  let patch,
+    buildings = [];
   function ground() {
     if (patch) world.removeBody(patch.body);
     patch = createSurroundCollider({...groundPatch, heightAt: scenery.clearance, center: hull.position});
     world.addBody(patch.body);
+    for (const body of buildings) world.removeBody(body);
+    buildings = scenery.buildings?.bodies(hull.position, groundPatch.size / 2) ?? [];
+    for (const body of buildings) world.addBody(body);
   }
   ground();
-  const soft = first.key === 'gear' && !first.wet && first.closing < 3.7 && first.speed < 55;
+  const soft =
+    !first.rejected && !first.building && first.key === 'gear' && !first.wet && first.closing < 3.7 && first.speed < 55;
   if (soft) {
     world.defaultContactMaterial.friction = 0.075;
     hull.linearDamping = 0.49;
@@ -120,7 +125,7 @@ export function simulateWreck(sim, first, scenery, camera, onHit, profile) {
   clampSpeed(hull.velocity, maxDebrisSpeed);
   impact(first);
   hull.addEventListener('collide', ({contact: c, body}) => {
-    if (body !== patch.body) return;
+    if (body !== patch.body && body.mass !== 0) return;
     const closing = Math.abs(c.getImpactVelocityAlongNormal());
     if (closing < 4 || closing <= (pending?.closing ?? 0)) return;
     const a = c.bi === hull;

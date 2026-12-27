@@ -1,4 +1,5 @@
-import {prepareVehicle, sources} from './fleet.js';
+import {makeAlloy} from './alloy.js';
+import {prepareVehicle, sources, jetSource} from './fleet.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {prepareCessna} from './cessna.js';
@@ -38,7 +39,7 @@ function prepareRustborn(craft) {
     },
   };
 }
-export async function loadAircraft(signal) {
+export async function loadAircraft(signal, renderer) {
   const [original, cessna] = await Promise.all([
     glb(new URL('./assets/plane.glb', import.meta.url), signal).then(prepareRustborn),
     glb(new URL('./assets/cessna.glb', import.meta.url), signal)
@@ -55,7 +56,7 @@ export async function loadAircraft(signal) {
   if (cessna) rig.add(cessna.model);
   const hangar = {cessna, rustborn: original};
   await Promise.all(
-    Object.entries(sources).map(async ([id, url]) => {
+    Object.entries({...sources, jet: jetSource}).map(async ([id, url]) => {
       try {
         if (!url.startsWith('data:') && !import.meta.env?.DEV) return;
         const craft = prepareVehicle(id, await glb(url, signal));
@@ -68,6 +69,7 @@ export async function loadAircraft(signal) {
       }
     }),
   );
+  const alloy = makeAlloy(renderer, hangar);
   let current;
   const aim = {aileron: 0, elevator: 0, rudder: 0, rpm: 0.65};
   const choose = (next) => {
@@ -81,14 +83,15 @@ export async function loadAircraft(signal) {
     $('aircraftName').textContent = current.name?.toUpperCase() ?? (current === cessna ? 'CESSNA' : 'RUSTBORN');
     $('aircraftNote').hidden = current !== cessna;
 
-    $('testTitle').textContent = (current.name ?? 'Cessna') + ' · Crash tests';
-    $('wingStrike').textContent = current.id ? 'Edge strike' : 'Wing strike';
-    $('noseDive').textContent = current.id ? 'Hard impact' : 'Nose dive';
-    $('throttle').setAttribute('aria-label', current.id ? 'Lift' : 'Throttle');
+    $('testTitle').textContent = (current.name ?? 'Cessna') + ' · Approaches';
+    const vertical = current.id && current.id !== 'jet';
+    $('wingStrike').textContent = vertical ? 'Edge strike' : 'Wing strike';
+    $('noseDive').textContent = vertical ? 'Hard impact' : 'Nose dive';
+    $('throttle').setAttribute('aria-label', vertical ? 'Lift' : 'Throttle');
     $('rainFlight').hidden = !!current.id;
     $('flightTests').hidden = current === original;
-    $('attitude').hidden = !!current.id || !$('gauge').checked;
-    $('hover').hidden = !current.id;
+    $('attitude').hidden = !!vertical || !$('gauge').checked;
+    $('hover').hidden = !vertical;
   };
   choose(cessna ?? original);
   $('aircraftControls').hidden = $('cessnaCredit').hidden = !cessna;
@@ -96,7 +99,14 @@ export async function loadAircraft(signal) {
   return {
     rig,
     prop,
+    get craft() {
+      return current?.id ? current : null;
+    },
+    get jet() {
+      return current?.id === 'jet';
+    },
     get vehicle() {
+      if (current?.id === 'jet') return null;
       return current?.id ? current : null;
     },
     get cessna() {
@@ -117,6 +127,7 @@ export async function loadAircraft(signal) {
           };
     },
     update(dt, sim, input, preview, daylight, cockpit) {
+      alloy.update(current.id, daylight);
       if (cessna) cessna.glass.opacity = cockpit ? 0.085 : 0.62;
       if (preview && current === cessna) {
         const smooth = (x, y) => T.MathUtils.damp(x, y, 9, dt);
@@ -128,6 +139,7 @@ export async function loadAircraft(signal) {
       } else current.update(dt, sim, daylight);
     },
     dispose() {
+      alloy.dispose();
       original.dispose();
       const resources = new Set();
       rig.traverse((o) => {

@@ -57,7 +57,7 @@ void main(){
  site.y-=smoothstep(.72*reach,reach,range)*(shape.z+shape.w+11.);
  float k=mod(side,4.);
  vec2 n=k<.5?vec2(0.,1.):k<1.5?vec2(1.,0.):k<2.5?vec2(0.,-1.):vec2(-1.,0.);
- slope.xz=toWorld*n;slope.y=roof*mix(shape.y,setback,abs(n.x))/shape.w;
+ slope.xz=toWorld*n;slope.y=roof*mix(shape.y,setback,abs(n.x))/max(.001,shape.w);
  float span=abs(n.x)>.5?shape.y:shape.x;
  float u=abs(n.x)>.5?local.z:local.x;
  facade=vec3((u/span*.5+.5)*max(1.,floor(2.*span/(3.2+seed*1.1))),local.y,roof);
@@ -78,7 +78,7 @@ void main(){
  if(facade.z>.5){
    // Weathered Mediterranean clay with courses, the occasional slate roof and a ridge cap.
    base=mix(vec3(.33,.085,.033),vec3(.69,.296,.14),r);
-   if(r<.084)base=vec3(.21,.185,.165);
+   if(slope.y>100.)base=vec3(.08,.095,.105);else if(r<.084)base=vec3(.21,.185,.165);
    float row=.5+.5*cos(facade.y*28.);
    float flute=.5+.5*cos(84.*facade.x);
    float resolve=1.-smoothstep(.05,.21,fwidth(facade.y));
@@ -109,7 +109,7 @@ void main(){
 }`;
 }
 
-export function createVillage(data, world, shared, lighting) {
+export function createVillage(data, world, shared, lighting, buildings) {
   if (data.length % 8) throw Error('Invalid building records');
   const geometry = houseGeometry();
   const material = new T.ShaderMaterial({uniforms: shared, vertexShader, fragmentShader: fragmentShader(lighting)});
@@ -132,6 +132,7 @@ export function createVillage(data, world, shared, lighting) {
       [x, base + wall, z, data[i + 6] / 10000, data[i + 2] / 20, data[i + 3] / 20, wall, data[i + 5] / 10],
       length,
     );
+    buildings?.record(lots, length);
     length += 8;
   }
   const previous = new T.Vector3(Infinity, 0, 0),

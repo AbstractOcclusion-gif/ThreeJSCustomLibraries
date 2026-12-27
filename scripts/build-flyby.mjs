@@ -65,4 +65,4 @@ const html = text(bench + '/index.html')
   );
 if (!html.includes('base64,') || html.includes('src="./main.js"')) throw Error('Offline entry missing');
 mkdirSync('dist', {recursive: true});
-writeFileSync('dist/Flyby-17-Flight-Lab-C02.html', html);
+writeFileSync('dist/Flyby-17-Landings-C03.html', html);
