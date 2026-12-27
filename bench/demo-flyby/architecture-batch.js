@@ -172,6 +172,14 @@ export function detailBatches(uniforms, lighting) {
   });
   const contact = batch(group, new T.PlaneGeometry(), 610, shadow);
   const batches = [solid, sheet, round, contact];
+  const drains = {data: new Float32Array(512 * 3), count: 0, version: 0};
+  function drip(x, y, z) {
+    if (fade < 0.8 || drains.count * 3 >= drains.data.length) return;
+    const i = drains.count++ * 3;
+    drains.data[i] = ox + c * x + s * z;
+    drains.data[i + 1] = oy + y;
+    drains.data[i + 2] = oz - s * x + c * z;
+  }
   let ox, oy, oz, c, s, fade;
   // X goes along a wall, Y is up, and positive Z projects out from it.
   function frame(x, y, z, cos, sin, amount = 1) {
@@ -208,12 +216,16 @@ export function detailBatches(uniforms, lighting) {
     group,
     frame,
     batches,
+    drip,
+    drains,
     box: put.bind(null, solid),
     shadow: (x, y, w, h) => put(contact, x, y - h / 2, 0.016, w, h, 1, 0),
     panel: (x, y, z, w, h, colour, kind, pitch = 0, turn = 0) =>
       put(sheet, x, y, z, w, h, 1, colour, kind, pitch, turn),
     pot: (x, y, z, d, h, colour) => put(round, x, y, z, d, h, d, colour),
     reset() {
+      drains.version++;
+      drains.count = 0;
       for (const b of batches) b.count = 0;
     },
     upload() {

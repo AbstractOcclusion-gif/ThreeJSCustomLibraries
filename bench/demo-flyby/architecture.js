@@ -29,28 +29,26 @@ function district(lots, length, indices, data, pads) {
     const r = x * 0.03138 + z * 0.1627;
     const id = key(Math.floor(x / cell), Math.floor(z / cell));
     if (!grid.has(id)) grid.set(id, []);
-    grid
-      .get(id)
-      .push({
-        x,
-        top,
-        z,
-        w,
-        d,
-        height,
-        rise,
-        c: Math.cos(angle),
-        s: Math.sin(angle),
-        seed: r - Math.floor(r),
-        levels: Math.max(1, data[j + 7]),
-        wood: (data[j + 8] << 16) | (data[j + 9] << 8) | data[j + 10],
-        clay: data[j + 3] === 1,
-        shop: data[j + 11] === 2,
-        factory: data[j + 11] === 3,
-        cover: data.subarray(j + 12, j + 16),
-        distance: 0,
-        fade: 0,
-      });
+    grid.get(id).push({
+      x,
+      top,
+      z,
+      w,
+      d,
+      height,
+      rise,
+      c: Math.cos(angle),
+      s: Math.sin(angle),
+      seed: r - Math.floor(r),
+      levels: Math.max(1, data[j + 7]),
+      wood: (data[j + 8] << 16) | (data[j + 9] << 8) | data[j + 10],
+      clay: data[j + 3] === 1,
+      shop: data[j + 11] === 2,
+      factory: data[j + 11] === 3,
+      cover: data.subarray(j + 12, j + 16),
+      distance: 0,
+      fade: 0,
+    });
   }
   return grid;
 }
@@ -113,5 +111,12 @@ export function createArchitecture(lots, length, indices, colours, shared, light
     }
     a.upload();
   }
-  return {group: a.group, update, dispose: a.dispose};
+  return {
+    group: a.group,
+    get drains() {
+      return options.enabled ? a.drains : null;
+    },
+    update,
+    dispose: a.dispose,
+  };
 }

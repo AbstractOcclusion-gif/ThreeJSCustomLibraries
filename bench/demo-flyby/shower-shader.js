@@ -2,6 +2,25 @@
 export const showerSurface = /* glsl */ `
 uniform vec4 shower,stormHit,stormFX;
 uniform float showerTime;
+float rainAt(vec2 site){
+ vec2 p=(site-shower.xy)*shower.z;
+ return shower.w*(1.-smoothstep(.05,1.,dot(p,p)));
+}
+// Irregular, staggered concentric wavelets in world space, on moving water or a flat puddle.
+float impactRing(vec2 p,float t){
+ vec2 uv=p*1.35;
+ vec2 id=floor(uv);
+ vec3 h=fract(id.xyx*vec3(.1031,.103,.0973));
+ h+=dot(h,h.yzx+33.33);
+ vec3 seed=fract((h.xxy+h.yzz)*h.zyx);
+ float phase=fract(seed.x+t*(1.22+seed.y));
+ vec2 q=fract(uv)-.5+(seed.yz-.5)*.24;
+ float r=length(q);
+ float wave=abs(r-.34*phase);
+ float crest=1.-smoothstep(.014,.054,wave);
+ float drop=(1.-smoothstep(.018,.075,r))*(1.-smoothstep(.02,.24,phase));
+ return (drop+crest)*(1.-phase);
+}
 float strikeLight(vec3 site){
  if(stormHit.w<=0.)return 0.;
  vec3 delta=(site-stormHit.xyz)*.004;

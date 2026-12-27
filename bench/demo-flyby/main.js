@@ -118,7 +118,7 @@ async function start() {
   const banks = createFog(view, volume, wind, weather);
   shower.attachSky(volume);
   const scenery = await createScenery(scene, view, volume, wind, weather, banks, undefined, true, colours);
-  shower.connect(scene, scenery);
+  shower.connect(scene, scenery, camera, renderer);
   $('colourCheck').onchange = () => {
     colours.architecture.enabled = $('colourCheck').checked;
   };
@@ -1004,6 +1004,7 @@ async function start() {
       system.day.daylight,
     );
     scenery.update(camera, animation, !running);
+    shower.impacts(camera.position, system.day.daylight, budget.level);
     if (hud && !$('sky').hidden && !$('water').hidden) {
       choose('seaState', (b) => b.dataset.mode === scenery.mode);
       const mode = scenery.mode === 'manual' ? 'Manual' : scenery.mode === 'auto' ? 'Auto' : 'Fixed';
@@ -1086,6 +1087,7 @@ async function start() {
         !lab.active && (banks.active === 'C' || banks.active === 'D' || banks.active === 'E') && $('softEdges').checked,
       );
     if (rig.visible || glassRain.visible || nearWeather.some((x) => x.visible)) {
+      shower.occlude(image?.depth);
       renderer.autoClear = false;
       renderer.clearDepth();
       renderer.render(foreground, cam === cockpit ? cabinCamera : camera);

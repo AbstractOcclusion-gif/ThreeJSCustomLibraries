@@ -100,12 +100,14 @@ export function roof(a, b, near) {
 }
 
 function shade(a, x, y, w, colour) {
+  for (const s of signs) a.drip(x + s * 0.44 * w, y - 0.61, 1.18);
   a.shadow(x, y, w * 1.19, 1.28);
   a.box(x, y - 0.22, 0.57, w, 0.065, 1.26, colour, F.awning, 0.36);
   a.box(x, y - 0.53, 1.14, w, 0.19, 0.046, colour, F.awning);
 }
 
 function balcony(a, x, y, w, rand, near) {
+  if (near) for (const s of signs) a.drip(x + s * 0.42 * w, y - 0.08, 1.086);
   const railY = y + 0.57;
   a.shadow(x, y, w * 1.24, 1.12);
   a.box(x, y, 0.52, w, 0.18, 1.09, limestone);

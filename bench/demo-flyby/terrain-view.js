@@ -196,6 +196,9 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
     lastZ = Infinity;
   return {
     buildings,
+    get drains() {
+      return village.drains;
+    },
     heightAt: world.heightAt,
     clearance: extra?.height ?? world.heightAt,
     update(camera, heights, foam, dt) {
