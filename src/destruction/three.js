@@ -101,3 +101,4 @@ export {createStructureDebrisBindings} from './three/debris.js';
 export {createThreeCableView} from './three/cable.js';
 export {createThreeCableRigView} from './three/cable-rigs.js';
 export {createDebrisFX} from './three/debris-fx.js';
+export {createTrussGeometry, createThreeTrussView} from './three/truss.js';
