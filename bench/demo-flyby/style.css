@@ -1271,3 +1271,44 @@ body:has(#warning:not([hidden])) #msg {
 #starts:has(#roofStart[hidden]) #stripStart {
   grid-column: span 2;
 }
+
+#comparison {
+  left: var(--gap);
+  top: calc(var(--gap) + 60px);
+  display: flex;
+  padding: 3px;
+  background: var(--ink);
+  border: var(--edge);
+  border-radius: 14px;
+}
+#comparison button {
+  font-size: 13px;
+  min-height: 42px;
+  padding: 0 11px;
+  gap: 5px;
+  color: #e3edf2;
+}
+#comparison small {
+  font-size: 10px;
+  color: inherit;
+  opacity: 0.86;
+}
+#comparison [aria-pressed='true'] {
+  color: #10273a;
+  background: #8eefd9;
+}
+#comparison #before[aria-pressed='true'] {
+  background: var(--gold);
+}
+body:has(#plot:not([hidden]), #sky:not([hidden]), #opts:not([hidden])) #comparison,
+.wreck #comparison {
+  display: none;
+}
+@media (max-width: 720px) {
+  #comparison small {
+    display: none;
+  }
+  #comparison button {
+    padding: 0 8px;
+  }
+}

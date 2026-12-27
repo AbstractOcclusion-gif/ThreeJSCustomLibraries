@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Landings C03</title>
+    <title>Flyby 17 · True Colours C04</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -220,13 +220,14 @@
           ><button hidden id="helicopter">Helicopter</button><button hidden id="drone">S9 drone</button
           ><button id="jet" hidden>F-14</button>
         </div>
+        <label>True Colours · C04<input type="checkbox" id="colourCheck" checked /></label>
         <h3 id="practice">Landing practice</h3>
         <div id="starts" class="grid">
           <button id="roofStart">Rooftop 01</button><button id="roofNext">Rooftop 02</button
           ><button id="roofThird">Rooftop 03</button><button id="stripStart">Runway 36</button>
         </div>
         <p id="practiceHint">
-          Rooftops start in a hover above the pad. Tap Land or ease down with lift. Use Lift off to fly again.
+          Rooftop 01 · Compare the harbour with Before and After. Drag the sky to look around. Tap Land, then Lift off.
         </p>
         <label>Two joysticks<input type="checkbox" id="twin" checked /></label>
         <p id="stickGuide"></p>
@@ -275,7 +276,7 @@
       <p id="res"></p>
       <p id="met"></p>
       <p>
-        Terrain by TerraSketch · IGN BD TOPO, RGE ALTI and BD ORTHO, 21 Dec 2026 ·
+        Terrain by TerraSketch · IGN BD TOPO, RGE ALTI and BD ORTHO, 21–22 Dec 2026 ·
         <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/" target="_blank" rel="noopener"
           >Licence Ouverte 2.0</a
         >. Border relief via Mapzen, EU-DEM (Copernicus data and information funded by the European Union), USGS
@@ -296,6 +297,13 @@
       <p>
         Stick or arrows to fly · Drag sky to orbit · Tap to hide controls · Space to pause · C for camera · Q/E for
         rudder · L to recover · M for cloud map
+      </p>
+      <p>
+        True Colours · Roof colours sampled from IGN BD ORTHO where available. Façade and shutter combinations inspired
+        by the
+        <a href="https://collioure.fr/wp-content/uploads/2025/04/Nuancier_menuiseries_RAL.pdf"
+          >Collioure heritage palette</a
+        >. Press B to compare.
       </p>
       <p id="fleetCredit">
         <a
@@ -333,6 +341,10 @@
         orientation and animation adapted for flight.
       </p>
     </section>
+    <div class="hud" id="comparison" role="group" aria-label="Building colours" hidden>
+      <button id="before" aria-pressed="false">Before <small>C03</small></button>
+      <button id="after" aria-pressed="true">After <small>C04</small></button>
+    </div>
     <div class="hud" id="plot" hidden>
       <canvas id="scope" width="92" height="92"></canvas><span>N ↑ · 1 km rings</span>
     </div>

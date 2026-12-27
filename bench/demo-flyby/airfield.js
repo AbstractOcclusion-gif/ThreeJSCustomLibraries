@@ -91,7 +91,20 @@ export function createMarkings(scene, pads, uniforms, lighting) {
     void main(){uv0=uv;site=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(site,1.);}`,
       fragmentShader: `varying vec2 uv0;varying vec3 site;uniform sampler2D mark;
     ${lighting}
+    ${uniforms.trueColours && d < 100 ? 'uniform bool trueColours;uniform sampler2D wearMap;' : ''}
     void main(){vec3 paint=texture2D(mark,uv0).rgb;
+    ${
+      uniforms.trueColours && d < 100
+        ? `
+    if(trueColours){
+      float grime=texture2D(wearMap,uv0*3.).g-.5;
+      float grit=texture2D(wearMap,uv0*15.).g-.5;
+      vec2 edge=abs(fract(uv0*8.)-.5);
+      float joint=smoothstep(.476,.50,max(edge.x,edge.y));
+      paint*=1.+grime*.72+grit*.46-.35*joint;
+    }`
+        : ''
+    }
     gl_FragColor=vec4(illuminate(site,vec3(0.,1.,0.),paint,paint*.036),1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
