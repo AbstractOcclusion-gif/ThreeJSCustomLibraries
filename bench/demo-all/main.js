@@ -61,6 +61,7 @@ const terrainTextures = await loadDemoTerrainTextures(renderer);
 const {layerArray, rockTexture, detail} = terrainTextures;
 
 const resolution = 129, span = 66, half = span / 2;
+const noise = valueNoise(19);
 const heights = Float32Array.from({length: resolution * resolution}, (_, i) => {
  const x = (i % resolution) * span / (resolution - 1) - half;
  const z = Math.floor(i / resolution) * span / (resolution - 1) - half;
