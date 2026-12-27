@@ -24,6 +24,7 @@ export const PAINT = {
   fade: [2.2, 4.2], // m per pixel over which the photo takes over again
   line: 0.075, // m, half width of a painted line
   lineInset: 0.28, // m from the carriageway edge to its edge line
+  dash: [3, 13], // m of centre line, then m from one dash to the next (the bake's DASH_PERIOD)
   lineFade: [0.16, 0.55], // m per pixel over which paint and rails vanish
   sharpest: 0.01, // m per pixel, keeps a line's edge finite right under the camera
   grain: 0.8, // share of the ground texture's grain on tracks, paths and ballast
@@ -40,9 +41,10 @@ const vec3 = (c) => `vec3(${c.map(float).join(',')})`;
 
 // under: what the surface replaces. span: metres from the centreline.
 // kind: half width, level, rail flag. shade: photographed light on the
-// ground, 1 for evenly lit. soft: edge blur in metres. footprint: metres per pixel.
+// ground, 1 for evenly lit. soft: edge blur in metres. footprint: metres per
+// pixel. along: metres travelled along the road, or below 0 for an unbroken centre line.
 export const roadSurfaceGLSL = `
-vec3 roadSurface(vec3 under,float span,vec3 kind,float shade,float soft,float footprint){
+vec3 roadSurface(vec3 under,float span,vec3 kind,float shade,float soft,float footprint,float along){
  float fine=1.-smoothstep(${float(PAINT.lineFade[0])},${float(PAINT.lineFade[1])},footprint);
  float thin=max(footprint,${float(PAINT.sharpest)});
  if(kind.z>.5){
@@ -57,6 +59,8 @@ vec3 roadSurface(vec3 under,float span,vec3 kind,float shade,float soft,float fo
  float marked=step(${float((LEVEL.asphalt + LEVEL.marked) / 2)},kind.y);
  vec3 road=mix(${vec3(LOOK.asphalt)},${vec3(LOOK.fresh)},marked)*shade;
  road*=1.+${float(PAINT.dust)}*smoothstep(${float(PAINT.dustFrom)},1.,span/kind.x);
- float off=min(span,abs(span-kind.x+${float(PAINT.lineInset)}));
- return mix(road,${vec3(LOOK.paint)},marked*fine*clamp(.5+(${float(PAINT.line)}-off)/thin,0.,1.));
+ float dash=along<0.?1.:step(fract(along/${float(PAINT.dash[1])}),${float(PAINT.dash[0] / PAINT.dash[1])});
+ float centre=dash*clamp(.5+(${float(PAINT.line)}-span)/thin,0.,1.);
+ float verge=clamp(.5+(${float(PAINT.line)}-abs(span-kind.x+${float(PAINT.lineInset)}))/thin,0.,1.);
+ return mix(road,${vec3(LOOK.paint)},marked*fine*max(centre,verge));
 }`;

@@ -131,6 +131,9 @@ async function start() {
   $('roadCheck').onchange = () => {
     networks.enabled = $('roadCheck').checked;
   };
+  $('wallCheck').onchange = () => {
+    networks.walls = $('wallCheck').checked;
+  };
   $('detailCheck').onchange = () => {
     detail.enabled = $('detailCheck').checked;
   };

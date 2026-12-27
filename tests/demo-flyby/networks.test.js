@@ -8,6 +8,7 @@ import {FIELD, createRoadSampler} from '../../bench/demo-flyby/networks.js';
 import {GRADE, gradeRoads} from '../../bench/demo-flyby/road-grade.js';
 import {LEVEL} from '../../bench/demo-flyby/road-surface.js';
 import {createBridges} from '../../bench/demo-flyby/bridges.js';
+import {createWalls} from '../../bench/demo-flyby/walls.js';
 
 const packed = gunzipSync(readFileSync(new URL('../../bench/demo-flyby/assets/networks.gz', import.meta.url)));
 const field = packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.length);
@@ -15,15 +16,15 @@ const sample = createRoadSampler(field);
 
 test('every bay texel near a road names a surveyed kind and a segment within reach', () => {
   const {size} = FIELD;
-  assert.equal(field.byteLength, size * size * 5);
-  const kinds = new Uint8Array(field, size * size * 4);
+  assert.equal(field.byteLength, size * size * (FIELD.segment + FIELD.kind));
+  const kinds = new Uint8Array(field, size * size * FIELD.segment);
   const levels = Object.values(LEVEL);
   let near = 0,
     paved = 0,
     rail = 0;
   for (let j = 3; j < size; j += 7)
     for (let i = 3; i < size; i += 7) {
-      const id = kinds[j * size + i];
+      const id = kinds[(j * size + i) * FIELD.kind];
       const x = ((i + 0.5) / size - 0.5) * BAY,
         z = ((j + 0.5) / size - 0.5) * BAY + SOUTH;
       const road = {};
@@ -81,4 +82,30 @@ test('a graded road is level across its width and trees keep clear of it', () =>
   assert.equal(world.heightAt(1, 5, GRADE.maxCell * 2), 0.4);
   assert.equal(world.canopy(3 + GRADE.treeGap - 0.1, 0), 0);
   assert.equal(world.canopy(3 + GRADE.treeGap + 0.1, 0), 1);
+});
+
+test('walls follow the ground, keep a plausible height and every surveyed kind builds', () => {
+  const world = {heightAt: (x) => 10 + 0.1 * x};
+  const height = (runs) => {
+    const batch = createWalls(runs, world, {}, '');
+    const y = batch.mesh.geometry.attributes.position;
+    let top = -Infinity,
+      low = Infinity;
+    for (let i = 0; i < y.count; i++) {
+      top = Math.max(top, y.getY(i));
+      low = Math.min(low, y.getY(i));
+    }
+    batch.dispose();
+    return {top, low, count: y.count};
+  };
+  // Surveyed 3 m above the ground along a 40 m run that climbs 4 m.
+  const surveyed = height([{kind: 'retaining', points: [[0, 0, 13], [40, 0, 17]]}]);
+  assert.ok(Math.abs(surveyed.top - 17) < 1e-3 && surveyed.low < 10 && surveyed.count > 100);
+  // A top far above the terrain is capped, and a missing one gets the typical height.
+  assert.ok(height([{kind: 'retaining', points: [[0, 0, 60], [10, 0, 60]]}]).top <= 11 + 4 + 1e-3);
+  assert.ok(height([{kind: 'wall', points: [[0, 0, null], [10, 0, null]]}]).top > 11);
+  // A quay face reaches below sea level.
+  assert.ok(height([{kind: 'quay', points: [[0, 0, 11], [10, 0, 11]]}]).low <= -1.5);
+  assert.ok(pack.walls.length > 100 && height(pack.walls.slice(0, 40)).count > 0);
+  assert.throws(() => createWalls([{kind: 'moat', points: [[0, 0, 1], [5, 0, 1]]}], world, {}, ''), /Unknown wall kind/);
 });
