@@ -1312,21 +1312,6 @@ body:has(#plot:not([hidden]), #sky:not([hidden]), #opts:not([hidden])) #comparis
     padding: 0 8px;
   }
 }
-#comparison :is(#facadeView, #roofsView) {
-  position: absolute;
-  left: 0;
-  top: calc(100% + 6px);
-  border: var(--edge);
-  border-radius: 12px;
-  background: var(--ink);
-  min-width: 82px;
-}
-#comparison :is(#facadeView, #roofsView)[aria-pressed='true'] {
-  background: #8eefd9;
-}
-#comparison #roofsView {
-  left: 87px;
-}
 body.inspecting
   :is(.touch-controls, #leftHint, #power, #instruments, #warning, #landAction, #hover, #attitude, footer > div) {
   display: none;
@@ -1376,15 +1361,40 @@ body.inspecting
   border-radius: 50%;
   box-shadow: 0 1px 5px #071e32a6;
 }
-#comparison :is(#facadeView, #roofsView) {
-  min-width: 112px;
-  justify-content: center;
+#viewStrip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: 100%;
+  border: var(--edge);
+  border-radius: 12px;
+  background: var(--ink);
+  padding: 2px;
 }
-#comparison #roofsView {
-  left: 116px;
+#viewStrip button {
+  justify-content: center;
+  padding: 0 6px;
+  font-size: 12px;
+}
+#watch {
+  color: #90f0dc;
+  background: #255661;
 }
 @media (max-height: 510px) {
-  #comparison :is(#facadeView, #roofsView) {
+  #comparison {
+    top: calc(var(--gap) + 52px);
+  }
+  #comparison button {
+    min-height: 34px;
+  }
+  #passTime {
+    height: 25px;
+  }
+}
+@media (max-height: 385px) {
+  #viewStrip {
     display: none;
   }
 }

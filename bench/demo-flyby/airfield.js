@@ -1,3 +1,4 @@
+import {wetPaint} from './wetness.js';
 import * as T from 'three';
 
 // A practice strip north of town. Grade the shared world before both mesh
@@ -85,11 +86,15 @@ export function createMarkings(scene, pads, uniforms, lighting) {
     group.position.set(x, y + 0.028, z);
     group.rotation.y = angle;
     const mat = new T.ShaderMaterial({
-      uniforms: {...uniforms, mark: {value: map}},
+      uniforms: {
+        ...uniforms,
+        mark: {value: map},
+        padAxis: {value: new T.Vector4(Math.cos(angle), 0, -Math.sin(angle), w)},
+      },
       vertexShader: `
     varying vec2 uv0;varying vec3 site;
     void main(){uv0=uv;site=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(site,1.);}`,
-      fragmentShader: `varying vec2 uv0;varying vec3 site;uniform sampler2D mark;
+      fragmentShader: `varying vec2 uv0;varying vec3 site;uniform sampler2D mark;uniform vec4 padAxis;
     ${lighting}
     ${uniforms.trueColours && d < 100 ? 'uniform bool trueColours;uniform sampler2D wearMap;' : ''}
     void main(){vec3 paint=texture2D(mark,uv0).rgb;
@@ -113,7 +118,9 @@ export function createMarkings(scene, pads, uniforms, lighting) {
     // up the sheen across helipad panels without another reflection pass.
     vec2 delta=(site.xz-shower.xy)*shower.z;
     float rain=shower.w*(1.-smoothstep(.05,1.,dot(delta,delta)));
-    if(rain>.001){
+    if(stormFX.z>.5){
+    ${wetPaint}
+    }else if(rain>.001){
       float wet=rain*smoothstep(.22,.74,texture2D(wearMap,uv0*3.).g);
       float graze=1.-abs(normalize(cameraPosition-site).y);
       float reflectance=graze*graze*graze;

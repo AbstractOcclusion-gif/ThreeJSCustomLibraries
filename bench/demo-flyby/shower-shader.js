@@ -1,7 +1,9 @@
+import {moistureGLSL} from './wetness.js';
 // Shared ground footprint. Zero strength restores the underlying weather preset.
 export const showerSurface = /* glsl */ `
 uniform vec4 shower,stormHit,stormFX;
 uniform float showerTime;
+ ${moistureGLSL}
 float rainAt(vec2 site){
  vec2 p=(site-shower.xy)*shower.z;
  return shower.w*(1.-smoothstep(.05,1.,dot(p,p)));

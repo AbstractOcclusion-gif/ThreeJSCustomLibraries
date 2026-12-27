@@ -63,6 +63,22 @@ vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
      : ''
  }
  float range=distance(p,cameraPosition);
+ ${
+   local
+     ? `if(stormFX.z>.5 && range<235.){
+    float film=wetAt(p.xz)*(1.-smoothstep(145.,235.,range));
+    float face=smoothstep(.15,.94,n.y);
+    col*=1.-film*(.13+.14*face);
+    if(face*film>.01){
+      vec3 V=normalize(cameraPosition-p);
+      float rim=1.-clamp(dot(n,V),0.,1.);
+      float spark=pow(max(0.,dot(reflect(-V,n),uSkySun)),58.);
+      vec3 sky=mix(vec3(.012,.024,.056),vec3(.105,.162,.237),sun);
+      col+=film*face*(sky*rim*rim+.17*gold*spark*(1.-showerShade(p.xz)));
+    }
+ }`
+     : ''
+ }
  float haze=1.-exp(-range*(.000063+stormFront.y))*(1.-smoothstep(10000.,19400.,range));
  vec3 mist=mix(seaHorizon,vec3(.044,.075,.137)*mix(.2,1.,sun),stormFront.z);
  return bankColour(mix(col,mist,haze),cameraPosition,p-cameraPosition);

@@ -304,14 +304,25 @@ async function start() {
     }
   }
   const harbour = scenery.buildings.pads.find((b) => b.site.code === '01');
-  let inspecting = false;
+  let inspecting = false,
+    watching = false;
+  function watch(on) {
+    watching = on;
+    $('watch').textContent = on ? 'Pause weather' : 'Watch weather';
+    audio.sync();
+  }
+  $('watch').onclick = () => watch(!watching);
   function inspect(view) {
     if (view) run(false);
     inspecting = view;
+    $('watch').hidden = !view;
+    if (watching) watch(false);
     document.body.classList.toggle('inspecting', !!view);
     for (const [id, label] of [
       ['facade', 'Façade'],
       ['roofs', 'Roofs'],
+      ['pad', 'Pad'],
+      ['bay', 'Bay'],
     ]) {
       const button = $(id + 'View');
       button.textContent = view === id ? 'Back' : label;
@@ -320,9 +331,10 @@ async function start() {
     volume.resetHistory();
     rays.reset();
   }
-  for (const id of ['facade', 'roofs']) $(id + 'View').onclick = () => inspect(inspecting === id ? false : id);
+  for (const id of ['facade', 'roofs', 'pad', 'bay'])
+    $(id + 'View').onclick = () => inspect(inspecting === id ? false : id);
   function cameraFrame(dt, realDt) {
-    if (inspecting) return harbourView(camera, harbour, inspecting);
+    if (inspecting) return;
     forward.set(0, 0, -1).applyQuaternion(orientation);
     if (Math.hypot(forward.x, forward.z) > 0.03) yaw = Math.atan2(-forward.x, -forward.z);
     // Transport the chase frame through vertical flight, including inverted loops.
@@ -615,7 +627,7 @@ async function start() {
       hoverStart();
       $('comparison').hidden = false;
       shower.start();
-      $('facadeView').hidden = $('roofsView').hidden = code !== '01';
+      $('viewStrip').hidden = code !== '01';
       orbit = code === '01' ? 0.92 : 0.7;
       lift = code === '01' ? 0.215 : 0.54;
       say(pad.site.name + ' · Ease down or tap Land');
@@ -777,11 +789,13 @@ async function start() {
     const hud = now - lastHUD >= 96 || dt === 0;
     if (hud) lastHUD = now;
     const tick = running ? dt : 0,
-      animation = started && !clock.previewing() ? tick : dt;
+      weatherStep = watching ? dt : tick,
+      animation = started && !clock.previewing() ? weatherStep : dt;
     t += animation;
 
     system.update(animation);
-    shower.update(tick, pos, weather, hud);
+    if (inspecting) harbourView(camera, harbour, inspecting);
+    shower.update(weatherStep, inspecting ? camera.position : pos, weather, hud);
     const w = weather.weightsByName,
       storm = w.stormy,
       rain = w.rainy,
@@ -926,7 +940,7 @@ async function start() {
     }
     rig.position.copy(pos);
     rig.quaternion.copy(orientation);
-    rig.visible = !crash.active && cam !== nose;
+    rig.visible = !crash.active && cam !== nose && (!inspecting || inspecting === 'pad');
     if (crash.active) {
       crash.draw(debrisTime, orbit, lift);
     } else {
@@ -985,12 +999,13 @@ async function start() {
       view.strikeLightning(hit);
       nextBolt = 5 + Math.random() * 5;
     }
-    const localFlash = shower.lightning(tick, camera.position, audio);
+    const localFlash = shower.lightning(weatherStep, camera.position, audio);
     view.update(animation);
     shower.precipitate(animation, camera.position, system.day);
     for (const mesh of nearWeather)
       if (mesh.visible) {
         const u = mesh.material.uniforms;
+        if (inspecting) continue;
         u.uVelocity.value.sub(sim.vel);
         u.uOffset.value.addScaledVector(sim.vel, -animation);
       }
@@ -1000,10 +1015,10 @@ async function start() {
       rig,
       cam === cockpit,
       shower.local.rain,
-      $('lens').checked,
+      $('lens').checked && !inspecting,
       system.day.daylight,
     );
-    scenery.update(camera, animation, !running);
+    scenery.update(camera, animation, !running && !watching);
     shower.impacts(camera.position, system.day.daylight, budget.level);
     if (hud && !$('sky').hidden && !$('water').hidden) {
       choose('seaState', (b) => b.dataset.mode === scenery.mode);
@@ -1131,7 +1146,7 @@ async function start() {
     view.sky.cloudUniforms.uCloudMapScale.value,
   );
   air.shower = shower.field.cell;
-  const audio = bindAudio({camera, prop, sim, air, weather: shower.local, scenery, view}, () => running);
+  const audio = bindAudio({camera, prop, sim, air, weather: shower.local, scenery, view}, () => running || watching);
   document.onvisibilitychange = () => {
     lab.stop();
     budget.reset();
