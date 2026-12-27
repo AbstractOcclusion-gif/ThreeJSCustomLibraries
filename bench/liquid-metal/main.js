@@ -19,7 +19,7 @@ const gui = createBenchPanel('Liquid metal');
 liquidMetalControls(gui, metal.look);
 const FINGER = 0;   // the magnet that follows the finger
 const unbindTouch = bindBallTouch({element: renderer.domElement, camera, orbit, radius: 1,
-  onTap: point => metal.ripple(point),
+  onTap: point => { metal.ripple(point); metal.touch(0, point); },
   onHold: point => metal.setMagnet(FINGER, point ?? metal.mesh.up, point ? 1 : 0)});
 const unbindResize = bindResize(renderer, camera);
 startFrameLoop(renderer, dt => {

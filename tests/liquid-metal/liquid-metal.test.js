@@ -22,6 +22,13 @@ test('a ring grows old and is forgotten, a magnet eases in', () => {
   for (let i = 0; i < 100; i++) metal.update(.1);
   assert.equal(uRippleStrength.value[0], 0);
   assert.ok(uMagnets.value[1].w > .99);
+  metal.touch(2, new Vector3(0, 4, 0), .5);
+  metal.touch(2, new Vector3(0, 4, 0), .2);
+  const {uTouches} = metal.mesh.material.uniforms;
+  assert.deepEqual(uTouches.value[2].toArray(), [0, 1, 0, .5]);
+  metal.update(1);
+  assert.equal(uTouches.value[2].w, 0);
+  assert.throws(() => metal.touch(12, new Vector3(1, 0, 0)), /touched/);
   assert.throws(() => metal.setMagnet(9, new Vector3(1, 0, 0), 1), /magnets/);
   metal.dispose();
 });

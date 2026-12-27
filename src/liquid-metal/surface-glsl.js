@@ -2,7 +2,9 @@
 // normal from it, so the outline and the reflections agree.
 // The swell, the room and the tint are the Liquid Mercury scene of Bert's ParallaxWallpaper, the spikes its Ferrofluid
 // scene, both wrapped from a flat pane onto a ball.
-export const MAX_RIPPLES = 8, MAX_MAGNETS = 4;
+import {NOISE_GLSL} from '../core/lighting.js';
+
+export const MAX_RIPPLES = 8, MAX_MAGNETS = 4, MAX_TOUCHES = 12;
 
 export const SURFACE_GLSL = /* glsl */`
 uniform float uTime, uSwell, uSpin, uRippleHeight, uRippleSpeed, uRippleFade, uSpikeHeight, uSpikeCell, uSpikeReach;
@@ -60,6 +62,10 @@ void main() {
 
 export const FRAGMENT = /* glsl */`
 ${SURFACE_GLSL}
+${NOISE_GLSL}
+uniform vec4 uTouches[${MAX_TOUCHES}];    // where an arc enters, and how strongly 0 to 1
+uniform vec3 uTouchColor;
+uniform float uTouchGlow, uTouchSize;
 uniform mat4 modelMatrix;
 uniform vec3 uCentre, uDriftA, uDriftB;
 uniform float uRoom, uTint, uDrift, uMirrorGain, uMirrorRadius, uMirrorBlur, uMirrorOn;
@@ -78,6 +84,24 @@ vec3 drifts(vec3 r) {
   vec3 one = r - vec3(cos(a), 0.35 * sin(a * 1.7), sin(a)), two = r - vec3(cos(b), 0.35 * cos(b * 1.3), sin(b));
   return uDriftA * exp(-dot(one, one) * 3.0) + uDriftB * exp(-dot(two, two) * 3.0);
 }
+// Where arcs enter: a white-hot foot in a pool of coloured light, uneven as in a plasma ball, with fine veins that jump.
+// The rim of the ball lights up beside a pool.
+const float HOT = 0.16, RIM_REACH = 1.7, VEIN_CELLS = 19.0, VEIN_RATE = 14.0;   // sizes in pools; cells per radius; jumps a second
+vec3 touched(vec3 d, float edge) {
+  float pool = 0.0, hot = 0.0, rim = 0.0, size = uTouchSize * uTouchSize;
+  for (int i = 0; i < ${MAX_TOUCHES}; i++) {
+    if (uTouches[i].w <= 0.0) continue;
+    float away = 2.0 * (1.0 - dot(d, uTouches[i].xyz)) / size;
+    pool += uTouches[i].w * exp(-away);
+    hot += uTouches[i].w * exp(-away / (HOT * HOT));
+    rim += uTouches[i].w * exp(-away / (RIM_REACH * RIM_REACH));
+  }
+  if (rim < 0.004) return vec3(0.0);
+  float churn = valueNoise(d * 6.0 + vec3(0.0, uTime * 0.5, uTime * 0.3));
+  vec3 bent = d * VEIN_CELLS + 1.6 * vec3(valueNoise(d * 9.0 + 4.0), valueNoise(d * 9.0 + 17.0), valueNoise(d * 9.0 + 31.0)) + floor(uTime * VEIN_RATE) * 0.37;
+  float vein = pow(1.0 - abs(2.0 * valueNoise(bent) - 1.0), 30.0) * smoothstep(0.03, 0.9, pool);
+  return uTouchGlow * (uTouchColor * (min(pool, 1.6) * smoothstep(0.25, 0.85, churn + 0.3 * pool) + 0.9 * min(rim, 1.0) * edge) + mix(uTouchColor, vec3(1.0), 0.6) * (vein * 2.6 + 5.0 * hot));
+}
 void main() {
   vec3 d = normalize(vUnit);
   vec3 across = normalize(cross(d, abs(d.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), along = cross(d, across);
@@ -95,7 +119,7 @@ void main() {
     float b = dot(from, r), reach = sqrt(max(b * b - dot(from, from) + uMirrorRadius * uMirrorRadius, 0.0)) - b;
     light += textureLod(uMirror, from + r * reach, uMirrorBlur).rgb * uMirrorGain;
   }
-  gl_FragColor = vec4(light * tint, 1.0);
+  gl_FragColor = vec4(light * tint + touched(d, pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 2.5)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
