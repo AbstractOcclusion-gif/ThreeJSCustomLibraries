@@ -988,6 +988,13 @@ p {
 .measuring #stopBench {
   pointer-events: auto !important;
 }
+#fullscreen {
+  min-width: 44px;
+}
+#fullscreen:not(.on) path:last-child,
+#fullscreen.on path:first-child {
+  display: none;
+}
 #mistKey {
   font-size: 12px;
   color: #c1d9e8;
