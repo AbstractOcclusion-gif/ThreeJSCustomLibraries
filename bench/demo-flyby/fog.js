@@ -35,6 +35,24 @@ export function automatic(w, dusk, day) {
     0.7,
   );
 }
+// Light on the banks for a sun direction, dusk 0-1 and daylight 0-1.
+const cool = new Color(0.32, 0.435, 0.595),
+  dawn = new Color(0.265, 0.219, 0.292),
+  white = new Color(0.46, 0.51, 0.58),
+  gold = new Color(1.05, 0.485, 0.205),
+  moon = new Color(0.009, 0.021, 0.054);
+export function tintBanks(u, {elevation, dusk, day, tint, storm, rain, flash}) {
+  u.fogAmbient.value
+    .copy(cool)
+    .lerp(dawn, dusk)
+    .lerp(white, 1 - tint)
+    .lerp(moon, 1 - day)
+    .multiplyScalar(1 - 0.73 * storm - 0.4 * rain + flash * 0.35);
+  u.fogSun.value
+    .setRGB(0.63, 0.61, 0.54)
+    .lerp(gold, dusk)
+    .multiplyScalar(smoothstep(elevation, 0.005, 0.14) * (1 - 0.96 * storm - 0.74 * rain));
+}
 export function createFog(view, volume, wind, weather) {
   const u = {
     fogProfile: {value: new Vector4()},
@@ -80,11 +98,6 @@ export function createFog(view, volume, wind, weather) {
   const lastWind = wind.clone();
   // Accumulate displacement so changing drift does not move the whole bank.
   const windDelta = new Vector2();
-  const cool = new Color(0.32, 0.435, 0.595),
-    dawn = new Color(0.265, 0.219, 0.292),
-    white = new Color(0.46, 0.51, 0.58);
-  const gold = new Color(1.05, 0.485, 0.205),
-    moon = new Color(0.009, 0.021, 0.054);
   const fog = {
     uniforms: u,
     zones,
@@ -175,16 +188,7 @@ export function createFog(view, volume, wind, weather) {
         .multiplyScalar((520 - v.y - v.z * 0.3) / Math.max(0.08, dir.y))
         .sub(wind);
       u.fogWeights.value.copy(f);
-      u.fogAmbient.value
-        .copy(cool)
-        .lerp(dawn, d)
-        .lerp(white, 1 - p.bankAmbientTint)
-        .lerp(moon, 1 - f.w)
-        .multiplyScalar(1 - 0.73 * storm - 0.4 * rain + flash * 0.35);
-      u.fogSun.value
-        .setRGB(0.63, 0.61, 0.54)
-        .lerp(gold, d)
-        .multiplyScalar(smoothstep(dir.y, 0.005, 0.14) * (1 - 0.96 * storm - 0.74 * rain));
+      tintBanks(u, {elevation: dir.y, dusk: d, day: f.w, tint: p.bankAmbientTint, storm, rain, flash});
       // Match the near FogExp2 attenuation at chase distance without touching HUD or lens.
       const sigma = procedural
         ? zones.zoneSigma.value * localMist(valleyMap, eye, climate.forcing, p.bankLevel, p.bankHeight) * v.w

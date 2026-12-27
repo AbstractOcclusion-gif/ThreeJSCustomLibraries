@@ -13,20 +13,21 @@ const curve = [
   -240.82, -247.65, -254.71, -262.14, -270.17, -277.92, -285.72, -295.41, -307.98, -322.59, -339.77, -359.26, -377.09,
   -403.68, -562.0,
 ];
+// Low cloud amount of each preset, in percent of the sky.
+export const COVER_BY_STATE = Object.freeze({
+  clear: 0,
+  'cloudy 1': 17,
+  'cloudy 2': 40,
+  'cloudy 3': 69,
+  overcast: 100,
+  rainy: 87,
+  stormy: 96,
+  foggy: 58,
+  snowy: 84,
+});
 export function bindWeather({system, weather, volume, view, air, rays, close, choose, isRunning, followWind, onFront}) {
   let wanted = weather.target;
   const fronts = [...$('front').children];
-  const coverByState = {
-    clear: 0,
-    'cloudy 1': 17,
-    'cloudy 2': 40,
-    'cloudy 3': 69,
-    overcast: 100,
-    rainy: 87,
-    stormy: 96,
-    foggy: 58,
-    snowy: 84,
-  };
   let manual = null,
     coverPercent = 40,
     skyChanged = true,
@@ -74,10 +75,10 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
       skyChanged = true;
     }
     let preset = 0;
-    for (const name in w) preset += w[name] * coverByState[name];
+    for (const name in w) preset += w[name] * COVER_BY_STATE[name];
     if (manual === null && weather.transitioning) {
       const blend = clamp(weather.elapsed / weather.duration, 0, 1);
-      const target = coverByState[weather.target];
+      const target = COVER_BY_STATE[weather.target];
       preset = lerp(fadeFrom, target, blend * blend * (3 - 2 * blend));
     }
     const next = clamp(manual ?? preset, 0, 100);

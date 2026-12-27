@@ -4,7 +4,7 @@ import {createLab} from './fog-lab.js';
 import {bindFog} from './fog-panel.js';
 import {bindWeather} from './weather-panel.js';
 import {sunlight} from './light.js';
-import {makeWeather} from './weather.js';
+import {makeWeather, setFront} from './weather.js';
 import {bindAudio} from './audio-panel.js';
 import {bindWavePanel} from './wave-panel.js';
 import {flightBudget, flightViewport} from './performance.js';
@@ -541,17 +541,11 @@ async function start() {
     const w = weather.weightsByName,
       storm = w.stormy,
       rain = w.rainy,
-      snow = w.snowy,
       fog = w.foggy;
     skyControls(w);
     const bankActive = banks.prepare(w, system.day);
     if (hud && !$('sky').hidden && !$('fogPanel').hidden && !lab.active) updateClimatePanel();
-    front.value.set(
-      storm + 0.67 * rain + 0.3 * snow + 0.35 * fog + 0.48 * w.overcast + 0.14 * w['cloudy 3'],
-      0.00027 * rain + 0.0005 * storm + 0.00039 * snow + 0.0028 * (bankActive ? 0 : fog) + 0.00015 * w.overcast,
-      storm + 0.25 * w.overcast,
-      0.61 * snow + fog,
-    );
+    setFront(front.value, w, bankActive);
     if (keys.has('Equal') || keys.has('Minus')) power(+$('throttle').value + (keys.has('Equal') ? 1 : -1));
     const throttle = +$('throttle').value * 0.01;
     const bank = clamp(-touch.move.x + k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'), -1, 1);
