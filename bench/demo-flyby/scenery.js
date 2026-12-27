@@ -1,3 +1,4 @@
+import {limitBreakers} from './waterline.js';
 import {bankShader} from './bank-shader.js';
 import {shelfGLSL} from './surf.js';
 import {makeTerrain} from './terrain-view.js';
@@ -13,6 +14,10 @@ import {skyFromWeather} from '../../src/water/sky-binding.js';
 // Keep kit displacement and replace its close-range shading with four bands of
 // band-limited slope data. The broad bands stay legible from above cloud base.
 const surface = `
+  // Apply the signed mask after horizontal displacement as well. Coarse
+  // triangles can span a spit even when all three vertices lie offshore.
+  vec4 bed=shoreField(vWorld.xz);
+  if(bed.x<=0.)discard;
   vec2 p=vec2(dot(vSource,wind),dot(vSource,crosswind));
   vec2 largeUv=p/flightTiles.w;
   vec4 d=texture2D(waves,largeUv-vec2(clock*12./flightTiles.w,0.))-.5;
@@ -71,7 +76,7 @@ const surface = `
   float flank=clamp(.46+dot(n.xz,vec2(-.73,.69))*.85+.07*vWorld.y,.0,1.);
   vec3 deep=mix(vec3(.002,.012,.027),vec3(.024,.158,.185),flank*flank);
   col=mix(col,deep+reflected*fresnel*.47,.82*breakingSea);
-  vec4 bed=shoreField(vWorld.xz);
+
   float footprint=max(length(dFdx(vWorld.xz)),length(dFdy(vWorld.xz)));
   float nearCoast=(1.-smoothstep(6.,235.,abs(bed.x)+22.*d.x))*(1.-smoothstep(1050.,3900.,range));
   nearCoast*=smoothstep(-36.,0.,bed.x);
@@ -107,7 +112,7 @@ const surface = `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
  }`;
-export async function createScenery(scene, view, volume, wind, weather, fog) {
+export async function createScenery(scene, view, volume, wind, weather, fog, networks) {
   const bytes = await fetch(new URL('./assets/spectrum.rgba', import.meta.url)).then((r) => r.arrayBuffer());
   const slopes = new T.DataTexture(new Uint8Array(bytes), 256, 256, T.RGBAFormat);
   slopes.wrapS = slopes.wrapT = T.RepeatWrapping;
@@ -148,6 +153,7 @@ export async function createScenery(scene, view, volume, wind, weather, fog) {
       'max(cameraPosition.y*.042, range*.172)',
     );
   const field = bindWaves(material);
+  material.vertexShader = limitBreakers(material.vertexShader);
   const base = material.fragmentShader.split('  float fold =')[0];
   if (base === material.fragmentShader) throw Error('Ocean shader version');
   material.fragmentShader =
@@ -171,7 +177,7 @@ export async function createScenery(scene, view, volume, wind, weather, fog) {
   return textureGrad(waves,oceanAperiodicSampleUv(q,cell),dx,dy)-.5;
  }`,
     ) + surface;
-  const terrain = await makeTerrain(scene, material.uniforms, fog.uniforms);
+  const terrain = await makeTerrain(scene, material.uniforms, fog.uniforms, networks);
   sea.setEnvironment(view.environment);
   scene.add(sea.mesh);
   const controls = {foam: 1, glint: 1};
@@ -190,9 +196,10 @@ export async function createScenery(scene, view, volume, wind, weather, fog) {
       this.mode = name;
     },
     ground: terrain.heightAt,
+    clearance: terrain.clearance,
     height(p, camera) {
       // Wave sampling can early-out above 24 m. Terrain never does.
-      return Math.max(terrain.heightAt(p.x, p.z), field.height(p, camera));
+      return Math.max(terrain.clearance(p.x, p.z), field.height(p, camera));
     },
     update(camera, dt, instant) {
       light.update(cut.value);
@@ -213,7 +220,7 @@ export async function createScenery(scene, view, volume, wind, weather, fog) {
       // sea states and manual heights deliberately bypass that multiplier.
       sea.update(dt, this.mode === 'auto' ? undefined : 0, camera.position, weather.windHeading);
       field.sync(heights);
-      terrain.update(camera, heights, controls.foam);
+      terrain.update(camera, heights, controls.foam, dt);
     },
   };
 }

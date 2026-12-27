@@ -48,7 +48,7 @@ export function ridgeLift(p, wind, ground) {
 }
 
 export class Atmosphere {
-  constructor(tower, eddy, map, width, wind, scale = 30000) {
+  constructor(tower, eddy, map, width, wind, scale = 30000, project) {
     this.cut = 0;
     this.amount = 0.4;
     this.tower = tower;
@@ -57,6 +57,8 @@ export class Atmosphere {
     this.width = width;
     this.wind = wind;
     this.scale = scale;
+    this.project = project;
+    this.projected = {x: 0, y: 0};
     this.vel = new V();
     this.mean = new V();
     this.tip = new V();
@@ -86,6 +88,16 @@ export class Atmosphere {
       m,
     );
   }
+  // The cloud shader remaps each lookup after wind, curl and solar offsets.
+  // Leave the regional humidity and small-scale noise in world coordinates.
+  field(data, width, depth, x, z, h) {
+    if (this.project) {
+      this.project(this.projected, x, z);
+      x = this.projected.x;
+      z = this.projected.y;
+    }
+    sample(data, width, depth, x / 8960 + 0.5, z / 8960 + 0.5, h, c, false);
+  }
   // Mirror the close-range march including the three scales of advected curl.
   density(X, Y, Z, time, detail = 1, coarse = false) {
     const h = (Y - 520) / 2304;
@@ -93,7 +105,7 @@ export class Atmosphere {
     const x = X - this.wind.x,
       y = Y,
       z = Z - this.wind.y;
-    sample(this.tower, 224, 72, x / 8960 + 0.5, z / 8960 + 0.5, h, c, false);
+    this.field(this.tower, 224, 72, x, z, h);
     let d = c[0] * 1030 - 720 - this.cut;
     if (d < -112) return 0;
     const region = this.region(X, Z);
@@ -130,16 +142,7 @@ export class Atmosphere {
       wx += signed(w[2]) * 7;
       wy += signed(w[0]) * 7;
       wz += signed(w[1]) * 7;
-      sample(
-        this.tower,
-        224,
-        72,
-        (x + wx * freq) / 8960 + 0.5,
-        (z + wz * freq) / 8960 + 0.5,
-        h + (wy * freq) / 2304,
-        c,
-        false,
-      );
+      this.field(this.tower, 224, 72, x + wx * freq, z + wz * freq, h + (wy * freq) / 2304);
       d = c[0] * 1030 - 720 - this.cut + (signed(n[3]) * 32 + signed(f[3]) * 17 + signed(w[3]) * 10) * freq;
     }
     d += (region[0] - 0.5) * 106 + (region[1] - 0.4) * 100 * S(h, 0.52, 0.9);
@@ -154,7 +157,7 @@ export class Atmosphere {
       x += direction.x * dy;
       z += direction.z * dy;
     }
-    sample(data, 112, 36, x / 8960 + 0.5, z / 8960 + 0.5, (pos.y - 520) / 2304, c, false);
+    this.field(data, 112, 36, x, z, (pos.y - 520) / 2304);
     const rank = weights.x * c[0] + weights.y * c[1] + weights.z * c[2];
     return 1 - 0.97 * S(rank * 1030 - 720 - this.cut, -28, 59);
   }

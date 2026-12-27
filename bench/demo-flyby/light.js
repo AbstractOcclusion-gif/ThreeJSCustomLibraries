@@ -49,7 +49,7 @@ export function attachSky(volume) {
   patch('float ambient=c.g;', 'float ambient=mix(c.g,.13+.38*skyOpen+.30*face,altered);');
   patch('float skip=clamp((-raw-56.)*.9,localStep,520.);', 'float skip=clamp((-raw-51.)*.85,localStep,460.);');
 }
-export function sunlight(renderer, view, volume) {
+export function sunlight(renderer, view, volume, mapCover) {
   const {shadeGrid, cut, dusk, amount, flightLight} = volume.uniforms;
   const shift = view.sky.cloudUniforms.uCloudOffset;
   const sky = new T.WebGLRenderTarget(1, 1, {depthBuffer: false, type: T.HalfFloatType});
@@ -71,6 +71,7 @@ export function sunlight(renderer, view, volume) {
    return 1.-.98*smoothstep(-26.,52.,path);
  }`,
   };
+  if (mapCover) cover.glsl = mapCover(cover.glsl);
   const pass = createVolumetricLight({
     renderer,
     cloudDepth: true,

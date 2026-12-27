@@ -7,7 +7,8 @@ import {
   createSurfUniforms,
   setSurfTime,
 } from '../../src/water/ocean/surf-waves.js';
-import {loadPacked, gridGLSL} from './coast.js';
+import {shelfField} from './waterline.js';
+import {loadPacked} from './coast.js';
 
 const settings = {
   ...SURF_DEFAULTS,
@@ -18,17 +19,10 @@ const settings = {
   period: 10,
 };
 export const shelfGLSL = `
-${gridGLSL}
+${shelfField}
 ${SURF_GLSL}
-uniform sampler2D wideShelf,bayShelf;
+
 uniform float surfGain;
-vec4 shoreField(vec2 p){
- vec2 uv=detailUV(p);
- float weight=detailWeight(uv);
- vec4 field=texture2D(wideShelf,regionUV(p));
- if(weight>0.)field=mix(field,texture2D(bayShelf,uv),weight);
- return vec4((field.r*255.-32.)/.75,(field.gb*255.-128.)/127.,field.a);
-}
 // Resolve individual fronts only within a few pixels of a real, visible
 // waterline. The coarse regional map contributes a broad shoal colour only.
 float shoreFoam(vec4 bed,vec2 p,float range,float footprint,vec2 chop,float lace){

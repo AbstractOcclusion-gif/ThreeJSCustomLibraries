@@ -4,7 +4,8 @@ import * as T from 'three';
 import {createTerrainClipmap} from '../../src/terrain/clipmap.js';
 import {createForest} from './forest.js';
 import {createSurf} from './surf.js';
-import {loadCoast, gridGLSL} from './coast.js';
+import {loadCoast} from './coast.js';
+import {shelfField} from './waterline.js';
 import {createVillage} from './village.js';
 
 const RINGS = {levels: 8, cells: 64, cellSize: 6, snapCells: 4, normalDetail: 1, skySamples: 0};
@@ -47,12 +48,16 @@ vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
  return bankColour(mix(col,mist,haze),cameraPosition,p-cameraPosition);
 }
 `;
-const fragmentShader = `
+const terrainShader = (networks) => `
 varying vec3 site,slope;
 uniform sampler2D regionPhoto,bayPhoto;
-${gridGLSL}
+${shelfField}
 ${lighting}
+${networks?.glsl ?? ''}
 void main(){
+ // The imagery includes the sea. In deep troughs a submerged triangle can
+ // otherwise draw the photographed surface above the moving one.
+ if(site.y<=0. && shoreField(site.xz).x>0.)discard;
  vec2 uv=detailUV(site.xz);
  vec3 color=mix(texture2D(regionPhoto,regionUV(site.xz),-1.42).rgb,texture2D(bayPhoto,uv,-1.47).rgb,detailWeight(uv));
  // Remap the aerial haze into warm rock, vine terraces and cooler forest.
@@ -60,6 +65,7 @@ void main(){
  vec3 albedo=color*color;
  float vegetation=1.-smoothstep(.28,.61,color.r);
  albedo*=mix(vec3(1.14,1.02,.92),vec3(.81,1.10,.66),vegetation);
+ ${networks ? 'albedo=surveySurface(albedo,site.xz,uv,max(length(dFdx(site.xz)),length(dFdy(site.xz))));' : ''}
  float urban=smoothstep(.56,.82,color.r)*smoothstep(.018,.1,color.r-color.g);
  gl_FragColor=vec4(illuminate(site,normalize(slope),albedo,urban*vec3(.58,.27,.078)),1.);
  #include <tonemapping_fragment>
@@ -94,10 +100,10 @@ function cullSeabed({meshes}) {
   }
 }
 
-export async function makeTerrain(scene, water, fog) {
+export async function makeTerrain(scene, water, fog, networks) {
   const loader = new T.TextureLoader();
   const [world, region, bay, roofs] = await Promise.all([
-    loadCoast(),
+    loadCoast(networks?.cuts),
     loader.loadAsync(new URL('./assets/region.webp', import.meta.url).href),
     loader.loadAsync(new URL('./assets/bay.webp', import.meta.url).href),
     fetch(new URL('./assets/buildings.bin', import.meta.url)).then((r) => {
@@ -121,6 +127,7 @@ export async function makeTerrain(scene, water, fog) {
     'seaLight',
   ])
     shared[key] = water[key];
+  const extra = networks?.attach(scene, world, shared, lighting);
   const clip = createTerrainClipmap({
     world,
     ...RINGS,
@@ -128,12 +135,15 @@ export async function makeTerrain(scene, water, fog) {
       new T.ShaderMaterial({
         uniforms: {
           ...shared,
+          ...networks?.uniforms,
+          wideShelf: water.wideShelf,
+          bayShelf: water.bayShelf,
           regionPhoto: {value: region},
           bayPhoto: {value: bay},
           terrainMorph: field.morph ?? {value: new T.Vector4(0, 0, 1e6, 2e6)},
         },
         vertexShader,
-        fragmentShader,
+        fragmentShader: terrainShader(networks),
       }),
   });
   // Depth-test land first so inland pixels skip expensive water shading.
@@ -146,7 +156,9 @@ export async function makeTerrain(scene, water, fog) {
     lastZ = Infinity;
   return {
     heightAt: world.heightAt,
-    update(camera, heights, foam) {
+    clearance: extra?.height ?? world.heightAt,
+    update(camera, heights, foam, dt) {
+      extra?.update(camera, dt);
       const {x, z} = camera.position;
       const jump = Math.max(Math.abs(x - lastX), Math.abs(z - lastZ)) > 80;
       lastX = x;
@@ -165,6 +177,7 @@ export async function makeTerrain(scene, water, fog) {
       landmarks.dispose();
       village.dispose();
       forest.dispose();
+      extra?.dispose();
       surf.dispose();
       region.dispose();
       bay.dispose();
