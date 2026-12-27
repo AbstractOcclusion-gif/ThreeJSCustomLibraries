@@ -43,6 +43,8 @@
     "./surface": "./src/surface/index.js",
     "./terrain": "./src/terrain/index.js",
     "./lighting": "./src/lighting/index.js",
+    "./liquid-metal": "./src/liquid-metal/index.js",
+    "./plasma": "./src/plasma/index.js",
     "./terrain/textures": "./src/terrain/textures.js",
     "./terrain/physics": "./src/terrain/physics.js",
     "./vegetation": "./src/vegetation/index.js",

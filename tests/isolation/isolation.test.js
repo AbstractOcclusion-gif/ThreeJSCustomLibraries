@@ -38,6 +38,7 @@ const PAGES = {
   interaction: ['interaction', 'puzzle'],
   save: ['save'],
   lighting: ['lighting'],
+  'liquid-metal': ['liquid-metal'], plasma: ['plasma'],
   // A third-person character and a chase-camera car are built on the camera tool by design.
   character: ['character', 'camera'], vehicle: ['vehicle', 'camera'],
 };
