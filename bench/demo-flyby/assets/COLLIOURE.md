@@ -37,3 +37,11 @@ With a vertical aircraft available, open Settings → Rooftop 01. Compare Before
 The C05 layer uses C04 storey counts, window spacing, roof pitch, shutter colours and neighbouring wall coverage. It places balconies, ironwork, flower boxes, awnings, shutters, gutters, chimney pots, ridge tiles, aerials, skylights, solar panels and rooftop equipment procedurally. These features are illustrative. No new survey or colour bake is required.
 
 The renderer groups nearby parts into at most four instanced draws for solids, cutouts, chimney pots and contact shadows. Flight quality adjusts the detail radius and instance budget. The landing zones remain clear, and switching detail levels leaves the underlying building contacts unchanged. Individual fixtures have no collision shapes.
+
+## Flyby N01 · Roads, rail and bridges
+
+The network bake uses IGN BD TOPO road and railway segments (`troncon_de_route`, `troncon_de_voie_ferree`), retrieved from Géoplateforme WFS on 27 December 2026 under Licence Ouverte 2.0. It covers the 8 km bay only. This build holds 4,539 segments on the ground, about 511 km including tracks and footpaths, and 99 elevated spans. The 14 tunnel segments are left out, so the track disappears where it goes underground. Carriageway widths and lane counts are the surveyed ones where BD TOPO has them. Surface colours, painted lines, rails, parapets and piers are illustrative. A deck runs on a straight grade between the terrain heights at its two ends. Spans with less than 3.2 m of clearance in the 8 m terrain grid are drawn solid to the ground.
+
+- `networks.gz` holds two north-first 2048² grids over the bay. The first has four bytes per texel: the two ends of the nearest centreline segment as X and Z offsets from the texel centre, in quarter metres around 128. The second has one byte per texel, an index into `kinds` in `networks.json`, or 0 where no centreline passes within 14 m.
+- `networks.json` lists each kind as half width in metres, surface level (0.25 earth, 0.5 gravel, 0.75 asphalt, 1 marked asphalt) and a rail flag, then each elevated span with its kind, width, level and X/Z points in metres.
+- To rebuild, run `scripts/bake-flyby-networks.py` by absolute path in an empty directory with Python and NumPy. It caches 32 WFS replies there and writes both assets. Run `node scripts/build-flyby.mjs` to package the HTML.

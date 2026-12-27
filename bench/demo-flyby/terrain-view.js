@@ -181,7 +181,8 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   if (landing) gradeStrip(world);
   const illumination = water.shower ? makeLighting(true) : lighting;
   if (water.shower) for (const key of ['shower', 'showerTime', 'stormHit', 'stormFX']) shared[key] = water[key];
-  const extra = networks?.attach(scene, world, shared, illumination);
+  const buildings = landing ? createBuildings() : null;
+  const extra = networks?.attach(scene, world, shared, illumination, buildings);
   const clip = createTerrainClipmap({
     world,
     ...RINGS,
@@ -202,7 +203,6 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   });
   // Depth-test land first so inland pixels skip expensive water shading.
   for (const ring of clip.rings) for (const mesh of ring.meshes) mesh.renderOrder = -2;
-  const buildings = landing ? createBuildings() : null;
   const village = createVillage(new Int16Array(roofs), world, shared, illumination, buildings, colours);
   const markings = landing ? createMarkings(scene, buildings.pads, shared, illumination) : null;
   const landmarks = createLandmarks(world, shared, illumination, buildings);

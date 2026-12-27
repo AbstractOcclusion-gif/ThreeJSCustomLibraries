@@ -3,6 +3,7 @@ import {createRotor} from './rotor.js';
 import {createHarbourWeather} from './shower-panel.js';
 import {harbourView} from './architecture-views.js';
 import {loadColours} from './true-colours.js';
+import {loadNetworks} from './networks.js';
 import {makeLanding, makeContactShadow} from './landing.js';
 import {createFog} from './fog.js';
 import {place, DURATION} from './fog-route.js';
@@ -76,13 +77,14 @@ async function start() {
   const lifetime = new AbortController(),
     {signal} = lifetime;
   onLeave(() => lifetime.abort());
-  const [aircraft, colours, volume] = await Promise.all([
+  const [aircraft, colours, volume, networks] = await Promise.all([
     loadAircraft(signal, renderer),
     loadColours(
       new URL('./assets/colours.bin', import.meta.url),
       new URL('./assets/harbour.webp', import.meta.url).href,
     ),
     loadCumulus({fieldUrl: new URL('./assets/ranks.gz', import.meta.url), signal}),
+    loadNetworks(),
   ]);
   const budget = flightBudget();
   volume.budget = budget;
@@ -119,10 +121,13 @@ async function start() {
   const rays = sunlight(renderer, view, volume);
   const banks = createFog(view, volume, wind, weather);
   shower.attachSky(volume);
-  const scenery = await createScenery(scene, view, volume, wind, weather, banks, undefined, true, colours);
+  const scenery = await createScenery(scene, view, volume, wind, weather, banks, networks, true, colours);
   shower.connect(scene, scenery, camera, renderer);
   $('colourCheck').onchange = () => {
     colours.architecture.enabled = $('colourCheck').checked;
+  };
+  $('roadCheck').onchange = () => {
+    networks.enabled = $('roadCheck').checked;
   };
   shower.bind(() => {
     volume.resetHistory();
