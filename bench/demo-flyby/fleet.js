@@ -166,10 +166,16 @@ export function makeHoverPilot() {
   let heading = 0,
     pitch = 0,
     roll = 0;
+  function align(sim) {
+    angles.setFromQuaternion(sim.q, 'YXZ');
+    heading = angles.y;
+    pitch = angles.x;
+    roll = angles.z;
+  }
   return {
+    align,
     reset(sim) {
-      angles.setFromQuaternion(sim.q, 'YXZ');
-      heading = angles.y;
+      align(sim);
       pitch = angles.x;
       roll = angles.z;
       sim.vel.setScalar(0);

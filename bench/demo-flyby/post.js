@@ -7,7 +7,7 @@ const shaftShader = sunRayShader({steps: 19, falloff: 0.94, sample: 'skyAt(uv)'}
 const SOFT_STEP = 0.0045; // of the picture's height: between two samples of the soft glow's blur
 // Share the kit's output transform and radial sun gather, with a small buffer
 // for both the bright pass and the rays. Keep the aircraft in native MSAA.
-export function createFlightPost(renderer) {
+export function createFlightPost(renderer, filter = null) {
   const target = new T.WebGLRenderTarget(1, 1, {depthBuffer: false, type: T.HalfFloatType});
   // For softGlow: the glow on its way through the blur.
   const spare = new T.WebGLRenderTarget(1, 1, {depthBuffer: false, type: T.HalfFloatType});
@@ -21,6 +21,7 @@ export function createFlightPost(renderer) {
     size = new T.Vector2();
   const settings = {...ORIGINAL};
   const u = {
+    ...filter?.uniforms,
     softenEdges: {value: false},
     tClouds: {value: null},
     hasClouds: {value: false},
@@ -124,10 +125,11 @@ export function createFlightPost(renderer) {
  }`,
   );
   const output = shader(
-    sky(true) +
+    sky(true) + (filter?.glsl ?? '') +
       `uniform sampler2D tGlow,tAir;uniform vec2 texel;uniform bool hasAir;uniform float uNight,uRadius,uNightGlow,uSoft;
  vec3 background(vec2 p){
    vec3 col=skyAt(p);
+   ${filter ? 'col=sceneFilter(col,p);' : ''}
    if(hasAir){vec4 air=texture2D(tAir,p);col=col*air.a+air.rgb;}
    return col;
  }

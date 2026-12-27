@@ -15,6 +15,7 @@
     "scripts"
   ],
   "exports": {
+    "./capture": "./src/capture/index.js",
     "./sound": "./src/sound/index.js",
     "./sound/three": "./src/sound/three.js",
     "./interaction": "./src/interaction/index.js",

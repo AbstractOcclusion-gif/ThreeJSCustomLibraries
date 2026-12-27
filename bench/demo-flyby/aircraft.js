@@ -106,6 +106,9 @@ export async function loadAircraft(signal, renderer, host = null) {
       if (!hangar[id]) throw Error('Aircraft unavailable: '+id);
       choose(hangar[id]);
     },
+    get helicopter() {
+      return hangar.helicopter;
+    },
     get craft() {
       return current?.id ? current : null;
     },
