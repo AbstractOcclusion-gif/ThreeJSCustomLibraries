@@ -1312,3 +1312,22 @@ body:has(#plot:not([hidden]), #sky:not([hidden]), #opts:not([hidden])) #comparis
     padding: 0 8px;
   }
 }
+#comparison :is(#facadeView, #roofsView) {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  border: var(--edge);
+  border-radius: 12px;
+  background: var(--ink);
+  min-width: 82px;
+}
+#comparison :is(#facadeView, #roofsView)[aria-pressed='true'] {
+  background: #8eefd9;
+}
+#comparison #roofsView {
+  left: 87px;
+}
+body.inspecting
+  :is(.touch-controls, #leftHint, #power, #instruments, #warning, #landAction, #hover, #attitude, footer > div) {
+  display: none;
+}

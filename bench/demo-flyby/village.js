@@ -1,3 +1,4 @@
+import {createArchitecture} from './architecture.js';
 import {bindStyles, paintVaryings, paintVertex, paintFragment} from './true-colours.js';
 import {viewCone} from './visibility.js';
 import * as T from 'three';
@@ -151,6 +152,10 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
     if (styles) styles.indices[length / 8] = i / 8;
     length += 8;
   }
+  const architecture =
+    colours?.architecture &&
+    createArchitecture(lots, length, styles.indices, colours, shared, lighting, buildings?.pads);
+  if (architecture) mesh.add(architecture.group);
   const previous = new T.Vector3(Infinity, 0, 0),
     look = new T.Vector3(),
     forward = new T.Vector3();
@@ -161,6 +166,7 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
       const p = camera.position,
         cone = viewCone(camera);
       camera.getWorldDirection(forward);
+      architecture?.update(p, forward, cone);
       if (cone === lastCone && previous.distanceToSquared(p) < 40 * 40 && look.dot(forward) > 0.99) return;
       previous.copy(p);
       look.copy(forward);
@@ -191,6 +197,7 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
       }
     },
     dispose() {
+      architecture?.dispose();
       geometry.dispose();
       material.dispose();
     },

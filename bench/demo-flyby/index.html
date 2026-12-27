@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · True Colours C04</title>
+    <title>Flyby 17 · Living Architecture C05</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -220,14 +220,14 @@
           ><button hidden id="helicopter">Helicopter</button><button hidden id="drone">S9 drone</button
           ><button id="jet" hidden>F-14</button>
         </div>
-        <label>True Colours · C04<input type="checkbox" id="colourCheck" checked /></label>
+        <label>Living Architecture · C05<input type="checkbox" id="colourCheck" checked /></label>
         <h3 id="practice">Landing practice</h3>
         <div id="starts" class="grid">
           <button id="roofStart">Rooftop 01</button><button id="roofNext">Rooftop 02</button
           ><button id="roofThird">Rooftop 03</button><button id="stripStart">Runway 36</button>
         </div>
         <p id="practiceHint">
-          Rooftop 01 · Compare the harbour with Before and After. Drag the sky to look around. Tap Land, then Lift off.
+          Rooftop 01 · Tap Façade or Roofs for a paused close-up. Compare Before and After, then tap Fly to resume.
         </p>
         <label>Two joysticks<input type="checkbox" id="twin" checked /></label>
         <p id="stickGuide"></p>
@@ -341,9 +341,11 @@
         orientation and animation adapted for flight.
       </p>
     </section>
-    <div class="hud" id="comparison" role="group" aria-label="Building colours" hidden>
-      <button id="before" aria-pressed="false">Before <small>C03</small></button>
-      <button id="after" aria-pressed="true">After <small>C04</small></button>
+    <div class="hud" id="comparison" role="group" aria-label="Living Architecture" hidden>
+      <button id="before" aria-pressed="false">Before <small>C04</small></button>
+      <button id="after" aria-pressed="true">After <small>C05</small></button>
+      <button id="facadeView" aria-pressed="false" title="Pause for a close-up of the harbour façade">Façade</button>
+      <button id="roofsView" aria-pressed="false" title="Pause beside the tiled rooftops">Roofs</button>
     </div>
     <div class="hud" id="plot" hidden>
       <canvas id="scope" width="92" height="92"></canvas><span>N ↑ · 1 km rings</span>
