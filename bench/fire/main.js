@@ -1,3 +1,4 @@
+import {captureControls} from '../kit/capture.js';
 import {fireControls, fireLookControls} from './controls.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -79,6 +80,10 @@ const reset = () => {
 };
 const gui = createBenchPanel('Fire');
 fireControls(gui, {ignite: () => crates[0].fire.ignite(), reset});
+const capture = captureControls(gui, {
+  renderer, scene, camera, name: 'fire',
+  status: () => status.textContent,
+});
 fireLookControls(gui, {look: flameLook, show: fireParts});
 // Optional wind: off = even spread and upright flames, as before.
 const wind = {environment: false, windSpeed: 8, windHeading: 0}, environment = createEnvironment();
@@ -117,11 +122,13 @@ startFrameLoop(renderer, (dt, now) => {
   if (lastStatus !== summary) { status.textContent = summary; lastStatus = summary; }
   controls.update();
   renderer.render(scene, camera);
+  capture.frame();
 });
 document.body.dataset.ready = 'true';
 window.fireBench = {system, crates, flameLook, environment, scene, camera, renderer};
 
 onLeave(() => {
+  capture.dispose();
   unbindResize();
   renderer.setAnimationLoop(null);
   for (const {fx, plank, trim} of crates) { fx.dispose(); plank.dispose(); trim.dispose(); }
