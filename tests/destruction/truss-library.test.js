@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createTrussAssembly, TRUSS_MODULES, straightPath, archPath, ringPath, towerPath} from '../../src/destruction/truss-library.js';
 import {createTrussGeometry} from '../../src/destruction/three/truss.js';
+import {applySteelFinish} from '../../src/destruction/three/steel-finish.js';
+import {MeshStandardMaterial} from 'three';
 import {createAssemblySimulation} from '../../src/destruction/assembly-simulation.js';
 
 test('every module assembles straight, and shares the joints where modules meet', () => {
@@ -50,4 +52,10 @@ test('a tower tapers and stands on its feet', () => {
   const d = createTrussAssembly({module: 'tower', count: 5, path: towerPath(30), taper: t => 1 - .7 * t, anchors: 'start'});
   const foot = d.nodes[0].position, head = d.nodes.at(-1).position;
   assert.ok(Math.abs(Math.hypot(head[0], head[2]) / Math.hypot(foot[0], foot[2]) - .3) < 1e-9);
+});
+test('the steel finish checks its settings and gets what it reads from the geometry', () => {
+  const g = createTrussGeometry(createTrussAssembly({module: 'light', count: 1})), count = g.getAttribute('position').count;
+  for (const name of ['edge', 'rest', 'uv', 'color']) assert.equal(g.getAttribute(name).count, count, name);
+  assert.equal(applySteelFinish(new MeshStandardMaterial(), {rust: .8}).rust.value, .8);
+  assert.throws(() => applySteelFinish(new MeshStandardMaterial(), {rust: 2}), /rust/);
 });

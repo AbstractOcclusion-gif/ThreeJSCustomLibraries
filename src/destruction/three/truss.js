@@ -16,15 +16,18 @@ const CHORD_WIDTH = TRUSS_SECTIONS.chord.width;
 const TONE = {chord: 1, tie: 0.86, lace: 0.8, gusset: 1.12, bolt: 0.7, plate: 0.94};
 const vec = p => new T.Vector3(...p);
 
-// Collects triangles. uv runs in metres along and across a part. tone is its shade.
+// Collects triangles. uv runs in metres along and across a part, with a third value on the faces of a bar: how far
+// across from the middle, and the fourth half the width of that face. tone is its shade.
+const NO_EDGE = 9;                   // m: half width given to faces whose edges are not known
 function createBuilder(rivets) {
-  const position = [], normal = [], uv = [], tone = [], n = new T.Vector3(), ab = new T.Vector3(), ac = new T.Vector3();
+  const position = [], normal = [], uv = [], edge = [], tone = [], n = new T.Vector3(), ab = new T.Vector3(), ac = new T.Vector3();
   function triangle(a, b, c, ua, ub, uc, shade) {
     n.crossVectors(ab.subVectors(b, a), ac.subVectors(c, a)).normalize();
     for (const [p, q] of [[a, ua], [b, ub], [c, uc]]) {
       position.push(p.x, p.y, p.z);
       normal.push(n.x, n.y, n.z);
-      uv.push(...q);
+      uv.push(q[0], q[1]);
+      edge.push(q[2] ?? 0, q[3] ?? NO_EDGE);
       tone.push(shade, shade, shade);
     }
   }
@@ -36,7 +39,7 @@ function createBuilder(rivets) {
       const p = ring(a), q = ring(b), length = a.distanceTo(b), around = [0, width, width + height, 2 * width + height, 2 * (width + height)];
       const flip = ab.crossVectors(x, y).dot(ac.subVectors(b, a)) < 0;
       for (let i = 0; i < 4; i++) {
-        const j = (i + 1) % 4, u = [[0, around[i]], [0, around[i + 1]], [length, around[i + 1]], [length, around[i]]];
+        const j = (i + 1) % 4, half = (i % 2 ? height : width) / 2, u = [[0, around[i], -half, half], [0, around[i + 1], half, half], [length, around[i + 1], half, half], [length, around[i], -half, half]];
         flip ? quad(p[j], p[i], q[i], q[j], [u[1], u[0], u[3], u[2]], shade) : quad(p[i], p[j], q[j], q[i], u, shade);
       }
       if (!ends) return;
@@ -79,7 +82,9 @@ function createBuilder(rivets) {
     },
     build() {
       const geometry = new T.BufferGeometry();
-      for (const [name, data, size] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2], ['color', tone, 3]]) geometry.setAttribute(name, new T.Float32BufferAttribute(data, size));
+      for (const [name, data, size] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2], ['color', tone, 3], ['edge', edge, 2]]) geometry.setAttribute(name, new T.Float32BufferAttribute(data, size));
+      // Where each point stands in the whole truss: the finish keeps to it when a piece moves.
+      geometry.setAttribute('rest', geometry.getAttribute('position').clone());
       return geometry;
     },
   };
@@ -193,7 +198,8 @@ function createDrafter(definition, detail) {
   return {full, nodes, members, member, joint, pierced: out => { for (const m of plates) pierced(out, Math.floor(m.a / sides), m.face); }};
 }
 
-// The whole truss as one geometry in metres: position, normal, uv (metres along and across a part), color (its shade).
+// The whole truss as one geometry in metres: position, normal, uv (metres along and across a part), color (its shade),
+// edge and rest for applySteelFinish.
 export function createTrussGeometry(definition, {detail = 'full'} = {}) {
   const out = createBuilder(detail === 'full'), draft = createDrafter(definition, detail);
   for (const m of draft.members) if (!m.plate) draft.member(out, m);
