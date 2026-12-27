@@ -1,0 +1,104 @@
+import * as T from 'three';
+import {NOISE_GLSL} from '../../src/core/lighting.js';
+import {triplanarGLSL} from '../../src/core/triplanar.js';
+
+// Close to the ground the aerial photo runs out of pixels. The kit's CC0
+// ground textures then add grain: each one is divided by its own average
+// colour, so it varies whatever it is applied to without changing its hue.
+export const GROUND_LAYER = {grass: 0, dry: 1, gravel: 2, path: 3};
+const DETAIL = {
+  tile: [3, 4, 2.5, 3], // m covered by one repeat of each layer
+  fade: [0.15, 0.9], // m per pixel over which the grain gives way to the photo
+  strength: 1, // share of the grain applied right under the camera
+  antiTiling: 0.6, // kit anti-tiling amount, hides the repeat on open ground
+  meanSide: 16, // px, each map is averaged at this size once it has loaded
+  anisotropy: 4,
+};
+// The offline build embeds assets named by a literal URL, so each map is spelled out.
+const MAPS = [
+  new URL('../../assets/terrain/sparse_grass/color.jpg', import.meta.url),
+  new URL('../../assets/terrain/dry_ground_rocks/color.jpg', import.meta.url),
+  new URL('../../assets/terrain/gravelly_sand/color.jpg', import.meta.url),
+  new URL('../../assets/terrain/grass_path_2/color.jpg', import.meta.url),
+];
+const float = (n) => n.toFixed(4);
+
+const declarations = `
+// World-space pixel footprint of the fragment, set once at the top of main
+// so no texture derivative is taken inside a branch.
+vec2 groundDx,groundDy;`;
+
+// groundNear: how much grain applies at this footprint. groundGrain: one
+// layer's variation around 1 at world point p, with 'repeat' tiles per tile.
+export const noGroundDetailGLSL = `${declarations}
+float groundNear(float footprint){return 0.;}
+vec3 groundGrain(int layer,vec2 p,float repeat){return vec3(1.);}
+vec3 groundDetail(vec3 albedo,vec2 p,float footprint,float vegetation){return albedo;}`;
+
+const glsl = `${declarations}
+uniform sampler2D groundMaps[${MAPS.length}];
+uniform vec3 groundMean[${MAPS.length}];
+uniform float groundDetailOn;
+const float groundTile[${MAPS.length}]=float[${MAPS.length}](${DETAIL.tile.map(float).join(',')});
+${NOISE_GLSL}
+vec4 groundSample(int layer,vec2 uv,vec2 dx,vec2 dy){
+ ${MAPS.map((_, i) => `if(layer==${i})return textureGrad(groundMaps[${i}],uv,dx,dy);`).join('\n ')}
+ return vec4(1.);
+}
+${triplanarGLSL({prefix: 'ground', sample: 'groundSample', antiTiling: float(DETAIL.antiTiling)})}
+float groundNear(float footprint){
+ return groundDetailOn*(1.-smoothstep(${float(DETAIL.fade[0])},${float(DETAIL.fade[1])},footprint));
+}
+vec3 groundGrain(int layer,vec2 p,float repeat){
+ float scale=repeat/groundTile[layer];
+ return groundTexture(layer,p*scale,groundDx*scale,groundDy*scale).rgb/groundMean[layer];
+}
+// vegetation: 0 on bare or built ground, 1 where the photo is green.
+vec3 groundDetail(vec3 albedo,vec2 p,float footprint,float vegetation){
+ float near=groundNear(footprint);
+ if(near<=0.)return albedo;
+ vec3 grain=mix(groundGrain(${GROUND_LAYER.dry},p,1.),groundGrain(${GROUND_LAYER.grass},p,1.),vegetation);
+ return albedo*mix(vec3(1.),grain,near*${float(DETAIL.strength)});
+}`;
+
+function mean(image) {
+  const side = DETAIL.meanSide;
+  const canvas = Object.assign(document.createElement('canvas'), {width: side, height: side});
+  const context = canvas.getContext('2d');
+  context.drawImage(image, 0, 0, side, side);
+  const pixels = context.getImageData(0, 0, side, side).data;
+  const sum = new T.Vector3(),
+    colour = new T.Color();
+  for (let i = 0; i < pixels.length; i += 4) {
+    colour.setRGB(pixels[i] / 255, pixels[i + 1] / 255, pixels[i + 2] / 255, T.SRGBColorSpace);
+    sum.x += colour.r;
+    sum.y += colour.g;
+    sum.z += colour.b;
+  }
+  return sum.divideScalar(pixels.length / 4);
+}
+
+export async function loadGroundDetail() {
+  const loader = new T.TextureLoader();
+  const maps = await Promise.all(MAPS.map((url) => loader.loadAsync(url.href ?? url)));
+  for (const map of maps) {
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.colorSpace = T.SRGBColorSpace;
+    map.anisotropy = DETAIL.anisotropy;
+  }
+  const on = {value: 1};
+  return {
+    glsl,
+    uniforms: {
+      groundMaps: {value: maps},
+      groundMean: {value: maps.map((map) => mean(map.image))},
+      groundDetailOn: on,
+    },
+    set enabled(value) {
+      on.value = value ? 1 : 0;
+    },
+    dispose() {
+      for (const map of maps) map.dispose();
+    },
+  };
+}

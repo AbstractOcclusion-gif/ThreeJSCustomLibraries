@@ -4,12 +4,14 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import pack from '../../bench/demo-flyby/assets/networks.json' with {type: 'json'};
 import {BAY, SOUTH} from '../../bench/demo-flyby/coast.js';
-import {FIELD, roadAt} from '../../bench/demo-flyby/networks.js';
+import {FIELD, createRoadSampler} from '../../bench/demo-flyby/networks.js';
+import {GRADE, gradeRoads} from '../../bench/demo-flyby/road-grade.js';
 import {LEVEL} from '../../bench/demo-flyby/road-surface.js';
 import {createBridges} from '../../bench/demo-flyby/bridges.js';
 
 const packed = gunzipSync(readFileSync(new URL('../../bench/demo-flyby/assets/networks.gz', import.meta.url)));
 const field = packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.length);
+const sample = createRoadSampler(field);
 
 test('every bay texel near a road names a surveyed kind and a segment within reach', () => {
   const {size} = FIELD;
@@ -24,19 +26,19 @@ test('every bay texel near a road names a surveyed kind and a segment within rea
       const id = kinds[j * size + i];
       const x = ((i + 0.5) / size - 0.5) * BAY,
         z = ((j + 0.5) / size - 0.5) * BAY + SOUTH;
-      const road = roadAt(field, x, z);
-      if (!id) continue;
+      const road = {};
+      if (!sample(x, z, road) || !id) continue;
       assert.ok(id < pack.kinds.length);
       // The bake keeps a segment whose centreline passes within 14 m of the
       // texel. A wider neighbour may win, but only by being nearer its edge.
-      assert.ok(road && road.distance - road.half < 14, `edge ${road?.distance - road?.half} m from its texel`);
+      assert.ok(road.distance - road.half < 14, `edge ${road.distance - road.half} m from its texel`);
       assert.ok(road.half > 0.5 && road.half < 6 && levels.includes(road.level));
       near++;
       if (road.distance < road.half) road.rail ? rail++ : paved++;
     }
   assert.ok(near > 10000 && paved > 1000 && rail > 50, `${near} ${paved} ${rail}`);
   // Open sea north-east of the harbour.
-  assert.equal(roadAt(field, 3000, -2500), null);
+  assert.equal(sample(3000, -2500, {}), false);
 });
 
 test('a span over a ravine stands on piers and a span on flat ground is solid', () => {
@@ -63,4 +65,20 @@ test('a span over a ravine stands on piers and a span on flat ground is solid', 
   const flat = createBridges(spans, {heightAt: () => 5}, {}, '', buildings);
   assert.ok(boxes.length >= 4 && boxes.every(([, , bottom]) => bottom < 5));
   for (const item of [high, flat]) item.dispose();
+});
+
+test('a graded road is level across its width and trees keep clear of it', () => {
+  // A hillside rising 0.4 m per metre to the east, with a 6 m road running north along x = 0.
+  const world = {heightAt: (x) => 0.4 * x, canopy: () => 1};
+  const road = (x, z, out) => Object.assign(out, {distance: Math.abs(x), half: 3, x: 0, z}) && true;
+  gradeRoads(world, road);
+  for (const x of [-3, -1.5, 0, 2, 3]) assert.equal(world.heightAt(x, 5), 0);
+  const far = 3 + GRADE.verge + GRADE.shoulder;
+  assert.equal(world.heightAt(far, 5), 0.4 * far);
+  const mid = world.heightAt(far - 1, 5);
+  assert.ok(mid > 0 && mid < 0.4 * (far - 1));
+  // Coarse far rings keep the surveyed relief.
+  assert.equal(world.heightAt(1, 5, GRADE.maxCell * 2), 0.4);
+  assert.equal(world.canopy(3 + GRADE.treeGap - 0.1, 0), 0);
+  assert.equal(world.canopy(3 + GRADE.treeGap + 0.1, 0), 1);
 });

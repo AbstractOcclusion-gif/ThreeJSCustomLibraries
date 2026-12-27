@@ -10,8 +10,14 @@ import {shelfField} from './waterline.js';
 import {createBuildings} from './buildings.js';
 import {gradeStrip, createMarkings} from './airfield.js';
 import {createVillage} from './village.js';
+import {noGroundDetailGLSL} from './ground-detail.js';
 
 const RINGS = {levels: 8, cells: 64, cellSize: 6, snapCells: 4, normalDetail: 1, skySamples: 0};
+// A road cut needs cells well under a carriageway width. Two more rings keep
+// the same reach, and the small inner rings then move often enough at flight
+// speed that several may have to follow the aircraft in one frame.
+const ROAD_RINGS = {...RINGS, levels: 10, cellSize: 1.5};
+const RING_MOVES = {surveyed: 1, roads: 3};
 const vertexShader = `
 attribute float terrainCoarse;
 uniform vec4 terrainMorph;
@@ -85,18 +91,22 @@ vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
 }
 `;
 export const lighting = makeLighting(false);
-const terrainShader = (networks, colours, lighting) => `
+const terrainShader = (networks, colours, lighting, detail) => `
 varying vec3 site,slope;
 uniform sampler2D regionPhoto,bayPhoto;
 ${colours ? 'uniform bool trueColours;uniform sampler2D harbourPhoto;' : ''}
 ${shelfField}
 ${lighting}
+${detail?.glsl ?? noGroundDetailGLSL}
 ${networks?.glsl ?? ''}
 void main(){
  // The imagery includes the sea. In deep troughs a submerged triangle can
  // otherwise draw the photographed surface above the moving one.
  if(site.y<=0. && shoreField(site.xz).x>0.)discard;
  vec2 uv=detailUV(site.xz);
+ groundDx=dFdx(site.xz);
+ groundDy=dFdy(site.xz);
+ float footprint=max(length(groundDx),length(groundDy));
  vec3 color=mix(texture2D(regionPhoto,regionUV(site.xz),-1.42).rgb,texture2D(bayPhoto,uv,-1.47).rgb,detailWeight(uv));
  ${
    colours
@@ -116,7 +126,8 @@ void main(){
  vec3 albedo=color*color;
  float vegetation=1.-smoothstep(.28,.61,color.r);
  albedo*=mix(vec3(1.14,1.02,.92),vec3(.81,1.10,.66),vegetation);
- ${networks ? 'albedo=surveySurface(albedo,site.xz,uv,max(length(dFdx(site.xz)),length(dFdy(site.xz))));' : ''}
+ albedo=groundDetail(albedo,site.xz,footprint,vegetation);
+ ${networks ? 'albedo=surveySurface(albedo,site.xz,uv,footprint);' : ''}
  float urban=smoothstep(.56,.82,color.r)*smoothstep(.018,.1,color.r-color.g);
  gl_FragColor=vec4(illuminate(site,normalize(slope),albedo,urban*vec3(.58,.27,.078)),1.);
  #include <tonemapping_fragment>
@@ -151,7 +162,7 @@ function cullSeabed({meshes}, exposed) {
   }
 }
 
-export async function makeTerrain(scene, water, fog, networks, landing = false, colours) {
+export async function makeTerrain(scene, water, fog, networks, landing = false, colours, detail) {
   const loader = new T.TextureLoader();
   const [world, region, bay, roofs] = await Promise.all([
     loadCoast(networks?.cuts),
@@ -185,12 +196,13 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   const extra = networks?.attach(scene, world, shared, illumination, buildings);
   const clip = createTerrainClipmap({
     world,
-    ...RINGS,
+    ...(networks ? ROAD_RINGS : RINGS),
     createMaterial: (field) =>
       new T.ShaderMaterial({
         uniforms: {
           ...shared,
           ...networks?.uniforms,
+          ...detail?.uniforms,
           wideShelf: water.wideShelf,
           bayShelf: water.bayShelf,
           regionPhoto: {value: region},
@@ -198,7 +210,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
           terrainMorph: field.morph ?? {value: new T.Vector4(0, 0, 1e6, 2e6)},
         },
         vertexShader,
-        fragmentShader: terrainShader(networks, colours, illumination),
+        fragmentShader: terrainShader(networks, colours, illumination, detail),
       }),
   });
   // Depth-test land first so inland pixels skip expensive water shading.
@@ -225,7 +237,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       lastX = x;
       lastZ = z;
       const inspect = (networks?.shelf?.mode.value ?? 0) > 1;
-      if (clip.update(x, z, jump ? clip.levels : 1) || inspect !== exposed) {
+      if (clip.update(x, z, jump ? clip.levels : RING_MOVES[networks ? 'roads' : 'surveyed']) || inspect !== exposed) {
         exposed = inspect;
         for (const ring of clip.rings) cullSeabed(ring, exposed);
       }
@@ -247,6 +259,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       region.dispose();
       bay.dispose();
       colours?.dispose();
+      detail?.dispose();
     },
   };
 }

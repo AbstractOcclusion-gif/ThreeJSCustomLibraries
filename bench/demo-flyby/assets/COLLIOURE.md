@@ -45,3 +45,9 @@ The network bake uses IGN BD TOPO road and railway segments (`troncon_de_route`,
 - `networks.gz` holds two north-first 2048² grids over the bay. The first has four bytes per texel: the two ends of the nearest centreline segment as X and Z offsets from the texel centre, in quarter metres around 128. The second has one byte per texel, an index into `kinds` in `networks.json`, or 0 where no centreline passes within 14 m.
 - `networks.json` lists each kind as half width in metres, surface level (0.25 earth, 0.5 gravel, 0.75 asphalt, 1 marked asphalt) and a rail flag, then each elevated span with its kind, width, level and X/Z points in metres.
 - To rebuild, run `scripts/bake-flyby-networks.py` by absolute path in an empty directory with Python and NumPy. It caches 32 WFS replies there and writes both assets. Run `node scripts/build-flyby.mjs` to package the HTML.
+
+## Flyby N02 · Carved roads and ground detail
+
+Roads, tracks and the railway are levelled across their width at the height of their own centreline, with a 0.6 m verge and a 2.5 m shoulder back into the hillside. Footpaths narrower than 2.4 m keep the surveyed ground. The relief is still the 8 m grid, so cuttings and embankments are smooth slopes. Near the aircraft the terrain mesh now has 1.5 m cells in place of 6 m, with two more rings to keep the same reach. Trees keep 1.5 m clear of any road or path.
+
+Below about 0.9 m per pixel the ground, tracks, paths and ballast take their grain from four of the library's CC0 [Poly Haven](https://polyhaven.com) colour maps in `assets/terrain` (`sparse_grass`, `dry_ground_rocks`, `gravelly_sand`, `grass_path_2`). Each is divided by its own average colour, so the aerial photo keeps its hue. Asphalt is still procedural, with the gravel map as fine aggregate. No new data was fetched for this batch.

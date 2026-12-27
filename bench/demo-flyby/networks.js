@@ -2,7 +2,9 @@ import * as T from 'three';
 import pack from './assets/networks.json' with {type: 'json'};
 import {loadPacked, BAY, SOUTH} from './coast.js';
 import {createBridges} from './bridges.js';
-import {PAINT, LUMA, float, roadSurfaceGLSL} from './road-surface.js';
+import {gradeRoads} from './road-grade.js';
+import {PAINT, LEVEL, LUMA, float, roadSurfaceGLSL} from './road-surface.js';
+import {GROUND_LAYER} from './ground-detail.js';
 
 // Layout written by scripts/bake-flyby-networks.py: for every texel of the
 // bay, the nearest BD TOPO centreline segment as endpoint offsets from the
@@ -12,7 +14,8 @@ export const FIELD = {size: 2048, step: 0.25, zero: 128};
 const FAR = 1e6, // m, further than any edge the field can hold
   VISIBLE = 0.003; // coverage below which the photo is left untouched
 // surveySurface is the terrain shader's own hook, called with the lit
-// photo albedo, the world position, the bay UV and metres per pixel.
+// photo albedo, the world position, the bay UV and metres per pixel. It
+// needs groundNear and groundGrain declared first (ground-detail.js).
 const glsl = (kinds) => `
 ${roadSurfaceGLSL}
 uniform highp sampler2D roadSegments,roadKinds;
@@ -47,6 +50,15 @@ vec3 surveySurface(vec3 albedo,vec2 p,vec2 uv,float footprint){
  // Tree shadows and worn patches come from the photograph underneath.
  float shade=clamp(dot(albedo,${LUMA})/${float(PAINT.photoGrey)},${float(PAINT.shade[0])},${float(PAINT.shade[1])});
  vec3 road=roadSurface(albedo,span,kind,shade,soft,footprint);
+ float near=groundNear(footprint);
+ if(near>0.){
+  // Loose surfaces take the texture's grain. Asphalt only shows its aggregate.
+  vec3 grain;
+  if(kind.z<.5&&kind.y>${float((LEVEL.gravel + LEVEL.asphalt) / 2)})
+   grain=vec3(mix(1.,dot(groundGrain(${GROUND_LAYER.gravel},p,${float(PAINT.aggregate[0])}),${LUMA}),${float(PAINT.aggregate[1])}));
+  else grain=mix(vec3(1.),groundGrain(kind.z<.5&&kind.y<${float((LEVEL.dirt + LEVEL.gravel) / 2)}?${GROUND_LAYER.path}:${GROUND_LAYER.gravel},p,1.),${float(PAINT.grain)});
+  road*=mix(vec3(1.),grain,near);
+ }
  return mix(albedo,road,cover);
 }`;
 
@@ -58,31 +70,47 @@ function texture(bytes, offset, format, channels) {
   return t;
 }
 
-// The same lookup on the CPU, for tests and for placing things beside roads.
-export function roadAt(bytes, x, z) {
+// The same lookup on the CPU, for grading the terrain and placing things
+// beside roads. sample(x, z, out) writes the road whose edge the point is
+// deepest inside, with the nearest point of its centreline, and returns
+// false when no centreline is within the field's reach. It allocates nothing.
+export function createRoadSampler(bytes) {
   const {size, step, zero} = FIELD;
-  const data = new Uint8Array(bytes);
-  const gx = (x / BAY + 0.5) * size - 0.5,
-    gz = ((z - SOUTH) / BAY + 0.5) * size - 0.5;
-  let best = null;
-  for (let k = 0; k < 4; k++) {
-    const i = Math.floor(gx) + (k & 1),
-      j = Math.floor(gz) + (k >> 1);
-    if (i < 0 || j < 0 || i >= size || j >= size) continue;
-    const id = data[size * size * 4 + j * size + i];
-    if (!id) continue;
-    const at = (j * size + i) * 4;
-    const cx = ((i + 0.5) / size - 0.5) * BAY,
-      cz = ((j + 0.5) / size - 0.5) * BAY + SOUTH;
-    const [ax, az, bx, bz] = [0, 1, 2, 3].map((n) => (data[at + n] - zero) * step + (n % 2 ? cz : cx));
-    const dx = bx - ax,
-      dz = bz - az;
-    const t = T.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / Math.max(dx * dx + dz * dz, 1e-4), 0, 1);
-    const distance = Math.hypot(ax + dx * t - x, az + dz * t - z);
-    const [half, level, rail] = pack.kinds[id];
-    if (!best || distance - half < best.distance - best.half) best = {distance, half, level, rail: !!rail};
-  }
-  return best;
+  const data = new Uint8Array(bytes),
+    kinds = size * size * 4;
+  return function sample(x, z, out) {
+    const i0 = Math.floor((x / BAY + 0.5) * size - 0.5),
+      j0 = Math.floor(((z - SOUTH) / BAY + 0.5) * size - 0.5);
+    let edge = Infinity;
+    for (let k = 0; k < 4; k++) {
+      const i = i0 + (k & 1),
+        j = j0 + (k >> 1);
+      if (i < 0 || j < 0 || i >= size || j >= size) continue;
+      const id = data[kinds + j * size + i];
+      if (!id) continue;
+      const at = (j * size + i) * 4;
+      const cx = ((i + 0.5) / size - 0.5) * BAY,
+        cz = ((j + 0.5) / size - 0.5) * BAY + SOUTH;
+      const ax = cx + (data[at] - zero) * step,
+        az = cz + (data[at + 1] - zero) * step;
+      const dx = cx + (data[at + 2] - zero) * step - ax,
+        dz = cz + (data[at + 3] - zero) * step - az;
+      const t = T.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / Math.max(dx * dx + dz * dz, 1e-4), 0, 1);
+      const px = ax + dx * t,
+        pz = az + dz * t,
+        distance = Math.hypot(px - x, pz - z);
+      const kind = pack.kinds[id];
+      if (distance - kind[0] >= edge) continue;
+      edge = distance - kind[0];
+      out.distance = distance;
+      out.half = kind[0];
+      out.level = kind[1];
+      out.rail = kind[2] === 1;
+      out.x = px;
+      out.z = pz;
+    }
+    return edge < Infinity;
+  };
 }
 
 export async function loadNetworks() {
@@ -105,6 +133,7 @@ export async function loadNetworks() {
     },
     // Called by the terrain once its world, fog and lighting exist.
     attach(scene, world, shared, lighting, buildings) {
+      gradeRoads(world, createRoadSampler(bytes));
       const bridges = createBridges(pack.bridges, world, shared, lighting, buildings);
       scene.add(bridges.mesh);
       return {

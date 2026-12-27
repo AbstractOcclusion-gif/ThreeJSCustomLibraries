@@ -26,6 +26,8 @@ export const PAINT = {
   lineInset: 0.28, // m from the carriageway edge to its edge line
   lineFade: [0.16, 0.55], // m per pixel over which paint and rails vanish
   sharpest: 0.01, // m per pixel, keeps a line's edge finite right under the camera
+  grain: 0.8, // share of the ground texture's grain on tracks, paths and ballast
+  aggregate: [3, 0.35], // asphalt: repeats of the gravel grain per tile, and its strength
   trackGauge: 0.7175, // m from a track's axis to each rail
   trackSpacing: 0.42, // share of the half width from the bed's axis to a track
   doubleTrack: 3.4, // m of half width from which the bed carries two tracks
