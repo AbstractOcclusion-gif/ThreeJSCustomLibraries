@@ -1,6 +1,7 @@
+import {windFront} from './gust.js';
+import {MathUtils, Vector4} from 'three';
 import {moisture} from './wetness.js';
 import {clipRain, rainContacts} from './rain-contact.js';
-import {Vector4} from 'three';
 import {harbourLightning} from './harbour-lightning.js';
 import {track, createShower} from './shower.js';
 import {sites} from './buildings.js';
@@ -138,14 +139,23 @@ export function createHarbourWeather(foreground) {
       clock.value = field.time;
       field.sample(p, local);
       const active = enabled && enhanced;
-      effects.value.set(active ? 1 : 0, active && $('contacts').checked ? 1 : 0, active && $('wet').checked ? 1 : 0, 0);
+      effects.value.set(
+        active ? 1 : 0,
+        active && $('contacts').checked ? 1 : 0,
+        active && $('wet').checked ? 1 : 0,
+        active && $('livingWind').checked ? weather.scales.wind : 0,
+      );
       // Never write the local sample into the preset. The base weather adapter
       // remembers wet air for 90 s, even after pausing or switching to Before.
       local.wet = effects.value.z ? moisture(field.cell, field.time, p.x, p.z) : 0;
       local.showerRain = local.rain * (1 - weather.snow);
       local.rain = Math.max(weather.rain, local.showerRain);
       local.snow = weather.snow;
-      local.gust *= weather.scales.wind;
+      local.gust = effects.value.w
+        ? track.gust *
+          windFront(field.cell, p.x, p.z, field.time, effects.value.w) *
+          (1 - MathUtils.smoothstep(p.y, 520, 790))
+        : local.gust * weather.scales.wind;
       local.wind = weather.wind + local.gust;
       local.windHeading = weather.windHeading;
       if ((dirty || hud) && !$('comparison').hidden) {

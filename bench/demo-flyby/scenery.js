@@ -50,6 +50,7 @@ const surface = (local) => `
   ${
     local
       ? `float rainRing=0.;
+  s+=windPulse*sea*(a.rg*.26+b.rg*.19);
   if(stormFX.y>0. && range<58.){
     float rain=rainAt(vWorld.xz);
     if(rain>.01){
@@ -105,6 +106,7 @@ const surface = (local) => `
   float spray=.71*crest+.13*smoothstep(1.,1.95,chop)*smoothstep(20.,96.,range)+.73*a.a+.48*b.a+.29*c.a+.21*d.a+.48*(flecks-.5);
   float foam=whitecaps*smoothstep(.33,.85,spray)*(.44+.51*flecks);
   foam+=smoothstep(.41,.69,b.a+.63*c.a+.4*d.a)*.34*whitecaps;
+  ${local ? 'foam+=windPulse*whitecaps*smoothstep(.22,.74,spray+.48*a.r)*(.23+.35*flecks);' : ''}
   // Keep the foam on compressed crests, with torn leeward streaks.
   // Reuse the four slope samples. No extra water passes or particle emitters.
   float torn=.36*a.a+.44*b.a+.33*c.a+.27*(flecks-.5);
@@ -208,7 +210,7 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
  uniform vec4 flightTiles;
  uniform bool breakTiling;
  uniform float breakingSea;
- ${volume.uniforms.shower ? showerSurface : ''}
+ ${volume.uniforms.shower ? showerSurface + 'varying float windPulse;' : ''}
  ${bankShader}
  ${shelfGLSL}
  ${APERIODIC_GLSL}
@@ -262,6 +264,7 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
       // Use the weather adapter's wind directly for small-scale chop. Fixed
       // sea states and manual heights deliberately bypass that multiplier.
       sea.update(dt, this.mode === 'auto' ? undefined : 0, camera.position, weather.windHeading);
+      if (material.uniforms.windAuto) material.uniforms.windAuto.value = this.mode === 'auto';
       field.sync(heights);
       terrain.update(camera, heights, controls.foam, dt);
     },

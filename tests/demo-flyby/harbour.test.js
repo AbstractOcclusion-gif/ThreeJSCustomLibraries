@@ -4,6 +4,9 @@ import * as T from 'three';
 import {harbourLightning, stroke, strikePoint, strikes} from '../../bench/demo-flyby/harbour-lightning.js';
 import {createShower} from '../../bench/demo-flyby/shower.js';
 import {sites} from '../../bench/demo-flyby/buildings.js';
+import {windFront} from '../../bench/demo-flyby/gust.js';
+import {bindWaves} from '../../bench/demo-flyby/waves.js';
+import {createRotor} from '../../bench/demo-flyby/rotor.js';
 import {contactHeight, rainContacts} from '../../bench/demo-flyby/rain-contact.js';
 import {moisture} from '../../bench/demo-flyby/wetness.js';
 const scenery = {ground: () => 7, buildings: {surface: () => ({y: 12})}};
@@ -84,4 +87,60 @@ test('Wet surfaces retain a location-specific history across cuts, seeks and the
   assert.equal(wet(50, anchor.x + 430, anchor.z + 190), 1);
   assert.ok(Math.abs(wet(0) - wet(64)) < 1e-8);
   assert.equal(wet(32), 1);
+});
+test('The gust front precedes heavy rain and changes auto wave contact without moving fixed seas', () => {
+  const field = createShower(anchor),
+    p = new T.Vector3(anchor.x, 0, anchor.z);
+  field.place(18);
+  const peak = windFront(field.cell, p.x, p.z, field.time, 1);
+  assert.ok(peak > 0.69 && field.sample(p, {}).rain < 0.05);
+  assert.equal(windFront(field.cell, p.x, p.z, 18, 0), 0);
+  assert.equal(windFront(field.cell, p.x + 3000, p.z, 18, 1), 0);
+  const uniforms = {
+    heading: {value: 0},
+    clock: {value: 2},
+    choppiness: {value: 0},
+    shower: {value: field.cell},
+    showerTime: {value: 18},
+    stormFX: {value: new T.Vector4(1, 1, 1, 1)},
+  };
+  const ocean = bindWaves({uniforms, vertexShader: ''});
+  const heights = {wind: 1, swell: 0, longSea: 0, longSwell: 0};
+  ocean.sync(heights);
+  const live = ocean.height(p);
+  uniforms.windAuto.value = false;
+  const fixed = ocean.height(p);
+  assert.ok(Math.abs(live - fixed) > 0.0001);
+  assert.ok(Math.abs(live - fixed * (1 + 0.42 * peak)) < 1e-8);
+  uniforms.windAuto.value = true;
+  uniforms.stormFX.value.w = 0;
+  assert.equal(ocean.height(p), fixed);
+  ocean.sync({...heights, swell: 1, wind: 0});
+  const swell = ocean.height(p);
+  uniforms.stormFX.value.w = 1;
+  assert.equal(ocean.height(p), swell);
+  field.place(32);
+  assert.ok(windFront(field.cell, p.x, p.z, field.time, 1) < peak);
+});
+test('Parked rotor winds down, blocks lift until ready and resets on a route change', () => {
+  const rotor = createRotor(),
+    controls = {power: 0.5};
+  rotor.toggle();
+  for (let i = 0; i < 360; i++) rotor.step(1 / 120, controls);
+  assert.equal(rotor.speed, 0);
+  for (let i = 0; i < 190; i++) {
+    controls.power = 0.7;
+    rotor.step(1 / 120, controls);
+    assert.equal(controls.power, 0.5);
+  }
+  assert.equal(rotor.powered, true);
+  controls.power = 0.7;
+  rotor.step(0.1, controls);
+  assert.equal(rotor.speed, 1);
+  assert.equal(controls.power, 0.7);
+  rotor.toggle();
+  rotor.step(1, {power: 0.5});
+  rotor.reset();
+  assert.equal(rotor.powered, true);
+  assert.equal(rotor.speed, 1);
 });

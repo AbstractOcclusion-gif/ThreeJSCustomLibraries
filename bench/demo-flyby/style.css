@@ -1227,6 +1227,22 @@ body:not(.twin) #leftHint,
   color: #acebde;
   background: #245058;
 }
+#motor {
+  right: calc(var(--gap) + var(--ring) + 14px);
+  bottom: calc(var(--gap) + 52px);
+  background: var(--ink);
+}
+.inspecting #motor,
+.wreck #motor,
+body:not(.parked) #motor {
+  display: none !important;
+}
+@media (max-width: 850px) {
+  #motor {
+    right: var(--gap);
+    bottom: calc(var(--stick-base) + var(--ring) + 94px);
+  }
+}
 #landAction {
   color: #062d30;
   background: #89e9cd;
