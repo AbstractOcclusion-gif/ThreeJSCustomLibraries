@@ -6,6 +6,8 @@ import {assertFrameTime} from '../core/validate.js';
 import {checkFields} from '../core/fields.js';
 import {createNoiseVolume} from '../core/volume-noise.js';
 export {createPlasmaArcs, PLASMA_ARC_FIELDS, PLASMA_ARC_DEFAULTS} from './arcs.js';
+export {createPlasmaSparks, PLASMA_SPARK_FIELDS, PLASMA_SPARK_DEFAULTS} from './sparks.js';
+export {createPlasmaCurrent, PLASMA_CURRENT_FIELDS, PLASMA_CURRENT_DEFAULTS, PLASMA_CURRENT_LINE} from './current.js';
 
 // Lengths are shares of the radius of the ball.
 export const PLASMA_FIELDS = Object.freeze({
