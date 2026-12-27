@@ -6,6 +6,7 @@ import {TexturePass} from 'three/addons/postprocessing/TexturePass.js';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
+import {FXAAPass} from 'three/addons/postprocessing/FXAAPass.js';
 // The stock normal override includes transparent meshes and sprites. Exclude effects/sky
 // during that render only, and restore visibility even if rendering throws.
 class OpaqueGTAOPass extends GTAOPass {
@@ -42,6 +43,7 @@ export function createCameraPost(renderer) {
   const settings = {
     enabled: false,
     ao: false,
+    antialias: false, // smooths edges on the finished frame (Three's FXAA): one more pass over the screen
     aoStrength: 0.7,
     aoRadius: 0.65,
     bloom: 0.18,
@@ -59,6 +61,7 @@ export function createCameraPost(renderer) {
     bloom = null,
     ao = null,
     output = null,
+    smooth = null,
     width = 0,
     height = 0;
   function disposeAO() {
@@ -87,6 +90,7 @@ export function createCameraPost(renderer) {
         uContrast: {value: 1},
         uSaturation: {value: 1},
         uVignette: {value: 0},
+        uEncode: {value: false},
         toneMappingExposure: {value: 1},
       },
       vertexShader:
@@ -95,6 +99,9 @@ export function createCameraPost(renderer) {
     });
     output.material.toneMapped = false;
     composer.addPass(output);
+    // Last, on the frame as the screen shows it: the grade then writes it encoded (uEncode).
+    smooth = new FXAAPass();
+    composer.addPass(smooth);
   }
   return {
     settings,
@@ -116,6 +123,7 @@ export function createCameraPost(renderer) {
         composer.setPixelRatio(ratio);
         composer.setSize(size.x, size.y);
       }
+      smooth.enabled = settings.enabled && settings.antialias;
       renderPass.scene = scene;
       renderPass.camera = camera;
       renderPass.enabled = !handed;
@@ -154,6 +162,7 @@ export function createCameraPost(renderer) {
       u.uContrast.value = grade.contrast;
       u.uSaturation.value = grade.saturation;
       u.uVignette.value = grade.vignette;
+      u.uEncode.value = smooth.enabled;
       composer.render(dt);
     },
     dispose() {
@@ -161,6 +170,7 @@ export function createCameraPost(renderer) {
       disposeAO();
       bloom.dispose();
       output.dispose();
+      smooth.dispose();
       renderPass.dispose();
       texturePass.dispose();
       composer.dispose();
