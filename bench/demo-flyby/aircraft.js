@@ -1,3 +1,4 @@
+import {prepareVehicle, sources} from './fleet.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {prepareCessna} from './cessna.js';
@@ -52,17 +53,42 @@ export async function loadAircraft(signal) {
   const rig = new T.Group();
   rig.add(prop, original.model);
   if (cessna) rig.add(cessna.model);
+  const hangar = {cessna, rustborn: original};
+  await Promise.all(
+    Object.entries(sources).map(async ([id, url]) => {
+      try {
+        if (!url.startsWith('data:') && !import.meta.env?.DEV) return;
+        const craft = prepareVehicle(id, await glb(url, signal));
+        hangar[id] = craft;
+        rig.add(craft.model);
+        $(id).hidden = false;
+      } catch (e) {
+        if (signal.aborted) throw e;
+        console.warn('Aircraft unavailable', id, e.message);
+      }
+    }),
+  );
   let current;
   const aim = {aileron: 0, elevator: 0, rudder: 0, rpm: 0.65};
   const choose = (next) => {
     current = next;
     prop.position.copy(current.sound);
-    original.model.visible = current === original;
-    if (cessna) cessna.model.visible = current === cessna;
-    $('aircraftName').textContent = current === cessna ? 'CESSNA' : 'RUSTBORN';
-    $('cessna').classList.toggle('selected', current === cessna);
-    $('rustborn').classList.toggle('selected', current === original);
+    for (const [id, craft] of Object.entries(hangar)) {
+      if (!craft) continue;
+      craft.model.visible = current === craft;
+      $(id).classList.toggle('selected', current === craft);
+    }
+    $('aircraftName').textContent = current.name?.toUpperCase() ?? (current === cessna ? 'CESSNA' : 'RUSTBORN');
     $('aircraftNote').hidden = current !== cessna;
+
+    $('testTitle').textContent = (current.name ?? 'Cessna') + ' · Crash tests';
+    $('wingStrike').textContent = current.id ? 'Edge strike' : 'Wing strike';
+    $('noseDive').textContent = current.id ? 'Hard impact' : 'Nose dive';
+    $('throttle').setAttribute('aria-label', current.id ? 'Lift' : 'Throttle');
+    $('rainFlight').hidden = !!current.id;
+    $('flightTests').hidden = current === original;
+    $('attitude').hidden = !!current.id || !$('gauge').checked;
+    $('hover').hidden = !current.id;
   };
   choose(cessna ?? original);
   $('aircraftControls').hidden = $('cessnaCredit').hidden = !cessna;
@@ -70,6 +96,9 @@ export async function loadAircraft(signal) {
   return {
     rig,
     prop,
+    get vehicle() {
+      return current?.id ? current : null;
+    },
     get cessna() {
       return !!cessna && current === cessna;
     },
@@ -80,14 +109,12 @@ export async function loadAircraft(signal) {
         onChange();
         onRain();
       };
-      $('cessna').onclick = () => {
-        choose(cessna);
-        onChange();
-      };
-      $('rustborn').onclick = () => {
-        choose(original);
-        onChange();
-      };
+      for (const [id, craft] of Object.entries(hangar))
+        if (craft)
+          $(id).onclick = () => {
+            choose(craft);
+            onChange();
+          };
     },
     update(dt, sim, input, preview, daylight, cockpit) {
       if (cessna) cessna.glass.opacity = cockpit ? 0.085 : 0.62;

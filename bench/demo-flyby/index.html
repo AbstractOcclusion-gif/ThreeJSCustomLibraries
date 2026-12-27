@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Collioure</title>
+    <title>Flyby 17 · Flight lab C02</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -215,12 +215,29 @@
     <section class="hud" id="opts" hidden>
       <div id="aircraftControls" hidden>
         <h3>Aircraft</h3>
-        <div class="grid" id="hangar"><button id="cessna">Cessna</button><button id="rustborn">Rustborn</button></div>
-        <button id="rainFlight">Cockpit · Rain</button>
-        <p id="aircraftNote">
-          Tap the camera for the cockpit. Drag to look around and release to centre. Try the stick and throttle before
-          takeoff to see the tail and propeller move.
+        <div class="grid" id="hangar">
+          <button id="cessna">Cessna</button><button id="rustborn">Rustborn</button> <button hidden id="ufo">UFO</button
+          ><button hidden id="helicopter">Helicopter</button><button hidden id="drone">S9 drone</button>
+        </div>
+        <label>Two joysticks<input type="checkbox" id="twin" checked /></label>
+        <p id="stickGuide"></p>
+        <p id="verticalNote" hidden>
+          Stick up to move forward, left or right to turn. Set lift to 50% to hold altitude. Hover brakes to a stop.
         </p>
+        <button id="rainFlight">Cockpit · Rain</button>
+        <p id="aircraftNote">Tap the camera for the cockpit. Drag to look around.</p>
+        <div id="flightTests">
+          <h3 id="testTitle">Cessna · Crash tests</h3>
+          <div class="grid" id="trials">
+            <button id="wingStrike">Wing strike</button><button id="noseDive">Nose dive</button>
+            <button id="seaLanding">Water impact</button><button id="wheelTest">Touchdown</button>
+          </div>
+          <label>Slow motion at impact<input type="checkbox" id="slowImpact" checked /></label>
+          <p>
+            Each approach starts in flight. Drag to orbit the wreck, pause to inspect, or tap Retry to fly it again.
+          </p>
+          <label>Volumetric fireball<input type="checkbox" id="fireVolume" checked /></label>
+        </div>
       </div>
       <h3>Côte Vermeille</h3>
       <div class="grid">
@@ -271,13 +288,24 @@
         Stick or arrows to fly · Drag sky to orbit · Tap to hide controls · Space to pause · C for camera · Q/E for
         rudder · L to recover · M for cloud map
       </p>
+      <p id="fleetCredit">
+        Flight adaptations include scale, orientation, rotor controls, lights and breakaway geometry.
+        <a href="https://sketchfab.com/3d-models/bob-lazar-ufo-75f488cec00e4dc88b7d6bc5867cdaef">Bob Lazar UFO</a> by
+        Batuhan13 and
+        <a href="https://sketchfab.com/3d-models/s9-drone-4b547ed14efd460a8ac2155be7130097">S9 drone</a> by blockv_lb ·
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+        <a href="https://sketchfab.com/3d-models/animated-civilian-helicopter-f25c041a8d004eb092e4aa41d1dc33f4"
+          >Animated civilian Helicopter</a
+        >
+        by assetfactory · Sketchfab Standard. Private test build.
+      </p>
       <p id="cessnaCredit" hidden>
         <a href="https://sketchfab.com/3d-models/plane-cedc8a07370747f7b0d14400cdf2faf9" target="_blank" rel="noopener"
           >Plane</a
         >
         by osmosikum ·
         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Textures
-        compressed to WebP. Scale, materials, pivots, controls and propeller adapted for Flyby.
+        compressed to WebP. Scale, materials, pivots, controls, propeller and breakaway sections adapted for Flyby.
       </p>
       <p>
         <a
@@ -307,8 +335,11 @@
     <button class="hud" hidden id="holdDawn">Hold · 05:00</button>
     <button class="hud" hidden id="takeOver">Take control</button
     ><button class="hud" id="level" title="Roll upright and recover speed">Recover</button>
+    <button class="hud" hidden id="hover">Hover</button>
+    <span class="hud" id="leftHint"></span>
     <div class="hud" id="power">
-      <b>THR</b><input type="range" min="0" max="100" value="65" id="throttle" aria-label="Throttle" /><strong id="pct"
+      <b id="thrLabel">THR</b
+      ><input type="range" min="0" max="100" value="65" id="throttle" aria-label="Throttle" /><strong id="pct"
         >65%</strong
       >
     </div>

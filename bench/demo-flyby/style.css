@@ -1098,3 +1098,122 @@ p {
   margin-top: 7px;
   color: #98e6d9;
 }
+#trials {
+  grid-template-columns: repeat(2, 1fr);
+}
+#trials button {
+  background: #204960;
+  color: #ffdc9b;
+}
+.wreck :is(#attitude, #instruments, #power, .touch-controls, #msg, #leftHint) {
+  display: none !important;
+}
+.wreck #level {
+  background: var(--gold);
+  color: #122839;
+  min-width: 90px;
+}
+.wreck #warning {
+  font-size: clamp(11px, 2.7vw, 14px);
+}
+#aircraftControls p + h3 {
+  margin-top: 16px;
+}
+#hangar {
+  grid-template-columns: repeat(6, 1fr);
+}
+#hangar button {
+  grid-column: span 2;
+}
+#hangar :is(#helicopter, #drone) {
+  grid-column: span 3;
+}
+#testTitle {
+  margin-top: 16px;
+}
+#hover {
+  right: var(--gap);
+  bottom: var(--gap);
+  background: var(--gold);
+  color: #152734;
+  min-width: 80px;
+}
+body:has(#hover:not([hidden])):not(.wreck) #level {
+  display: none;
+}
+.wreck #hover {
+  display: none;
+}
+@media (max-width: 680px) {
+  #brand {
+    letter-spacing: 0;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+}
+
+/* Same capture radius on both sides. Keep the centre free for the HUD. */
+.twin {
+  --ring: clamp(96px, 22vmin, 160px);
+  --stick-base: var(--gap);
+}
+.rightControls .touch-stick {
+  left: auto;
+  right: var(--gap);
+}
+.rightControls .touch-knob {
+  background: #a6eee0;
+  border-color: #368a8399;
+}
+body:not(.twin) #leftHint,
+.twin #throttle {
+  display: none;
+}
+.twin #leftHint,
+.twin #power {
+  width: var(--ring);
+  bottom: calc(var(--stick-base) + var(--ring) + 10px);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  height: 26px;
+  background: var(--ink);
+  border: var(--edge);
+  border-radius: 16px;
+  font-size: clamp(9px, 1.8vmin, 12px);
+  letter-spacing: 0.45px;
+  padding: 0;
+  gap: 6px;
+  white-space: nowrap;
+}
+.twin #leftHint {
+  left: var(--gap);
+  color: #ffdf9c;
+}
+.twin #power {
+  color: #a6eee0;
+}
+.twin #pct {
+  color: white;
+}
+.twin #thrLabel {
+  font-size: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.twin:not(.wreck) :is(#hover, #level) {
+  right: calc(var(--gap) + var(--ring) + 14px);
+}
+@media (max-width: 740px) {
+  .twin:not(.wreck) :is(#hover, #level) {
+    right: var(--gap);
+    bottom: calc(var(--stick-base) + var(--ring) + 42px);
+  }
+}
+@media (max-width: 530px) {
+  .twin {
+    --stick-base: calc(var(--gap) + 110px);
+  }
+}

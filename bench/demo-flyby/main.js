@@ -15,11 +15,16 @@ import {Atmosphere} from './air.mjs';
 import {createMap} from './radar.js';
 import * as T from 'three';
 import {createGlassRain} from './glass-rain.js';
+import {makeHoverPilot} from './fleet.js';
+import {descent} from './crash/vehicle.js';
 import {loadAircraft} from './aircraft.js';
 import {loadCumulus} from '../../src/weather/three/cumulus.js';
 import {createScenery} from './scenery.js';
+import {makePowerStick} from './twin.js';
 import {createTouchControls} from '../kit/touch-controls.js';
 import {startFrameLoop, onLeave} from '../kit/page-lifecycle.js';
+import {createCrash} from './crash/index.js';
+import {approach, approaches} from './crash/approaches.js';
 import './style.css';
 const $ = (id) => document.getElementById(id),
   {clamp, lerp, damp} = T.MathUtils,
@@ -111,6 +116,12 @@ async function start() {
       choose('seaState', (x) => x === b);
     };
   const touch = createTouchControls({force: true, onPress() {}, onRelease() {}, deadZone: 0.11});
+  // The kit captures an independent pointer for each stick, including
+  // drags that move beyond the drawn ring.
+  const second = createTouchControls({force: true, onPress() {}, onRelease() {}, deadZone: 0.11});
+  const rightRoot = document.querySelector('body > .touch-controls ~ .touch-controls');
+  rightRoot.classList.add('rightControls');
+  const powerStick = makePowerStick();
   const keys = new Set();
   const sim = new Biplane(),
     pos = sim.pos,
@@ -150,6 +161,33 @@ async function start() {
     screenRoll = 0;
   const controls = {power: 0.65, roll: 0, pitch: 0, yaw: 0, shear: 0};
   const env = {ground: scenery.ground, time: 0, detail: 1, storm: 0, rain: 0, enabled: true};
+  const hoverPilot = makeHoverPilot();
+  let approachHold = null;
+  function hoverStart() {
+    if (!aircraft.vehicle) return;
+    takeOver();
+    recovery(false);
+    approachHold = null;
+    hoverPilot.reset(sim);
+    power(50);
+    prevForward.set(0, 0, -1).applyQuaternion(sim.q);
+    chaseUp.copy(up);
+  }
+  $('hover').onclick = () => {
+    hoverStart();
+    say('Hover · Lift 50%');
+  };
+  const crash = await createCrash({
+    scene,
+    camera,
+    scenery,
+    rig,
+    sim,
+    renderer,
+    volumeEnabled: () => $('fireVolume').checked,
+    sound: (hit, soft) => audio.impact(hit, soft),
+  });
+  let trial = null;
   function refreshMean() {
     const ang = (weather.windHeading * Math.PI) / 180;
     air.mean.set(Math.cos(ang) * weather.wind, 0, Math.sin(ang) * weather.wind);
@@ -161,6 +199,7 @@ async function start() {
   }
   $('takeOver').onclick = takeOver;
   $('dive').onclick = () => {
+    if (aircraft.vehicle) $('cessna').click();
     teleport('reset');
     close();
     tour = 0;
@@ -171,6 +210,7 @@ async function start() {
     say('Guided pass · 30 seconds');
   };
   function recovery(on) {
+    if (on && (crash.active || aircraft.vehicle)) return;
     if (on) takeOver();
     recovering = on;
     settled = 0;
@@ -181,8 +221,13 @@ async function start() {
       if (!running) run(true);
     }
   }
-  $('gauge').onchange = () => ($('attitude').hidden = !$('gauge').checked);
-  $('level').onclick = () => recovery(!recovering);
+  $('gauge').onchange = () => ($('attitude').hidden = !!aircraft.vehicle || !$('gauge').checked);
+  $('level').onclick = () => {
+    if (!crash.active) return recovery(!recovering);
+    if (trial) return launch(trial);
+    route('bay');
+    run(true);
+  };
   $('mapKey').onclick = () => {
     $('plot').hidden = !$('plot').hidden;
     $('mapKey').classList.toggle('on', !$('plot').hidden);
@@ -266,7 +311,8 @@ async function start() {
       camera.rotateX(bump * 0.75);
       return;
     }
-    const framing = cam === tail ? tailFrame : aircraft.cessna ? cessnaFrame : rustbornFrame;
+    const framing =
+      aircraft.vehicle?.frame ?? (cam === tail ? tailFrame : aircraft.cessna ? cessnaFrame : rustbornFrame);
     const dist = Math.max(started ? framing.flight : framing.preview, framing.width / camera.aspect);
     offset
       .copy(forward)
@@ -286,25 +332,52 @@ async function start() {
   });
   const resize = viewport.request;
   addEventListener('resize', resize, {signal});
+  function stickLayout() {
+    const twin = $('twin').checked,
+      vertical = !!aircraft.vehicle;
+    powerStick.reset();
+    rightRoot.hidden = !twin;
+    document.body.classList.toggle('twin', twin);
+    $('verticalNote').hidden = !vertical || twin;
+    $('stickGuide').hidden = !twin;
+    $('stickGuide').textContent = vertical
+      ? 'Left moves in any direction. Right turns and changes lift. Release to hold altitude.'
+      : 'Left controls pitch and roll. Right steers the rudder and adjusts throttle. Release to keep power.';
+    $('leftHint').textContent = vertical ? 'MOVE' : 'PITCH · ROLL';
+    $('thrLabel').textContent = (twin ? 'YAW · ' : '') + (vertical ? 'LIFT' : 'THR');
+    if (vertical && !crash.active) power(50);
+  }
+  $('twin').onchange = stickLayout;
+  stickLayout();
   function power(value) {
     $('throttle').value = clamp(value, 0, 100);
     $('pct').textContent = $('throttle').value + '%';
   }
-  $('throttle').oninput = (e) => power(+e.target.value);
+  $('throttle').oninput = (e) => {
+    approachHold = null;
+    power(+e.target.value);
+  };
   function run(on) {
     if (down && on) route('bay');
     running = on;
     audio.sync();
     started = true;
     $('play').classList.toggle('pause', on);
-    $('play').textContent = running ? 'Ⅱ Pause' : 'Fly';
-    if (on && cam === chase && lift >= 0) {
+    $('play').textContent = running ? 'Ⅱ Pause' : crash.active ? 'Resume' : 'Fly';
+    if (on && !crash.active && cam === chase && lift >= 0) {
       orbit = chase.orbit;
       lift = chase.lift;
     }
     volume.resetHistory();
   }
   function teleport(zone) {
+    trial = null;
+    powerStick.reset();
+    crash.reset();
+    document.body.classList.remove('wreck');
+    warning.hidden = true;
+    warning.textContent = '';
+    $('level').title = 'Roll upright and recover speed';
     takeOver();
     pos.set(
       wind.x,
@@ -331,13 +404,27 @@ async function start() {
     $('play').textContent = running ? 'Ⅱ Pause' : 'Fly';
     $('opts').hidden = true;
     if (zone === 'reset') started = running;
+    hoverStart();
   }
   for (const id of ['reset', 'top', 'core', 'edge']) $(id).onclick = () => teleport(id);
   $('play').onclick = () => {
     run(!running);
-    if (running) say('Stick up to pitch · Left or right to roll');
+    if (running && !crash.active)
+      say(
+        $('twin').checked
+          ? aircraft.vehicle
+            ? 'Left moves · Right turns and lifts'
+            : 'Left pitches and rolls · Right controls yaw and power'
+          : aircraft.vehicle
+            ? 'Stick forward to travel · Lift 50% to hold altitude'
+            : 'Stick up to pitch · Left or right to roll',
+      );
   };
   function switchCam() {
+    if (crash.active) {
+      orbit += Math.PI / 2;
+      return;
+    }
     const views = aircraft.cessna ? cessnaViews : rustbornViews;
     setCam(views[(views.indexOf(cam) + 1) % views.length]);
   }
@@ -352,6 +439,18 @@ async function start() {
   $('camera').onclick = switchCam;
   aircraft.bind(
     () => {
+      if (crash.active || down) route('bay');
+      takeOver();
+      recovery(false);
+      crash.select(aircraft.vehicle);
+      stickLayout();
+      if (aircraft.vehicle) {
+        hoverStart();
+        cam = chase;
+        orbit = 0.69;
+        lift = 0.27;
+      } else if (sim.speed < 15) route('bay');
+      trial = null;
       if (!rustbornViews.includes(cam)) {
         cam = chase;
         orbit = 0.36;
@@ -360,7 +459,7 @@ async function start() {
       close();
       rays.reset();
       volume.resetHistory();
-      say(aircraft.cessna ? 'Cessna' : 'Rustborn');
+      say(aircraft.vehicle?.name ?? (aircraft.cessna ? 'Cessna' : 'Rustborn'));
     },
     () => {
       $('lens').checked = true;
@@ -407,6 +506,7 @@ async function start() {
     sim.q.setFromAxisAngle(up, heading);
     prevForward.set(0, 0, -1).applyQuaternion(sim.q);
     sim.vel.copy(prevForward).multiplyScalar(92).add(air.mean);
+    hoverStart();
     orbit = intro ? 0.23 : 0;
     lift =
       id === 'basin'
@@ -425,6 +525,28 @@ async function start() {
     if (!intro) say($(id).textContent + ' · ' + y + ' m');
   }
   for (const id of Object.keys(routes)) $(id).onclick = () => route(id, id === 'dawn' || id === 'basin');
+  function launch(key) {
+    if (!aircraft.cessna && !aircraft.vehicle) $('cessna').click();
+    teleport('reset');
+    close();
+    trial = key;
+    approach(sim, key, scenery, air.mean);
+    prevForward.set(0, 0, -1).applyQuaternion(sim.q);
+    if (aircraft.vehicle) {
+      const params = descent(key, aircraft.vehicle);
+      sim.q.setFromEuler(new T.Euler(params.tilt, 0, params.lean, 'YXZ'));
+      sim.pos.y =
+        Math.max(0, scenery.ground(pos.x, pos.z)) + (key === 'wheelTest' ? 3.3 : Math.abs(params.drop) * 1.12 + 3);
+      hoverStart();
+      approachHold = params;
+      sim.vel.set(0, params.drop, -params.forward * aircraft.vehicle.speed);
+    } else power(18);
+    run(true);
+    orbit = key === 'wingStrike' ? -0.5 : 0.39;
+    lift = 0.26;
+    $('msg').style.opacity = 0;
+  }
+  for (const key of Object.keys(approaches)) $(key).onclick = () => launch(key);
   $('beamRun').onclick = () => lowPass(335);
   $('skim').onclick = () => lowPass(32);
   $('coast').onclick = () => lowPass(180);
@@ -443,6 +565,7 @@ async function start() {
     sim.vel.set(0, 0, -92).applyQuaternion(sim.q).add(air.mean);
     prevForward.set(0, 0, -1).applyQuaternion(sim.q);
     orbit = 0;
+    hoverStart();
     lift = height === 335 ? -0.065 : 0.24;
 
     rays.reset();
@@ -552,13 +675,33 @@ async function start() {
       storm + 0.25 * w.overcast,
       0.61 * snow + fog,
     );
-    if (keys.has('Equal') || keys.has('Minus')) power(+$('throttle').value + (keys.has('Equal') ? 1 : -1));
+    if (keys.has('Equal') || keys.has('Minus')) {
+      approachHold = null;
+      power(+$('throttle').value + (keys.has('Equal') ? 1 : -1));
+    }
+    const twin = $('twin').checked;
+    let rudder = k('KeyQ') - k('KeyE');
+    if (twin && !crash.active && !lab.active) {
+      const value = +$('throttle').value;
+      const command = powerStick.read(second.move, !!aircraft.vehicle, value, dt);
+      rudder = clamp(rudder + command.yaw, -1, 1);
+      if (command.power !== value) {
+        approachHold = null;
+        power(command.power);
+      }
+    }
     const throttle = +$('throttle').value * 0.01;
     const bank = clamp(-touch.move.x + k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'), -1, 1);
     const climb =
       clamp(touch.move.y + k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS'), -1, 1) * ($('invert').checked ? -1 : 1);
     if (recovering && (Math.abs(bank) > 0.18 || Math.abs(climb) > 0.18)) recovery(false);
-    Object.assign(controls, {roll: bank, pitch: climb, power: throttle, yaw: k('KeyQ') - k('KeyE')});
+    Object.assign(controls, {
+      roll: bank,
+      pitch: climb,
+      power: throttle,
+      yaw: rudder,
+      strafe: twin && !!aircraft.vehicle,
+    });
     refreshMean();
     Object.assign(env, {
       time: volume.uniforms.elapsed.value,
@@ -567,24 +710,53 @@ async function start() {
       rain,
       enabled: $('gusts').checked,
     });
+    if (approachHold && Math.abs(bank) + Math.abs(climb) + Math.abs(controls.yaw) > 0.13) approachHold = null;
     if (tour !== null && (Math.abs(bank) + Math.abs(climb) > 0.13 || controls.yaw)) takeOver();
     if (tour !== null) {
       tour = Math.min(DURATION, tour + tick);
       place(sim, tour);
       air.update(sim, animation, env);
       if (tour === DURATION) takeOver();
-    } else accumulator += tick;
+    } else accumulator += tick * (crash.slow && $('slowImpact').checked ? 0.34 : 1);
+    let debrisTime = 0;
     const before = air.entry;
     if (!tick && tour === null) air.update(sim, animation, env);
     while (accumulator + 1e-10 >= STEP) {
+      if (crash.active) {
+        crash.step(STEP);
+        accumulator -= STEP;
+        debrisTime += STEP;
+        continue;
+      }
       air.update(sim, STEP, env);
       env.time += STEP;
       controls.shear = air.shear;
       if (recovering) levelControls(STEP);
-      sim.advance(STEP, controls, air.vel);
+      if (aircraft.vehicle) hoverPilot.advance(sim, STEP, controls, air, aircraft.vehicle, approachHold);
+      else sim.advance(STEP, controls, air.vel);
       accumulator -= STEP;
       gLoad = damp(gLoad, sim.g, 10, STEP);
       if (sim.stall) stallUntil = sim.time + 0.85;
+      if (aircraft.cessna || aircraft.vehicle) {
+        if (crash.check()) {
+          recovery(false);
+          power(0);
+          cam = chase;
+          orbit = trial === 'wingStrike' ? -0.54 : 0.62;
+          lift = 0.35;
+          drag = null;
+          document.body.classList.add('wreck');
+          $('level').textContent = 'Retry';
+          $('level').title = trial ? 'Repeat this approach' : 'Restart above Collioure';
+          camera.fov = exteriorFov;
+          camera.updateProjectionMatrix();
+          rays.reset();
+          volume.resetHistory();
+          accumulator = 0;
+          break;
+        }
+        continue;
+      }
       const contact = 3.1 + scenery.height(pos, camera.position);
       if (pos.y < contact) {
         down = true;
@@ -600,9 +772,13 @@ async function start() {
     speed = sim.speed;
     rig.position.copy(pos);
     rig.quaternion.copy(orientation);
-    aircraft.update(animation, sim, controls, !started, volume.uniforms.flightLight.value.w, cam === cockpit);
-    rig.visible = cam !== nose;
-    cameraFrame(animation, dt);
+    rig.visible = !crash.active && cam !== nose;
+    if (crash.active) {
+      crash.draw(debrisTime, orbit, lift);
+    } else {
+      aircraft.update(animation, sim, controls, !started, volume.uniforms.flightLight.value.w, cam === cockpit);
+      cameraFrame(animation, dt);
+    }
     if (hud) {
       $('load').textContent = gLoad.toFixed(1) + ' G';
       $('aoa').textContent = Math.round(sim.alpha * 57.296) + '° AoA';
@@ -613,25 +789,27 @@ async function start() {
       running &&
       pos.y < 1400 &&
       scenery.ground(pos.x + sim.vel.x * 3, pos.z + sim.vel.z * 3) > Math.max(1, pos.y + sim.vel.y * 3 - 24);
-    const alert = down
-      ? (scenery.ground(pos.x, pos.z) > 0 ? 'Terrain' : 'Water') + ' contact · Tap Retry'
-      : stall
-        ? 'STALL · Release pitch + add power'
-        : terrainAhead
-          ? 'Terrain ahead · Climb'
-          : recovering
-            ? 'Recovering'
-            : sim.buffet > 0.64
-              ? 'High angle of attack'
-              : sim.time < entryUntil
-                ? 'Cloud entry' + (env.enabled ? ' · Gusts' : '')
-                : air.mass > 0.55
-                  ? 'In cloud'
-                  : '';
+    const alert = crash.active
+      ? crash.report
+      : down
+        ? (scenery.ground(pos.x, pos.z) > 0 ? 'Terrain' : 'Water') + ' contact · Tap Retry'
+        : stall
+          ? 'STALL · Release pitch + add power'
+          : terrainAhead
+            ? 'Terrain ahead · Climb'
+            : recovering
+              ? 'Recovering'
+              : sim.buffet > 0.64
+                ? 'High angle of attack'
+                : sim.time < entryUntil
+                  ? 'Cloud entry' + (env.enabled ? ' · Gusts' : '')
+                  : air.mass > 0.55
+                    ? 'In cloud'
+                    : '';
     if (warning.textContent !== alert) {
       warning.hidden = !alert;
       warning.textContent = alert;
-      warning.classList.toggle('stall', stall || down || terrainAhead);
+      warning.classList.toggle('stall', !crash.active && (stall || down || terrainAhead));
     }
     if (!$('opts').hidden && hud)
       $('met').textContent =
@@ -689,7 +867,7 @@ async function start() {
       .set(storm > 0.4 ? 0xbad9ff : 0xfff0cf)
       .lerp(warmFill, dusk)
       .lerp(nightFill, 1 - sunlight);
-    audio.frame(cam === nose || cam === cockpit);
+    audio.frame(cam === nose || cam === cockpit, crash.active, aircraft.vehicle?.id);
     if (hud && !$('opts').hidden) audio.refresh();
     const inside = air.mass;
     mist = damp(mist, inside, 5, animation || 0.09);
@@ -812,9 +990,11 @@ async function start() {
   onLeave(() => {
     renderer.setAnimationLoop(null);
     touch.dispose();
+    second.dispose();
     document.onvisibilitychange = null;
     audio.dispose();
     glassRain.dispose();
+    crash.dispose();
     aircraft.dispose();
     lab.stop();
     banks.dispose();
