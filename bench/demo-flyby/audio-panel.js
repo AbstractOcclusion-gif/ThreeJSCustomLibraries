@@ -4,7 +4,7 @@ import {makeAudio} from './audio.js';
 
 export function bindAudio(state, isRunning) {
   const panel = document.getElementById('audioPanel');
-  const enabled = document.getElementById('sound');
+  const enabled = document.getElementById(state.toggle || 'sound');
   const rows = document.getElementById('audioLevels');
   const meter = document.getElementById('audioMeter');
   const status = document.getElementById('audioStatus');
@@ -19,6 +19,7 @@ export function bindAudio(state, isRunning) {
   });
   for (const [id, [title, gain]] of Object.entries(channels)) {
     levels[id] = gain;
+    if (id === 'music' && state.soundtrack === false) continue;
     const label = document.createElement('label');
     label.textContent = title;
     const input = document.createElement('input');

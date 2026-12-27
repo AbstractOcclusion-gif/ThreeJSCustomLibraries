@@ -1,10 +1,16 @@
 // Bundle the same bench entry into one offline tablet file using Vite's esbuild dependency.
 import {build} from 'esbuild';
-import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {dirname, resolve, extname} from 'node:path';
 const bench = 'bench/demo-flyby';
 const text = (path) => readFileSync(path, 'utf8');
-const mime = {'.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.png': 'image/png', '.webp': 'image/webp'};
+const mime = {
+  '.svg': 'image/svg+xml',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+};
 const embed = (path) =>
   'data:' + (mime[extname(path)] ?? 'application/octet-stream') + ';base64,' + readFileSync(path).toString('base64');
 const result = await build({
@@ -19,6 +25,11 @@ const result = await build({
     {
       name: 'flyby-assets',
       setup(b) {
+        b.onLoad({filter: /demo-flyby\/fleet\.js$/}, (args) => ({
+          contents: text(args.path).replace(/['"](\/flyby\/[^'"]+\.glb)['"]/g, (_, name) =>
+            JSON.stringify(existsSync('private-assets' + name) ? embed('private-assets' + name) : name),
+          ),
+        }));
         b.onLoad({filter: /bundled-assets\.js$/}, (args) => {
           const source = text(args.path);
           const files = Object.fromEntries(
@@ -31,7 +42,7 @@ const result = await build({
             ),
           };
         });
-        b.onLoad({filter: /demo-flyby.*\.js$|\/cumulus\.js$/}, (args) => ({
+        b.onLoad({filter: /demo-flyby.*\.js$|prefabs\.js$|puff-config\.js$|\/cumulus\.js$/}, (args) => ({
           contents: text(args.path).replace(
             /new URL\(\s*['"]([^'"]+)['"],\s*import.meta.url\s*\)(?:\.href)?/g,
             (_, name) =>
@@ -44,7 +55,8 @@ const result = await build({
 });
 const js = result.outputFiles.find((f) => f.path.endsWith('.js')).text;
 const css = result.outputFiles.find((f) => f.path.endsWith('.css')).text;
-const licenses = text('LICENSE') + text('node_modules/three/LICENSE');
+const licenses =
+  text('LICENSE') + text('node_modules/three/LICENSE') + text('node_modules/cannon-es/LICENSE').replaceAll('*/', '');
 const html = text(bench + '/index.html')
   .replace('</head>', () => '<style>' + css + '</style></head>')
   .replace(
@@ -53,4 +65,4 @@ const html = text(bench + '/index.html')
   );
 if (!html.includes('base64,') || html.includes('src="./main.js"')) throw Error('Offline entry missing');
 mkdirSync('dist', {recursive: true});
-writeFileSync('dist/Cessna-Flight-17.html', html);
+writeFileSync('dist/Flyby-17-Living-Weather-W05.html', html);

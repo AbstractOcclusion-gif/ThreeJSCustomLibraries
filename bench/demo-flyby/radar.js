@@ -1,4 +1,4 @@
-export function createMap(canvas, air, ground) {
+export function createMap(canvas, air, ground, cell) {
   const s = 92,
     ctx = canvas.getContext('2d'),
     image = ctx.createImageData(s, s),
@@ -31,6 +31,19 @@ export function createMap(canvas, air, ground) {
       ctx.beginPath();
       ctx.arc(0, 0, (1000 * km) / 68, 0, Math.PI * 2);
       ctx.stroke();
+    }
+    if (cell?.w) {
+      const x = (cell.x - p.x) / 68,
+        z = (cell.y - p.z) / 68,
+        r = 1 / (68 * cell.z);
+      const echo = ctx.createRadialGradient(x, z, 0, x, z, r);
+      echo.addColorStop(0, '#ffb759');
+      echo.addColorStop(0.4, '#47ebad');
+      echo.addColorStop(1, '#23bbfd22');
+      ctx.globalAlpha = cell.w * 0.84;
+      ctx.fillStyle = echo;
+      ctx.fillRect(x - r, z - r, 2 * r, 2 * r);
+      ctx.globalAlpha = 1;
     }
     ctx.rotate(-heading);
     ctx.fillStyle = '#ffcb6b';

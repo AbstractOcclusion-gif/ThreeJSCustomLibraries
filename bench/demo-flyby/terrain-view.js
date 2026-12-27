@@ -1,3 +1,4 @@
+import {showerSurface} from './shower-shader.js';
 import {bankShader} from './bank-shader.js';
 import {createLandmarks} from './landmarks.js';
 import * as T from 'three';
@@ -6,6 +7,8 @@ import {createForest} from './forest.js';
 import {createSurf} from './surf.js';
 import {loadCoast} from './coast.js';
 import {shelfField} from './waterline.js';
+import {createBuildings} from './buildings.js';
+import {gradeStrip, createMarkings} from './airfield.js';
 import {createVillage} from './village.js';
 
 const RINGS = {levels: 8, cells: 64, cellSize: 6, snapCells: 4, normalDetail: 1, skySamples: 0};
@@ -23,7 +26,8 @@ void main(){
 
 // Land and village see the same cached cloud coverage, solar/lunar direction,
 // exposure and storm front as the sea. Use the actual height of each surface.
-export const lighting = `
+const makeLighting = (local) => `
+${local ? showerSurface : ''}
 ${bankShader}
 uniform vec3 uSkySun,uMoonDir,seaHorizon;
 uniform vec4 flightLight,stormFront;
@@ -39,18 +43,52 @@ vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
  float beam=facing*lit*smoothstep(.01,.13,light.y)*(1.-stormFront.x*.92);
  vec3 gold=mix(vec3(1.42,1.34,1.18),vec3(2.15,1.04,.47),dusk);
  vec3 ambient=mix(vec3(.47,.53,.67),vec3(.40,.35,.37),dusk);
+ ${
+   local
+     ? `
+ float shade=showerShade(p.xz);
+ ambient*=mix(vec3(1.),vec3(.39,.55,.72),shade);
+ beam*=1.-.94*shade;`
+     : ''
+ }
  vec3 day=ambient*(1.-.6*stormFront.x)+gold*beam;
  vec3 night=vec3(.047,.075,.16)*(.5+beam);
  vec3 col=base*mix(night,day,sun)+emission*(1.-sun)+lightning*base;
+ ${
+   local
+     ? `if(stormHit.w>0.) {
+   float litSide=max(0.,dot(n,normalize(stormHit.xyz+vec3(0.,135.,0.)-p)));
+   col+=vec3(.58,.86,1.35)*base*strikeLight(p)*(.52+1.6*litSide);
+ }`
+     : ''
+ }
  float range=distance(p,cameraPosition);
+ ${
+   local
+     ? `if(stormFX.z>.5 && range<235.){
+    float film=wetAt(p.xz)*(1.-smoothstep(145.,235.,range));
+    float face=smoothstep(.15,.94,n.y);
+    col*=1.-film*(.13+.14*face);
+    if(face*film>.01){
+      vec3 V=normalize(cameraPosition-p);
+      float rim=1.-clamp(dot(n,V),0.,1.);
+      float spark=pow(max(0.,dot(reflect(-V,n),uSkySun)),58.);
+      vec3 sky=mix(vec3(.012,.024,.056),vec3(.105,.162,.237),sun);
+      col+=film*face*(sky*rim*rim+.17*gold*spark*(1.-showerShade(p.xz)));
+    }
+ }`
+     : ''
+ }
  float haze=1.-exp(-range*(.000063+stormFront.y))*(1.-smoothstep(10000.,19400.,range));
  vec3 mist=mix(seaHorizon,vec3(.044,.075,.137)*mix(.2,1.,sun),stormFront.z);
  return bankColour(mix(col,mist,haze),cameraPosition,p-cameraPosition);
 }
 `;
-const terrainShader = (networks) => `
+export const lighting = makeLighting(false);
+const terrainShader = (networks, colours, lighting) => `
 varying vec3 site,slope;
 uniform sampler2D regionPhoto,bayPhoto;
+${colours ? 'uniform bool trueColours;uniform sampler2D harbourPhoto;' : ''}
 ${shelfField}
 ${lighting}
 ${networks?.glsl ?? ''}
@@ -60,6 +98,19 @@ void main(){
  if(site.y<=0. && shoreField(site.xz).x>0.)discard;
  vec2 uv=detailUV(site.xz);
  vec3 color=mix(texture2D(regionPhoto,regionUV(site.xz),-1.42).rgb,texture2D(bayPhoto,uv,-1.47).rgb,detailWeight(uv));
+ ${
+   colours
+     ? `
+ if(trueColours){
+   vec2 harbour=site.xz/1600.+vec2(.5,0.);
+   float reach=max(abs(harbour.x-.5),abs(harbour.y-.5));
+   if(reach<.5){
+     float inset=(1.-smoothstep(.41,.5,reach))*(1.-smoothstep(1200.,2450.,distance(cameraPosition,site)));
+     color=mix(color,texture2D(harbourPhoto,harbour,-.55).rgb,inset);
+   }
+ }`
+     : ''
+ }
  // Remap the aerial haze into warm rock, vine terraces and cooler forest.
  color=max(vec3(.0),(color-vec3(.027,.039,.061))*vec3(1.08,1.1,.98));
  vec3 albedo=color*color;
@@ -75,7 +126,7 @@ void main(){
 // Chunks share the ring's vertices. Test only on a buffer move, keeping
 // an extra cell for morphing and enough depth for storm troughs.
 const TROUGH = -20;
-function cullSeabed({meshes}) {
+function cullSeabed({meshes}, exposed) {
   const attr = meshes[0].geometry.attributes.position;
   const stride = RINGS.cells + 1;
   const across = Math.sqrt(meshes.length);
@@ -96,11 +147,11 @@ function cullSeabed({meshes}) {
         }
       }
     }
-    mesh.visible = mesh.userData.land && mesh.geometry.index.count > 0;
+    mesh.visible = (exposed || mesh.userData.land) && mesh.geometry.index.count > 0;
   }
 }
 
-export async function makeTerrain(scene, water, fog, networks) {
+export async function makeTerrain(scene, water, fog, networks, landing = false, colours) {
   const loader = new T.TextureLoader();
   const [world, region, bay, roofs] = await Promise.all([
     loadCoast(networks?.cuts),
@@ -114,7 +165,7 @@ export async function makeTerrain(scene, water, fog, networks) {
   // The original rasters, heights and UVs all start in the north.
   region.flipY = bay.flipY = false;
   const surf = await createSurf(water, world.size);
-  const shared = {...fog};
+  const shared = {...fog, ...colours?.uniforms};
   for (const key of [
     'uSkySun',
     'uMoonDir',
@@ -127,7 +178,10 @@ export async function makeTerrain(scene, water, fog, networks) {
     'seaLight',
   ])
     shared[key] = water[key];
-  const extra = networks?.attach(scene, world, shared, lighting);
+  if (landing) gradeStrip(world);
+  const illumination = water.shower ? makeLighting(true) : lighting;
+  if (water.shower) for (const key of ['shower', 'showerTime', 'stormHit', 'stormFX']) shared[key] = water[key];
+  const extra = networks?.attach(scene, world, shared, illumination);
   const clip = createTerrainClipmap({
     world,
     ...RINGS,
@@ -143,18 +197,25 @@ export async function makeTerrain(scene, water, fog, networks) {
           terrainMorph: field.morph ?? {value: new T.Vector4(0, 0, 1e6, 2e6)},
         },
         vertexShader,
-        fragmentShader: terrainShader(networks),
+        fragmentShader: terrainShader(networks, colours, illumination),
       }),
   });
   // Depth-test land first so inland pixels skip expensive water shading.
   for (const ring of clip.rings) for (const mesh of ring.meshes) mesh.renderOrder = -2;
-  const village = createVillage(new Int16Array(roofs), world, shared, lighting);
-  const landmarks = createLandmarks(world, shared, lighting);
-  const forest = createForest(world, shared, lighting, water);
+  const buildings = landing ? createBuildings() : null;
+  const village = createVillage(new Int16Array(roofs), world, shared, illumination, buildings, colours);
+  const markings = landing ? createMarkings(scene, buildings.pads, shared, illumination) : null;
+  const landmarks = createLandmarks(world, shared, illumination, buildings);
+  const forest = createForest(world, shared, illumination, water);
   scene.add(clip.group, village.mesh, forest.group, landmarks.mesh);
+  let exposed = false;
   let lastX = Infinity,
     lastZ = Infinity;
   return {
+    buildings,
+    get drains() {
+      return village.drains;
+    },
     heightAt: world.heightAt,
     clearance: extra?.height ?? world.heightAt,
     update(camera, heights, foam, dt) {
@@ -163,11 +224,14 @@ export async function makeTerrain(scene, water, fog, networks) {
       const jump = Math.max(Math.abs(x - lastX), Math.abs(z - lastZ)) > 80;
       lastX = x;
       lastZ = z;
-      if (clip.update(x, z, jump ? clip.levels : 1)) {
-        for (const ring of clip.rings) cullSeabed(ring);
+      const inspect = (networks?.shelf?.mode.value ?? 0) > 1;
+      if (clip.update(x, z, jump ? clip.levels : 1) || inspect !== exposed) {
+        exposed = inspect;
+        for (const ring of clip.rings) cullSeabed(ring, exposed);
       }
       landmarks.update(camera);
       village.update(camera);
+      markings?.update(camera);
       forest.update(camera);
       surf.update(heights, foam);
     },
@@ -176,11 +240,13 @@ export async function makeTerrain(scene, water, fog, networks) {
       clip.dispose();
       landmarks.dispose();
       village.dispose();
+      markings?.dispose();
       forest.dispose();
       extra?.dispose();
       surf.dispose();
       region.dispose();
       bay.dispose();
+      colours?.dispose();
     },
   };
 }

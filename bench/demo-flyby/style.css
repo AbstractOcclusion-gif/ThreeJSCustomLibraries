@@ -988,6 +988,13 @@ p {
 .measuring #stopBench {
   pointer-events: auto !important;
 }
+#fullscreen {
+  min-width: 44px;
+}
+#fullscreen:not(.on) path:last-child,
+#fullscreen.on path:first-child {
+  display: none;
+}
 #mistKey {
   font-size: 12px;
   color: #c1d9e8;
@@ -1097,4 +1104,325 @@ p {
   width: 100%;
   margin-top: 7px;
   color: #98e6d9;
+}
+#trials {
+  grid-template-columns: repeat(2, 1fr);
+}
+#trials button {
+  background: #204960;
+  color: #ffdc9b;
+}
+.wreck :is(#attitude, #instruments, #power, .touch-controls, #msg, #leftHint) {
+  display: none !important;
+}
+.wreck #level {
+  background: var(--gold);
+  color: #122839;
+  min-width: 90px;
+}
+.wreck #warning {
+  font-size: clamp(11px, 2.7vw, 14px);
+}
+#aircraftControls p + h3 {
+  margin-top: 16px;
+}
+#hangar {
+  grid-template-columns: repeat(6, 1fr);
+}
+#hangar button {
+  grid-column: span 2;
+}
+#hangar :is(#helicopter, #drone) {
+  grid-column: span 3;
+}
+#testTitle {
+  margin-top: 16px;
+}
+#hover {
+  right: var(--gap);
+  bottom: var(--gap);
+  background: var(--gold);
+  color: #152734;
+  min-width: 80px;
+}
+body:has(#hover:not([hidden])):not(.wreck) #level {
+  display: none;
+}
+.wreck #hover {
+  display: none;
+}
+@media (max-width: 680px) {
+  #brand {
+    letter-spacing: 0;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+}
+
+/* Same capture radius on both sides. Keep the centre free for the HUD. */
+.twin {
+  --ring: clamp(96px, 22vmin, 160px);
+  --stick-base: var(--gap);
+}
+.rightControls .touch-stick {
+  left: auto;
+  right: var(--gap);
+}
+.rightControls .touch-knob {
+  background: #a6eee0;
+  border-color: #368a8399;
+}
+body:not(.twin) #leftHint,
+.twin #throttle {
+  display: none;
+}
+.twin #leftHint,
+.twin #power {
+  width: var(--ring);
+  bottom: calc(var(--stick-base) + var(--ring) + 10px);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  height: 26px;
+  background: var(--ink);
+  border: var(--edge);
+  border-radius: 16px;
+  font-size: clamp(9px, 1.8vmin, 12px);
+  letter-spacing: 0.45px;
+  padding: 0;
+  gap: 6px;
+  white-space: nowrap;
+}
+.twin #leftHint {
+  left: var(--gap);
+  color: #ffdf9c;
+}
+.twin #power {
+  color: #a6eee0;
+}
+.twin #pct {
+  color: white;
+}
+.twin #thrLabel {
+  font-size: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.twin:not(.wreck) :is(#hover, #level) {
+  right: calc(var(--gap) + var(--ring) + 14px);
+}
+@media (max-width: 740px) {
+  .twin:not(.wreck) :is(#hover, #level) {
+    right: var(--gap);
+    bottom: calc(var(--stick-base) + var(--ring) + 42px);
+  }
+}
+@media (max-width: 530px) {
+  .twin {
+    --stick-base: calc(var(--gap) + 110px);
+  }
+}
+#hangar:has(#jet:not([hidden])) button {
+  grid-column: span 2;
+}
+#practice {
+  margin: 14px 0 8px;
+}
+#starts button {
+  color: #acebde;
+  background: #245058;
+}
+#motor {
+  right: calc(var(--gap) + var(--ring) + 14px);
+  bottom: calc(var(--gap) + 52px);
+  background: var(--ink);
+}
+.inspecting #motor,
+.wreck #motor,
+body:not(.parked) #motor {
+  display: none !important;
+}
+@media (max-width: 850px) {
+  #motor {
+    right: var(--gap);
+    bottom: calc(var(--stick-base) + var(--ring) + 94px);
+  }
+}
+#landAction {
+  color: #062d30;
+  background: #89e9cd;
+  right: var(--gap);
+  bottom: calc(var(--gap) + 52px);
+  min-width: 84px;
+}
+.parked :is(#hover, #level),
+.wreck #landAction {
+  display: none !important;
+}
+.parked #landAction {
+  bottom: var(--gap);
+}
+.twin #landAction {
+  right: calc(var(--gap) + var(--ring) + 14px);
+}
+body:not(.twin) #landAction {
+  right: calc(var(--gap) + 90px);
+  bottom: var(--gap);
+}
+@media (max-width: 850px) {
+  .twin #landAction {
+    right: var(--gap);
+    bottom: calc(var(--stick-base) + var(--ring) + 94px);
+  }
+  .twin.parked #landAction {
+    bottom: calc(var(--stick-base) + var(--ring) + 42px);
+  }
+  body:not(.twin) #landAction {
+    right: var(--gap);
+    bottom: calc(var(--gap) + 244px);
+  }
+}
+
+body:has(#warning:not([hidden])) #msg {
+  display: none;
+}
+#starts {
+  grid-template-columns: repeat(2, 1fr);
+}
+#starts:has(#roofStart[hidden]) #stripStart {
+  grid-column: span 2;
+}
+
+#comparison {
+  left: var(--gap);
+  top: calc(var(--gap) + 60px);
+  display: flex;
+  padding: 3px;
+  background: var(--ink);
+  border: var(--edge);
+  border-radius: 14px;
+}
+#comparison button {
+  font-size: 13px;
+  min-height: 42px;
+  padding: 0 11px;
+  gap: 5px;
+  color: #e3edf2;
+}
+#comparison small {
+  font-size: 10px;
+  color: inherit;
+  opacity: 0.86;
+}
+#comparison [aria-pressed='true'] {
+  color: #10273a;
+  background: #8eefd9;
+}
+#comparison #before[aria-pressed='true'] {
+  background: var(--gold);
+}
+body:has(#plot:not([hidden]), #sky:not([hidden]), #opts:not([hidden])) #comparison,
+.wreck #comparison {
+  display: none;
+}
+@media (max-width: 720px) {
+  #comparison small {
+    display: none;
+  }
+  #comparison button {
+    padding: 0 8px;
+  }
+}
+body.inspecting
+  :is(.touch-controls, #leftHint, #power, #instruments, #warning, #landAction, #hover, #attitude, footer > div) {
+  display: none;
+}
+#comparison {
+  flex-wrap: wrap;
+  width: 230px;
+}
+#comparison :is(#before, #after) {
+  flex: 1;
+  justify-content: center;
+  padding: 0 6px;
+}
+#passPanel {
+  width: 100%;
+  padding: 5px 8px 0;
+  font-size: 11px;
+}
+#passPanel div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#passStage {
+  color: #90f0dc;
+}
+#passLocal {
+  color: #d5e8f4;
+}
+#passTime {
+  appearance: none;
+  width: 100%;
+  margin: 0;
+  display: block;
+  height: 32px;
+  background: linear-gradient(to right, #6694b8 0% 21%, #4fd9da 35%, #ffd383 50%, #4fd9da 65%, #6694b8 79%) center /
+    100% 5px no-repeat;
+  accent-color: white;
+  touch-action: none;
+}
+#passTime::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  background: white;
+  border: 2px solid #264a61;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #071e32a6;
+}
+#viewStrip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: 100%;
+  border: var(--edge);
+  border-radius: 12px;
+  background: var(--ink);
+  padding: 2px;
+}
+#viewStrip button {
+  justify-content: center;
+  padding: 0 6px;
+  font-size: 12px;
+}
+#watch {
+  color: #90f0dc;
+  background: #255661;
+}
+@media (max-height: 510px) {
+  #comparison {
+    top: calc(var(--gap) + 52px);
+  }
+  #comparison button {
+    min-height: 34px;
+  }
+  #passTime {
+    height: 25px;
+  }
+}
+@media (max-height: 385px) {
+  #viewStrip {
+    display: none;
+  }
+}
+@media (max-width: 530px) and (orientation: portrait) {
+  body:has(#comparison:not([hidden])) :is(#warning, #msg) {
+    top: calc(var(--gap) + 230px);
+  }
 }
