@@ -4,10 +4,13 @@ import {gradeShader} from '../../src/camera/grade-shader.js';
 import {sunRayShader} from '../../src/weather/three/sun-ray-shader.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
 const shaftShader = sunRayShader({steps: 19, falloff: 0.94, sample: 'skyAt(uv)'});
+const SOFT_STEP = 0.0045; // of the picture's height: between two samples of the soft glow's blur
 // Share the kit's output transform and radial sun gather, with a small buffer
 // for both the bright pass and the rays. Keep the aircraft in native MSAA.
 export function createFlightPost(renderer) {
   const target = new T.WebGLRenderTarget(1, 1, {depthBuffer: false, type: T.HalfFloatType});
+  // For softGlow: the glow on its way through the blur.
+  const spare = new T.WebGLRenderTarget(1, 1, {depthBuffer: false, type: T.HalfFloatType});
   // For antialiasing: the finished frame as the screen shows it, which Three's FXAA then smooths onto the screen.
   const flat = new T.WebGLRenderTarget(1, 1, {depthBuffer: false});
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -32,6 +35,7 @@ export function createFlightPost(renderer) {
     uThreshold: {value: ORIGINAL.threshold},
     uRadius: {value: ORIGINAL.radius},
     uNightGlow: {value: ORIGINAL.nightGlow},
+    uSoft: {value: 0},
     glowStep: {value: new T.Vector2()},
     tGlow: {value: target.texture},
     uExposure: {value: 1},
@@ -85,7 +89,7 @@ export function createFlightPost(renderer) {
  uniform highp sampler2D sceneDepth;
  uniform vec3 sunScreen;
  uniform vec2 texel;
- uniform float uBloom,uNight,uThreshold;
+ uniform float uBloom,uNight,uThreshold,uSoft;
  uniform vec2 glowStep;
  const float rayGlare=.86;
  #define viewUV vUv
@@ -103,15 +107,17 @@ export function createFlightPost(renderer) {
  void main(){
    vec4 glow=vec4(0.);
    if(uBloom>0.){
-     // Cover the whole low-resolution pixel at night, including on Eco.
-     vec2 d=mix(texel,glowStep/3.,uNight);
+     // Cover the whole low-resolution pixel at night, including on Eco, and for softGlow: a thin line that falls between
+     // the samples would come and go in squares.
+     float whole=max(uNight,uSoft);
+     vec2 d=mix(texel,glowStep/3.,whole);
      vec2 other=vec2(d.x,-d.y);
      glow=highlight(vUv+d)+highlight(vUv-d)+highlight(vUv+other)+highlight(vUv-other);
-     if(uNight>0.){
+     if(whole>0.){
        vec2 x=vec2(d.x,0.),y=vec2(0.,d.y);
-       glow+=uNight*(highlight(vUv)+highlight(vUv+x)+highlight(vUv-x)+highlight(vUv+y)+highlight(vUv-y));
+       glow+=whole*(highlight(vUv)+highlight(vUv+x)+highlight(vUv-x)+highlight(vUv+y)+highlight(vUv-y));
      }
-     glow*=uBloom/(4.+5.*uNight);
+     glow*=uBloom/(4.+5.*whole);
    }
    if(sunScreen.z>0.)glow.rgb+=sunRays()*sunScreen.z;
    gl_FragColor=glow;
@@ -119,7 +125,7 @@ export function createFlightPost(renderer) {
   );
   const output = shader(
     sky(true) +
-      `uniform sampler2D tGlow,tAir;uniform vec2 texel;uniform bool hasAir;uniform float uNight,uRadius,uNightGlow;
+      `uniform sampler2D tGlow,tAir;uniform vec2 texel;uniform bool hasAir;uniform float uNight,uRadius,uNightGlow,uSoft;
  vec3 background(vec2 p){
    vec3 col=skyAt(p);
    if(hasAir){vec4 air=texture2D(tAir,p);col=col*air.a+air.rgb;}
@@ -129,7 +135,7 @@ export function createFlightPost(renderer) {
    vec2 delta=texel*4.*uRadius;
    vec4 center=texture2D(tGlow,p);
    vec4 pair=texture2D(tGlow,p+delta)+texture2D(tGlow,p-delta);
-   vec3 c=(center.rgb+pair.rgb)/3.;
+   vec3 c=mix((center.rgb+pair.rgb)/3.,center.rgb,uSoft);
    if(uNight>0.){
      // The second diagonal rounds the halo. Retain a brighter core.
      delta.y=-delta.y;
@@ -140,6 +146,23 @@ export function createFlightPost(renderer) {
  }` +
       gradeShader('background(vUv)+diffuseBloom(vUv)', ''),
   );
+  // One way of a round blur over the small glow buffer: nine samples of a bell curve.
+  const soften = new T.ShaderMaterial({
+    toneMapped: false,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {tGlow: {value: null}, way: {value: new T.Vector2()}},
+    vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `
+ varying vec2 vUv;
+ uniform sampler2D tGlow;
+ uniform vec2 way;
+ void main(){
+   vec4 sum=.2042*texture2D(tGlow,vUv);
+   ${[0.1802, 0.1238, 0.0663, 0.0276].map((weight, i) => `sum+=${weight}*(texture2D(tGlow,vUv+way*${i + 1}.)+texture2D(tGlow,vUv-way*${i + 1}.));`).join('')}
+   gl_FragColor=sum;
+ }`,
+  });
   const edges = new T.ShaderMaterial({
     toneMapped: false,
     depthTest: false,
@@ -153,10 +176,15 @@ export function createFlightPost(renderer) {
     compare: false,
     // Smooths the edges of the finished frame (Three's FXAA): one more pass over the screen, in place of softenEdges.
     antialias: false,
+    // A round, smooth glow in place of the quick one, for small bright lines: {strength, threshold, spread}, each a factor on
+    // the look's own. Two small passes more.
+    softGlow: null,
     dispose() {
       flat.dispose();
       edges.dispose();
       target.dispose();
+      spare.dispose();
+      soften.dispose();
       quad.geometry.dispose();
       gather.dispose();
       output.dispose();
@@ -185,8 +213,10 @@ export function createFlightPost(renderer) {
         point.y * 0.5 + 0.5,
         look.shafts && facing > 0.1 ? 1.06 * look.rayGain * sunlight * fade * (1 - inside) : 0,
       );
-      u.uBloom.value = look.bloom;
-      u.uThreshold.value = look.threshold;
+      const soft = this.compare ? null : this.softGlow;
+      u.uSoft.value = soft ? 1 : 0;
+      u.uBloom.value = look.bloom * (soft?.strength ?? 1);
+      u.uThreshold.value = look.threshold * (soft?.threshold ?? 1);
       u.uRadius.value = look.radius;
       u.uNightGlow.value = look.nightGlow;
       u.uMode.value = look.film ? TONE_MAPS[look.toneMap] : TONE_MAPS.ACES;
@@ -199,6 +229,18 @@ export function createFlightPost(renderer) {
       quad.material = gather;
       renderer.setRenderTarget(target);
       renderer.render(quad, camera);
+      if (soft && u.uBloom.value > 0) {
+        spare.setSize(target.width, target.height);
+        quad.material = soften;
+        // The same width on screen whatever the size of the buffer.
+        const reach = SOFT_STEP * size.y * look.radius * soft.spread;
+        for (const [from, to, x, y] of [[target, spare, reach / size.x, 0], [spare, target, 0, reach / size.y]]) {
+          soften.uniforms.tGlow.value = from.texture;
+          soften.uniforms.way.value.set(x, y);
+          renderer.setRenderTarget(to);
+          renderer.render(quad, camera);
+        }
+      }
       quad.material = output;
       if (smooth) {
         flat.setSize(size.x, size.y);
