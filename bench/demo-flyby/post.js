@@ -2,11 +2,14 @@ import * as T from 'three';
 import {ORIGINAL, TONE_MAPS} from './looks.js';
 import {gradeShader} from '../../src/camera/grade-shader.js';
 import {sunRayShader} from '../../src/weather/three/sun-ray-shader.js';
+import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
 const shaftShader = sunRayShader({steps: 19, falloff: 0.94, sample: 'skyAt(uv)'});
 // Share the kit's output transform and radial sun gather, with a small buffer
 // for both the bright pass and the rays. Keep the aircraft in native MSAA.
 export function createFlightPost(renderer, filter = null) {
   const target = new T.WebGLRenderTarget(1, 1, {depthBuffer: false, type: T.HalfFloatType});
+  // For antialiasing: the finished frame as the screen shows it, which Three's FXAA then smooths onto the screen.
+  const flat = new T.WebGLRenderTarget(1, 1, {depthBuffer: false});
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2));
   quad.frustumCulled = false;
@@ -33,6 +36,7 @@ export function createFlightPost(renderer, filter = null) {
     glowStep: {value: new T.Vector2()},
     tGlow: {value: target.texture},
     uExposure: {value: 1},
+    uEncode: {value: false},
     uContrast: {value: 1},
     uMode: {value: 3},
     uSaturation: {value: 1},
@@ -138,10 +142,22 @@ export function createFlightPost(renderer, filter = null) {
  }` +
       gradeShader('background(vUv)+diffuseBloom(vUv)', ''),
   );
+  const edges = new T.ShaderMaterial({
+    toneMapped: false,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {tDiffuse: {value: flat.texture}, resolution: {value: new T.Vector2()}},
+    vertexShader: FXAAShader.vertexShader,
+    fragmentShader: FXAAShader.fragmentShader,
+  });
   return {
     settings,
     compare: false,
+    // Smooths the edges of the finished frame (Three's FXAA): one more pass over the screen, in place of softenEdges.
+    antialias: false,
     dispose() {
+      flat.dispose();
+      edges.dispose();
       target.dispose();
       quad.geometry.dispose();
       gather.dispose();
@@ -149,7 +165,9 @@ export function createFlightPost(renderer, filter = null) {
     },
 
     draw(input, eye, sun, inside, share, sunlight, darkAdaptation, softenEdges = false) {
-      u.softenEdges.value = softenEdges && !this.compare;
+      const smooth = this.antialias && !this.compare;
+      u.softenEdges.value = softenEdges && !this.compare && !smooth;
+      u.uEncode.value = smooth;
       renderer.getDrawingBufferSize(size);
       const divisor = share <= 0.245 ? 7 : share < 0.4 ? 5 : 4;
       target.setSize(Math.ceil(size.x / divisor), Math.ceil(size.y / divisor));
@@ -184,6 +202,13 @@ export function createFlightPost(renderer, filter = null) {
       renderer.setRenderTarget(target);
       renderer.render(quad, camera);
       quad.material = output;
+      if (smooth) {
+        flat.setSize(size.x, size.y);
+        renderer.setRenderTarget(flat);
+        renderer.render(quad, camera);
+        edges.uniforms.resolution.value.set(1 / size.x, 1 / size.y);
+        quad.material = edges;
+      }
       renderer.setRenderTarget(null);
       renderer.render(quad, camera);
     },
