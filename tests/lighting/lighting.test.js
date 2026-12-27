@@ -347,6 +347,25 @@ test('light shadows give each caster a block of the atlas, draw a spot once and 
  rig.dispose(); assert.equal(rig.renderShadows(scene), 0);
 });
 
+test('a kept light is never the one the rig leaves out, and update can give the hook fewer lights than it holds', () => {
+ const rig = createLightRig({capacity: 3}), {uniforms} = rig.lights, focus = new THREE.Vector3();
+ const lamp = new THREE.PointLight(0xffffff, .01), near = [1, 2, 3].map(x => { const light = new THREE.PointLight(0xffffff, 10 * x); light.position.set(x, 0, 0); return light; });
+ lamp.position.set(100, 0, 0);
+ rig.add(lamp, {keep: true});
+ for (const light of near) rig.add(light);
+ assert.equal(rig.update(focus), 3);
+ assert.deepEqual(uniforms.uRigPosition.value[0].toArray(), [100, 0, 0]);
+ assert.equal(rig.update(focus, 1), 1);
+ assert.deepEqual(uniforms.uRigPosition.value[0].toArray(), [100, 0, 0]);
+ assert.equal(rig.update(focus, 2), 2);
+ assert.deepEqual(uniforms.uRigPosition.value[1].toArray(), [1, 0, 0]);
+ for (const most of [0, 1.5, 4]) assert.throws(() => rig.update(focus, most), RangeError);
+ rig.remove(lamp); rig.add(lamp);
+ assert.equal(rig.update(focus), 3);
+ assert.notDeepEqual(uniforms.uRigPosition.value[0].toArray(), [100, 0, 0]);
+ rig.dispose();
+});
+
 test('smooth light shadows read the atlas through the depth compare of the GPU, a choice made at creation', () => {
  const renderer = recordingRenderer(), plain = createLightRig({shadows: {renderer}}), smooth = createLightRig({shadows: {renderer, smooth: true}});
  assert.ok(plain.lights.glsl.includes('uniform highp sampler2D uLightShadowAtlas;') && plain.lights.glsl.includes('step(depth, textureLod(uLightShadowAtlas, tap, 0.0).r)'));
