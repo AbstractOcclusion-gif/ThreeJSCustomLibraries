@@ -106,6 +106,7 @@ export async function createTrussLight({renderer, scene, camera, touch}) {
       receivers.update();
     },
     // The truss has begun to move: its joints carry the lamps, and new materials are in the scene.
+    receive: receivers.update,
     follow(hubs) { for (const {mount, node} of lamps) mount.follow(hubs[node]); receivers.update(); },
     draw(dt) {
       system.update(dt);

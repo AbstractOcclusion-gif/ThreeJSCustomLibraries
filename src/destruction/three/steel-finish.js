@@ -12,12 +12,19 @@ export const STEEL_FINISH_FIELDS = Object.freeze({
 const PAINT = 0x66706c, RUST = [0x3a1d10, 0x7a4022], BARE = 0xb9bdc2;     // rust: old and dark, fresh and orange
 
 // material: a standard material; its colour is replaced by the paint. Returns the settings: {rust, wear, dirt, paint}, each {value}.
-export function applySteelFinish(material, {paint = PAINT, ...levels} = {}) {
+// metre: how long a metre of the truss is in the scene.
+export function applySteelFinish(material, {metre, ...options} = {}) {
+  const finish = steelFinish(options);
+  addSurfaceFinish(material, {...finish, metre});
+  return finish.look;
+}
+// The finish itself, for addSurfaceFinish or a shader of its own; `look` holds the settings.
+export function steelFinish({paint = PAINT, ...levels} = {}) {
   const values = Object.fromEntries(Object.entries(STEEL_FINISH_FIELDS).map(([name, {value}]) => [name, value]));
   checkFields(STEEL_FINISH_FIELDS, Object.assign(values, levels), 'Steel finish');
   const look = {...Object.fromEntries(Object.entries(values).map(([name, value]) => [name, {value}])), paint: {value: new T.Color(paint)}};
-  addSurfaceFinish(material, {
-    key: 'steel',
+  return {
+    look, key: 'steel',
     uniforms: {
       uSteelRust: look.rust, uSteelWear: look.wear, uSteelDirt: look.dirt, uSteelPaint: look.paint, uSteelBare: {value: new T.Color(BARE)},
       uSteelOld: {value: new T.Color(RUST[0])}, uSteelFresh: {value: new T.Color(RUST[1])},
@@ -57,6 +64,5 @@ uniform vec3 uSteelPaint, uSteelBare, uSteelOld, uSteelFresh;`,
   // Rust is pitted, paint is not quite flat.
   vec3 relief = finishSlope(grain, normal) * (0.0016 + 0.007 * rust) * fine + finishSlope(patchy, normal) * 0.006 * middle;
   normal = normalize(normal - relief);`,
-  });
-  return look;
+  };
 }

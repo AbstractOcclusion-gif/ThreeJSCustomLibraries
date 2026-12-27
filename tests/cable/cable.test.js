@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from 'cannon-es';
 import * as THREE from 'three';
-import {applyCableFinish, createCable, createSocketGeometry, createThreeCableView, CABLE_FINISHES, CABLE_PRESETS} from '../../src/cable/index.js';
+import {applyCableFinish, createCable, createSocketGeometry, createThreeCableView, createVerletCable, CABLE_FINISHES, CABLE_PRESETS} from '../../src/cable/index.js';
 
 test('cable builds links between fixed anchors, steps, cuts into sections and disposes cleanly', () => {
  const world = new C.World({gravity: new C.Vec3(0, -9.82, 0)});
@@ -79,4 +79,22 @@ test('every preset names a finish that exists or none, and a wrong finish is ref
  assert.throws(() => applyCableFinish(material, {radius: .1, finish: 'silk'}), /silk/);
  assert.throws(() => applyCableFinish(material, {radius: 0}), /radius/);
  assert.throws(() => createSocketGeometry(0), /radius/);
+});
+
+test('a Verlet cable hangs at its length, sleeps, sways in the wind and comes down when it is let go', () => {
+ const from = new THREE.Vector3(-4, 6, 0), to = new THREE.Vector3(4, 6, 0), cable = createVerletCable({from, to, preset: 'suspension', slack: 1.02, floor: 0});
+ const run = (seconds, wind) => { for (let t = 0; t < seconds; t += 1 / 60) cable.step(1 / 60, wind); };
+ const middle = cable.points[4], length = () => cable.points.slice(1).reduce((sum, p, i) => sum + p.distanceTo(cable.points[i]), 0);
+ run(12);
+ assert.ok(cable.resting, 'it comes to rest');
+ assert.ok(Math.abs(length() / 8 - 1.02) < .02 && middle.y < 5.7 && middle.y > 5, `${length()} ${middle.y}`);
+ run(3, {x: 0, z: 20, speed: 20, gust: 0});
+ assert.ok(middle.z > .05, 'the wind carries it');
+ to.set(4, 5, 1);
+ cable.step(1 / 60);
+ assert.ok(cable.points[8].distanceTo(to) < 1e-9, 'its end follows');
+ cable.release(0); cable.release(1);
+ run(4);
+ assert.ok(cable.points.every(p => p.y > 0 && p.y < .4), 'it lies on the floor');
+ assert.throws(() => createVerletCable({from, to, stretch: 2}), /stretch/);
 });
