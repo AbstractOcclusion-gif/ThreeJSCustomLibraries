@@ -112,6 +112,15 @@ const surface = (local) => `
   float lunar=visible*(1.-abs(2.*uMoonPhase-1.))*lit;
   vec3 glitter=flightLight.w>.5 ? sunTint*daylight : vec3(.045,.073,.12)*lunar;
   col+=glitter*(sparkle+shine)*glint;
+  ${
+    local
+      ? `if(stormHit.w>0.){
+    vec3 toBolt=normalize(stormHit.xyz+vec3(0.,145.,0.)-vWorld);
+    float path=pow(max(0.,dot(normalize(R.xz),normalize(toBolt.xz))),48.);
+    col+=vec3(.25,.43,.98)*strikeLight(vWorld)*(.29+path*(.57+2.6*abs(a.x)));
+  }`
+      : ''
+  }
   col+=lightning*vec3(.14,.21,.38)*(.5+fresnel);
   float haze=1.-exp(-range*.000092)*(1.-smoothstep(10000.,19400.,range));
   vec3 mist=mix(seaHorizon,vec3(.044,.075,.137)*mix(.2,1.,flightLight.w),stormFront.z);
@@ -146,7 +155,14 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
     breakingSea: {value: 0},
     seaLight: {value: light.texture},
     flightLight: volume.uniforms.flightLight,
-    ...(volume.uniforms.shower ? {shower: volume.uniforms.shower} : {}),
+    ...(volume.uniforms.shower
+      ? {
+          shower: volume.uniforms.shower,
+          showerTime: volume.uniforms.showerTime,
+          stormHit: volume.uniforms.stormHit,
+          stormFX: volume.uniforms.stormFX,
+        }
+      : {}),
     dusk,
     amount,
     flightWind: {value: wind},

@@ -54,6 +54,14 @@ vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
  vec3 day=ambient*(1.-.6*stormFront.x)+gold*beam;
  vec3 night=vec3(.047,.075,.16)*(.5+beam);
  vec3 col=base*mix(night,day,sun)+emission*(1.-sun)+lightning*base;
+ ${
+   local
+     ? `if(stormHit.w>0.) {
+   float litSide=max(0.,dot(n,normalize(stormHit.xyz+vec3(0.,135.,0.)-p)));
+   col+=vec3(.58,.86,1.35)*base*strikeLight(p)*(.52+1.6*litSide);
+ }`
+     : ''
+ }
  float range=distance(p,cameraPosition);
  float haze=1.-exp(-range*(.000063+stormFront.y))*(1.-smoothstep(10000.,19400.,range));
  vec3 mist=mix(seaHorizon,vec3(.044,.075,.137)*mix(.2,1.,sun),stormFront.z);
@@ -156,7 +164,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
     shared[key] = water[key];
   if (landing) gradeStrip(world);
   const illumination = water.shower ? makeLighting(true) : lighting;
-  if (water.shower) shared.shower = water.shower;
+  if (water.shower) for (const key of ['shower', 'showerTime', 'stormHit', 'stormFX']) shared[key] = water[key];
   const extra = networks?.attach(scene, world, shared, illumination);
   const clip = createTerrainClipmap({
     world,

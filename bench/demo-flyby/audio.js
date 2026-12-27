@@ -195,14 +195,14 @@ export function makeAudio({camera, prop, sim, air, weather, scenery, view, level
       if (changed('windHz', mix.windHz, 25)) windTone.set('cutoffHz', mix.windHz, 0.24);
       for (const id of layers) if (changed(id, mix[id])) ambience.setLevel(id, mix[id], FADE[id]);
     },
-    thunder() {
+    thunder(arrived) {
       if (!active || !thunderReady || sound.context.currentTime < nextThunder) return;
-      const hit = view.getLightningHit(HIT);
+      const hit = arrived ?? view.getLightningHit(HIT);
       const distance = hit ? camera.position.distanceTo(hit) : 1350;
       const now = sound.context.currentTime;
       nextThunder = now + 2.55;
       sound.play('thunder', {
-        when: now + distance / SOUND_SPEED,
+        when: arrived ? now : now + distance / SOUND_SPEED,
         gain: hit ? 0.83 : 0.4,
         pitchCents: 130,
         maxVoices: 2,

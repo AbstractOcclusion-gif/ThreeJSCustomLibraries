@@ -118,6 +118,7 @@ async function start() {
   const banks = createFog(view, volume, wind, weather);
   shower.attachSky(volume);
   const scenery = await createScenery(scene, view, volume, wind, weather, banks, undefined, true, colours);
+  shower.connect(scene, scenery);
   $('colourCheck').onchange = () => {
     colours.architecture.enabled = $('colourCheck').checked;
   };
@@ -984,6 +985,7 @@ async function start() {
       view.strikeLightning(hit);
       nextBolt = 5 + Math.random() * 5;
     }
+    const localFlash = shower.lightning(tick, camera.position, audio);
     view.update(animation);
     shower.precipitate(animation, camera.position, system.day);
     for (const mesh of nearWeather)
@@ -1060,6 +1062,8 @@ async function start() {
     sun.intensity *= 1 - 0.93 * shade;
     hemi.intensity *= 1 - 0.43 * shade;
     fill.intensity *= 1 - 0.61 * shade;
+    fill.intensity += localFlash * 2.35;
+    hemi.intensity += localFlash * 0.8;
     const visibleSun = solarBeam * (1 - 0.94 * shade);
     lab.begin();
     const image = rays.draw(

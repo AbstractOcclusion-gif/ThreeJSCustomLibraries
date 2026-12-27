@@ -1,6 +1,12 @@
 // Shared ground footprint. Zero strength restores the underlying weather preset.
 export const showerSurface = /* glsl */ `
-uniform vec4 shower;
+uniform vec4 shower,stormHit,stormFX;
+uniform float showerTime;
+float strikeLight(vec3 site){
+ if(stormHit.w<=0.)return 0.;
+ vec3 delta=(site-stormHit.xyz)*.004;
+ return stormHit.w/(1.+dot(delta,delta));
+}
 float showerShade(vec2 site){
  vec2 p=(site-shower.xy)*shower.z;
  return shower.w*(1.-smoothstep(.15,2.25,dot(p,p)));
@@ -10,7 +16,7 @@ float showerShade(vec2 site){
 // Intersect one slanted column, clipping the visible chord to the ground/scene and
 // cloud base. Sample the existing curl atlas along the fall lines. No second march.
 const curtain = /* glsl */ `
-uniform vec4 shower;
+uniform vec4 shower,stormHit;
 uniform float showerTime;
 vec4 rainLayer(vec3 eyePos,vec3 direction,float visible,float daylight,out float rainDepth){
  rainDepth=visible;
@@ -76,6 +82,13 @@ export function attachShower(volume, cell) {
     float weight=(1.-rain.a)*mix(1.,gl_FragColor.a,above);
     hit.r=mix(hit.r,rainDepth/range,weight);
     vec3 sheet=rain.rgb;
+    if(stormHit.w>0.){
+      vec3 centre=stormHit.xyz+vec3(-35.,325.,22.)-cameraWorld[3].xyz;
+      float proj=clamp(dot(centre,lowDir),0.,lowLimit);
+      vec3 delta=(centre-proj*lowDir)*.004;
+      float scatter=stormHit.w/(1.+dot(delta,delta));
+      sheet+=vec3(.17,.28,.59)*scatter*(1.-rain.a);
+    }
     gl_FragColor.rgb=mix(sheet+rain.a*gl_FragColor.rgb,gl_FragColor.rgb+gl_FragColor.a*sheet,above);
     gl_FragColor.a*=rain.a;
   }`;
@@ -104,6 +117,10 @@ export function attachShower(volume, cell) {
     'lit+=mix(shade,mist,aerial)*weight;',
     `
     shade*=mix(vec3(1.),vec3(.19,.245,.345),smoothstep(-65.,39.,shelf));
+    if(stormHit.w>0.){
+     vec3 nearStrike=(p+vec3(uCloudOffset.x,0.,uCloudOffset.y)-stormHit.xyz-vec3(-62.,690.,38.))*.003;
+     shade+=vec3(.62,.95,1.7)*stormHit.w/(1.+dot(nearStrike,nearStrike));
+    }
     lit+=mix(shade,mist,aerial)*weight;`,
   );
   return time;
