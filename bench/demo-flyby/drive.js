@@ -4,6 +4,8 @@ import {loadSuv} from '../vehicle/suv.js';
 import {createCameraDirector, createCameraCollision, createThirdPersonRig} from '../../src/camera/index.js';
 import {bindDriver} from './drive-input.js';
 import {createDrivePhysics, suspension} from './drive-physics.js';
+import {createRoadLayer, roadBounds, housesStart, bridgeStart} from './living-road.js';
+import {showRoad} from './road-finish.js';
 import {starts, approachHeight, junctionBounds} from './drive-road.js';
 let runtime;
 const $ = (id) => document.getElementById(id);
@@ -17,20 +19,29 @@ export async function prepareCar() {
 export function startDrive({J, suv, scenery, networks, scene, camera, leave, close, say, reset}) {
   const lifetime = new AbortController(),
     {signal} = lifetime;
-  const surface = scenery.roadSurface(approachHeight, junctionBounds);
-  let car;
+  const layer = $('livingRoad').checked ? createRoadLayer() : null;
+  const surface = layer
+    ? scenery.roadSurface((original) => layer.filter(approachHeight(original)), roadBounds)
+    : scenery.roadSurface(approachHeight, junctionBounds);
+  const height = layer ? layer.surface(surface.height) : surface.height;
+  let car, pavement;
   try {
+    if (layer) pavement = showRoad(layer, scene, scenery.roadLighting);
     car = createDrivePhysics(J, suv, {
-      height: surface.height,
-      sample: networks.sample,
+      height,
+      layer,
+      bed: surface.height,
+      sample: layer ? layer.query : networks.sample,
       buildings: scenery.buildings,
       walls: scene.getObjectByName('Walls')?.geometry.attributes.position,
     });
   } catch (e) {
+    pavement?.dispose();
     surface.restore();
     suv.dispose();
     throw e;
   }
+  scenery.streets.setRoadLayer(layer);
   const {vehicle, position, rotation, host, nose} = car;
   const model = new T.Group(),
     {wheels} = suv;
@@ -115,7 +126,12 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
   const click = (id, fn) => $(id).addEventListener('click', fn, {signal});
   click('roadFly', leave);
   click('recoverCar', () => recover());
-  for (const id of Object.keys(starts)) click('start-' + id, () => recover(starts[id]));
+  const stops = layer ? {...starts, lane: housesStart, bridge: bridgeStart} : starts;
+  $('start-bridge').hidden = !layer;
+  $('routeNote').textContent = layer
+    ? 'Stay on the marked road. Cross the bridge after Harbour and stop at the far landing.'
+    : 'D01.1 · Stop before the bridge.';
+  for (const id of Object.keys(stops)) click('start-' + id, () => recover(stops[id]));
   const rayTop = new T.Vector3(),
     rayBottom = new T.Vector3(),
     local = new T.Vector3(),
@@ -123,7 +139,7 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
   function debug(ms) {
     inverse.copy(rotation).invert();
     const rows = wheels.map(({position: p}, i) => {
-      const h = surface.height(p.x, p.z);
+      const h = height(p.x, p.z);
       rayTop.set(p.x, h + 0.13, p.z);
       rayBottom.set(p.x, h - 0.15, p.z);
       const hit = host.raycast(rayTop, rayBottom);
@@ -139,8 +155,10 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
       );
     });
     $('roadData').textContent =
-      rows.join('\n') + `\n${ms.toFixed(2)} ms · ${car.road.count} static triangles · 2 bodies`;
+      rows.join('\n') +
+      `\n${ms.toFixed(2)} ms · ${car.road.count} static triangles · 2 bodies${pavement ? `\n${pavement.mesh.geometry.drawRange.count / 3} road triangles · 1 draw` : ''}`;
   }
+  let atFinish = false;
   center();
   return {
     avatar,
@@ -159,14 +177,20 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
     endLook() {
       drag = false;
     },
-    update(dt, hud, day) {
+    update(dt, hud, day, rain) {
       const before = performance.now();
-      if (!car.step(dt, controls.read())) {
+      if (!car.step(dt, controls.read(), rain)) {
         controls.clear();
         center();
         say('Survey limit · back on the road');
       }
       const ms = performance.now() - before;
+      pavement?.update(position, rain);
+      if (layer) {
+        const finish = position.x < layer.westEnd + 26;
+        if (finish && !atFinish) say('End of route · Slow down and stop');
+        atFinish = finish;
+      }
       avatar.speed = Math.abs(vehicle.speed);
       avatar.rpm = Math.min(1, avatar.speed / 12);
       avatar.vel.copy(nose).multiplyScalar(vehicle.speed);
@@ -178,7 +202,7 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
         wheels[i].quaternion.copy(w.quaternion);
       }
       shadow.position.copy(position);
-      shadow.position.y = surface.height(position.x, position.z) + 0.045;
+      shadow.position.y = height(position.x, position.z) + (layer ? 0.021 : 0.045);
       shadow.quaternion.copy(rotation);
       shadow.rotateX(-Math.PI / 2);
       sun.position.copy(position).addScaledVector(day.lightDir, 50);
@@ -224,6 +248,8 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
     dispose() {
       controls.clear();
       lifetime.abort();
+      pavement?.dispose();
+      scenery.streets.setRoadLayer(null);
       surface.restore();
       scene.remove(model, ...wheels, ambient, sun, shadow);
       shadow.geometry.dispose();

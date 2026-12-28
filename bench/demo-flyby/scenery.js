@@ -336,7 +336,8 @@ export async function createScenery(
     setMode(name) {
       this.mode = name;
     },
-    roadSurface:terrain.roadSurface,
+    roadSurface: terrain.roadSurface,
+    roadLighting: {shared: terrain.shared, illumination: terrain.illumination},
     surveyOnly:terrain.shared.surveyOnly,
     buildings: terrain.buildings,
     get drains() {

@@ -1062,7 +1062,7 @@ async function start() {
       camera.position.set(x, Math.max(0, scenery.referenceGround(x, z)) + inspectionHeight(), z);
       camera.lookAt(tx, Math.max(0, scenery.referenceGround(tx, tz)) + aim, tz);
     } else if (inspecting) harbourView(camera, harbour, inspecting);
-    if (drive) drive.update(dt, hud, system.day);
+    if (drive) drive.update(dt, hud, system.day, Math.min(1, weather.weightsByName.rainy + weather.weightsByName.stormy));
     const active = drive?.avatar ?? sim,
       focus = active.pos;
     shower.update(weatherStep, inspecting ? camera.position : focus, weather, hud);

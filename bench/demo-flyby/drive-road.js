@@ -74,11 +74,18 @@ export function distanceToRoad(x, z) {
     }
   return Math.sqrt(d);
 }
-export function inBounds(x, z) {
+const extension = [
+  [173, 791],
+  [160.9, 791.2],
+  [145.6, 791.9],
+  [110, 791.4],
+];
+export function inBounds(x, z, layer) {
+  if (layer && x < 173) return x > layer.westEnd && Math.abs(z - 791.6) < 9;
   return x > 167 && distanceToRoad(x, z) < 10;
 }
 // Use the same triangle diagonal and world-aligned vertices as the finest clipmap ring.
-export function roadMesh(host, {height, buildings, walls}) {
+export function roadMesh(host, {height, buildings, walls, layer, bed}) {
   const {J, bodies, layers} = host;
   const triangles = new J.TriangleList();
   const v = [0, 1, 2].map(() => new J.Vec3(0, 0, 0));
@@ -92,8 +99,11 @@ export function roadMesh(host, {height, buildings, walls}) {
   };
   const blocks = new Set(),
     cells = new Set(),
-    cell = 1.5;
-  for (const line of [coastRoad, sideRoad])
+    cell = 1.5,
+    // At 5 m between guard samples, nine cells cover the 10 m driving
+    // envelope plus a wheel beyond the chassis and one row of margin.
+    margin = layer ? 9 : 12;
+  for (const line of layer ? [coastRoad, sideRoad, extension] : [coastRoad, sideRoad])
     for (let i = 1; i < line.length; i++) {
       const [x, z] = line[i - 1],
         dx = line[i][0] - x,
@@ -102,17 +112,28 @@ export function roadMesh(host, {height, buildings, walls}) {
       for (let j = 0; j <= n; j++) {
         const u = Math.floor((x + (dx * j) / n) / cell),
           w = Math.floor((z + (dz * j) / n) / cell);
-        for (let a = u - 12; a <= u + 12; a++) for (let b = w - 12; b <= w + 12; b++) cells.add(a * 1024 + b);
+        for (let a = u - margin; a <= u + margin; a++)
+          for (let b = w - margin; b <= w + margin; b++) cells.add(a * 1024 + b);
         for (let a = -16; a <= 16; a += 16)
           for (let b = -16; b <= 16; b += 16)
             for (const lot of buildings.near(u * cell + a, w * cell + b))
               if (lot.outline && !lot.obstacle) blocks.add(lot);
       }
     }
-  const vertex = (x, z) => [x, height(x, z), z];
+  const floor = bed ?? height;
+  const vertex = (x, z) => [x, floor(x, z), z];
+  if (layer) {
+    const {indices, positions, rails} = layer;
+    for (let i = 0; i < indices.length; i += 3)
+      tri(positions[indices[i]], positions[indices[i + 1]], positions[indices[i + 2]]);
+    for (const [a, b, c] of rails) tri(a, b, c);
+  }
+  const probe = {};
+  const paved = (x, z) => layer.query(x, z, probe) && probe.level >= 0.75;
   for (const key of cells) {
     const x = Math.floor(key / 1024) * cell,
       z = (key % 1024) * cell;
+    if (layer && paved(x, z) && paved(x + cell, z) && paved(x, z + cell) && paved(x + cell, z + cell)) continue;
     const a = vertex(x, z),
       b = vertex(x + cell, z),
       c = vertex(x, z + cell),
@@ -126,7 +147,7 @@ export function roadMesh(host, {height, buildings, walls}) {
       for (let i = 0; i < ring.length; i++) {
         const [x, z] = ring[i],
           [u, w] = ring[(i + 1) % ring.length];
-        if (distanceToRoad(x, z) > 22 + Math.hypot(u - x, w - z)) continue;
+        if (!(layer && Math.min(x, u) < 173) && distanceToRoad(x, z) > 22 + Math.hypot(u - x, w - z)) continue;
         const a = [x, lot.bottom, z],
           b = [u, lot.bottom, w],
           c = [u, lot.top, w],
@@ -141,7 +162,14 @@ export function roadMesh(host, {height, buildings, walls}) {
     for (let i = 0; i < walls.count; i += 3) {
       const x = walls.getX(i),
         z = walls.getZ(i);
-      if (x < 138 || x > 655 || z < 555 || z > 830 || distanceToRoad(x, z) > 26) continue;
+      if (
+        x < (layer ? 80 : 138) ||
+        x > 655 ||
+        z < 555 ||
+        z > 830 ||
+        (distanceToRoad(x, z) > 26 && !(layer && x < 173 && Math.abs(z - 792) < 26))
+      )
+        continue;
       const point = (k) => [walls.getX(k), walls.getY(k), walls.getZ(k)];
       tri(point(i), point(i + 1), point(i + 2));
     }

@@ -10,7 +10,7 @@ export function createDrivePhysics(J, suv, surface) {
     position = new Vector3(),
     rotation = new Quaternion(),
     nose = new Vector3();
-  const {height, sample} = surface;
+  const {height, sample, layer} = surface;
   let road, body, vehicle;
   function dispose() {
     vehicle?.dispose();
@@ -65,7 +65,15 @@ export function createDrivePhysics(J, suv, surface) {
     read();
   }
   recover(starts.coast);
-  function step(dt, controls) {
+  let wetness = 0;
+  function step(dt, controls, rain = 0) {
+    // One static material for the bounded corridor. Quantize changes to
+    // avoid a JS/WASM call on every substep during a weather transition.
+    const film = Math.round(MathUtils.clamp(rain, 0, 1) * 32) / 32;
+    if (layer && wetness !== film) {
+      wetness = film;
+      road.body.SetFriction(1 - 0.24 * wetness);
+    }
     const {steer, throttle, handBrake} = controls;
     input.handBrake = handBrake;
     input.steer = MathUtils.damp(input.steer, steer, steer ? 7 : 11, dt);
@@ -76,7 +84,7 @@ export function createDrivePhysics(J, suv, surface) {
     stepper.advance(dt, advance);
     read();
     const {x, y, z} = position;
-    if (!inBounds(x, z) || y < height(x, z) - 0.1 || !Number.isFinite(y)) {
+    if (!inBounds(x, z, layer) || y < height(x, z) - 0.1 || !Number.isFinite(y)) {
       recover();
       return false;
     }
@@ -84,8 +92,7 @@ export function createDrivePhysics(J, suv, surface) {
     if (
       elapsed > 0.5 &&
       Math.abs(vehicle.speed) > 1 &&
-      distanceToRoad(x, z) < 3 &&
-      x > 172 &&
+      (layer ? x > layer.westEnd + 4 : distanceToRoad(x, z) < 3 && x > 172) &&
       sample(x, z, r) &&
       !r.rail &&
       r.level >= 0.75 &&

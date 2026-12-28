@@ -342,3 +342,31 @@ Open Drive Collioure → Junction → Night. Look beyond the lamp post on the ri
 To isolate the light, turn off Street lighting, Volumetric lamps, Distant lights and Lamp posts in the landscape settings before entering Drive. The road and slope should both darken. The windows remain lit. The absence of a building needs separate evidence. The original bake skips footprints under 16 m² and the later district pass matches existing lots only.
 
 The current offline export is `dist/Flyby-17-Collioure-D01.1.html`. As with D01, keep it private.
+
+## D02 · Living Roads
+
+Use the sliders icon at the top right of the flight screen. Leave Living Roads on and press Drive Collioure. The enhanced mesh is active in Drive. For the D01.1 comparison, press Fly, open the sliders, turn off Living Roads and re-enter Drive. The flight renderer always uses its existing terrain paint. Façade interpretation remains on by default and Survey only remains available. The road experiments do not populate the street with other vehicles or pedestrians.
+
+| Start | Local X, Z (m) | Test |
+| --- | --- | --- |
+| Coast | 609, 755 | Ease left, stay on the main road, keep right at the fork. Aim for 15–25 km/h. The tested route is about 725 m. |
+| Junction | 396, 740 | Descend the 3 m side street slowly and bear left onto the westbound road. About 383 m to the test finish. |
+| Houses | 230.84, 739 | Use 10–15 km/h. Follow the unmarked right bend between the buildings. Try the bonnet camera. |
+| Harbour | 173, 791 | Look out over the bay at blue hour. The deck is now open ahead. |
+| Bridge | 177, 790.62 | Face the 15.3 m crossing directly. Continue across and stop when prompted. Beyond the far landing the survey limit recovers the SUV. |
+
+Controls remain as in D01. Steer on the left, use Go or Brake / REV on the right, and hold Handbrake on a slope. Open the sliders for stops, Daylight, Blue hour, Night or Wheel contact. Use the weather panel for Rain or Storm. Drag scenery to look around. The camera button swaps views. Keyboard controls are A/D and W/S or the arrows, Space for handbrake, C for camera, R for recovery and F for flight.
+
+### Geometry and materials
+
+Run `node scripts/bake-flyby-drive.mjs` to regenerate `assets/drive-profile.json`. The source is the existing IGN BD TOPO field, bridge span and elevation data described above. No service access or TerraSketch change is required. The selected path disambiguates forks. It does not reconstruct the full road graph. A new field bake should trigger review of the fitted station offsets, junction, wall clearances and endpoints. The script checks surface class and width, the bridge anchor and two alignment anchors.
+
+The profile stores local X, Z, fitted crown elevation and half width in metres. The main road is nominally 5.5 m wide, tapering to 3.92 m through the houses. The displacement of up to 1.85 m and the narrowing are local design choices to clear the existing walls. The 1.6% crossfall, smoothing, 10.5 cm maximum kerb rise, paving, grates, wear and repairs are illustrative. Sidewalks can meet or intersect façade details. Decorative parts, vegetation and lamp poles are visual. The driving mesh has physical building walls, kerbs, deck and both inside parapet faces. The old flight boxes remain isolated. The low span has insufficient clearance for an underpass. Car operation is limited to this corridor.
+
+The two finest terrain rings use a lowered bed while driving. The branch joins four consecutive edges on the main mesh and shares their exact vertex positions. The deck follows the profile used by the existing bridge batch with a fitted wearing surface. The tyres, camera and vertical probes query the same road geometry. Lamp bases follow the kerb and return to their original pose in flight. One local material uses distance along the road and distance from the crown for surface detail, paint and wear. It reuses the scene lighting and adds one 256 × 256 mipmapped texture. Rain and Storm change the road finish and lower the shared corridor body friction from 1 to 0.76 at full strength. This is a global driving approximation. Localised shower wetness is visual. There is no fluid simulation.
+
+### Budgets and regression checks
+
+The render index buffer is reused and refreshed after 10 m of displacement. Surface geometry sinks into the distant road paint between 80 and 101 m, with a 122 m selection radius. The sampled route sweep submitted at most 3,538 triangles in one road draw. The full bounded Jolt corridor remains resident during Drive. With the landmarks loaded, it has 31,912 triangles against 31,410 in D01.1. The physics scene has one static mesh and the dynamic vehicle. Fly disposes of the layer and restores the terrain and lighting. Frame time on a Galaxy Tab A9 SM-X115 has not been measured.
+
+Run `node --test tests/demo-flyby/*.test.js`, `npm test`, `BASE_PATH=/ThreeJSCustomLibraries/ npm run build` and `node scripts/build-flyby.mjs`. Keep the optional local aircraft private and move `dist/Flyby-17-Collioure-D02.html` out of dist before serving the public gallery.
