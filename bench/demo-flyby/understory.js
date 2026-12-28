@@ -218,6 +218,7 @@ export function createUnderstory(
         cone = viewCone(camera),
         eco = budget?.level < 2;
       const layout = [
+        buildings?.version,
         field.photoRows,
         field.terracePhotos,
         field.fineGrass,

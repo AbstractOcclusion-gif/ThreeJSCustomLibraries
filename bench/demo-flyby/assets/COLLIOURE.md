@@ -108,3 +108,29 @@ Use npm ci, node scripts/build-flyby.mjs and node --test tests/demo-flyby/*.test
 To regenerate, run scripts/bake-flyby-relief.py and scripts/bake-flyby-insets.py by absolute path in an external cache directory with the dependencies described for N06, then scripts/bake-flyby-rows.py. Run node scripts/bake-flyby-sprigs.mjs in the repository with Playwright and Chromium available. Set CHROMIUM to override the executable. The sprig bake draws the original procedural atlas offline.
 
 As a resampling check, two 65 by 65 vertex windows at the new inset centres were compared against the input MNT at the same lattice points before road grading. Mean absolute differences fell from 1.076 m and 0.846 m on the old grid to 0.034 m and 0.032 m with both height layers. These numbers measure reconstruction of the source samples. They do not measure independent survey accuracy, between-vertex detail or wall height.
+
+## Flyby 17 N08 · Collioure and Port-Vendres
+
+Based on the published N07 revision 554a21aafb5a441c1b5706831529a9cc18597608. Open /bench/demo-flyby/ and select Settings. The four new paused views are Old town, Waterfront, Courtyard and Port sheds. See N07 disables just the seven new layers. See N08 restores the selection. Fly returns to the aircraft. Earlier views remain under Landscape views. The four numbered presets reset the entire Landscape panel. C04 True Colours still controls the detailed village materials and C05 fittings.
+
+### What the survey provides
+
+IGN BD TOPO V3 batiment and BD ORTHO from [Géoplateforme](https://data.geopf.fr/), obtained 28 December 2026 under [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/). The bake reads 16 north-first districts in EPSG:2154, deduplicates 8,877 records by cleabs and matches the 6,548 existing house records by oriented envelope centre with an overlap check on ambiguous offsets. No new settlement is extrapolated from unmatched records. The 36 separate landmarks keep their existing treatment. The three practice pads retain their marked roofs and the existing below-sea-level check skips one lot. The counts below refer to the 6,544 remaining buildings.
+
+- Surveyed footprints use the actual outer boundaries and interior rings. Ten buildings retain courtyards or other interior openings. The prior lot orientation supplies the ridge direction. The bake splits the footprint at the ridge and triangulates each side separately. The same geometry drives airborne contacts, rain, debris and ground-cover exclusion.
+- IGN roof elevations use 6,061 plausible maximum roof altitudes. Another 385 use a reported height above the local building base. The other 98 retain N07 roof levels. A maximum elevation is rejected if it sits within 1.6 m of the fitted base or differs by 9 m or more from the expected elevation. The estimated pitch fits beneath the chosen crest. The terrain and building surveys can disagree, especially on steep sites where an uphill corner may be buried.
+- Reported storeys apply 4,373 positive nombre_d_etages values. Elsewhere the previous estimate remains, with a large retail floor-height rule where appropriate.
+- Façades by use and size and Roof profiles by use are independent. Primary and secondary use, floor count, height and area select 4,359 houses, 601 apartment buildings, 368 mixed-use buildings, 232 shops, 19 large retail buildings, 40 halls, 919 annexes and 6 religious buildings. The 2,059 unspecified primary uses fall back to dimensions. These are template counts. Details such as shutters, awnings, roof lights, exact ridges and glazing are illustrations. No street photographs are used.
+- District aerial photos add four 320 m squares at 0.625 m per stored pixel. Building contact shade uses the same atlas alpha channel and a blurred footprint mask in those four squares. It is independent of the photo switch. It approximates ambient shade and does not track the sun.
+
+### Performance and verification
+
+One indexed draw handles visible near buildings, sharing a small four-texel table per building. The near range is 480 m plus the lot half-length, or 280 m plus half-length on the two lowest quality tiers. Outside this range the existing instanced rectangles retain the chosen heights and surface palette. A change of silhouette can be visible at the transition. Geometry and index buffers are reused while flying. Changing settings can incur a one-time rebuild of the local detail list and spatial index. The N07 preset keeps N08 data resident. Use the original build to compare memory use.
+
+On a local 720-position synthetic pass from the waterfront toward the old town, the largest near batch contained 15,054 triangles. This counts only the survey mesh. Browser checks used Chromium with software rendering and touch emulation. The Galaxy Tab A9 still needs a hardware flight, particularly during close banked turns in the old town.
+
+### Rebuild
+
+Use npm ci, node scripts/build-flyby.mjs and node --test tests/demo-flyby/*.test.js. The playable output is dist/Flyby-17-Collioure-N08.html. The baked assets suffice for an offline flight. The playable HTML and local private aircraft are excluded from Git.
+
+Optional regeneration uses Python 3, NumPy, Pillow, SciPy and Shapely 2.1 or later with GEOS 3.10 or later. Run scripts/bake-flyby-buildings.py then scripts/bake-flyby-insets.py by absolute path in an external writable cache. Preserve the N07 buildings.bin order. The bake fails on truncated districts, new multipart geometry or a non-unique match. Live source changes can require a fresh matching pass.

@@ -1,3 +1,4 @@
+import {loadDistrict} from './district.js';
 import {loadRelief} from './relief.js';
 import {bindFullscreen} from './fullscreen.js';
 import {createRotor} from './rotor.js';
@@ -82,7 +83,7 @@ async function start() {
   const lifetime = new AbortController(),
     {signal} = lifetime;
   onLeave(() => lifetime.abort());
-  const [aircraft, colours, volume, networks, detail, oak, cover, relief] = await Promise.all([
+  const [aircraft, colours, volume, networks, detail, oak, cover, relief,district] = await Promise.all([
     loadAircraft(signal, renderer),
     loadColours(
       new URL('./assets/colours.bin', import.meta.url),
@@ -94,7 +95,9 @@ async function start() {
     loadEzTree(),
     loadCover(),
     loadRelief(),
+    loadDistrict(),
   ]);
+  detail.district=colours.district=district;
   detail.cover = cover;
   detail.relief = relief;
   const budget = flightBudget();

@@ -1,3 +1,4 @@
+import {surveyVillage} from './district.js';
 import {createArchitecture} from './architecture.js';
 import {bindStyles, paintVaryings, paintVertex, paintFragment} from './true-colours.js';
 import {viewCone} from './visibility.js';
@@ -132,7 +133,8 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
   const mesh = new T.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.renderOrder = -3;
-  const lots = new Float32Array(data.length);
+  const lots = new Float32Array(data.length),
+    colliders = [];
   const active = new T.InstancedInterleavedBuffer(new Float32Array(data.length), 8).setUsage(T.DynamicDrawUsage);
   geometry.setAttribute('lot', new T.InterleavedBufferAttribute(active, 4, 0));
   geometry.setAttribute('shape', new T.InterleavedBufferAttribute(active, 4, 4));
@@ -148,20 +150,37 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
       [x, base + wall, z, data[i + 6] / 10000, data[i + 2] / 20, data[i + 3] / 20, wall, data[i + 5] / 10],
       length,
     );
-    buildings?.record(lots, length);
+    colliders.push(buildings?.record(lots, length));
     if (styles) styles.indices[length / 8] = i / 8;
     length += 8;
   }
+  const options = colours?.district;
+  const district =
+    options &&
+    surveyVillage(
+      options,
+      lots,
+      length,
+      styles.indices,
+      colliders,
+      colours.data,
+      buildings,
+      shared,
+      fragmentShader(lighting, true),
+      world,
+    );
+  const group = district ? new T.Group() : mesh;
+  if (district) group.add(mesh, district.mesh);
   const architecture =
     colours?.architecture &&
-    createArchitecture(lots, length, styles.indices, colours, shared, lighting, buildings?.pads);
-  if (architecture) mesh.add(architecture.group);
+    createArchitecture(lots, length, styles.indices, colours, shared, lighting, buildings?.pads, district?.entries);
+  if (architecture) group.add(architecture.group);
   const previous = new T.Vector3(Infinity, 0, 0),
     look = new T.Vector3(),
     forward = new T.Vector3();
-  let lastCone;
+  let lastCone, lastReach;
   return {
-    mesh,
+    mesh: group,
     get drains() {
       return architecture?.drains;
     },
@@ -169,11 +188,26 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
       const p = camera.position,
         cone = viewCone(camera);
       camera.getWorldDirection(forward);
+      if (district?.apply()) {
+        architecture?.refresh();
+        lastCone = undefined;
+      }
       architecture?.update(p, forward, cone);
-      if (cone === lastCone && previous.distanceToSquared(p) < 40 * 40 && look.dot(forward) > 0.99) return;
+      const reach = options?.footprints ? (colours.architecture.budget.level < 2 ? 280 : 480) : 0;
+      if (
+        lastReach === reach &&
+        cone === lastCone &&
+        previous.distanceToSquared(p) < 40 * 40 &&
+        look.dot(forward) > 0.99
+      )
+        return;
       previous.copy(p);
       look.copy(forward);
       lastCone = cone;
+      // Near and far representations are mutually exclusive. Retain the
+      // instanced N07 silhouettes outside the local architecture range.
+      lastReach = reach;
+      district?.begin();
       let count = 0;
       for (let i = 0; i < length; i += 8) {
         const dx = lots[i] - p.x,
@@ -186,10 +220,12 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
           dx * forward.x + dy * forward.y + dz * forward.z < cone * Math.sqrt(d) - 70 - lots[i + 4]
         )
           continue;
+        if (reach && d < (reach + lots[i + 4]) ** 2 && district.add(i / 8)) continue;
         for (let j = 0; j < 8; j++) active.array[count * 8 + j] = lots[i + j];
         styles?.copy(i / 8, count);
         count++;
       }
+      district?.upload();
       mesh.visible = count > 0;
       geometry.instanceCount = count;
       if (count) {
@@ -201,6 +237,7 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
     },
     dispose() {
       architecture?.dispose();
+      district?.dispose();
       geometry.dispose();
       material.dispose();
     },

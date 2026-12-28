@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Collioure N07</title>
+    <title>Flyby 17 · Collioure N08</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -227,19 +227,33 @@
       </div>
     </section>
     <section class="hud" id="opts" hidden>
-      <h3>Collioure · N07</h3>
+      <h3>Collioure · N08</h3>
       <div class="grid landscape">
-        <button id="terraceView">Terraces</button><button id="slopeView">Hillside</button>
-        <button id="grassCloseView">Grass</button><button id="rowsView">Low rows</button>
-        <button id="vergeView">Roadside</button><button id="vineView">Vineyard</button>
-        <button id="pineView">Woodland</button><button id="coveView">Shallows</button>
+        <button id="oldTownView">Old town</button><button id="shopsView">Waterfront</button>
+        <button id="yardView">Courtyard</button><button id="portView">Port sheds</button>
       </div>
+      <details>
+        <summary>Landscape views</summary>
+        <div class="grid landscape">
+          <button id="terraceView">Terraces</button><button id="slopeView">Hillside</button>
+          <button id="grassCloseView">Grass</button><button id="rowsView">Low rows</button>
+          <button id="vergeView">Roadside</button><button id="vineView">Vineyard</button>
+          <button id="pineView">Woodland</button><button id="coveView">Shallows</button>
+        </div>
+      </details>
       <p>Choose a view to pause. Tap Fly to return to the aircraft.</p>
       <div class="grid landscape" id="landPresets">
-        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button>
+        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button><button id="n08">N08</button>
       </div>
       <details id="landPanel" open>
-        <summary>Landscape effects</summary>
+        <summary>Buildings and landscape</summary>
+        <label>Surveyed footprints<input type="checkbox" id="footprints" data-n08 checked /></label>
+        <label>IGN roof elevations<input type="checkbox" id="roofLevels" data-n08 checked /></label>
+        <label>Reported storeys<input type="checkbox" id="storeys" data-n08 checked /></label>
+        <label>Façades by use and size<input type="checkbox" id="templates" data-n08 checked /></label>
+        <label>Roof profiles by use<input type="checkbox" id="roofTypes" data-n08 checked /></label>
+        <label>District aerial photos<input type="checkbox" id="districtPhotos" data-n08 checked /></label>
+        <label>Building contact shade<input type="checkbox" id="districtShade" data-n08 checked /></label>
         <label>LiDAR terrain<input type="checkbox" id="lidarTerrain" data-n07 checked /></label>
         <label>Vineyard terraces<input type="checkbox" id="terraces" data-n07 checked /></label>
         <label>Stone faces · inferred<input type="checkbox" id="stoneFaces" data-n07 checked /></label>
@@ -439,7 +453,7 @@
     </div>
     <footer class="hud">
       <div><b>AIRSPEED</b><strong id="speed">—</strong> <small>km/h</small></div>
-      <button id="swapLand" hidden>See N06</button>
+      <button id="swapLand" hidden>See N07</button>
       <button id="watch" hidden>Watch</button><button id="play">Fly</button>
       <div><b>ALTITUDE</b><strong id="alt">1460</strong> <small>m</small></div>
     </footer>

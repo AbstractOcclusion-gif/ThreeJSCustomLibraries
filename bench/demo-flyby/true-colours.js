@@ -137,8 +137,18 @@ void villagePaint(vec2 detail, vec3 facade,out vec3 base,out vec3 glow){
    }else{
      float seam=abs(fract(metric.x*(kind>2.5&&kind<3.5?1.7:.35))-.5);
      base*=1.+micro*.6-.19*fine*band(seam,.026,.022);
+     if(kind>6.5){
+       // Long translucent roof lights between the ribs of large port halls.
+       vec2 q=abs(fract(metric/vec2(11.,8.))-.5);
+       float strip=band(q.x,.32,.018)*band(q.y,.082,.018);
+       base=mix(base,vec3(.11,.17,.21),strip*(.5+.45*fine));
+     }
    }
    base*=mix(.67+.33*smoothstep(0.,.21,facade.y),1.,1.-step(.01,baysAndHeight.w));
+   return;
+ }
+ if(metric.y<0.){
+   base=coating.rgb*(.78+.16*smoothstep(0.,.4,-metric.y));
    return;
  }
  float floorId=floor(baysAndHeight.y);
@@ -146,9 +156,23 @@ void villagePaint(vec2 detail, vec3 facade,out vec3 base,out vec3 glow){
  vec2 halfPane=abs(fract(baysAndHeight.xy)-.5);
  vec2 aa=clamp(fwidth(baysAndHeight.xy)*.54,vec2(.007),vec2(.23));
  float rand=fract(53.*seed+bay*.713+floorId*.371+bay*floorId*.39);
- float industrial=step(2.5,kind);
- float shop=step(1.5,kind)*(1.-industrial)*step(baysAndHeight.z-3.1,metric.y);
- float width=mix(.161,.316,shop);
+ float industrial=max(step(2.5,kind)*(1.-step(4.5,kind)),step(6.5,kind));
+ if(kind>6.5 || abs(kind-4.)<.25){
+   // Corrugated halls have clerestory glazing and a loading door.
+   // Smaller annexes retain a single shuttered opening.
+   float u=metric.x;
+   float t=metric.y/baysAndHeight.z;
+   float ribs=.94+.055*cos(u*21.)*fine;
+   float door=band(abs(fract(u/9.)-.5),.213,.014)*smoothstep(.38,.43,t)*step(t,1.);
+   float glass=band(abs(t-.23),.064,.01)*band(halfPane.x,.405,.016);
+   base=coating.rgb*ribs;
+   base=mix(base,vec3(.11,.145,.16)*(.96+.09*cos(metric.y*26.)),door);
+   base=mix(base,vec3(.04,.087,.12),glass);
+   glow=vec3(.78,.61,.41)*glass;
+   return;
+ }
+ float shop=max(step(1.5,kind)*(1.-step(2.5,kind)),step(5.5,kind)*(1.-industrial))*step(baysAndHeight.z-3.1,metric.y);
+ float width=mix(kind>4.5?.22:.161,.316,shop);
  float height=mix(.248,.34,shop);
  float patina=texture2D(wearMap,metric*vec2(.19,.235)+seed).g-.5;
  base=coating.rgb*(1.+patina*.72*fine);

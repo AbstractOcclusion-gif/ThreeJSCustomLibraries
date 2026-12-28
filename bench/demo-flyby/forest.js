@@ -229,6 +229,7 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
   let lastCone,
     lastFlags,
     lastRelief,
+    lastBuildings,
     near = generated;
   return {
     group,
@@ -246,6 +247,7 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
         (field?.peaks ? 16 : 0);
       if (
         flags === lastFlags &&
+        lastBuildings===buildings?.version &&
         lastRelief === world.relief?.version &&
         wanted === near &&
         cone === lastCone &&
@@ -253,7 +255,8 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
         forward.dot(look) > 0.993
       )
         return;
-      if ((flags ^ lastFlags) & 16) cache.clear();
+      if ((flags ^ lastFlags) & 16 || lastBuildings!==buildings?.version) cache.clear();
+      lastBuildings=buildings?.version;
       lastFlags = flags;
       lastRelief = world.relief?.version;
       oakViews.value = !!(field?.impostors && wanted === authored);

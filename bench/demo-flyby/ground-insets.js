@@ -7,19 +7,25 @@ const SIZE = 256,
   STEP = 0.625;
 export const insetGLSL = `
 uniform sampler2D closePhoto,rootMask;
-uniform bool insetsOn,rootShade,terracePhotos;
+uniform bool insetsOn,rootShade,terracePhotos,districtPhotos,districtShade;
+float streetLight=1.;
 uniform vec2 maskCentre;
 vec3 localPhoto(vec3 base,vec2 p){
  if(groundRange>520.)return base;
  ${pack.centres
+   .concat(pack.districts)
    .map(
-     ([x, z], i) => `if(${i < 4 ? 'insetsOn' : 'terracePhotos'}){
+     ([x, z], i) => `if(${i < 4 ? 'insetsOn' : i < 6 ? 'terracePhotos' : 'districtPhotos||districtShade'}){
   vec2 q=(p-vec2(${x}.,${z}.))/${pack.span}.;
   float edge=max(abs(q.x),abs(q.y));
   if(edge<.49){
-   vec2 atlas=(q+.5+vec2(${i % 2}.,${Math.floor(i / 2)}.))/vec2(2.,3.);
-   vec3 image=textureGrad(closePhoto,atlas,groundDx/vec2(${2 * pack.span}.,${3 * pack.span}.),groundDy/vec2(${2 * pack.span}.,${3 * pack.span}.)).rgb;
+   vec2 layoutSize=vec2(${i < 6 ? 2 : 4}.,${i < 6 ? '3.5' : '7.'});
+   vec2 atlas=(q+.5+vec2(${i < 6 ? i % 2 : i - 6}.,${i < 6 ? Math.floor(i / 2) : 6}.))/layoutSize;
+   vec2 scale=layoutSize*${pack.span}.;
+   vec4 samplePhoto=textureGrad(closePhoto,atlas,groundDx/scale,groundDy/scale);
+   vec3 image=samplePhoto.rgb;
    float fade=(1.-smoothstep(.35,.49,edge))*(1.-smoothstep(220.,520.,groundRange));
+   ${i >= 6 ? 'if(districtShade)streetLight=mix(1.,samplePhoto.a,fade);if(!districtPhotos)return base;' : ''}
    // Suppress baked shadows and tame the bright green cast under Flyby lighting.
    float luma=dot(image,vec3(.2126,.7152,.0722));
    vec3 tint=mix(vec3(luma),image,.62)*vec3(1.,.925,.94);
@@ -31,9 +37,9 @@ vec3 localPhoto(vec3 base,vec2 p){
  return base;
 }
 float rootOcclusion(vec2 p){
- if(!rootShade||groundRange>78.)return 1.;
+ if(!rootShade||groundRange>78.)return streetLight;
  vec2 uv=(p-maskCentre)/${(SIZE * STEP).toFixed(1)}+.5;
- return 1.-.56*textureLod(rootMask,uv,0.).r;
+ return streetLight*(1.-.56*textureLod(rootMask,uv,0.).r);
 }`;
 
 export async function loadInsets(loader) {
@@ -53,6 +59,8 @@ export async function loadInsets(loader) {
       rootShade: {value: true},
       insetsOn: {value: true},
       terracePhotos: {value: true},
+      districtPhotos: {value: true},
+      districtShade: {value: true},
     },
     clear(p) {
       this.eyeY = p.y;

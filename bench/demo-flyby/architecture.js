@@ -8,7 +8,7 @@ const key = (x, z) => 4096 * x + z;
 const nearest = (a, b) => a.distance - b.distance;
 const fade = (range, d) => Math.min(1, Math.max(0, (range - d) / 15));
 
-function district(lots, length, indices, data, pads) {
+function district(lots, length, indices, data, pads, entries) {
   // Some footprints sit inside a larger building. Don't let their antennas
   // or chimneys come through any part of a marked roof.
   function overlapsPad(x, z, w, d) {
@@ -24,7 +24,8 @@ function district(lots, length, indices, data, pads) {
   const grid = new Map();
   for (let i = 0; i < length; i += 8) {
     const [x, top, z, angle, w, d, height, rise] = lots.subarray(i, i + 8);
-    if (rise && overlapsPad(x, z, w, d)) continue;
+    const entry = entries?.[i / 8];
+    if ((rise || entry?.b.hull) && overlapsPad(x, z, w, d)) continue;
     const j = indices[i / 8] * STYLE_BYTES;
     const r = x * 0.03138 + z * 0.1627;
     const id = key(Math.floor(x / cell), Math.floor(z / cell));
@@ -32,6 +33,7 @@ function district(lots, length, indices, data, pads) {
     grid.get(id).push({
       x,
       top,
+      hull: entry?.b.hull,
       z,
       w,
       d,
@@ -43,8 +45,8 @@ function district(lots, length, indices, data, pads) {
       levels: Math.max(1, data[j + 7]),
       wood: (data[j + 8] << 16) | (data[j + 9] << 8) | data[j + 10],
       clay: data[j + 3] === 1,
-      shop: data[j + 11] === 2,
-      factory: data[j + 11] === 3,
+      shop: data[j + 11] === 2 || data[j + 11] === 6,
+      factory: data[j + 11] === 3 || data[j + 11] === 4,
       cover: data.subarray(j + 12, j + 16),
       distance: 0,
       fade: 0,
@@ -53,8 +55,9 @@ function district(lots, length, indices, data, pads) {
   return grid;
 }
 
-export function createArchitecture(lots, length, indices, colours, shared, lighting, pads = []) {
-  const grid = district(lots, length, indices, colours.data, pads);
+export function createArchitecture(lots, length, indices, colours, shared, lighting, pads = [], entries) {
+  const build = () => district(lots, length, indices, colours.data, pads, entries);
+  let grid = build();
   const options = colours.architecture;
   const a = detailBatches(shared, lighting);
   const [boxes, panels, round] = a.batches;
@@ -107,12 +110,21 @@ export function createArchitecture(lots, length, indices, colours, shared, light
     for (const b of visible) {
       if (b.distance >= walls || full()) break;
       b.fade = fade(walls, b.distance);
-      for (let side = 0; side < 4 && !full(); side++) frontage(a, b, side, p, b.distance < fine, full);
+      if (b.hull) {
+        for (const edge of b.hull.facades) {
+          if (full()) break;
+          frontage(a, b, edge.side, p, b.distance < fine, full, edge);
+        }
+      } else for (let side = 0; side < 4 && !full(); side++) frontage(a, b, side, p, b.distance < fine, full);
     }
     a.upload();
   }
   return {
     group: a.group,
+    refresh() {
+      grid = build();
+      lastLevel = undefined;
+    },
     get drains() {
       return options.enabled ? a.drains : null;
     },
