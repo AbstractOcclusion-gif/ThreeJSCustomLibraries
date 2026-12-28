@@ -3,6 +3,7 @@ import initJolt from 'jolt-physics';
 import {loadOpel} from './opel.js';
 import {loadSuv} from '../vehicle/suv.js';
 import {createCameraDirector, createCameraCollision, createThirdPersonRig} from '../../src/camera/index.js';
+import {driveConsole} from './drive-console.js';
 import {bindDriver} from './drive-input.js';
 import {createDrivePhysics, suspension} from './drive-physics.js';
 import {createRoadLayer, roadBounds, housesStart, bridgeStart} from './living-road.js';
@@ -14,16 +15,18 @@ import {starts, approachHeight, junctionBounds} from './drive-road.js';
 let runtime;
 const $ = (id) => document.getElementById(id);
 export async function prepareCar() {
+  const living = $('livingCar').checked;
   runtime ??= initJolt().catch((e) => {
     runtime = null;
     throw e;
   });
   return {
     J: await runtime,
-    suv: $('opel').checked && !$('gtChoice').hidden ? await loadOpel() : await loadSuv(),
+    living,
+    suv: $('opel').checked && !$('gtChoice').hidden ? await loadOpel(living) : await loadSuv(),
   };
 }
-export function startDrive({J, suv, scenery, networks, scene, camera, leave, close, say, reset}) {
+export function startDrive({J, suv, living, scenery, networks, scene, camera, leave, close, say, reset}) {
   const lifetime = new AbortController(),
     {signal} = lifetime;
   const layer = $('livingRoad').checked ? createRoadLayer($('tour').checked) : null;
@@ -47,6 +50,7 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
       restoreStrips = openPassage(scene, net);
     }
     car = createDrivePhysics(J, suv, {
+      living,
       height,
       layer,
       bed: surface.height,
@@ -123,9 +127,11 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
     avatar.map = (ctx, x, z, bearing) => drawItinerary(ctx, net, x, z, bearing);
     legend.textContent = 'N ↑ · 50 m rings';
   }
+  const dash = driveConsole($, car, signal, say, !!suv.eye);
   const controls = bindDriver(
     $,
     {
+      ...dash?.actions,
       KeyR: () => recover(),
       KeyC: swap,
       KeyF: leave,
@@ -135,6 +141,7 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
       },
     },
     signal,
+    living,
   );
   function center() {
     director.reset();
@@ -146,6 +153,7 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
   function recover(start) {
     controls.clear();
     car.recover(start);
+    dash?.reset();
     if (start === starts.bay) setView(false, false);
     center();
     if (start === starts.bay) look.look(-0.74, -0.085);
@@ -208,6 +216,9 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
   center();
   return {
     avatar,
+    get screen() {
+      return cabin ? suv.wipers : null;
+    },
     swap,
     controls,
     car,
@@ -229,16 +240,23 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
       if (!car.step(dt, command, rain)) {
         controls.clear();
         center();
+        dash?.reset();
         say('Survey limit · back on the road');
       }
       const ms = performance.now() - before;
+      dash?.update(dt, hud);
+      suv.wipers?.advance(dt, rain, dash.wipe);
       const beams = suv.animate?.(
         dt,
         day.daylight < 0.36 || $('gtLights').checked,
-        car.steering,
-        command.handBrake || command.throttle * vehicle.speed < -0.1,
+        living ? (car.steering * 12) / (12 + Math.abs(vehicle.speed)) : car.steering,
+        command.handBrake ||
+          (living
+            ? command.throttle !== 0 && car.driver.data.brake > 0.07
+            : command.throttle * vehicle.speed < -0.1),
         cabin,
         vehicle.speed,
+        dash?.flash,
       );
       pavement?.update(position, rain, nose, beams);
       streets?.update(position);
@@ -268,7 +286,8 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
         atFinish = finish;
       }
       avatar.speed = Math.abs(vehicle.speed);
-      avatar.rpm = Math.min(1, avatar.speed / 12);
+      avatar.train = car.driver?.data;
+      avatar.rpm = living ? Math.min(1, avatar.train.rpm / 6000) : Math.min(1, avatar.speed / 12);
       avatar.vel.copy(nose).multiplyScalar(vehicle.speed);
       model.position.copy(position);
       model.quaternion.copy(rotation);
@@ -293,7 +312,8 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
           camera.position.copy(suv.eye).add(suv.body.position).applyQuaternion(rotation).add(position);
           camera.quaternion.copy(rotation);
           camera.rotateY(Math.PI + pan);
-          camera.rotateX(tilt - 0.135);
+          camera.rotateX(tilt - 0.135 + (dash?.pitch ?? 0));
+          if (dash) camera.translateX(dash.lean);
         } else {
           target.copy(position);
           target.y += 0.92;
@@ -332,6 +352,7 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
     dispose() {
       controls.clear();
       lifetime.abort();
+      dash?.dispose();
       legend.textContent = oldLegend;
       streets?.dispose();
       restoreStrips?.();

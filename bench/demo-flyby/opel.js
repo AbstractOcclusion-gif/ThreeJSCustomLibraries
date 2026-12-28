@@ -1,5 +1,7 @@
 // Private offline option. Opel GT Retopo by systmh, CC BY-NC-SA 4.0.
 // See the drive menu for the model source and adaptation credits.
+import {gtSignals} from './gt-lamps.js';
+import {createWipers} from './gt-windscreen.js';
 import {speedometer} from './gt-dial.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -10,11 +12,11 @@ const box = (node) => new T.Box3().setFromObject(node, true);
 const centre = (b) => b.getCenter(new T.Vector3());
 const dimensions = (b) => b.getSize(new T.Vector3());
 const offset = (v) => new T.Matrix4().makeTranslation(-v.x, -v.y, -v.z);
-export async function loadOpel() {
-  return rigOpel(await new GLTFLoader().loadAsync('/flyby/opel-gt.glb'));
+export async function loadOpel(living) {
+  return rigOpel(await new GLTFLoader().loadAsync('/flyby/opel-gt.glb'), living);
 }
 
-export function rigOpel({scene, animations}) {
+export function rigOpel({scene, animations}, living = true) {
   scene.updateMatrixWorld(true);
   const find = (name) => {
     const part = scene.getObjectByName(name);
@@ -49,6 +51,7 @@ export function rigOpel({scene, animations}) {
     let group = 'shell';
     node.traverseAncestors((parent) => {
       if (buckets.has(parent.name)) group = parent.name;
+      if (living && parent.name === 'wipers') group = 'groundPlane';
       if (parent.name === 'headlightsTransform') group = 'lamps';
     });
     buckets.get(group).push(node);
@@ -96,6 +99,8 @@ export function rigOpel({scene, animations}) {
   const axis = new T.Vector3(0, -0.215, 0.977).transformDirection(base);
   const body = bake('shell', base);
   if (dial) body.add(dial.dial);
+  const signal = living ? gtSignals(body) : null;
+  const wipers = living ? createWipers(body, resources) : null;
   // A soft instrument glow separates the rim from the dark dash at night.
   for (const node of steering.children) {
     node.material = node.material.clone();
@@ -122,6 +127,7 @@ export function rigOpel({scene, animations}) {
   return {
     body,
     wheels,
+    wipers,
     centreZ: 0,
     size: dimensions(shell).multiplyScalar(scale),
     eye: new T.Vector3(2.399, 6.83, -2.36).applyMatrix4(base),
@@ -134,7 +140,8 @@ export function rigOpel({scene, animations}) {
       wheelRadius: radius,
       wheelWidth: dimensions(axles[0]).x * scale,
     },
-    animate(dt, lights, steer, braking, cabin, speed = 0) {
+    animate(dt, lights, steer, braking, cabin, speed = 0, flash = 0) {
+      signal?.(flash);
       dial?.update(speed, cabin);
       steering.setRotationFromAxisAngle(axis, steer * 2.7);
       const target = Number(lights);

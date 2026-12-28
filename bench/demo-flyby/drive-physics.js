@@ -3,6 +3,8 @@ import {createVehicle} from '../../src/vehicle/index.js';
 import {Vector3, Quaternion, MathUtils} from 'three';
 import {roadPages, roadMesh, starts, inBounds, distanceToRoad} from './drive-road.js';
 
+import {createRoadDriver, roadTune} from './drive-train.js';
+
 export const suspension = {mount: 0.15, min: 0.15, max: 0.4, rest: 0.33};
 export function createDrivePhysics(J, suv, surface) {
   const host = createJoltHost(J);
@@ -42,11 +44,13 @@ export function createDrivePhysics(J, suv, surface) {
       engineTorque: 340,
       maxSteerDegrees: 37,
       ...suv.tune,
+      ...(surface.living ? roadTune : {}),
     });
   } catch (error) {
     dispose();
     throw error;
   }
+  const driver = surface.living ? createRoadDriver(vehicle) : null;
   const input = {steer: 0, throttle: 0, handBrake: false},
     r = {};
   let safe = {...starts.coast},
@@ -57,6 +61,7 @@ export function createDrivePhysics(J, suv, surface) {
     nose.set(0, 0, 1).applyQuaternion(rotation);
     heading = Math.atan2(nose.x, nose.z);
     vehicle.readWheels();
+    driver?.read();
   }
   function recover(start) {
     if (start) safe = {...start};
@@ -65,6 +70,8 @@ export function createDrivePhysics(J, suv, surface) {
     vehicle.teleport(x, height(x, z) + suv.layout.wheelRadius + 0.49, z, h);
     stepper.reset();
     input.steer = input.throttle = elapsed = 0;
+    driver?.reset();
+    input.brake = driver ? 1 : 0;
     input.handBrake = true;
     for (let i = 0; i < 72; i++) {
       vehicle.update(input);
@@ -86,10 +93,13 @@ export function createDrivePhysics(J, suv, surface) {
     const {steer, throttle, handBrake} = controls;
     input.handBrake = handBrake;
     input.steer = MathUtils.damp(input.steer, steer, steer ? 7 : 11, dt);
-    const limit = throttle < 0 ? 4 : 11.2;
-    input.throttle = handBrake
-      ? 0
-      : throttle * MathUtils.clamp((limit - vehicle.speed * Math.sign(throttle)) / 1.6, 0, 1);
+    if (driver) driver.apply(input, controls, dt);
+    else {
+      const limit = throttle < 0 ? 4 : 11.2;
+      input.throttle = handBrake
+        ? 0
+        : throttle * MathUtils.clamp((limit - vehicle.speed * Math.sign(throttle)) / 1.6, 0, 1);
+    }
     pages?.update(position.x, position.z);
     stepper.advance(dt, advance);
     read();
@@ -130,6 +140,7 @@ export function createDrivePhysics(J, suv, surface) {
     road,
     pages,
     vehicle,
+    driver,
     position,
     rotation,
     nose,

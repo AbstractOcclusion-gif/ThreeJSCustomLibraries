@@ -11,7 +11,10 @@ export async function testOpel() {
   try {
     globalThis.self = globalThis;
     globalThis.createImageBitmap = async () => ({close() {}});
-    return rigOpel(await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, ''));
+    return rigOpel(
+      await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, ''),
+      process.env.FLYBY_D04 !== '1',
+    );
   } finally {
     if (oldSelf === undefined) delete globalThis.self;
     else globalThis.self = oldSelf;

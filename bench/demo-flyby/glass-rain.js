@@ -1,3 +1,4 @@
+import {gtGlass} from './gt-windscreen.js';
 import * as T from 'three';
 
 const {clamp, smoothstep} = T.MathUtils;
@@ -30,7 +31,10 @@ export function createGlassRain(foreground, weatherMeshes) {
   for (const mesh of weatherMeshes) {
     // Do not let a 70 cm rain streak cross the near plane or enter the cabin.
     const material = mesh.material;
-    material.vertexShader = material.vertexShader.replace('if(p.y<uFloor)', 'if(p.y<uFloor||distance(p,uCenter)<1.9)');
+    material.vertexShader = material.vertexShader.replace(
+      'if(p.y<uFloor)',
+      'if(p.y<uFloor||distance(p,uCenter)<1.9)',
+    );
   }
   const geo = new T.InstancedBufferGeometry();
   geo.setIndex([0, 1, 2, 0, 2, 3]);
@@ -44,7 +48,7 @@ export function createGlassRain(foreground, weatherMeshes) {
   };
   const bead = attr('bead', 4),
     motion = attr('motion', 2);
-  const uniforms = {cabin: {value: false}, aspect: {value: 1}, light: {value: 1}};
+  const uniforms = {carGlass: {value: false}, cabin: {value: false}, aspect: {value: 1}, light: {value: 1}};
   const material = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -53,6 +57,8 @@ export function createGlassRain(foreground, weatherMeshes) {
     vertexShader: `
     attribute vec4 bead;
     attribute vec2 motion;
+    uniform bool carGlass;
+    ${gtGlass}
     uniform bool cabin;
     uniform float aspect;
     varying vec2 uvDrop;
@@ -68,7 +74,9 @@ export function createGlassRain(foreground, weatherMeshes) {
       uvDrop=vec2(dir.y,-dir.x)*p.x*(1.+.23*stretch*(1.-p.y))+dir*p.y;
       strength=bead.w;
       vec2 xy=bead.xy+offset*bead.z;
-      if(cabin){
+      if(carGlass){
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(gtSurface(vec2(-xy.x,xy.y+.28)),1.);
+      }else if(cabin){
         // Fit the supplied model's curved glazing. Depth testing hides the
         // bottom edge behind the instrument panel and the sides behind pillars.
         float t=xy.y+.395;
@@ -97,9 +105,18 @@ export function createGlassRain(foreground, weatherMeshes) {
   drops.renderOrder = 12;
   foreground.add(drops);
   drops.visible = false;
-  const pool = Array.from({length: capacity}, () => ({age: 0, life: 0, x: 0, y: 0, r: 0, delay: 0, mobility: 0}));
+  const pool = Array.from({length: capacity}, () => ({
+    age: 0,
+    life: 0,
+    x: 0,
+    y: 0,
+    r: 0,
+    delay: 0,
+    mobility: 0,
+  }));
   const flow = {};
-  let cabin = false,
+  let activeScreen = null,
+    cabin = false,
     cursor = 0,
     pending = 0,
     live = 0;
@@ -113,11 +130,18 @@ export function createGlassRain(foreground, weatherMeshes) {
     get visible() {
       return drops.visible;
     },
-    update(dt, camera, rig, cockpit, amount, enabled, daylight) {
+    update(dt, camera, rig, cockpit, amount, enabled, daylight, screen = null) {
+      if (activeScreen !== screen) {
+        clear();
+        activeScreen = screen;
+        uniforms.carGlass.value = Boolean(screen);
+        (screen?.body ?? foreground).add(drops);
+        material.depthTest = !!screen || cockpit;
+      }
       if (cabin !== cockpit) {
         clear();
         cabin = uniforms.cabin.value = cockpit;
-        material.depthTest = cabin;
+        material.depthTest = cabin || !!screen;
       }
       if (!enabled) {
         if (live || pending) clear();
@@ -127,14 +151,24 @@ export function createGlassRain(foreground, weatherMeshes) {
 
       uniforms.aspect.value = camera.aspect;
       uniforms.light.value = 0.12 + 0.88 * daylight;
-      drops.position.copy(rig.position);
-      drops.quaternion.copy(rig.quaternion);
+      if (screen) {
+        drops.position.set(0, 0, 0);
+        drops.quaternion.identity();
+      } else {
+        drops.position.copy(rig.position);
+        drops.quaternion.copy(rig.quaternion);
+      }
       if (!dt) return;
-      glassFlow(flow, cabin ? rig.quaternion : camera.quaternion, rain.material.uniforms.uVelocity.value, cabin);
-      const width = cabin ? windscreen.width : camera.aspect,
-        height = cabin ? windscreen.height : 1;
+      glassFlow(
+        flow,
+        cabin ? rig.quaternion : camera.quaternion,
+        rain.material.uniforms.uVelocity.value,
+        cabin || !!screen,
+      );
+      const width = screen ? 1.16 : cabin ? windscreen.width : camera.aspect,
+        height = screen ? 0.56 : cabin ? windscreen.height : 1;
       const flux = rain.visible ? Math.min(1, amount) * flow.hits : 0;
-      pending += dt * flux * (cabin ? 1210 : 255 * width);
+      pending += dt * flux * (screen ? 980 : cabin ? 1210 : 255 * width);
       while (pending >= 1) {
         pending--;
         const d = pool[cursor++ % capacity],
@@ -161,7 +195,10 @@ export function createGlassRain(foreground, weatherMeshes) {
         d.x += vx * dt;
         d.y += vy * dt;
         const border = Math.min(width * 0.5 - Math.abs(d.x), height * 0.5 - Math.abs(d.y));
-        if (border < 0) {
+        if (
+          border < 0 ||
+          (screen && (Math.abs(d.x) > 0.59 - 0.22 * (d.y + 0.28) || screen.clears(-d.x, d.y + 0.28)))
+        ) {
           d.life = 0;
           continue;
         }

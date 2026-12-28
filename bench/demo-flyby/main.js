@@ -1303,8 +1303,9 @@ async function start() {
       rig,
       !drive && cam === cockpit,
       shower.local.rain,
-      $('lens').checked && !inspecting && !drive,
+      $('lens').checked && !inspecting && (!drive || !!drive.screen),
       system.day.daylight,
+      drive?.screen,
     );
     scenery.update(camera, animation, !running && !watching && !drive);
     shower.impacts(camera.position, system.day.daylight, budget.level);

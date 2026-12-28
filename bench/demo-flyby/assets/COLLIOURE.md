@@ -416,3 +416,21 @@ Select Drive Collioure in the sliders panel. Before entering Drive, clear Opel G
 The demo uses an approximate 4.10 m shell, 1,050 kg chassis, rear drive, 215 N·m engine and the existing 40 km/h powered speed cap. Vehicle dimensions and controls are gameplay choices. The wheelbase comes from the scaled model. Rolling radius is shared by the four physics contacts. The front and rear tyre widths remain visually distinct. The road surface, collisions, recovery, engine audio and sign set are shared with the SUV.
 
 Use `FLYBY_TEST_OPEL=1 node --test tests/demo-flyby/vermeille.test.js` for the private rig and both directions of the road test. Omit the variable to exercise the SUV. The exterior uses 14 meshes including the four wheels. In the cabin, the added speedometer uses a static 256 px canvas and a separate needle driven by chassis speed. Its 0–60 km/h scale was chosen for this route. The road shader computes both beams in its existing pass. Measure frame rate on the target device.
+
+## D05 · Living Vehicle
+
+The final driving experiment builds on D04. It adds no road traffic. Start Drive Collioure from Options. Clear Living Vehicle before driving to compare the D04 setup. Select the GT in the private build or use the SUV in the normal bench.
+
+### Driver controls
+
+- Hold Go, then drag down to ease off. Brake works the same way. Hold Brake for 0.45 seconds at rest to reverse. Overlapping pedals engage the handbrake. The left pad has a fine steering zone near centre. W/A/S/D, arrows and Space also work.
+- Tap AUTO or press M to use manual gears with automatic clutch. Use − and + or comma and period to shift. The gear, engine note and rev strip follow Jolt. The transmission rejects direction changes at speed and excessive downshifts from an engaged gear. Select Town, Coast or Sport in Options to taper engine power near 20, 40 or 60 km/h. A downhill car can roll faster. Slow to 10–15 km/h on the tight streets.
+- Use the arrows above the steering pad or Q and E for indicators. Steer back to centre after turning to cancel. The triangle or H toggles hazards. On the Opel the lenses also flash on the car. The SUV has the dashboard controls only.
+- In the GT, tap the camera twice for the driver's seat. Select Rain and try the Port-Vendres stop at night. V cycles Auto, Fast and Off. The switch is also in Options during a GT drive. Auto uses the weather mix. Rain on glass uses local precipitation. Blades park at the base when switched off. The windscreen and blade sweep are fitted approximations. The engine is synthesized. The original model and D05 lighting and blade adaptations retain the D04 credits and licence.
+- R or Recover returns to a safe point. F or Fly restores flight. Stops, route limits, private build instructions and the SUV comparison are documented above.
+
+### Ownership and tests
+
+The vehicle module owns the optional Jolt transmission settings, service brake input, gear selection and drivetrain readback. The demo owns pedal shaping, stopping behaviour, road tuning, animation, controls and audio. The cockpit reuses the bounded glass-rain pool. Both blades share a 48-triangle mesh. Lamp colours change in the existing paint shader. No extra light, reflection view or shadow map is needed.
+
+Run the shared tests with `node --test tests/vehicle/vehicle.test.js`. Run the route and controls with `node --test tests/demo-flyby/{vermeille,living-vehicle,aircraft}.test.js` in Bash. Set `FLYBY_TEST_OPEL=1` for the supplied private GT. Set `FLYBY_D04=1` for the previous vehicle tuning. Set `FLYBY_PROFILE=1` for 30 Hz control samples and physics update timing instead of the standard 60 Hz route checks. All use the existing fixed physics step. The standalone filename is `Flyby-17-Collioure-D05.html`.

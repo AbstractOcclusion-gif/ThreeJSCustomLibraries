@@ -43,6 +43,7 @@ const height = layer.surface(bed);
 function create() {
   return createDrivePhysics(J, gt ?? suv, {
     height,
+    living: process.env.FLYBY_D04 !== '1',
     layer,
     bed,
     sample: layer.query,
@@ -98,6 +99,9 @@ test('new starts load the correct Jolt pages before settling, including jumps in
 // as touch play. The index starts at the selected stop on each path.
 function drive(path, start, rain, target) {
   const car = create();
+  const profile = process.env.FLYBY_PROFILE === '1';
+  const times = [];
+  const hz = profile ? 30 : 60;
   try {
     car.recover(start);
     let i = 0,
@@ -113,10 +117,12 @@ function drive(path, start, rain, target) {
       const p = path[i + (distance(i + 1) < 4.4 ? 2 : 1)];
       const a = Math.atan2(p.x - x, p.z - z) - car.heading;
       const steer = Math.max(-1, Math.min(1, -2.45 * Math.atan2(Math.sin(a), Math.cos(a))));
+      const t0 = profile ? performance.now() : 0;
       assert.ok(
-        car.step(1 / 60, {steer, throttle: car.vehicle.speed < target ? 0.65 : 0, handBrake: false}, rain),
+        car.step(1 / hz, {steer, throttle: car.vehicle.speed < target ? 0.65 : 0, handBrake: false}, rain),
         'Recovery at ' + x + ',' + z,
       );
+      if (profile) times.push(performance.now() - t0);
       peak = Math.max(peak, car.pages.count);
       if (!car.vehicle.wheels.every((w) => w.grounded)) miss++;
       if (n % 12 === 0)
@@ -128,6 +134,16 @@ function drive(path, start, rain, target) {
           assert.ok(r, 'Missing wheel probe at ' + x + ',' + z);
           error = Math.max(error, Math.abs(h - r.point.y));
         }
+    }
+    if (profile) {
+      times.sort((a, b) => a - b);
+      const percentile = (p) => times[Math.floor(times.length * p)].toFixed(3);
+      console.log('30 Hz physics update ms', {
+        median: percentile(0.5),
+        p95: percentile(0.95),
+        p99: percentile(0.99),
+        over33ms: times.filter((x) => x > 1000 / 30).length,
+      });
     }
     console.log('Vermeille drive', {n, i, peak, miss, error});
     assert.ok(i >= path.length - 4);

@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Collioure D04</title>
+    <title>Flyby 17 · Collioure D05</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -249,10 +249,16 @@
       </div>
     </section>
     <section class="hud" id="opts" hidden>
-      <h3>D04 · Living Streets</h3>
+      <h3>D05 · Living Vehicle</h3>
       <div id="roadMenu">
         <div class="grid landscape">
           <button id="driveStart">Drive Collioure</button><button id="surveyStop">Canal survey</button>
+        </div>
+        <label id="livingSelect">Living Vehicle · off for D04<input type="checkbox" id="livingCar" checked /></label>
+        <div id="driveSetup">
+          <label>Powered speed<select id="driveLimit"><option value="20">Town · 20 km/h</option><option value="40" selected>Coast · 40 km/h</option><option value="60">Sport · 60 km/h</option></select></label>
+          <label id="wipeSelect">Wipers<select id="wiperMode"><option value="auto">Auto</option><option value="fast">Fast</option><option value="off">Off</option></select></label>
+          <p>Tap AUTO for manual shifts. Slide a pedal down for less pressure. Hold Brake at rest for reverse. Q / E signal · H hazards · M transmission · , / . shift · V wipers.</p>
         </div>
         <div id="gtChoice" hidden>
           <label id="gtSelect">Opel GT · off for SUV<input type="checkbox" id="opel" /></label>
@@ -274,7 +280,7 @@
         <label id="debugLabel">Wheel contact<input type="checkbox" id="wheelDebug" /></label>
         <p>Survey marks show the five sections reviewed in N09. The four groups on lot 1999 had dark blue shutters. The entrance on 2440 remains unknown.</p>
         <p id="routeNote">Switch off Living Roads before entering Drive to compare D01.1.</p>
-        <p id="gtCredits">Opel GT Retopo by <a href="https://sketchfab.com/3d-models/opel-gt-retopo-badcab3c8a3d42359c8416db8a7427fe" target="_blank" rel="noopener">systmh</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>. Scale, wheels, materials and animation adapted under the same licence. Tap the camera twice for the driver’s seat.</p>
+        <p id="gtCredits">Opel GT Retopo by <a href="https://sketchfab.com/3d-models/opel-gt-retopo-badcab3c8a3d42359c8416db8a7427fe" target="_blank" rel="noopener">systmh</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>. Scale, wheels, materials, animation, lighting and wipers adapted under the same licence. Tap the camera twice for the driver’s seat.</p>
         <p>Kenney SUV · Car Kit 3.1 · CC0. Hold brake to reverse.</p>
       </div>
       <h3>Collioure · N14</h3>
@@ -615,9 +621,15 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&
       <div><b>ALTITUDE</b><strong id="alt">1460</strong> <small>m</small></div>
     </footer>
     <div class="hud" id="roadHUD">
+      <div id="driverSwitches">
+        <button id="blinkLeft" aria-label="Left indicator"></button><button id="hazard" aria-label="Hazard lights">△</button><button id="blinkRight" aria-label="Right indicator"></button>
+      </div>
       <div id="steering" aria-label="Steer"><span>‹</span><i id="steerKnob"></i><span>›</span></div>
       <div id="tripProgress" hidden></div>
-      <div id="roadBar"><button id="recoverCar">Recover</button><span><b id="roadSpeed">0</b> km/h</span><button id="roadFly">Fly</button></div>
+      <div id="roadBar"><button id="recoverCar">Recover</button>
+        <button id="gearMode" aria-label="Toggle automatic and manual gears">AUTO</button>
+        <span id="driveCluster"><strong id="gearNumber">N</strong> <b id="roadSpeed">0</b> km/h<small id="driveRPM">1000 rpm</small><i id="driveRev"></i></span><button id="roadFly">Fly</button></div>
+      <div id="gearKeys"><button id="gearDown" aria-label="Shift down">−</button><button id="gearUp" aria-label="Shift up">+</button></div>
       <div id="pedals"><button id="park">Handbrake</button><button id="brake">Brake<br>REV</button><button id="go">Go</button></div>
       <pre id="roadData" hidden></pre>
     </div>
