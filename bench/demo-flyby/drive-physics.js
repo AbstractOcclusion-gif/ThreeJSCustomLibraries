@@ -1,7 +1,7 @@
 import {createJoltHost, createFixedStep} from '../../src/core/index.js';
 import {createVehicle} from '../../src/vehicle/index.js';
 import {Vector3, Quaternion, MathUtils} from 'three';
-import {roadMesh, starts, inBounds, distanceToRoad} from './drive-road.js';
+import {roadPages, roadMesh, starts, inBounds, distanceToRoad} from './drive-road.js';
 
 export const suspension = {mount: 0.15, min: 0.15, max: 0.4, rest: 0.33};
 export function createDrivePhysics(J, suv, surface) {
@@ -11,16 +11,22 @@ export function createDrivePhysics(J, suv, surface) {
     rotation = new Quaternion(),
     nose = new Vector3();
   const {height, sample, layer} = surface;
-  let road, body, vehicle;
+  let road, body, vehicle, pages;
   function dispose() {
     vehicle?.dispose();
+    pages?.dispose();
     if (body) host.remove(body);
     if (road) host.remove(road.body);
     host.dispose();
   }
   try {
     road = roadMesh(host, surface);
-    body = host.addBox({halfExtents: [suv.size.x / 2, 0.25, suv.size.z / 2], position: [609, 27, 755], mass: 1500});
+    if (layer?.network) pages = roadPages(host, layer);
+    body = host.addBox({
+      halfExtents: [suv.size.x / 2, 0.25, suv.size.z / 2],
+      position: [609, 27, 755],
+      mass: 1500,
+    });
     vehicle = createVehicle({
       J,
       jolt: host.jolt,
@@ -54,6 +60,7 @@ export function createDrivePhysics(J, suv, surface) {
   function recover(start) {
     if (start) safe = {...start};
     const {x, z, heading: h} = safe;
+    pages?.update(x, z);
     vehicle.teleport(x, height(x, z) + suv.layout.wheelRadius + 0.49, z, h);
     stepper.reset();
     input.steer = input.throttle = elapsed = 0;
@@ -64,7 +71,7 @@ export function createDrivePhysics(J, suv, surface) {
     }
     read();
   }
-  recover(starts.coast);
+  recover(layer?.network?.starts.departure ?? starts.coast);
   let wetness = 0;
   function step(dt, controls, rain = 0) {
     // One static material for the bounded corridor. Quantize changes to
@@ -73,6 +80,7 @@ export function createDrivePhysics(J, suv, surface) {
     if (layer && wetness !== film) {
       wetness = film;
       road.body.SetFriction(1 - 0.24 * wetness);
+      pages?.setFriction(1 - 0.24 * wetness);
     }
     const {steer, throttle, handBrake} = controls;
     input.handBrake = handBrake;
@@ -81,6 +89,7 @@ export function createDrivePhysics(J, suv, surface) {
     input.throttle = handBrake
       ? 0
       : throttle * MathUtils.clamp((limit - vehicle.speed * Math.sign(throttle)) / 1.6, 0, 1);
+    pages?.update(position.x, position.z);
     stepper.advance(dt, advance);
     read();
     const {x, y, z} = position;
@@ -99,7 +108,11 @@ export function createDrivePhysics(J, suv, surface) {
       r.distance < r.half - 1.08 &&
       vehicle.wheels.every(
         (w) =>
-          w.grounded && sample(w.position.x, w.position.z, r) && !r.rail && r.level >= 0.75 && r.distance < r.half,
+          w.grounded &&
+          sample(w.position.x, w.position.z, r) &&
+          !r.rail &&
+          r.level >= 0.75 &&
+          r.distance < r.half,
       )
     ) {
       safe = {x, z, heading};
@@ -114,6 +127,7 @@ export function createDrivePhysics(J, suv, surface) {
   return {
     host,
     road,
+    pages,
     vehicle,
     position,
     rotation,

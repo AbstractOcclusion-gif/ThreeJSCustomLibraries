@@ -462,7 +462,7 @@ async function start() {
       document.body.classList.add('driving');
       evidenceKey();
       audio.sync();
-      say('Coast road · Hold Go and follow the bend left');
+      say(drive.car.pages?'Collioure → Port-Vendres → Banyuls · Hold Go':'Coast road · Hold Go and follow the bend left');
     } catch (error) {
       restoreRoadOptions();
       console.error(error);

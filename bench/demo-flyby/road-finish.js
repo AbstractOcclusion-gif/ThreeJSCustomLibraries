@@ -43,6 +43,7 @@ void main(){
 const fragmentShader = (lighting) => `
 uniform sampler2D chips;
 uniform float rainfall;
+uniform vec3 crossings;
 varying vec4 lane;
 varying vec3 site,slope;
 varying float stone;
@@ -94,6 +95,10 @@ void main(){
    float dash=stripe(mod(along+2.,${PAINT.dash[1].toFixed(1)})-3.,${(PAINT.dash[0] / 2).toFixed(2)},stretch);
    float line=max(stripe(lane.x,.068,pixel)*dash,stripe(edge-.32,.052,pixel));
    float ink=line*lane.w*(1.-smoothstep(.075,.26,pixel))*(.82+.24*chip.x+.23*wear);
+   vec3 gap=abs(vec3(along)-crossings);
+   float walk=stripe(min(gap.x,min(gap.y,gap.z)),1.62,stretch);
+   float zebra=stripe(fract(lane.x+.5)-.5,.245,pixel)*smoothstep(.1,.4,edge);
+   ink=mix(ink,zebra*.92,walk*step(.01,lane.w));
    base=mix(base,vec3(.68,.655,.566),ink);
    base*=1.-wet*(.21+.21*gutter+.11*polish+.12*mottle);
  }
@@ -111,13 +116,13 @@ void main(){
  #include <colorspace_fragment>
 }`;
 
-export function showRoad(layer, scene, {shared, illumination}) {
+export function showRoad(layer, scene, {shared, illumination}, walks = [-20, -20, -20]) {
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', new T.Float32BufferAttribute(layer.positions.flat(), 3));
   const coords = new T.InterleavedBuffer(Float32Array.from(layer.coordinates), 5);
   geometry.setAttribute('roadCoord', new T.InterleavedBufferAttribute(coords, 4, 0));
   geometry.setAttribute('curb', new T.InterleavedBufferAttribute(coords, 1, 4));
-  const full = Uint16Array.from(layer.indices);
+  const full = (layer.positions.length > 65535 ? Uint32Array : Uint16Array).from(layer.indices);
   const index = new T.BufferAttribute(full.slice(), 1).setUsage(T.DynamicDrawUsage);
   geometry.setIndex(index);
   geometry.computeVertexNormals();
@@ -125,7 +130,7 @@ export function showRoad(layer, scene, {shared, illumination}) {
   const chips = {value: aggregate()},
     rainfall = {value: 0};
   const material = new T.ShaderMaterial({
-    uniforms: {...shared, chips, rainfall},
+    uniforms: {...shared, chips, rainfall, crossings: {value: new T.Vector3(...walks)}},
     vertexShader,
     fragmentShader: fragmentShader(illumination),
   });

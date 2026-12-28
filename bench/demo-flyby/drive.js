@@ -5,6 +5,9 @@ import {createCameraDirector, createCameraCollision, createThirdPersonRig} from 
 import {bindDriver} from './drive-input.js';
 import {createDrivePhysics, suspension} from './drive-physics.js';
 import {createRoadLayer, roadBounds, housesStart, bridgeStart} from './living-road.js';
+import {corridor, drawItinerary} from './vermeille.js';
+import {showStreets, streetPlan} from './living-streets.js';
+import {openPassage} from './street-clearance.js';
 import {showRoad} from './road-finish.js';
 import {starts, approachHeight, junctionBounds} from './drive-road.js';
 let runtime;
@@ -19,14 +22,26 @@ export async function prepareCar() {
 export function startDrive({J, suv, scenery, networks, scene, camera, leave, close, say, reset}) {
   const lifetime = new AbortController(),
     {signal} = lifetime;
-  const layer = $('livingRoad').checked ? createRoadLayer() : null;
+  const layer = $('livingRoad').checked ? createRoadLayer($('tour').checked) : null;
+  const net = layer?.network;
+  const plan = net && streetPlan(net);
+  const legend = $('plot').querySelector('span');
+  const oldLegend = legend.textContent;
   const surface = layer
-    ? scenery.roadSurface((original) => layer.filter(approachHeight(original)), roadBounds)
+    ? scenery.roadSurface(
+        (original) => layer.filter(approachHeight(original)),
+        net ? corridor : roadBounds,
+        net,
+      )
     : scenery.roadSurface(approachHeight, junctionBounds);
   const height = layer ? layer.surface(surface.height) : surface.height;
-  let car, pavement;
+  let car, pavement, streets, restoreStrips;
   try {
-    if (layer) pavement = showRoad(layer, scene, scenery.roadLighting);
+    if (layer) pavement = showRoad(layer, scene, scenery.roadLighting, plan?.walks);
+    if (net) {
+      streets = showStreets(net, plan, scene, scenery.roadLighting);
+      restoreStrips = openPassage(scene, net);
+    }
     car = createDrivePhysics(J, suv, {
       height,
       layer,
@@ -36,6 +51,8 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
       walls: scene.getObjectByName('Walls')?.geometry.attributes.position,
     });
   } catch (e) {
+    streets?.dispose();
+    restoreStrips?.();
     pavement?.dispose();
     surface.restore();
     suv.dispose();
@@ -59,7 +76,12 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
     sun = new T.DirectionalLight();
   sun.target = model;
   scene.add(model, ...wheels, ambient, sun);
-  const contact = new T.MeshBasicMaterial({color: 0x100d0b, transparent: true, opacity: 0.62, depthWrite: false});
+  const contact = new T.MeshBasicMaterial({
+    color: 0x100d0b,
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+  });
   contact.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <alphatest_fragment>',
@@ -90,6 +112,10 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
     pan = 0,
     tilt = 0;
   const avatar = {pos: position, q: rotation, vel: new T.Vector3(), speed: 0, rpm: 0, buffet: 0};
+  if (net) {
+    avatar.map = (ctx, x, z, bearing) => drawItinerary(ctx, net, x, z, bearing);
+    legend.textContent = 'N ↑ · 50 m rings';
+  }
   const controls = bindDriver(
     $,
     {
@@ -126,11 +152,14 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
   const click = (id, fn) => $(id).addEventListener('click', fn, {signal});
   click('roadFly', leave);
   click('recoverCar', () => recover());
-  const stops = layer ? {...starts, lane: housesStart, bridge: bridgeStart} : starts;
+  $('tourStops').hidden = !net;
+  const stops = layer ? {...starts, ...net?.starts, lane: housesStart, bridge: bridgeStart} : starts;
   $('start-bridge').hidden = !layer;
-  $('routeNote').textContent = layer
-    ? 'Stay on the marked road. Cross the bridge after Harbour and stop at the far landing.'
-    : 'D01.1 · Stop before the bridge.';
+  $('routeNote').textContent = net
+    ? 'Follow the asphalt to Banyuls. Use 15 km/h in town. Select Return to drive back.'
+    : layer
+      ? 'Stay on the marked road. Cross the bridge after Harbour and stop at the far landing.'
+      : 'D01.1 · Stop before the bridge.';
   for (const id of Object.keys(stops)) click('start-' + id, () => recover(stops[id]));
   const rayTop = new T.Vector3(),
     rayBottom = new T.Vector3(),
@@ -156,8 +185,12 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
     });
     $('roadData').textContent =
       rows.join('\n') +
-      `\n${ms.toFixed(2)} ms · ${car.road.count} static triangles · 2 bodies${pavement ? `\n${pavement.mesh.geometry.drawRange.count / 3} road triangles · 1 draw` : ''}`;
+      `\n${ms.toFixed(2)} ms · ${car.road.count + (car.pages?.count ?? 0)} static triangles · ${2 + (car.pages?.size ?? 0)} bodies${pavement ? `\n${pavement.mesh.geometry.drawRange.count / 3} road triangles · 1 draw${streets ? ' + 1 streets' : ''}` : ''}`;
   }
+  const progress = {},
+    label = $('tripProgress');
+  label.hidden = !net;
+  const port = net?.nearest(1850, 1260);
   let atFinish = false;
   center();
   return {
@@ -186,8 +219,29 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
       }
       const ms = performance.now() - before;
       pavement?.update(position, rain);
+      streets?.update(position);
+      if (net && hud) {
+        if (net.project(position.x, position.z, progress)) {
+          const back = nose.x * progress.dx + nose.z * progress.dz < 0;
+          const target = back ? 0 : net.length;
+          const remaining = Math.abs(target - progress.s);
+          const km = (remaining / 1000).toFixed(1);
+          const dest = back ? 'Collioure' : 'Banyuls';
+          const text = progress.dock
+            ? 'Port-Vendres · Quai'
+            : remaining < 48
+              ? dest + ' · Stop here'
+              : dest +
+                '  ' +
+                km +
+                ' km' +
+                (Math.abs(net.length - port.s - progress.s) < 470 ? '  · Port-Vendres' : '');
+          if (label.textContent !== text) label.textContent = text;
+        } else label.textContent = 'Collioure · Junction';
+      }
+
       if (layer) {
-        const finish = position.x < layer.westEnd + 26;
+        const finish = net ? !progress.dock && progress.s > net.length - 49 : position.x < layer.westEnd + 26;
         if (finish && !atFinish) say('End of route · Slow down and stop');
         atFinish = finish;
       }
@@ -248,6 +302,9 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
     dispose() {
       controls.clear();
       lifetime.abort();
+      legend.textContent = oldLegend;
+      streets?.dispose();
+      restoreStrips?.();
       pavement?.dispose();
       scenery.streets.setRoadLayer(null);
       surface.restore();

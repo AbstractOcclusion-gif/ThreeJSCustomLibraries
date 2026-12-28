@@ -298,7 +298,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       scene,
       world,
       buildings,
-      networks.sample,
+      (x, z, out) => world.driveNet?.sample(x, z, out) || networks.sample(x, z, out),
       cover,
       shared,
       water,
@@ -313,13 +313,15 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
     lastZ = Infinity;
   return {
     buildings,
-    roadSurface(filter, bounds) {
+    roadSurface(filter, bounds, network) {
+      world.driveNet = network;
       const original = world.heightAt;
       world.heightAt = filter(original);
       clip.invalidate(bounds);
       return {
         height: (x, z) => rootHeight(world, x, z, ROAD_RINGS.cellSize),
         restore() {
+          world.driveNet = null;
           world.heightAt = original;
           clip.invalidate(bounds);
         },

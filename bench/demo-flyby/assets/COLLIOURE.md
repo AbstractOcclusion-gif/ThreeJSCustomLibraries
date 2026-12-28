@@ -370,3 +370,37 @@ The two finest terrain rings use a lowered bed while driving. The branch joins f
 The render index buffer is reused and refreshed after 10 m of displacement. Surface geometry sinks into the distant road paint between 80 and 101 m, with a 122 m selection radius. The sampled route sweep submitted at most 3,538 triangles in one road draw. The full bounded Jolt corridor remains resident during Drive. With the landmarks loaded, it has 31,912 triangles against 31,410 in D01.1. The physics scene has one static mesh and the dynamic vehicle. Fly disposes of the layer and restores the terrain and lighting. Frame time on a Galaxy Tab A9 SM-X115 has not been measured.
 
 Run `node --test tests/demo-flyby/*.test.js`, `npm test`, `BASE_PATH=/ThreeJSCustomLibraries/ npm run build` and `node scripts/build-flyby.mjs`. Keep the optional local aircraft private and move `dist/Flyby-17-Collioure-D02.html` out of dist before serving the public gallery.
+
+## D03 · Living Streets
+
+Open the sliders and leave both road options enabled. Select Drive Collioure to start facing east across the bridge. Use the radar button for a north-up map with 50 m rings. Drag the steering pad with the left thumb and hold Go with the right. Brake slows, then reverses. The camera button swaps chase and bonnet. Recover returns to the last stable stretch. Fly restores the previous flight and its weather radar.
+
+The main mesh covers 9.304 km including the short runouts before and after the playable stops. Stay on the marked itinerary at junctions. Keep to about 10–15 km/h on the tight streets. The game caps powered speed at about 40 km/h. Other roads visible in the landscape remain flight scenery. The car recovers if it leaves the supported corridor.
+
+| Sliders stop | Local X, Z (m) | What to try |
+| --- | --- | --- |
+| Collioure | 139.35, 791.88 | Cross the bridge. Bear left through the narrow street and follow the coast. |
+| Port-Vendres | 1856.24, 1268.77 | Follow the waterfront and try the crossing at blue hour. |
+| Quai | 2006.37, 1516.05 | Drive west along the 376 m branch and turn left at the square toward Banyuls. |
+| Corniche | 2576.95, 2218.40 | Look for the vineyard slopes, barriers and chevrons. |
+| Paulilles | 2960.50, 2866.21 | Follow the road across low ground, then climb south. |
+| Banyuls | 3392.06, 4673.97 | Pass the town sign, negotiate the bends and stop at the survey limit. |
+| Return | 3652.82, 4970.39 | Face northbound. Try the drive back in rain. |
+
+To compare from flight, disable Côte Vermeille for D02 or Living Roads for D01.1. The original D02 stops still face their original directions.
+
+### Sources and limits
+
+The existing IGN BD TOPO field (27 December 2026) and IGN RGE ALTI terrain (21 December 2026) described above supply the geometry. Run `node scripts/bake-vermeille.mjs` to fit the main route and east quay. Retain the supplied D02 profile or first regenerate it with `node scripts/bake-flyby-drive.mjs`. No new remote data or TerraSketch changes are required.
+
+The guide points choose a route through forks and elevated sections. Smoothing fits turns and gradients to the simulation. The small traffic islands and ramps are simplified. The detailed road field stops at the northern approach to Banyuls. Regional terrain continues beyond it. Building coverage thins out to the south. The new route has road, kerb and guard collisions. The extension relies on corridor recovery outside the edges. Its individual signposts, town bollards and buildings are scenery. The original D02 building and wall contacts remain in Collioure.
+
+The original canvas atlas uses French sign families from the [Arrêté du 24 novembre 1967](https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000829916/). It contains 18 designs including town entries and exits, bends, chevrons, speed limits, priority, crossings and directions. The 45 placements, three crossings, distances, limits, fonts, steelwork and street details are illustrative. No sign inventory is inferred. This scene is unsuitable for navigation.
+
+### Performance and checks
+
+The mesh uses a moving index window, with a second batch for the signs and street furniture. The 1024 × 512 RGBA8 atlas uses about 2.67 MiB with mipmaps. The extension pages Jolt collision in groups of 80 segments, about 304 m each. At most three pages are live. The original Collioure collision set stays resident. The additional page count peaked at 5,832 triangles on the tested drives. The pavement sweep peaked at 3,538 submitted triangles.
+
+The test driver steers the same Jolt SUV with fixed physics steps. The test only uses the line to choose control inputs. Southbound, rainy northbound and the quay turn all completed without recovery or a missed wheel contact at 60 Hz. The largest sampled vertical ray difference was under 0.03 mm. This measures renderer and collider agreement, not geographic accuracy. Software WebGL does not establish tablet FPS.
+
+Run `node --test tests/demo-flyby/vermeille.test.js`, `npm test`, `BASE_PATH=/ThreeJSCustomLibraries/ npm run build` and `node scripts/build-flyby.mjs`. Keep the standalone HTML with private aircraft outside the public distribution.

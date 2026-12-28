@@ -8,6 +8,7 @@ export function createMap(canvas, air, ground, cell) {
     if (canvas.parentElement.hidden || now - last < 350) return;
     last = now;
     const p = plane.pos;
+    if (plane.map) return plane.map(ctx,p.x,p.z,heading);
     for (let j = 0; j < s; j++)
       for (let i = 0; i < s; i++) {
         const x = p.x + (i - s / 2) * 68,

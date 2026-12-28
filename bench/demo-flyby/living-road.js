@@ -2,9 +2,10 @@
 // Jolt. Coordinates are in local metres. The two directions share a crown.
 import profile from './assets/drive-profile.json' with {type: 'json'};
 import {MathUtils} from 'three';
+import {itinerary, barrier, profile as tour} from './vermeille.js';
 import {SPAN} from './bridges.js';
 
-const {main, arm, join, entry, exit} = profile;
+const {main, arm} = profile;
 const {smoothstep, lerp} = MathUtils;
 export const roadBounds = {minX: 96, maxX: 630, minZ: 590, maxZ: 810};
 export const westEnd = main.at(-1)[0] + 4;
@@ -15,7 +16,7 @@ const crown = 0.016,
   bucket = 6;
 const key = (i, j) => i * 2048 + j;
 const bin = (x, z) => key(Math.floor(x / bucket), Math.floor(z / bucket));
-function rows(points, side) {
+function rows(points, side, join) {
   let s = 0;
   return points.map(([x, z, y, w], i) => {
     const a = points[Math.max(0, i - 1)],
@@ -40,13 +41,13 @@ function rows(points, side) {
 }
 const point = (r, u, dy = 0) => [r.x + u * r.nx, r.y + dy, r.z + u * r.nz];
 const edge = (r, k) => point(r, k * r.w, -crown * r.w * Math.abs(k));
-function makeBed(chains) {
+function makeBed(chains, offset) {
   // Precompute the small affected portion of the two finest terrain rings.
   // Leave the unmodified sampler alone everywhere else, including flight.
   const table = new Map(),
     cell = 1.5;
   for (const rows of chains)
-    for (let i = 1; i < rows.length; i++) {
+    for (let i = rows[0].side ? 1 : offset + 1; i < rows.length; i++) {
       const a = rows[i - 1],
         b = rows[i],
         dx = b.x - a.x,
@@ -82,10 +83,18 @@ function makeBed(chains) {
     return p.blend === 1 ? p.h : lerp(original(x, z, spacing), p.h, p.blend);
   };
 }
-export function createRoadLayer() {
-  const routes = [rows(main, false), rows(arm, true)];
+export function createRoadLayer(trip = false) {
+  const {main, join, entry, exit, offset = 0} = trip ? tour : profile;
+  const routes = [rows(main, false, join), rows(arm, true, join)];
   const highway = routes[0],
     branch = routes[1];
+  const dock = trip ? rows(tour.quay, true, 0) : null;
+  if (trip) {
+    routes.push(dock);
+    for (const p of dock) p.dock = true;
+    for (let j = -3; j <= 3; j++) highway[tour.fork + j].lines = 0;
+  }
+  const network = trip ? itinerary(highway, branch, dock) : null;
   const positions = [],
     coordinates = [],
     indices = [],
@@ -126,9 +135,23 @@ export function createRoadLayer() {
   }
   function verge(r, k) {
     const bridge = !r.side && r.i >= entry && r.i <= exit;
-    const throat = r.side ? arm.length - 1 - r.i : k === -1 ? Math.abs(r.i - join) - 2 : 10;
+    const throat = r.dock
+      ? dock.length - 1 - r.i
+      : trip && !r.side && k === 1
+        ? Math.abs(r.i - tour.fork) - 3
+        : r.side
+          ? arm.length - 1 - r.i
+          : k === -1
+            ? Math.abs(r.i - join) - 2
+            : 10;
     const room = smoothstep(throat, 0, 3);
-    const town = r.side ? 0.32 : smoothstep(r.i, 210, 226);
+    const town = r.side
+      ? 0.32
+      : r.i < offset
+        ? r.z > 4660 || (r.x > 1400 && r.z < 1970)
+          ? 1
+          : 0
+        : smoothstep(r.i - offset, 210, 226);
     const rise = kerb * town * room * (bridge ? 0.48 : 1);
     const width = bridge ? 0.16 : lerp(0.42, 0.88, town) * room;
     const base = -crown * r.w;
@@ -141,7 +164,17 @@ export function createRoadLayer() {
     ].map(([u, h]) => vertex(point(r, k * (r.w + u), base + h), r, k * (r.w + u), 1));
   }
   function start(r) {
-    group = {x: r.x, z: r.z, offset: indices.length, count: 0};
+    group = {
+      page: r.dock
+        ? Math.floor((offset - tour.fork) / 80)
+        : !r.side && r.i < offset
+          ? Math.floor((offset - 1 - r.i) / 80)
+          : -1,
+      x: r.x,
+      z: r.z,
+      offset: indices.length,
+      count: 0,
+    };
     sections.push(group);
   }
   for (const route of routes) {
@@ -149,10 +182,12 @@ export function createRoadLayer() {
       const p = route[i - 1],
         q = route[i];
       start(p);
+      if (group.page >= 0) group.barriers = barrier(p, q);
       const a = row(p),
         b = row(q);
       for (let j = 0; j < 2; j++) quad(a[j], a[j + 1], b[j], b[j + 1]);
       for (const k of [-1, 1]) {
+        if (trip && !p.side && k === 1 && p.i >= tour.fork - 3 && p.i < tour.fork + 3) continue;
         if (!p.side && k === -1 && p.i >= join - 2 && p.i < join + 2) continue;
         const l = verge(p, k),
           r = verge(q, k);
@@ -163,20 +198,32 @@ export function createRoadLayer() {
   }
   // Terminate the branch exactly on four existing main-road edges. No
   // overlapping coplanar ribbons, duplicate deck or centre stripe at the fork.
-  const last = branch.at(-1);
-  start(last);
-  const a = row(last);
-  const mouth = [2, 1, 0, -1, -2].map((j) => {
-    const p = edge(highway[join + j], -1);
-    return vertex(p, {...last, s: last.s + 3.1}, (-j * last.w) / 2, 0);
-  });
-  for (let n = 0; n < 2; n++) {
-    const m = 2 * n;
-    triangle(a[n], mouth[m], mouth[m + 1]);
-    triangle(a[n], mouth[m + 1], a[n + 1]);
-    triangle(a[n + 1], mouth[m + 1], mouth[m + 2]);
+  function connect(chain, at, side) {
+    const last = chain.at(-1);
+    start(last);
+    const a = row(last);
+    const reach = last.dock ? 3 : 2;
+    const mouth = Array.from({length: 2 * reach + 1}, (_, n) => {
+      const j = reach - n;
+      const p = edge(highway[at - side * j], side);
+      return vertex(p, {...last, s: last.s + (last.dock ? 4.6 : 3.1)}, (-j * last.w) / reach, 0);
+    });
+    for (let n = 0; n < 2; n++) {
+      const m = reach * n;
+      if (!last.dock) {
+        triangle(a[n], mouth[m], mouth[m + 1]);
+        triangle(a[n], mouth[m + 1], a[n + 1]);
+        triangle(a[n + 1], mouth[m + 1], mouth[m + 2]);
+        continue;
+      }
+      // Fan toward the centre seam, closing on the outer two corners.
+      for (let j = m; j < m + reach; j++) triangle(a[1], mouth[j], mouth[j + 1]);
+      triangle(a[1], a[n * 2], mouth[n * reach * 2]);
+    }
+    group.count = indices.length - group.offset;
   }
-  group.count = indices.length - group.offset;
+  connect(branch, join, -1);
+  if (trip) connect(dock, tour.fork, 1);
   // The existing bridge batch draws the parapets. Give Jolt only their
   // inward faces. Never feed an aircraft obstacle box to the car.
   for (let i = entry; i < exit; i++)
@@ -236,6 +283,7 @@ export function createRoadLayer() {
     return top > -Infinity;
   }
   const hit = {};
+  const filter = makeBed([highway, branch], offset);
   return {
     positions,
     coordinates,
@@ -244,7 +292,8 @@ export function createRoadLayer() {
     rails,
     query,
     westEnd,
-    filter: makeBed(routes),
+    network,
+    filter: network ? (ground) => network.bed(filter(ground)) : filter,
     surface(ground) {
       return (x, z) => (query(x, z, hit) ? hit.y : ground(x, z));
     },
