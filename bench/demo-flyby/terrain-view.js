@@ -1,3 +1,4 @@
+import {createUnderstory} from './understory.js';
 import {showerSurface} from './shower-shader.js';
 import {bankShader} from './bank-shader.js';
 import {createLandmarks} from './landmarks.js';
@@ -105,6 +106,7 @@ void main(){
  // otherwise draw the photographed surface above the moving one.
  if(site.y<=0. && shoreField(site.xz).x>0.)discard;
  vec2 uv=detailUV(site.xz);
+ groundRange=distance(cameraPosition,site);
  groundDx=dFdx(site.xz);
  groundDy=dFdy(site.xz);
  float footprint=max(length(groundDx),length(groundDy));
@@ -122,6 +124,7 @@ void main(){
  }`
      : ''
  }
+ ${detail?.insets ? 'color=localPhoto(color,site.xz);' : ''}
  // Remap the aerial haze into warm rock, vine terraces and cooler forest.
  color=max(vec3(.0),(color-vec3(.027,.039,.061))*vec3(1.08,1.1,.98));
  vec3 albedo=color*color;
@@ -129,6 +132,7 @@ void main(){
  albedo*=mix(vec3(1.14,1.02,.92),vec3(.81,1.10,.66),vegetation);
  albedo=groundDetail(albedo,site.xz,footprint,vegetation);
  ${networks ? 'albedo=surveySurface(albedo,site.xz,uv,footprint);' : ''}
+ ${detail?.insets ? 'albedo*=rootOcclusion(site.xz);' : ''}
  float urban=smoothstep(.56,.82,color.r)*smoothstep(.018,.1,color.r-color.g);
  gl_FragColor=vec4(illuminate(site,normalize(slope),albedo,urban*vec3(.58,.27,.078)),1.);
  #include <tonemapping_fragment>
@@ -221,7 +225,24 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   const village = createVillage(new Int16Array(roofs), world, shared, illumination, buildings, colours);
   const markings = landing ? createMarkings(scene, buildings.pads, shared, illumination) : null;
   const landmarks = createLandmarks(world, shared, illumination, buildings);
-  const forest = createForest(world, shared, illumination, water, oak);
+  const cover = detail?.cover;
+  const forest = createForest(world, shared, illumination, water, oak, cover, buildings);
+  const plants =
+    cover &&
+    networks?.sample &&
+    createUnderstory(
+      scene,
+      world,
+      buildings,
+      networks.sample,
+      cover,
+      shared,
+      water,
+      illumination,
+      ROAD_RINGS.cellSize,
+      colours?.architecture?.budget,
+      detail.insets,
+    );
   scene.add(clip.group, village.mesh, forest.group, landmarks.mesh);
   let exposed = false;
   let lastX = Infinity,
@@ -248,6 +269,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       village.update(camera);
       markings?.update(camera);
       forest.update(camera);
+      plants?.update(camera,forest.roots);
       surf.update(heights, foam);
     },
     dispose() {
@@ -257,6 +279,8 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       village.dispose();
       markings?.dispose();
       forest.dispose();
+      plants?.dispose();
+      cover?.dispose();
       extra?.dispose();
       surf.dispose();
       region.dispose();

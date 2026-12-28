@@ -5,6 +5,8 @@ import {harbourView} from './architecture-views.js';
 import {loadColours} from './true-colours.js';
 import {loadNetworks} from './networks.js';
 import {loadGroundDetail} from './ground-detail.js';
+import {loadCover} from './cover.js';
+import {bindLandscape, landscapeViews} from './landscape-panel.js';
 import {loadEzTree} from './ez-tree.js';
 import {makeLanding, makeContactShadow} from './landing.js';
 import {createFog} from './fog.js';
@@ -79,7 +81,7 @@ async function start() {
   const lifetime = new AbortController(),
     {signal} = lifetime;
   onLeave(() => lifetime.abort());
-  const [aircraft, colours, volume, networks, detail, oak] = await Promise.all([
+  const [aircraft, colours, volume, networks, detail, oak, cover] = await Promise.all([
     loadAircraft(signal, renderer),
     loadColours(
       new URL('./assets/colours.bin', import.meta.url),
@@ -89,7 +91,9 @@ async function start() {
     loadNetworks(),
     loadGroundDetail(),
     loadEzTree(),
+    loadCover(),
   ]);
+  detail.cover = cover;
   const budget = flightBudget();
   volume.budget = budget;
   colours.architecture = {enabled: true, budget};
@@ -345,6 +349,7 @@ async function start() {
     if (view) run(false);
     inspecting = view;
     $('watch').hidden = !view;
+    $('swapLand').hidden = !landscapeViews[view];
     if (watching) watch(false);
     document.body.classList.toggle('inspecting', !!view);
     for (const [id, label] of [
@@ -360,6 +365,19 @@ async function start() {
     volume.resetHistory();
     rays.reset();
   }
+  bindLandscape(
+    $,
+    detail,
+    scenery,
+    (view) => {
+      inspect(view);
+      close();
+    },
+    () => {
+      volume.resetHistory();
+      rays.reset();
+    },
+  );
   for (const id of ['facade', 'roofs', 'pad', 'bay'])
     $(id + 'View').onclick = () => inspect(inspecting === id ? false : id);
   function cameraFrame(dt, realDt) {
@@ -829,7 +847,12 @@ async function start() {
     t += animation;
 
     system.update(animation);
-    if (inspecting) harbourView(camera, harbour, inspecting);
+    if (landscapeViews[inspecting]) {
+      const [x, z, height, tx, tz, aim] = landscapeViews[inspecting];
+      camera.up.set(0, 1, 0);
+      camera.position.set(x, Math.max(0, scenery.ground(x, z)) + height, z);
+      camera.lookAt(tx, Math.max(0, scenery.ground(tx, tz)) + aim, tz);
+    } else if (inspecting) harbourView(camera, harbour, inspecting);
     shower.update(weatherStep, inspecting ? camera.position : pos, weather, hud);
     const w = weather.weightsByName,
       storm = w.stormy,

@@ -126,9 +126,11 @@ export async function loadNetworks() {
   if (bytes.byteLength !== size * size * (FIELD.segment + FIELD.kind)) throw Error('Invalid road field');
   const segments = texture(bytes, 0, T.RGBAFormat, FIELD.segment),
     kinds = texture(bytes, size * size * FIELD.segment, T.RGFormat, FIELD.kind);
+  const sample = createRoadSampler(bytes);
   const paint = {value: 1};
   let wallsOn = true;
   return {
+    sample,
     glsl: glsl(pack.kinds.length),
     uniforms: {
       roadSegments: {value: segments},
@@ -144,7 +146,7 @@ export async function loadNetworks() {
     },
     // Called by the terrain once its world, fog and lighting exist.
     attach(scene, world, shared, lighting, buildings) {
-      gradeRoads(world, createRoadSampler(bytes));
+      gradeRoads(world, sample);
       const bridges = createBridges(pack.bridges, world, shared, lighting, buildings),
         walls = createWalls(pack.walls, world, shared, lighting);
       scene.add(bridges.mesh, walls.mesh);

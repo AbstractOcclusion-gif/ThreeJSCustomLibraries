@@ -116,6 +116,18 @@ const surface = (local) => `
   foam=clamp(foam*(1.-.52*breakingSea)+wash,0.,1.);
   foam=max(foam,shoreFoam(bed,vWorld.xz,range,footprint,c.ba+d.rg,flecks));
   col=mix(col,vec3(.80,.96,1.)*(.23+daylight*.73+.44*breakingSea),foam);
+  // A low-cost, shallow-water approximation. Use the existing spectral
+  // slopes for the moving folds, and the coast field for optical depth.
+  // The bed is synthetic. No extra pass, sampler or readback.
+  if(shoalLight && nearCoast>.01 && daylight>0. && footprint<.34){
+    float depth=max(0.,bed.x)*clamp(bed.w*.45,.055,.23);
+    float open=(1.-foam)*(1.-fresnel)*daylight*flightLight.w;
+    float clear=smoothstep(.08,.38,depth)*(1.-smoothstep(1.2,4.2,depth));
+    float focused=1.-smoothstep(.006,.058+footprint*.15,abs(a.x+.55*b.y));
+    float crossing=1.-smoothstep(.006,.072+footprint*.15,abs(a.w-.72*b.x));
+    float caustic=.45*focused+.33*crossing+.51*focused*crossing-.18;
+    col+=vec3(.11,.245,.178)*caustic*clear*open*(1.-smoothstep(.055,.34,footprint));
+  }
   vec3 halfVector=normalize(V+source);
   float spec=max(dot(n,halfVector),0.);
   float sparkle=pow(spec,1050.)*9.+pow(spec,115.)*.48;
@@ -167,6 +179,7 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
   Object.assign(material.uniforms, fog.uniforms, {
     flightTiles: {value: new T.Vector4(...tileSizes)},
     breakTiling: {value: true},
+    shoalLight: {value: false},
     breakingSea: {value: 0},
     seaLight: {value: light.texture},
     flightLight: volume.uniforms.flightLight,
@@ -208,7 +221,7 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
  uniform vec4 stormFront;
  uniform sampler2D waves;
  uniform vec4 flightTiles;
- uniform bool breakTiling;
+ uniform bool breakTiling,shoalLight;
  uniform float breakingSea;
  ${volume.uniforms.shower ? showerSurface + 'varying float windPulse;' : ''}
  ${bankShader}
@@ -224,6 +237,7 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
   const controls = {foam: 1, glint: 1};
   return {
     controls,
+    shoalLight: material.uniforms.shoalLight,
     waves,
     mode: 'auto',
     heights,

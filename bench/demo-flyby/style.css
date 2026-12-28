@@ -1426,3 +1426,23 @@ body.inspecting
     top: calc(var(--gap) + 230px);
   }
 }
+
+.grid.landscape {
+  grid-template-columns: repeat(2, 1fr);
+  margin-top: 10px;
+}
+#landPanel summary {
+  padding: 14px 0 8px;
+  cursor: pointer;
+  color: #abe7de;
+}
+#swapLand {
+  background: #255966;
+  white-space: nowrap;
+}
+@media (max-width: 430px) {
+  body.inspecting footer button {
+    padding: 0 7px;
+    min-width: 0;
+  }
+}
