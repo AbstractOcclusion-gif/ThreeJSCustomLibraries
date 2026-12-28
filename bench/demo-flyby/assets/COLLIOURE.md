@@ -299,3 +299,138 @@ A 235 m grid now limits nearby lamp selection to nine cells per search. At Stree
 ### Checks
 
 All 149 Flyby tests passed. Repeating the bake produced identical bytes. On the normal bench/demo-flyby/ entry at 720 × 420 in software WebGL, the touch check opened Port-Vendres glow, switched the comparison off and on, set strength to 145%, disabled and restored the effect, started Watch and returned to flight with Universe sky enabled. In the 820 × 464 offline build the warm reflection appeared on the cloud bank above Collioure at 84% cover. The same view with glow disabled retained the street lights. At 0% cover the stars remained visible without the amber bank. The Galaxy Tab A9 still needs an in-flight check for frame times and appearance in motion.
+
+## D01 · First drive
+
+Free flight opens as usual. In Flight settings choose Drive Collioure. The left pad steers. Keep the finger down and slide beyond the rim. Use another finger on Go or Brake / REV. Release Brake at zero to stop or keep holding it to back up. Hold Handbrake to stay on a slope. Drag open scenery to look around. The camera button swaps chase and low bonnet views. Recover returns to the most recent good road position. Fly resumes the aircraft. Keyboard controls are A/D or ←/→, W/S or ↑/↓, Space for handbrake, C for camera, R for recovery and F for flight.
+
+Open settings during a drive for four stationary starts, lighting presets and Wheel contact. Time, weather and façade selection carry across the mode change. The normal Weather panel still works. Blue hour advances 25 minutes past the selected date's sunset preset. Turning on Wheel contact shows grounded status, estimated suspension length from the wheel pose, the vertical ray error against the near terrain triangle, surface normal, physics time and mesh budget. The ray is under the wheel centre. It does not measure the swept tyre's exact contact point.
+
+| Start | X east, Z south (m) | Ground (m) | Heading from north | What to try |
+| --- | --- | --- | --- | --- |
+| Coast | 609, 755 | 20.97 | 345.6° | Start at 15–25 km/h. Ease left uphill. Follow the marked road around the headland and through the S bends. Bear right at the side road. |
+| Junction | 396, 740 | 22.94 | 7.6° | Descend the narrow paved branch slowly. Turn left at the join near 388, 710. Follow the marked road west. |
+| Houses | 229, 739 | 10.37 | 180° | Use 10–15 km/h. Keep slightly left of the centre dashes on the tight right bend past the projecting corners. |
+| Harbour | 173, 791 | 4.32 | 273.4° | Stop here, before the bridge. Rotate the chase view toward the bay. Try Blue hour and Night from the same spot. |
+
+The marked road in the eastern bay is about 668 m from Coast to Harbour. The junction start gives a 326 m drive. These paths are test references and bounds. Steering has no centreline assist. The IGN network bake stores widths and surface classes. Marked segments represent at least two lanes, 5 m minimum width and importance 1–4 at bake time. The primary run samples 5.5 m asphalt. The short approach is 3 m unmarked asphalt. No new linework was inferred from the aerial photo. The field does not retain legal access, traffic direction, vehicle restrictions or source IDs. This is a simulation.
+
+A half-metre audit of the main path found the nearest mapped wall axis at 5.79 m, the nearest line segment of the fitted power network at 4.29 m horizontally, and a building corner only 1.31 m away at lot 841. Painted edges can run under façades. Across the road, the nearest sample at or below sea level was 22 m away in one-metre steps. No parked vehicles are simulated. Vegetation, lamp posts and trim remain visual. The 5.5 m span starts near 160.9, 791.2, over 12 m beyond the finish. The western bound at X 167 prevents driving onto it. No bridge or underpass is validated. The canal alternative narrows to 3 m near the reviewed lots. Several crossings there are 1.2 m paths and the 4 m crossing farther west requires deck collision. Use Canal survey instead.
+
+The launch builds one static Jolt mesh and one dynamic chassis. The mesh contains the final 1.5 m clipmap triangles, nearby footprint walls and the N14 wall triangles. It never uses the flight bridge boxes. A temporary smooth grade replaces a jump at the narrow branch in both physics and rendering. The heights are still approximations. The branch is steep. Driving beyond roughly 10 m from the test paths automatically recovers. Terrain near the car stays on the finest ring. The simulator restores the previous terrain filter on exit.
+
+SUV from [Kenney Car Kit 3.1](https://kenney.nl/assets/car-kit), CC0. The kit loader scales it to 3.9 m and separates the wheels. D01 tints the pale glass swatch and uses a synthetic engine loop on the existing mixer. Jolt Physics and JoltPhysics.js use the MIT licence. The offline build includes the compatibility module's embedded WASM. Run `npm ci`, `node --test tests/demo-flyby/*.test.js`, `npm test`, `BASE_PATH=/ThreeJSCustomLibraries/ npm run build` and `node scripts/build-flyby.mjs`. Keep `dist/Flyby-17-Collioure-D01.html` private and move it out of dist before distributing the gallery. Optional aircraft are excluded from Git and normal builds.
+
+## F01 · Canal survey
+
+Flight settings → Canal survey places the camera at (−45, 12, 499) looking at (−48, 9, 469). Toggle Survey only and N14 interpretation without moving the camera. The N09 Canal façades viewpoint still gives an oblique look at the return. Select Daylight or Night for a repeatable comparison. The observations and CC BY-SA 4.0 attribution in the N09 section above apply. D01 reuses those reviewed observations. The live photographs could not be rechecked in this session.
+
+- Lot 2012 has two front sections (one and three groups) and a return (two). Lot 1999 has four groups with dark blue shutters. The colour is recorded without assigning a shutter to a particular floor. Each dot stands for one group.
+- Lot 2440 has one high opening, represented by an outline square. Lot 2439 occludes the lower elevation from this direction. The gate is inferred and excluded from Survey only.
+- Marker spacing, height and size are schematic. Plain plaster means unresolved. Approximate roofs, estimated heights, scenery, street lamps and city glow remain contextual. Both wall shaders omit invented detail and window glow. The distant oriented boxes have no evidence marks. The nearby decorative instances are hidden.
+
+### Reviewing another wall offline
+
+1. Recover both ends of the wall and the corner from the district geometry. Check them against more than one view where possible. Record the photo ID, date, author, licence and permitted adaptations. Retain the source building key if present. The current pack has only lot indices. Keep photographs outside the build.
+2. Add a reviewed record in `frontage-evidence.js` using directed world endpoints in metres. Only enter resolved attributes. Record obstructions, unknowns and uncertainty. Use separate provenance for any new author or licence. The pilot marker codes cover counts 1–4 and one upper opening. Extend the encoding and tests before importing other types.
+3. Run `node --test tests/demo-flyby/drive.test.js` after every rebake. The fingerprint includes both oriented endpoints at centimetre precision. A stale record loses its marker and the coverage test fails. Check adjacent and party walls, both cameras, the distant transition, day and night. Correct the match by hand using the sources, never by relaxing the tolerance.
+
+## D01.1 · Ground lighting
+
+Open Drive Collioure → Junction → Night. Look beyond the lamp post on the right, below the house. D01 converted warm aerial colours into orange emission independently of any fixture. D01.1 passes zero terrain emission to the existing lighting function. This applies to every terrain ring in flight and on the road. Lamp pools, windows, distant points, lightning, moonlight and cloud glow retain their original paths. No geometry, light placements or textures changed.
+
+To isolate the light, turn off Street lighting, Volumetric lamps, Distant lights and Lamp posts in the landscape settings before entering Drive. The road and slope should both darken. The windows remain lit. The absence of a building needs separate evidence. The original bake skips footprints under 16 m² and the later district pass matches existing lots only.
+
+The current offline export is `dist/Flyby-17-Collioure-D01.1.html`. As with D01, keep it private.
+
+## D02 · Living Roads
+
+Use the sliders icon at the top right of the flight screen. Leave Living Roads on and press Drive Collioure. The enhanced mesh is active in Drive. For the D01.1 comparison, press Fly, open the sliders, turn off Living Roads and re-enter Drive. The flight renderer always uses its existing terrain paint. Façade interpretation remains on by default and Survey only remains available. The road experiments do not populate the street with other vehicles or pedestrians.
+
+| Start | Local X, Z (m) | Test |
+| --- | --- | --- |
+| Coast | 609, 755 | Ease left, stay on the main road, keep right at the fork. Aim for 15–25 km/h. The tested route is about 725 m. |
+| Junction | 396, 740 | Descend the 3 m side street slowly and bear left onto the westbound road. About 383 m to the test finish. |
+| Houses | 230.84, 739 | Use 10–15 km/h. Follow the unmarked right bend between the buildings. Try the bonnet camera. |
+| Harbour | 173, 791 | Look out over the bay at blue hour. The deck is now open ahead. |
+| Bridge | 177, 790.62 | Face the 15.3 m crossing directly. Continue across and stop when prompted. Beyond the far landing the survey limit recovers the SUV. |
+
+Controls remain as in D01. Steer on the left, use Go or Brake / REV on the right, and hold Handbrake on a slope. Open the sliders for stops, Daylight, Blue hour, Night or Wheel contact. Use the weather panel for Rain or Storm. Drag scenery to look around. The camera button swaps views. Keyboard controls are A/D and W/S or the arrows, Space for handbrake, C for camera, R for recovery and F for flight.
+
+### Geometry and materials
+
+Run `node scripts/bake-flyby-drive.mjs` to regenerate `assets/drive-profile.json`. The source is the existing IGN BD TOPO field, bridge span and elevation data described above. No service access or TerraSketch change is required. The selected path disambiguates forks. It does not reconstruct the full road graph. A new field bake should trigger review of the fitted station offsets, junction, wall clearances and endpoints. The script checks surface class and width, the bridge anchor and two alignment anchors.
+
+The profile stores local X, Z, fitted crown elevation and half width in metres. The main road is nominally 5.5 m wide, tapering to 3.92 m through the houses. The displacement of up to 1.85 m and the narrowing are local design choices to clear the existing walls. The 1.6% crossfall, smoothing, 10.5 cm maximum kerb rise, paving, grates, wear and repairs are illustrative. Sidewalks can meet or intersect façade details. Decorative parts, vegetation and lamp poles are visual. The driving mesh has physical building walls, kerbs, deck and both inside parapet faces. The old flight boxes remain isolated. The low span has insufficient clearance for an underpass. Car operation is limited to this corridor.
+
+The two finest terrain rings use a lowered bed while driving. The branch joins four consecutive edges on the main mesh and shares their exact vertex positions. The deck follows the profile used by the existing bridge batch with a fitted wearing surface. The tyres, camera and vertical probes query the same road geometry. Lamp bases follow the kerb and return to their original pose in flight. One local material uses distance along the road and distance from the crown for surface detail, paint and wear. It reuses the scene lighting and adds one 256 × 256 mipmapped texture. Rain and Storm change the road finish and lower the shared corridor body friction from 1 to 0.76 at full strength. This is a global driving approximation. Localised shower wetness is visual. There is no fluid simulation.
+
+### Budgets and regression checks
+
+The render index buffer is reused and refreshed after 10 m of displacement. Surface geometry sinks into the distant road paint between 80 and 101 m, with a 122 m selection radius. The sampled route sweep submitted at most 3,538 triangles in one road draw. The full bounded Jolt corridor remains resident during Drive. With the landmarks loaded, it has 31,912 triangles against 31,410 in D01.1. The physics scene has one static mesh and the dynamic vehicle. Fly disposes of the layer and restores the terrain and lighting. Frame time on a Galaxy Tab A9 SM-X115 has not been measured.
+
+Run `node --test tests/demo-flyby/*.test.js`, `npm test`, `BASE_PATH=/ThreeJSCustomLibraries/ npm run build` and `node scripts/build-flyby.mjs`. Keep the optional local aircraft private and move `dist/Flyby-17-Collioure-D02.html` out of dist before serving the public gallery.
+
+## D03 · Living Streets
+
+Open the sliders and leave both road options enabled. Select Drive Collioure to start facing east across the bridge. Use the radar button for a north-up map with 50 m rings. Drag the steering pad with the left thumb and hold Go with the right. Brake slows, then reverses. The camera button swaps chase and bonnet. Recover returns to the last stable stretch. Fly restores the previous flight and its weather radar.
+
+The main mesh covers 9.304 km including the short runouts before and after the playable stops. Stay on the marked itinerary at junctions. Keep to about 10–15 km/h on the tight streets. The game caps powered speed at about 40 km/h. Other roads visible in the landscape remain flight scenery. The car recovers if it leaves the supported corridor.
+
+| Sliders stop | Local X, Z (m) | What to try |
+| --- | --- | --- |
+| Collioure | 139.35, 791.88 | Cross the bridge. Bear left through the narrow street and follow the coast. |
+| Port-Vendres | 1856.24, 1268.77 | Follow the waterfront and try the crossing at blue hour. |
+| Quai | 2006.37, 1516.05 | Drive west along the 376 m branch and turn left at the square toward Banyuls. |
+| Corniche | 2576.95, 2218.40 | Look for the vineyard slopes, barriers and chevrons. |
+| Paulilles | 2960.50, 2866.21 | Follow the road across low ground, then climb south. |
+| Banyuls | 3392.06, 4673.97 | Pass the town sign, negotiate the bends and stop at the survey limit. |
+| Return | 3652.82, 4970.39 | Face northbound. Try the drive back in rain. |
+
+To compare from flight, disable Côte Vermeille for D02 or Living Roads for D01.1. The original D02 stops still face their original directions.
+
+### Sources and limits
+
+The existing IGN BD TOPO field (27 December 2026) and IGN RGE ALTI terrain (21 December 2026) described above supply the geometry. Run `node scripts/bake-vermeille.mjs` to fit the main route and east quay. Retain the supplied D02 profile or first regenerate it with `node scripts/bake-flyby-drive.mjs`. No new remote data or TerraSketch changes are required.
+
+The guide points choose a route through forks and elevated sections. Smoothing fits turns and gradients to the simulation. The small traffic islands and ramps are simplified. The detailed road field stops at the northern approach to Banyuls. Regional terrain continues beyond it. Building coverage thins out to the south. The new route has road, kerb and guard collisions. The extension relies on corridor recovery outside the edges. Its individual signposts, town bollards and buildings are scenery. The original D02 building and wall contacts remain in Collioure.
+
+The original canvas atlas uses French sign families from the [Arrêté du 24 novembre 1967](https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000829916/). It contains 18 designs including town entries and exits, bends, chevrons, speed limits, priority, crossings and directions. The 45 placements, three crossings, distances, limits, fonts, steelwork and street details are illustrative. No sign inventory is inferred. This scene is unsuitable for navigation.
+
+### Performance and checks
+
+The mesh uses a moving index window, with a second batch for the signs and street furniture. The 1024 × 512 RGBA8 atlas uses about 2.67 MiB with mipmaps. The extension pages Jolt collision in groups of 80 segments, about 304 m each. At most three pages are live. The original Collioure collision set stays resident. The additional page count peaked at 5,832 triangles on the tested drives. The pavement sweep peaked at 3,538 submitted triangles.
+
+The test driver steers the same Jolt SUV with fixed physics steps. The test only uses the line to choose control inputs. Southbound, rainy northbound and the quay turn all completed without recovery or a missed wheel contact at 60 Hz. The largest sampled vertical ray difference was under 0.03 mm. This measures renderer and collider agreement, not geographic accuracy. Software WebGL does not establish tablet FPS.
+
+Run `node --test tests/demo-flyby/vermeille.test.js`, `npm test`, `BASE_PATH=/ThreeJSCustomLibraries/ npm run build` and `node scripts/build-flyby.mjs`. Keep the standalone HTML with private aircraft outside the public distribution.
+
+## D04 · Opel GT private test
+
+The private standalone builder checks for `private-assets/flyby/opel-gt.glb`. With this file in place, run `node scripts/build-flyby.mjs` and move `dist/Flyby-17-Collioure-D04.html` out of the public distribution. The normal bench and a build without the model use the Kenney SUV. Keep the GLB and the embedded HTML private.
+
+[Opel GT Retopo](https://sketchfab.com/3d-models/opel-gt-retopo-badcab3c8a3d42359c8416db8a7427fe) by [systmh](https://sketchfab.com/systmh) is supplied under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The model adaptations use the same licence. They include scaling, aligning the axles, recentering and resizing the wheels, batching meshes, adjusting glass and paint, and sampling only the headlamp tracks from the animation.
+
+Select Drive Collioure in the sliders panel. Before entering Drive, clear Opel GT to compare with the SUV. In the GT, cycle the camera through chase, bonnet and the driver's seat. Drag to look around. The headlamps turn over automatically at dusk. Open headlights forces them up during the day. The pools of light affect the Living Roads surface only.
+
+The demo uses an approximate 4.10 m shell, 1,050 kg chassis, rear drive, 215 N·m engine and the existing 40 km/h powered speed cap. Vehicle dimensions and controls are gameplay choices. The wheelbase comes from the scaled model. Rolling radius is shared by the four physics contacts. The front and rear tyre widths remain visually distinct. The road surface, collisions, recovery, engine audio and sign set are shared with the SUV.
+
+Use `FLYBY_TEST_OPEL=1 node --test tests/demo-flyby/vermeille.test.js` for the private rig and both directions of the road test. Omit the variable to exercise the SUV. The exterior uses 14 meshes including the four wheels. In the cabin, the added speedometer uses a static 256 px canvas and a separate needle driven by chassis speed. Its 0–60 km/h scale was chosen for this route. The road shader computes both beams in its existing pass. Measure frame rate on the target device.
+
+## D05 · Living Vehicle
+
+The final driving experiment builds on D04. It adds no road traffic. Start Drive Collioure from Options. Clear Living Vehicle before driving to compare the D04 setup. Select the GT in the private build or use the SUV in the normal bench.
+
+### Driver controls
+
+- Hold Go, then drag down to ease off. Brake works the same way. Hold Brake for 0.45 seconds at rest to reverse. Overlapping pedals engage the handbrake. The left pad has a fine steering zone near centre. W/A/S/D, arrows and Space also work.
+- Tap AUTO or press M to use manual gears with automatic clutch. Use − and + or comma and period to shift. The gear, engine note and rev strip follow Jolt. The transmission rejects direction changes at speed and excessive downshifts from an engaged gear. Select Town, Coast or Sport in Options to taper engine power near 20, 40 or 60 km/h. A downhill car can roll faster. Slow to 10–15 km/h on the tight streets.
+- Use the arrows above the steering pad or Q and E for indicators. Steer back to centre after turning to cancel. The triangle or H toggles hazards. On the Opel the lenses also flash on the car. The SUV has the dashboard controls only.
+- In the GT, tap the camera twice for the driver's seat. Select Rain and try the Port-Vendres stop at night. V cycles Auto, Fast and Off. The switch is also in Options during a GT drive. Auto uses the weather mix. Rain on glass uses local precipitation. Blades park at the base when switched off. The windscreen and blade sweep are fitted approximations. The engine is synthesized. The original model and D05 lighting and blade adaptations retain the D04 credits and licence.
+- R or Recover returns to a safe point. F or Fly restores flight. Stops, route limits, private build instructions and the SUV comparison are documented above.
+
+### Ownership and tests
+
+The vehicle module owns the optional Jolt transmission settings, service brake input, gear selection and drivetrain readback. The demo owns pedal shaping, stopping behaviour, road tuning, animation, controls and audio. The cockpit reuses the bounded glass-rain pool. Both blades share a 48-triangle mesh. Lamp colours change in the existing paint shader. No extra light, reflection view or shadow map is needed.
+
+Run the shared tests with `node --test tests/vehicle/vehicle.test.js`. Run the route and controls with `node --test tests/demo-flyby/{vermeille,living-vehicle,aircraft}.test.js` in Bash. Set `FLYBY_TEST_OPEL=1` for the supplied private GT. Set `FLYBY_D04=1` for the previous vehicle tuning. Set `FLYBY_PROFILE=1` for 30 Hz control samples and physics update timing instead of the standard 60 Hz route checks. All use the existing fixed physics step. The standalone filename is `Flyby-17-Collioure-D05.html`.

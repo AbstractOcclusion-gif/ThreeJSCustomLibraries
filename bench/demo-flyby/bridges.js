@@ -4,7 +4,7 @@ import {createStripMesh} from './strip-mesh.js';
 // One static batch for every BD TOPO span that leaves the ground. The deck
 // runs on a straight grade between its two landings, so it always meets the
 // painted road, and never dips below the terrain in between.
-const SPAN = {
+export const SPAN = {
   station: 8, // m between deck sections
   kerb: 0.45, // m of deck outside the carriageway on each side
   deck: 0.9, // m of slab thickness
@@ -19,7 +19,7 @@ const SPAN = {
 const BODY = {road: [0.42, 0.41, 0.39, 0], rail: [0.36, 0.25, 0.17, 1]};
 
 // Stations along one span: position, deck height and ground height.
-function profile(points, world) {
+export function bridgeProfile(points, world) {
   const stations = [];
   let length = 0;
   for (let i = 1; i < points.length; i++) length += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
@@ -46,7 +46,7 @@ function profile(points, world) {
 export function createBridges(spans, world, uniforms, lighting, buildings) {
   const {slab, finish} = createStripMesh('Bridges', uniforms, lighting);
   for (const {kind, width, level, points} of spans) {
-    const stations = profile(points, world);
+    const stations = bridgeProfile(points, world);
     const body = BODY[kind],
       half = width / 2 + SPAN.kerb,
       wall = SPAN.parapet[kind],

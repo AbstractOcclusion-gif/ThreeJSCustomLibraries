@@ -224,6 +224,7 @@ export function createUnderstory(
         field.fineGrass,
         field.plantVariety,
         world.relief?.version,
+        !!world.driveNet,
       ].join('/');
       if (matched !== layout) {
         cache.clear();

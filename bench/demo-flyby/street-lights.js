@@ -13,10 +13,8 @@ const smooth = T.MathUtils.smoothstep;
 const warm = new T.Color(0xffad59),
   pearl = new T.Color(0xffdcaf);
 const span = 1.35;
-const paint = (x, z) =>
-  new T.Color().copy(warm).lerp(pearl, hash2(Math.floor(x / 110), Math.floor(z / 110)) ** 2);
-const tip = (x, y, z, angle, h) =>
-  new T.Vector3(x + span * Math.cos(angle), y + h, z + span * Math.sin(angle));
+const paint = (x, z) => new T.Color().copy(warm).lerp(pearl, hash2(Math.floor(x / 110), Math.floor(z / 110)) ** 2);
+const tip = (x, y, z, angle, h) => new T.Vector3(x + span * Math.cos(angle), y + h, z + span * Math.sin(angle));
 
 // One shared head and tapered iron column. The base is buried to cover
 // small differences between the inner relief and coarser rings.
@@ -24,10 +22,7 @@ function fixture() {
   const parts = [];
   function part(g, x, y, z, glow = false) {
     const b = g.toNonIndexed().translate(x, y, z);
-    b.setAttribute(
-      'bulb',
-      new T.BufferAttribute(new Float32Array(b.attributes.position.count).fill(+glow), 1),
-    );
+    b.setAttribute('bulb', new T.BufferAttribute(new Float32Array(b.attributes.position.count).fill(+glow), 1));
     parts.push(b);
     g.dispose();
   }
@@ -147,6 +142,8 @@ export function createStreets(scene, terrain, relief) {
     scale = new T.Vector3();
   const nearby = [],
     selected = [];
+  let roadLayer;
+  const contact = {};
   let version,
     hasAir = false;
   function refreshPosts(camera) {
@@ -159,13 +156,21 @@ export function createStreets(scene, terrain, relief) {
     if (changed) {
       for (let i = 0; i < lamps.length; i++) {
         const l = lamps[i];
-        const y = terrain.heightAt(l.x, l.z);
-        l.point.y = y + l.h;
+        // The fitted street may shift toward an inferred lamp. Move the
+        // pole and its source together, then restore both on return to flight.
+        let {x, z} = l;
+        if (roadLayer?.query(x, z, contact) && contact.distance < contact.half + 0.25) {
+          const offset = contact.half + 0.34 - contact.distance;
+          x -= offset * Math.cos(l.a);
+          z -= offset * Math.sin(l.a);
+        }
+        const y = roadLayer?.query(x, z, contact) ? contact.y : terrain.heightAt(x, z);
+        l.point.set(x + span * Math.cos(l.a), y + l.h, z + span * Math.sin(l.a));
         l.point.toArray(positions.array, 3 * i);
         l.pose
           .makeRotationY(-l.a)
           .scale(scale.set(1, l.h / 6, 1))
-          .setPosition(l.x, y, l.z);
+          .setPosition(x, y, z);
       }
       positions.needsUpdate = true;
     }
@@ -196,6 +201,10 @@ export function createStreets(scene, terrain, relief) {
   return {
     options,
     rig,
+    setRoadLayer(layer) {
+      roadLayer = layer;
+      version = undefined;
+    },
     get hasAir() {
       return hasAir;
     },
@@ -230,11 +239,7 @@ export function createStreets(scene, terrain, relief) {
         if (!s.visible) continue;
         s.position.copy(l.point);
         s.color.copy(l.colour);
-        s.target.position.set(
-          l.point.x + Math.cos(l.a) * 1.3,
-          l.point.y - l.h,
-          l.point.z + Math.sin(l.a) * 1.3,
-        );
+        s.target.position.set(l.point.x + Math.cos(l.a) * 1.3, l.point.y - l.h, l.point.z + Math.sin(l.a) * 1.3);
         s.distance = l.h * 2.85;
         s.intensity = l.h * l.h * 2.15 * power * (1 - smooth(l.score, edge * 0.74, edge));
         const air = options.lampAir.value && i < (level < 2 ? 2 : 4) ? 1 - smooth(l.dist, 28, airRange) : 0;

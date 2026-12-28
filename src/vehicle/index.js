@@ -43,7 +43,7 @@ const TYRE = Object.freeze({along: [[0, 0], [.06, 1.2], [.2, 1]], across: [[0, 0
 
 const smoothstep = (value, from, to) => { const t = Math.min(1, Math.max(0, (value - from) / (to - from))); return t * t * (3 - 2 * t); };
 
-export function createVehicle({J, jolt, body, layer, waterLevelAt, ...options} = {}) {
+export function createVehicle({J, jolt, body, layer, waterLevelAt, transmission, ...options} = {}) {
   if (!J || !jolt || !body || !Number.isInteger(layer)) throw Error('Vehicle needs J (the Jolt module), jolt (its JoltInterface), body (the chassis Jolt body) and the object layer its wheels collide as');
   const unknown = Object.keys(options).filter(key => !(key in VEHICLE_DEFAULTS));
   if (unknown.length) throw Error('Unknown vehicle option: ' + unknown.join(', '));
@@ -51,6 +51,11 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, ...options} =
   for (const [key, value] of Object.entries(o)) if (!Number.isFinite(value)) throw Error(`Vehicle ${key} must be finite`);
   if (!(o.suspensionMax > o.suspensionMin && o.suspensionMin > 0 && o.wheelRadius > 0 && o.wheelWidth > 0 && o.frontAxle > o.rearAxle)) throw Error('Vehicle suspension, wheel or axle sizes are inconsistent');
 
+  if (transmission) {
+    const {upRPM, downRPM, switchTime} = transmission;
+    if (![upRPM, downRPM, switchTime].every(Number.isFinite) || !(upRPM > downRPM && downRPM > 0 && switchTime >= 0))
+      throw Error('Invalid transmission shift settings');
+  }
   const system = jolt.GetPhysicsSystem(), bodies = system.GetBodyInterface(), vector = new J.Vec3(0, 0, 0);
   const place = new J.RVec3(0, 0, 0), facing = new J.Quat(0, 0, 0, 1);
   const settings = new J.VehicleConstraintSettings();
@@ -78,6 +83,12 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, ...options} =
   }
   const control = new J.WheeledVehicleControllerSettings();
   control.mEngine.mMaxTorque = o.engineTorque;
+  if (transmission) {
+    const box = control.mTransmission;
+    box.mShiftUpRPM = transmission.upRPM;
+    box.mShiftDownRPM = transmission.downRPM;
+    box.mSwitchTime = transmission.switchTime;
+  }
   control.mDifferentials.clear();
   const axles = o.fourWheelDrive ? [[0, 1], [2, 3]] : [[2, 3]];
   for (const [left, right] of axles) {
@@ -106,6 +117,8 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, ...options} =
   const listener = new J.VehicleConstraintStepListener(constraint);
   system.AddStepListener(listener);
   const controller = J.castObject(constraint.GetController(), J.WheeledVehicleController);
+  // Borrowed from the controller. Only sample at the host's presentation rate.
+  const motor = controller.GetEngine(), gearbox = controller.GetTransmission();
   // Wheel poses are given for a wheel model whose axle is its local X and whose up is its local Y.
   const axle = new J.Vec3(1, 0, 0), up = new J.Vec3(0, 1, 0);
   const listeners = new Set(), drag = new J.Vec3(0, 0, 0);
@@ -138,8 +151,39 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, ...options} =
     // speed (m/s), landed (the wheel just came down), impact (m/s it came down at, 0 unless landed), water (m of water
     // over the contact, 0 when dry)}. Returns unsubscribe.
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    readDrivetrain(out = {}) {
+      if (disposed) throw Error('Vehicle was disposed');
+      out.rpm = motor.GetCurrentRPM();
+      out.gear = gearbox.GetCurrentGear();
+      out.shifting = gearbox.IsSwitchingGear();
+      out.manual = gearbox.mMode === J.ETransmissionMode_Manual;
+      out.throttle = controller.GetForwardInput();
+      out.brake = controller.GetBrakeInput();
+      return out;
+    },
+    // null returns control to Jolt. Manual gears are signed, with 0 for neutral.
+    // Reject changes of direction at speed and downshifts beyond the rev limit.
+    selectGear(gear = null) {
+      if (disposed) throw Error('Vehicle was disposed');
+      if (gear === null) {
+        gearbox.mMode = J.ETransmissionMode_Auto;
+        return true;
+      }
+      if (!Number.isInteger(gear) || gear > gearbox.mGearRatios.size() || gear < -gearbox.mReverseGearRatios.size())
+        return false;
+      if (gear * state.speed < 0 && Math.abs(state.speed) > DIRECTION_CHANGE_SPEED) return false;
+      if (gear && gearbox.GetCurrentRatio()) {
+        const ratios = gear > 0 ? gearbox.mGearRatios : gearbox.mReverseGearRatios;
+        const rpm = Math.abs(controller.GetWheelSpeedAtClutch() * ratios.at(Math.abs(gear) - 1) / gearbox.GetCurrentRatio());
+        if (rpm > motor.mMaxRPM) return false;
+      }
+      gearbox.mMode = J.ETransmissionMode_Manual;
+      gearbox.Set(gear, 1);
+      bodies.ActivateBody(body.GetID());
+      return true;
+    },
     // throttle: -1 (reverse) .. 1 (forward). steer: -1 (left) .. 1 (right). handBrake: locks the rear wheels.
-    update({throttle = 0, steer = 0, handBrake = false} = {}) {
+    update({throttle = 0, steer = 0, handBrake = false, brake: pedal = 0} = {}) {
       if (disposed) throw Error('Vehicle was disposed');
       const velocity = body.GetLinearVelocity(), vx = velocity.GetX(), vy = velocity.GetY(), vz = velocity.GetZ();
       const q = body.GetRotation(), qx = q.GetX(), qy = q.GetY(), qz = q.GetZ(), qw = q.GetW();
@@ -147,7 +191,7 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, ...options} =
       state.speed = vx * 2 * (qx * qz + qw * qy) + vy * 2 * (qy * qz - qw * qx) + vz * (1 - 2 * (qx * qx + qy * qy));
       const against = throttle * state.speed < 0 && Math.abs(state.speed) > DIRECTION_CHANGE_SPEED;
       const lock = o.steerFadeSpeed > 0 ? o.steerFadeSpeed / (o.steerFadeSpeed + Math.abs(state.speed)) : 1;
-      const brake = against ? 1 : throttle ? 0 : o.coastBrake;
+      const brake = against ? 1 : pedal > 0 ? Math.min(1, pedal) : throttle ? 0 : o.coastBrake;
       sinking = Math.max(0, -vy);
       // Water: drag against the velocity, and an engine that answers less as the water climbs over it.
       readPoses();
@@ -155,8 +199,8 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, ...options} =
       const draft = Math.min(1, Math.max(0, state.submersion / o.wadeDraft)), resistance = o.wadeDrag * draft * draft * Math.hypot(vx, vy, vz);
       state.engine = 1 - smoothstep(state.submersion, o.floodFrom, o.floodTo);
       if (resistance > 0) { drag.Set(-vx * resistance, -vy * resistance, -vz * resistance); bodies.AddForce(body.GetID(), drag, J.EActivation_Activate); }
-      controller.SetDriverInput(against ? 0 : throttle * state.engine, steer * lock, brake, handBrake ? 1 : 0);
-      if (throttle || steer || handBrake) bodies.ActivateBody(body.GetID());
+      controller.SetDriverInput(against || pedal > 0 ? 0 : throttle * state.engine, steer * lock, brake, handBrake ? 1 : 0);
+      if (throttle || steer || handBrake || pedal > 0) bodies.ActivateBody(body.GetID());
       return state;
     },
     // Call after the physics step: fills `wheels` with world poses for drawing, and tells the subscribers what ground

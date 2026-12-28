@@ -175,8 +175,8 @@ void main(){
  ${detail?.insets ? 'albedo*=rootOcclusion(site.xz);' : ''}
  ${detail?.uniforms?.groundWeights ? 'if(!exposeBed)albedo=washSand(albedo,site,groundRange,footprint);' : ''}
  if(underwater)albedo=depthBands(-site.y,slope,footprint);
- float urban=underwater?0.:smoothstep(.56,.82,color.r)*smoothstep(.018,.1,color.r-color.g);
- gl_FragColor=vec4(illuminate(site,normalize(slope+vec3(groundBump.x,0.,groundBump.y)),albedo,urban*vec3(.58,.27,.078)),1.);
+ // Aerial colours describe reflectance. Only the light rig casts street light onto terrain.
+ gl_FragColor=vec4(illuminate(site,normalize(slope+vec3(groundBump.x,0.,groundBump.y)),albedo,vec3(0.)),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`;
@@ -211,17 +211,7 @@ function cullSeabed({meshes}, exposed) {
   }
 }
 
-export async function makeTerrain(
-  scene,
-  water,
-  fog,
-  networks,
-  landing = false,
-  colours,
-  detail,
-  oak,
-  sunlight,
-) {
+export async function makeTerrain(scene, water, fog, networks, landing = false, colours, detail, oak, sunlight) {
   const loader = new T.TextureLoader();
   const [world, region, bay, seabed, roofs] = await Promise.all([
     loadCoast(networks?.cuts),
@@ -237,7 +227,7 @@ export async function makeTerrain(
   region.flipY = bay.flipY = false;
   Object.assign(water, seabed.uniforms);
   const surf = await createSurf(water, world.size);
-  const shared = {...fog, ...colours?.uniforms, ...sunlight?.uniforms};
+  const shared = {surveyOnly: {value: false}, ...fog, ...colours?.uniforms, ...sunlight?.uniforms};
   for (const key of [
     'uSkySun',
     'uMoonDir',
@@ -252,8 +242,7 @@ export async function makeTerrain(
     shared[key] = water[key];
   if (landing) gradeStrip(world);
   const illumination = water.shower ? makeLighting(true) : lighting;
-  if (water.shower)
-    for (const key of ['shower', 'showerTime', 'stormHit', 'stormFX']) shared[key] = water[key];
+  if (water.shower) for (const key of ['shower', 'showerTime', 'stormHit', 'stormFX']) shared[key] = water[key];
   const ground = (x, z) =>
     world.relief?.active(x, z) ? rootHeight(world, x, z, ROAD_RINGS.cellSize) : world.heightAt(x, z);
   const streets = createStreets(scene, {shared, illumination, heightAt: ground}, detail?.relief);
@@ -309,7 +298,7 @@ export async function makeTerrain(
       scene,
       world,
       buildings,
-      networks.sample,
+      (x, z, out) => world.driveNet?.sample(x, z, out) || networks.sample(x, z, out),
       cover,
       shared,
       water,
@@ -324,6 +313,20 @@ export async function makeTerrain(
     lastZ = Infinity;
   return {
     buildings,
+    roadSurface(filter, bounds, network) {
+      world.driveNet = network;
+      const original = world.heightAt;
+      world.heightAt = filter(original);
+      clip.invalidate(bounds);
+      return {
+        height: (x, z) => rootHeight(world, x, z, ROAD_RINGS.cellSize),
+        restore() {
+          world.driveNet = null;
+          world.heightAt = original;
+          clip.invalidate(bounds);
+        },
+      };
+    },
     streets,
     shared,
     illumination,

@@ -1508,3 +1508,112 @@ body:has(#opts:not([hidden]), #sky:not([hidden]), #plot:not([hidden])) #liftBar 
 }
 #aimSky, #skyDefaults { width:100%; background:#1b5462; border-radius:8px; min-height:36px; }
 #aimSky:disabled { opacity:.5; }
+
+/* D01 uses the existing landscape HUD and keeps the central view open. */
+#roadMenu {margin-bottom:18px}
+#roadMenu .grid {margin-bottom:5px}
+#roadMenu #driveStart,#roadFly,#go {background:var(--gold);color:#082338}
+body:not(.driving) #roadHUD,body:not(.driving) #roadStops,body:not(.driving) #debugLabel,
+body.driving :is(.touch-controls,footer,#brand svg,#aircraftName,#warning,#level,#power,#attitude,#instruments,#leftHint,#motor,#hover,#takeOver,#landAction,#driveStart,#surveyStop),
+body.driving #opts > :not(:first-child,#roadMenu,#timing,#res,#audioPanel,#quality,label:has(#sound),label:has(#pace)) {display:none!important}
+body.driving #brand:before {content:'D05';color:var(--gold);font-weight:800}
+body.driving:not(.hidden) #roadHUD {display:block!important;inset:auto var(--gap) var(--gap);height:0;pointer-events:none}
+#roadHUD > *,#evidenceKey {background:var(--ink);border:var(--edge);border-radius:16px;pointer-events:auto}
+#roadHUD > * {position:absolute;bottom:0}
+#roadBar,#evidenceKey,#steering {display:flex;align-items:center;padding:5px;gap:6px}
+#roadBar,#evidenceKey,#roadData {left:50%;transform:translateX(-50%);white-space:nowrap}
+#evidenceKey {top:calc(var(--gap) + 60px);padding-right:10px;font-size:12px}
+#evidenceKey button,#recoverCar,#park {background:#ffffff19}
+#evidenceKey button {color:var(--gold)}
+#legend {color:#b4edec}
+#roadBar span {min-width:76px;text-align:center;font-size:12px}
+#roadSpeed {font-size:21px}
+#steering {left:1vw;width:clamp(142px,22vw,210px);height:66px;justify-content:space-between;font-size:28px;padding:12px;color:#a9c5d6}
+#steerKnob {position:absolute;left:calc(50% - 26px);height:52px;width:52px;border:3px solid #ffce7f;border-radius:50%;box-shadow:inset 0 0 0 5px #142c40;background:#f8bd63}
+#pedals {display:grid;grid-template-columns:1fr 1fr;gap:5px;right:1vw;padding:6px;width:clamp(156px,21vw,204px)}
+#pedals button,#roadBar button {justify-content:center}
+#park {grid-column:span 2;font-size:12px}
+#brake,#go {height:clamp(62px,15vh,100px);padding:0}
+#brake {background:#984842}
+#pedals button:active {box-shadow:inset 0 0 0 3px white}
+#roadHUD #roadData {white-space:pre;bottom:60px;font:11px/1.5 monospace;padding:10px}
+@media(min-width:700px) {
+  #roadHUD #roadData {bottom:85px;left:0;transform:none;font-size:10px}
+}
+@media(max-width:640px){
+ #roadHUD #roadBar {bottom:132px}
+ #evidenceKey {white-space:normal;width:max-content;max-width:90vw}
+ #roadHUD #roadData {bottom:190px}
+}
+#roadSpeed {display:inline}
+.driving #evidenceKey {left:var(--gap);transform:none}
+.driving #msg {top:32%}
+#roadStops {grid-template-columns:repeat(3,1fr)}
+body.driving #roadChoice,body:not(.driving) #routeNote {display:none!important}
+body.driving:has(#livingRoad:not(:checked)) #brand:before {content:'D01.1'}
+
+#tourStops {grid-template-columns:repeat(3,minmax(0,1fr))}
+#tourStops button {font-size:12px;padding:4px;justify-content:center;color:var(--gold)}
+body:not(.driving) #tourStops,body.driving #tripChoice,body:has(#livingRoad:not(:checked)) #tripChoice,#tourStops[hidden]{display:none!important}
+body.driving:has(#tour:not(:checked)):has(#livingRoad:checked) #brand:before {content:'D02'}
+#roadHUD #tripProgress {left:50%;transform:translateX(-50%);bottom:57px;padding:5px 12px;color:var(--gold);white-space:nowrap;font-size:12px;pointer-events:none}
+@media(max-width:640px){#roadHUD #tripProgress {bottom:192px}body:has(#wheelDebug:checked) #tripProgress{display:none}}
+/* Keep the small map unobstructed. The survey setting stays in the drive menu. */
+body.driving:has(#plot:not([hidden])) #evidenceKey {display:none!important}
+@media(min-width:555px) and (max-width:640px) {
+  #roadHUD #roadBar {bottom:0}
+  #roadHUD #roadBar button {font-size:12px;padding:4px 8px}
+  #roadHUD #roadBar span {min-width:62px}
+  #roadHUD #tripProgress {bottom:54px}
+}
+
+body.driving #gtSelect,#gtChoice[hidden],#gtChoice:not(:has(#opel:checked)) #lampSelect,#roadMenu:has(#gtChoice[hidden]) #gtCredits {display:none!important}
+#gtCredits a {color:var(--gold)}
+
+body.driving #livingSelect,body:has(#livingCar:not(:checked)) #driveSetup,
+body:not(.gtCar) #wipeSelect,body:not(.livingCar) :is(#driverSwitches,#gearMode,#gearNumber,#driveRPM,#driveRev),
+body:not(.sequential) #gearKeys {display:none!important}
+body.driving:not(.livingCar):has(#tour:checked):has(#livingRoad:checked) #brand:before {content:'D04'}
+#driveSetup select {color:var(--gold);font:inherit;background:#0d2436;padding:6px;border-radius:8px;border:var(--edge)}
+#driverSwitches,#gearKeys {display:flex;gap:3px;padding:4px}
+#roadHUD #driverSwitches {left:1vw;bottom:72px;width:clamp(142px,22vw,210px)}
+#driverSwitches button,#gearKeys button,#gearMode {flex:1;justify-content:center;padding:0;min-width:0;background:#ffffff0b}
+#driverSwitches button {height:36px;font-size:15px;color:#99b2c4}
+#driverSwitches #hazard {color:#ff9883;font-size:22px}
+#driverSwitches button.lit {color:#0a2328;background:#82f9b9}
+#driverSwitches #hazard.lit {color:#421311;background:#ff9481}
+#roadHUD #gearKeys {right:1vw;bottom:calc(68px + clamp(62px,15vh,100px));width:clamp(156px,21vw,204px)}
+#gearKeys button {color:var(--gold);font-size:24px}
+#roadBar #gearMode {font-size:11px;width:46px;color:#82edd4;flex:none}
+#roadBar #gearMode[aria-pressed=true] {color:var(--gold)}
+.livingCar #roadBar {gap:4px}
+.livingCar #roadBar button:not(#gearMode) {font-size:12px;padding:4px 8px}
+.livingCar #roadBar #driveCluster {position:relative;min-width:93px;padding-bottom:5px;font-variant-numeric:tabular-nums}
+#gearNumber {font-size:16px;color:var(--gold);margin-right:4px}
+#driveRPM {display:block;font-size:10px;color:#abc6d5}
+#driveRev {position:absolute;bottom:0;left:2px;right:2px;height:3px;background:var(--gold);transform-origin:left}
+#gearKeys button:active {background:#fff3}
+.livingCar #pedals button:not(#park) {background-image:linear-gradient(to top,#fff4 var(--pedal,0%),transparent var(--pedal,0%))}
+@media(max-width:700px){
+ .livingCar #roadBar button:not(#gearMode){font-size:11px;padding:3px}
+ .livingCar #roadBar #driveCluster {min-width:77px}
+ .livingCar #roadBar #gearMode {width:39px}
+}
+.livingCar #roadHUD #tripProgress {bottom:66px}
+@media(max-width:539px){
+ .livingCar #roadHUD #roadBar {bottom:179px}
+ .livingCar #roadHUD #tripProgress {bottom:246px}
+ .livingCar.sequential #roadHUD #roadBar {bottom:230px}
+ .livingCar.sequential #roadHUD #tripProgress {bottom:297px}
+}
+
+#blinkLeft::before,#blinkRight::before {content:'';display:block;width:21px;height:16px;background:currentColor;clip-path:polygon(0 50%,46% 0,46% 30%,100% 30%,100% 70%,46% 70%,46% 100%)}
+#blinkRight::before {transform:scaleX(-1)}
+@media(max-width:640px) and (min-width:540px){
+ .livingCar #roadHUD #roadBar {bottom:0}
+ .livingCar #roadHUD #steering,.livingCar #roadHUD #driverSwitches {left:0;width:125px}
+ .livingCar #roadHUD #pedals,.livingCar #roadHUD #gearKeys {right:0;width:136px}
+ .livingCar #roadHUD #roadData {bottom:135px}
+}
+.livingCar #roadHUD #roadData {pointer-events:none}
+@media(min-width:700px){.livingCar #roadHUD #roadData {bottom:136px}}

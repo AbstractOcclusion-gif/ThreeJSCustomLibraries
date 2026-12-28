@@ -54,3 +54,34 @@ test('it drives under throttle, slows when let go, and tells its wheel tracks', 
   stop();
   dispose();
 });
+
+test('Jolt reports real revs, handles sequential shifts and accepts an independent service brake', () => {
+  const {vehicle, run, dispose} = world();
+  try {
+    run(1);
+    const out = {};
+    assert.equal(vehicle.readDrivetrain(out), out);
+    assert.equal(out.manual, false);
+    assert.ok(vehicle.selectGear(1));
+    run(2, {throttle: 1});
+    vehicle.readDrivetrain(out);
+    assert.equal(out.gear, 1);
+    assert.ok(out.rpm > 1000 && out.manual);
+    assert.equal(vehicle.selectGear(-1), false);
+    assert.equal(vehicle.selectGear(99), false);
+    assert.ok(vehicle.selectGear(2));
+    run(.4, {throttle: .6});
+    assert.equal(vehicle.readDrivetrain(out).gear, 2);
+    const speed = vehicle.speed;
+    run(.45, {brake: .55, throttle: 1});
+    vehicle.readDrivetrain(out);
+    assert.ok(vehicle.speed < speed && out.throttle === 0 && Math.abs(out.brake - .55) < .001);
+    run(2, {brake: 1});
+    assert.ok(vehicle.selectGear(-1));
+    run(1, {throttle: -1});
+    assert.ok(vehicle.speed < -1);
+    assert.ok(vehicle.selectGear(null));
+    assert.equal(vehicle.readDrivetrain(out).manual, false);
+  } finally { dispose(); }
+  assert.throws(() => vehicle.readDrivetrain(), /disposed/);
+});

@@ -235,6 +235,7 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
     group,
     roots,
     update(camera) {
+      const clearance = {};
       const p = camera.position,
         cone = viewCone(camera);
       camera.getWorldDirection(forward);
@@ -302,6 +303,7 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
                 w = a[i + 2] - p.z;
               const d = u * u + v * v + w * w;
               if (d > REACH ** 2 || u * forward.x + v * forward.y + w * forward.z < cone * Math.sqrt(d) - 65) continue;
+              if (d < 175 ** 2 && world.driveNet?.sample(a[i], a[i + 2], clearance)) continue;
               const split = oakViews.value && d < 114 ** 2 ? 86 + 28 * hash2(a[i], a[i + 2], 16) : 100;
               let stand = field?.species ? a[i + 6] : 0;
               if (stand === 2) stand = hash2(a[i], a[i + 2], 20) < 0.42 ? 1 : 0;

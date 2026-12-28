@@ -43,6 +43,12 @@ test('coastal anchors separate rising land and water, grouped hulls stay inside 
   }
   assert.ok(chunks.length <= 36 && triangles < 115000);
 });
+test('aerial imagery contributes albedo but no terrain emission under street lights', () => {
+  const source = readFileSync(new URL('../../bench/demo-flyby/terrain-view.js', import.meta.url), 'utf8');
+  const ground = source.split('const terrainShader =')[1].split('#include <tonemapping_fragment>')[0];
+  assert.match(ground, /illuminate\(site,.*?,\s*albedo,\s*vec3\(0\.\)\)/);
+  assert.match(source, /if\(lampPools && uRigCount>0 .*?\)col\+=base\*lampIrradiance\(p,n\)/);
+});
 test('street, approach and day views bound spotlights and local air separately', () => {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(),
