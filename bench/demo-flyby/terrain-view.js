@@ -165,7 +165,7 @@ function cullSeabed({meshes}, exposed) {
   }
 }
 
-export async function makeTerrain(scene, water, fog, networks, landing = false, colours, detail) {
+export async function makeTerrain(scene, water, fog, networks, landing = false, colours, detail, oak) {
   const loader = new T.TextureLoader();
   const [world, region, bay, roofs] = await Promise.all([
     loadCoast(networks?.cuts),
@@ -221,7 +221,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   const village = createVillage(new Int16Array(roofs), world, shared, illumination, buildings, colours);
   const markings = landing ? createMarkings(scene, buildings.pads, shared, illumination) : null;
   const landmarks = createLandmarks(world, shared, illumination, buildings);
-  const forest = createForest(world, shared, illumination, water);
+  const forest = createForest(world, shared, illumination, water, oak);
   scene.add(clip.group, village.mesh, forest.group, landmarks.mesh);
   let exposed = false;
   let lastX = Infinity,

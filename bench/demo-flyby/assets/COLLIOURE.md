@@ -57,3 +57,7 @@ Below about 0.9 m per pixel the ground, tracks, paths and ballast take their gra
 The same bake now reads BD TOPO `construction_lineaire`, retrieved from Géoplateforme WFS on 27 December 2026 under Licence Ouverte 2.0: 183 retaining walls (22.7 km), 49 quays (6.9 km), 16 walls and 127 ruins in the bay. The surveyed line is the wall's axis and its altitude the top of the wall. Because the 8 m relief does not hold the terraces behind them, each top is kept between 0.8 and 4 m above the ground for retaining walls, with similar limits for the other kinds. Thicknesses, stone colours and courses are illustrative. Walls are visual only: aircraft pass through them, as with trees.
 
 Marked roads carry a dashed centre line, 3 m in every 13 m, measured along each BD TOPO segment, so the pattern restarts at junctions. Decks keep an unbroken line.
+
+## Flyby T01 · EZ-Tree oaks nearby
+
+The forest's near trees (up to 112, within 100 m of the aircraft) use the library's own EZ-Tree oak, `assets/trees/ez-oak-lod2.glb` (source and licence in `assets/trees/README.md`). `ez-tree.js` scales it to the planted height and crown radius and enlarges its leaf cards so the light LOD2 crown reads as closed; the forest's own shader lights its bark and leaf photos. Farther trees are still the crown cards. The Settings box "EZ-Tree oaks nearby" switches back to the generated tree.

@@ -5,6 +5,7 @@ import {harbourView} from './architecture-views.js';
 import {loadColours} from './true-colours.js';
 import {loadNetworks} from './networks.js';
 import {loadGroundDetail} from './ground-detail.js';
+import {loadEzTree} from './ez-tree.js';
 import {makeLanding, makeContactShadow} from './landing.js';
 import {createFog} from './fog.js';
 import {place, DURATION} from './fog-route.js';
@@ -78,7 +79,7 @@ async function start() {
   const lifetime = new AbortController(),
     {signal} = lifetime;
   onLeave(() => lifetime.abort());
-  const [aircraft, colours, volume, networks, detail] = await Promise.all([
+  const [aircraft, colours, volume, networks, detail, oak] = await Promise.all([
     loadAircraft(signal, renderer),
     loadColours(
       new URL('./assets/colours.bin', import.meta.url),
@@ -87,6 +88,7 @@ async function start() {
     loadCumulus({fieldUrl: new URL('./assets/ranks.gz', import.meta.url), signal}),
     loadNetworks(),
     loadGroundDetail(),
+    loadEzTree(),
   ]);
   const budget = flightBudget();
   volume.budget = budget;
@@ -123,7 +125,7 @@ async function start() {
   const rays = sunlight(renderer, view, volume);
   const banks = createFog(view, volume, wind, weather);
   shower.attachSky(volume);
-  const scenery = await createScenery(scene, view, volume, wind, weather, banks, networks, true, colours, detail);
+  const scenery = await createScenery(scene, view, volume, wind, weather, banks, networks, true, colours, detail, oak);
   shower.connect(scene, scenery, camera, renderer);
   $('colourCheck').onchange = () => {
     colours.architecture.enabled = $('colourCheck').checked;
@@ -133,6 +135,9 @@ async function start() {
   };
   $('wallCheck').onchange = () => {
     networks.walls = $('wallCheck').checked;
+  };
+  $('oakCheck').onchange = () => {
+    oak.enabled = $('oakCheck').checked;
   };
   $('detailCheck').onchange = () => {
     detail.enabled = $('detailCheck').checked;

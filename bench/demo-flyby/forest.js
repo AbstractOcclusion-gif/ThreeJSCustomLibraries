@@ -12,6 +12,9 @@ const TILE = 120,
   STEP = 12,
   REACH = 1160,
   REFRESH = 32;
+// The authored oak shows far more wood than the generated tree, so its
+// trunk and boughs take the bark photo's own colour, at this brightness.
+const BARK = {light: 0.55};
 const crown = {
   trunk: {sides: 5, belowGround: 0.19},
   core: {detail: 0, radiusShare: 0.95, shade: 0.86},
@@ -99,11 +102,14 @@ function batch(template, limit, near, uniforms, lighting) {
   geo.setAttribute('plant', plants);
   const material = new T.ShaderMaterial({
     uniforms,
-    defines: {...(near ? {CLOSE: 1} : {}), ...(uniforms.shower ? {WIND_FRONT: 1} : {})},
+    defines: {...(near ? {CLOSE: 1} : {}), ...(uniforms.shower ? {WIND_FRONT: 1} : {}), ...(uniforms.bark ? {BARK: 1} : {})},
     side: T.DoubleSide,
     vertexShader: uniforms.shower ? gustGLSL + vertex : vertex,
     fragmentShader: `
  uniform sampler2D leaves;
+ #ifdef BARK
+ uniform sampler2D bark;
+ #endif
  varying vec3 site,tint,leafNormal;
  varying vec2 tex;
  varying float card;
@@ -121,7 +127,11 @@ function batch(template, limit, near, uniforms, lighting) {
   #else
   float shade=.29+1.79*part.g;
   #endif
-  gl_FragColor=vec4(illuminate(site,normalize(leafNormal),tint*shade,vec3(0.)),1.);
+  vec3 colour=tint*shade;
+  #ifdef BARK
+  if(card<=.5)colour=texture2D(bark,tex).rgb*${BARK.light.toFixed(2)};
+  #endif
+  gl_FragColor=vec4(illuminate(site,normalize(leafNormal),colour,vec3(0.)),1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
  }`,
@@ -151,26 +161,40 @@ function batch(template, limit, near, uniforms, lighting) {
   };
 }
 
-export function createForest(world, shared, lighting, water) {
+// oak: the authored near tree of ez-tree.js. Without it, or while it is
+// switched off, the near trees are the kit's generated leaved tree.
+export function createForest(world, shared, lighting, water, oak) {
   const atlas = createVegetationAtlas(),
     canopy = crownCard(atlas);
   const uniforms = {...shared, leaves: {value: atlas}, clock: water.clock, chop: water.chop, heading: water.heading};
-  const near = batch(leavedTreeGeometry(crown, 1, FREE_ATLAS_RECTS.leaf), 112, true, uniforms, lighting);
+  const generated = batch(leavedTreeGeometry(crown, 1, FREE_ATLAS_RECTS.leaf), 112, true, uniforms, lighting);
+  const authored =
+    oak &&
+    batch(oak.template, 112, true, {...uniforms, leaves: {value: oak.foliage}, bark: {value: oak.bark}}, lighting);
   const far = batch(new T.PlaneGeometry(2, 2), 9600, false, {...uniforms, leaves: {value: canopy}}, lighting);
   const group = new T.Group();
-  group.add(near.mesh, far.mesh);
+  group.add(generated.mesh, far.mesh);
+  if (authored) group.add(authored.mesh);
   const cache = new Map(),
     prev = new T.Vector3(Infinity, 0, 0),
     look = new T.Vector3(),
     forward = new T.Vector3();
-  let lastCone;
+  let lastCone,
+    near = generated;
   return {
     group,
     update(camera) {
       const p = camera.position,
         cone = viewCone(camera);
       camera.getWorldDirection(forward);
-      if (cone === lastCone && prev.distanceToSquared(p) < REFRESH ** 2 && forward.dot(look) > 0.993) return;
+      const wanted = authored && oak.enabled ? authored : generated;
+      if (wanted === near && cone === lastCone && prev.distanceToSquared(p) < REFRESH ** 2 && forward.dot(look) > 0.993)
+        return;
+      if (wanted !== near) {
+        near.count = 0;
+        near.upload();
+        near = wanted;
+      }
       prev.copy(p);
       look.copy(forward);
       lastCone = cone;
@@ -211,7 +235,9 @@ export function createForest(world, shared, lighting, water) {
       far.upload();
     },
     dispose() {
-      near.dispose();
+      generated.dispose();
+      authored?.dispose();
+      oak?.dispose();
       far.dispose();
       atlas.dispose();
       canopy.dispose();
