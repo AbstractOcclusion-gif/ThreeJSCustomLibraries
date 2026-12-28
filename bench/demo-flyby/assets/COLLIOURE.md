@@ -208,3 +208,21 @@ Three instanced batches total 6,253 triangles and switch off outside 1,250 m of 
 ### Rebuild
 
 Use Node 22 or later. Run `npm ci`, `node --test tests/demo-flyby/*.test.js` and `node scripts/build-flyby.mjs` to produce `dist/Flyby-17-Collioure-N10.html`. The usual optional aircraft belong in private-assets/flyby and are excluded from the patch. All new data is included. To reproduce the offline map from the existing local assets, use Python 3, NumPy, Pillow and SciPy and run `python3 scripts/bake-flyby-seabed.py`. No new downloads are needed for this bake or during flight.
+
+## N11 · Launches, wakes and the quay
+
+Open Flight settings → Follow launch to follow the red launch around the bay. At the quay looks along the inside of the breakwater. Adjust Height, use Pause weather to stop traffic and waves, then See N10 and See N11 to compare at the same position. The comparison saves the individual N11 switches and leaves earlier controls and the wake opacity in place. Fly resumes the aircraft. Selecting a full preset resets the sliders.
+
+### Scenery and controls
+
+- Moving launches runs two illustrative loops, one in the bay and one farther out. The 10.4 m and 8.1 m boats cruise at 5.2 and 7.7 m/s. They share N10's wave sampling and Boat pitch & roll switch. The camera follows the same path even when the boats are hidden. The loops are authored for scenery. They do not represent tracked vessels, navigation guidance or simulated avoidance.
+- Textured wakes uses the kit's FoamTrail and createOceanSheets with a shared generated 256 × 128 RGBA texture. The wake follows stern positions for about 11 seconds, spreading with speed and fading with age. The ocean foam pattern breaks up the wash. Wake opacity can be set separately from sea foam. Switching off traffic also hides the wakes. A short history of the same route is reconstructed on return to prevent a streak across the water.
+- Quay decks follows two existing IGN BD TOPO lines in networks.json for about 145 m. Deck width, stone work, fixture positions and the 16 tied skiffs are inferred scenery. Breakwater rocks, Bollards, Tyre fenders, Boarding ladders, Life rings and Tied skiffs each have a switch. The skiffs sit at a fixed sheltered water level. Seabed inspection hides boats and wakes. There are no new flight colliders. See the existing IGN attribution above. No new data downloads are required.
+
+### Rendering and checks
+
+The launches share a single instanced draw out to 1,250 m. Each uses one height probe, plus four for motion inside 550 m. Each active wake uses one transparent draw, four strips across, a maximum of 192 node pairs and the sea's 16 wave bands. Wake opacity falls from 600 to 870 m, then history updates stop. There is no new render target. The seven static quay batches total 19,966 triangles at full detail. Ladders drop out at 220 m, bollards and fenders at 260 m, rings at 320 m, skiffs at 550 m, rocks at 600 m and deck at 950 m from the quay area.
+
+The route test checks 2,048 samples per loop against the baked coast, moorings and the other loop. Further tests cover pause, wake regeneration, distance culling, independent controls and disposal. Both inspection views, touch controls and the return to flight were checked in software WebGL. The Galaxy Tab A9 frame rate still needs a device test.
+
+Use Node 22 or later. Run `npm ci`, `node --test tests/demo-flyby/*.test.js` and `node scripts/build-flyby.mjs` to produce `dist/Flyby-17-Collioure-N11.html`. The usual optional aircraft belong in private-assets/flyby and are excluded from the source patch.

@@ -43,9 +43,20 @@ test('ground map uses north-first survey coordinates and four registered surface
   groundSurfaces.dispose();
 });
 
-test('inspection height, slider values and custom toggles survive a round trip to N09', () => {
+test('inspection height, slider values and custom toggles survive a round trip to N10', () => {
   const nodes = new Map();
-  const added = ['carvedBed', 'clearWater', 'bentLight', 'boats', 'boatMotion'];
+  const added = [
+    'traffic',
+    'wakes',
+    'quayDecks',
+    'breakwater',
+    'bollards',
+    'fenders',
+    'ladders',
+    'lifeRings',
+    'tenders',
+  ];
+  const coast = ['carvedBed', 'clearWater', 'bentLight', 'boats', 'boatMotion'];
   const $ = (id) => {
     if (!nodes.has(id))
       nodes.set(id, {
@@ -54,10 +65,12 @@ test('inspection height, slider values and custom toggles survive a round trip t
         hasAttribute: (attr) =>
           attr ===
           (added.includes(id)
-            ? 'data-n10'
-            : ['brightSurf', 'returnFlow', 'beachWash', 'coastDrift'].includes(id)
-              ? 'data-n09'
-              : 'data-blend'),
+            ? 'data-n11'
+            : coast.includes(id)
+              ? 'data-n10'
+              : ['brightSurf', 'returnFlow', 'beachWash', 'coastDrift'].includes(id)
+                ? 'data-n09'
+                : 'data-blend'),
         classList: {toggle() {}},
         get valueAsNumber() {
           return Number(this.value);
@@ -73,6 +86,7 @@ test('inspection height, slider values and custom toggles survive a round trip t
     'returnFlow',
     'beachWash',
     'coastDrift',
+    ...coast,
     ...added,
   ].map($);
   $('landPanel').querySelectorAll = () => inputs;
@@ -89,12 +103,14 @@ test('inspection height, slider values and custom toggles survive a round trip t
     beachWash: {value: true},
     coastDrift: {value: true},
   };
-  const seabed = Object.fromEntries(added.map((id) => [id, {value: true}]));
+  const harbourOptions = Object.fromEntries(added.map((id) => [id, {value: true}]));
+  harbourOptions.wakeOpacity = {value: 0.95};
+  const seabed = Object.fromEntries(coast.map((id) => [id, {value: true}]));
   seabed.depthClarity = {value: 1.55};
   const height = bindLandscape(
     $,
     {uniforms, relief: {set() {}}, cover: {}},
-    {surfControls, seabed},
+    {surfControls, seabed, harbourOptions},
     (v) => (selected = v),
     () => {},
   );
@@ -109,18 +125,24 @@ test('inspection height, slider values and custom toggles survive a round trip t
   $('materialMap').checked = false;
   $('returnFlow').checked = false;
   $('bentLight').checked = false;
+  $('lifeRings').checked = false;
+  $('wakeOpacity').value = '0.65';
+  $('wakeOpacity').oninput();
   $('depthClarity').value = '2.25';
   $('depthClarity').oninput();
   $('swapLand').onclick();
   assert.ok(!$('grainReach').disabled && uniforms.distanceScale.value);
-  assert.ok(added.every((id) => !seabed[id].value));
-  assert.equal($('swapLand').textContent, 'See N10');
-  assert.ok($('depthClarity').disabled);
+  assert.ok(added.every((id) => !harbourOptions[id].value));
+  assert.equal($('swapLand').textContent, 'See N11');
+  assert.ok($('wakeOpacity').disabled && !$('depthClarity').disabled);
+  assert.ok(seabed.clearWater.value && !seabed.bentLight.value && seabed.boats.value);
   assert.ok(surfControls.brightSurf.value && !surfControls.returnFlow.value);
   $('swapLand').onclick();
   assert.ok(!$('grainReach').disabled && uniforms.distanceScale.value);
   assert.ok(surfControls.brightSurf.value && !surfControls.returnFlow.value);
   assert.ok(seabed.clearWater.value && !seabed.bentLight.value && seabed.boats.value);
+  assert.ok(harbourOptions.wakes.value && !harbourOptions.lifeRings.value && !$('wakeOpacity').disabled);
+  assert.equal(harbourOptions.wakeOpacity.value, 0.65);
   assert.equal(seabed.depthClarity.value, 2.25);
   assert.ok(!$('depthClarity').disabled);
   assert.ok(surfControls.beachWash.value && surfControls.coastDrift.value);

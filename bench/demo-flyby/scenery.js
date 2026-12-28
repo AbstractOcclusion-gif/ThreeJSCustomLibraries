@@ -1,3 +1,5 @@
+import {createQuayside} from './quayside.js';
+import {movingBoats} from './traffic.js';
 import {mooredBoats} from './moorings.js';
 import {floorGLSL} from './seabed.js';
 import {saveSupports} from './overhead.js';
@@ -181,6 +183,7 @@ export async function createScenery(
   colours,
   detail,
   oak,
+  renderer,
 ) {
   const bytes = await fetch(new URL('./assets/spectrum.rgba', import.meta.url)).then((r) => r.arrayBuffer());
   const slopes = new T.DataTexture(new Uint8Array(bytes), 256, 256, T.RGBAFormat);
@@ -269,12 +272,28 @@ export async function createScenery(
   );
   Object.assign(terrain.seabed, {boats: {value: true}, boatMotion: {value: true}});
   const fleet = mooredBoats(scene, terrain.shared, terrain.illumination, field.height, terrain.seabed);
+  const harbourOptions = {
+    traffic: {value: true},
+    wakes: {value: true},
+    wakeOpacity: {value: 0.95},
+    quayDecks: {value: true},
+    bollards: {value: true},
+    fenders: {value: true},
+    ladders: {value: true},
+    lifeRings: {value: true},
+    tenders: {value: true},
+    breakwater: {value: true},
+  };
+  const traffic = movingBoats(renderer, scene, terrain, material.uniforms, field, harbourOptions);
+  const quay = createQuayside(scene, terrain, harbourOptions);
   sea.setEnvironment(view.environment);
   scene.add(sea.mesh);
   const controls = {foam: 1, glint: 1};
   return {
     controls,
     saveSupports,
+    traffic,
+    harbourOptions,
     seabed: terrain.seabed,
     utilityOptions: terrain.utilityOptions,
     surfControls: {
@@ -288,6 +307,8 @@ export async function createScenery(
     mode: 'auto',
     heights,
     dispose() {
+      traffic.dispose();
+      quay.dispose();
       fleet.dispose();
       terrain.dispose();
       sea.dispose();
@@ -328,6 +349,8 @@ export async function createScenery(
       sea.update(dt, this.mode === 'auto' ? undefined : 0, camera.position, weather.windHeading);
       if (material.uniforms.windAuto) material.uniforms.windAuto.value = this.mode === 'auto';
       field.sync(heights);
+      traffic.update(camera, dt);
+      quay.update(camera);
       fleet.update(camera);
       terrain.update(camera, heights, controls.foam, dt);
     },

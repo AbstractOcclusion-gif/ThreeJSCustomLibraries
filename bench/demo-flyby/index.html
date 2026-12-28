@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Collioure N10</title>
+    <title>Flyby 17 · Collioure N11</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -227,16 +227,17 @@
       </div>
     </section>
     <section class="hud" id="opts" hidden>
-      <h3>Collioure · N10</h3>
+      <h3>Collioure · N11</h3>
       <div class="grid landscape">
+        <button id="wakeView">Follow launch</button><button id="dockView">At the quay</button>
         <button id="lagoonView">Clear water</button><button id="bottomView">Seabed · 5 m</button>
         <button id="mooringsView">Moorings</button><button id="fleetView">Harbour overview</button>
-        <button id="breakersView">Beach foam</button><button id="headlandView">Rocky shore</button>
-        <button id="quayView">Canal façades</button><button id="lineView">Power lines</button>
       </div>
       <details>
         <summary>Landscape views</summary>
         <div class="grid landscape">
+        <button id="breakersView">Beach foam</button><button id="headlandView">Rocky shore</button>
+        <button id="quayView">Canal façades</button><button id="lineView">Power lines</button>
         <button id="soilView">Hillside soil</button><button id="furrowView">Vineyard soil</button>
         <button id="edgeView">Vineyard edge</button><button id="joinView">Port edge</button>
         <button id="oldTownView">Old town</button><button id="shopsView">Waterfront</button>
@@ -247,12 +248,24 @@
           <button id="pineView">Woodland</button><button id="coveView">Shallows</button>
         </div>
       </details>
-      <p>Shore views play the waves. Compare with See N09. Seabed shows estimated depths with contours every 5 m. Tap Fly to return.</p>
+      <p>Shore views play the waves. Compare with See N10. Seabed shows estimated depths with contours every 5 m. Tap Fly to return.</p>
       <div class="grid landscape" id="landPresets">
-        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button><button id="n08">N08</button><button id="blend">N08.1</button><button id="n09">N09</button><button id="n10">N10</button>
+        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button><button id="n08">N08</button><button id="blend">N08.1</button><button id="n09">N09</button><button id="n10">N10</button><button id="n11">N11</button>
       </div>
       <details id="landPanel" open>
         <summary>Buildings and landscape</summary>
+        <label>Moving launches<input type="checkbox" id="traffic" data-n11 checked /></label>
+        <label>Textured wakes<input type="checkbox" id="wakes" data-n11 checked /></label>
+        <div class="row"><label for="wakeOpacity">Wake opacity</label><output id="wakeOpacityValue"></output></div>
+        <input type="range" id="wakeOpacity" min="0" max="1" step="0.05" value="0.95" />
+        <label>Quay decks<input type="checkbox" id="quayDecks" data-n11 checked /></label>
+        <label>Breakwater rocks<input type="checkbox" id="breakwater" data-n11 checked /></label>
+        <label>Bollards<input type="checkbox" id="bollards" data-n11 checked /></label>
+        <label>Tyre fenders<input type="checkbox" id="fenders" data-n11 checked /></label>
+        <label>Boarding ladders<input type="checkbox" id="ladders" data-n11 checked /></label>
+        <label>Life rings<input type="checkbox" id="lifeRings" data-n11 checked /></label>
+        <label>Tied skiffs<input type="checkbox" id="tenders" data-n11 checked /></label>
+        <p>Illustrative routes and fittings. IGN BD TOPO quay alignment. Pause weather to freeze the boats and waves.</p>
         <label>Carved seabed<input type="checkbox" id="carvedBed" data-n10 checked /></label>
         <label>Clear shallows<input type="checkbox" id="clearWater" data-n10 checked /></label>
         <label>Wave refraction<input type="checkbox" id="bentLight" data-n10 checked /></label>
@@ -500,7 +513,7 @@
     </label>
     <footer class="hud">
       <div><b>AIRSPEED</b><strong id="speed">—</strong> <small>km/h</small></div>
-      <button id="swapLand" hidden>See N09</button>
+      <button id="swapLand" hidden>See N10</button>
       <button id="watch" hidden>Watch</button><button id="play">Fly</button>
       <div><b>ALTITUDE</b><strong id="alt">1460</strong> <small>m</small></div>
     </footer>

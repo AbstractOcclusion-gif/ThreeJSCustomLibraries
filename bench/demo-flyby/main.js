@@ -135,7 +135,7 @@ async function start() {
   const rays = sunlight(renderer, view, volume);
   const banks = createFog(view, volume, wind, weather);
   shower.attachSky(volume);
-  const scenery = await createScenery(scene, view, volume, wind, weather, banks, networks, true, colours, detail, oak);
+  const scenery = await createScenery(scene, view, volume, wind, weather, banks, networks, true, colours, detail, oak, renderer);
   shower.connect(scene, scenery, camera, renderer);
   $('colourCheck').onchange = () => {
     colours.architecture.enabled = $('colourCheck').checked;
@@ -358,10 +358,10 @@ async function start() {
     $('watch').hidden = !view;
     $('swapLand').hidden = !landscapeViews[view];
     $('liftBar').hidden = ![
-      'lagoon', 'bottom', 'fleet', 'moorings', 'soil', 'furrow', 'edge', 'join', 'vine', 'slope', 'terrace', 'rows', 'verge',
+      'wake', 'dock', 'lagoon', 'bottom', 'fleet', 'moorings', 'soil', 'furrow', 'edge', 'join', 'vine', 'slope', 'terrace', 'rows', 'verge',
     ].includes(view);
     if (watching) watch(false);
-    if (['breakers', 'headland', 'lagoon', 'moorings', 'fleet'].includes(view)) watch(true);
+    if (['wake', 'dock', 'breakers', 'headland', 'lagoon', 'moorings', 'fleet'].includes(view)) watch(true);
     document.body.classList.toggle('inspecting', !!view);
     for (const [id, label] of [
       ['facade', 'Façade'],
@@ -859,7 +859,11 @@ async function start() {
     t += animation;
 
     system.update(animation);
-    if (landscapeViews[inspecting]) {
+    scenery.traffic.advance(animation);
+    if (inspecting === 'wake') {
+      camera.up.set(0, 1, 0);
+      scenery.traffic.follow(camera, inspectionHeight());
+    } else if (landscapeViews[inspecting]) {
       const [x, z, , tx, tz, aim] = landscapeViews[inspecting];
       camera.up.set(0, 1, 0);
       camera.position.set(x, Math.max(0, scenery.referenceGround(x, z)) + inspectionHeight(), z);

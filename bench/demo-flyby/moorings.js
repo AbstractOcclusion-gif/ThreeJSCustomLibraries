@@ -21,7 +21,7 @@ export const anchorage = [
 
 // Each template is ten metres long in local +X. Stack cross sections from
 // the keel to the coaming, leaving an open well for the seats and cabin.
-function hull(type) {
+export function hull(type) {
   const points = [],
     colours = [],
     trim = [];
@@ -29,8 +29,9 @@ function hull(type) {
     dark = 0x213341,
     timber = 0xa56339,
     glass = 0x193a4c;
+  const powered = type === 'launch';
   const sail = type === 'sloop',
-    open = type === 'skiff';
+    open = type === 'skiff' || type === 'tender';
   function triangle(a, b, c, colour) {
     const paint = new T.Color(colour ?? white);
     for (const p of [a, b, c]) {
@@ -98,8 +99,10 @@ function hull(type) {
   }
   if (open) {
     for (const x of [-2.7, -1, 0.7, 2.4]) box(x, 0.71, 0, 0.4, 0.11, x > 2 ? 1.95 : 2.39, white);
-    spar([-0.8, 0.58, -0.34], [0.4, 4.1, -0.34], 0.069, timber);
-    spar([-3, 1.04, -0.35], [2.5, 3.71, -0.35], 0.087, white);
+    if (type !== 'tender') {
+      spar([-0.8, 0.58, -0.34], [0.4, 4.1, -0.34], 0.069, timber);
+      spar([-3, 1.04, -0.35], [2.5, 3.71, -0.35], 0.087, white);
+    }
   } else {
     const ht = sail ? 1.44 : 2.03;
     box(0.23, 0.76, 0, 3.77, 0.63, 2.21, white);
@@ -127,11 +130,27 @@ function hull(type) {
       spar([0.1, ht, 0], [0.1, 3.15, 0], 0.048, white);
     }
   }
-  // Bow pennant line, floating pickup and side fenders.
-  spar([4.74, 1.25, 0], [6.68, 0.1, 0], 0.024, timber);
-  solid(new T.SphereGeometry(0.21, 7, 5).translate(6.7, 0.1, 0), 0xe56929);
-  for (const sign of [-1, 1])
-    for (const x of [-1.6, 0.42]) spar([x, 0.72, sign * 1.52], [x, 0.25, sign * 1.54], 0.116, white);
+  if (powered) {
+    for (const z of [-0.54, 0.54]) {
+      box(-5.14, 0.42, z, 0.62, 0.85, 0.57, dark);
+      box(-5.2, 0.79, z, 0.48, 0.12, 0.58, null);
+      box(-5.14, -0.28, z, 0.3, 0.85, 0.27, dark);
+    }
+    box(0.25, 2.18, 0, 0.66, 0.23, 0.55, white);
+    for (const sign of [-1, 1]) {
+      spar([1.93, 1.35, sign * 1.16], [4.67, 1.58, sign * 0.15], 0.04, white);
+      spar([1.93, 0.84, sign * 1.16], [1.93, 1.35, sign * 1.16], 0.036, white);
+      spar([4.67, 1.19, sign * 0.15], [4.67, 1.58, sign * 0.15], 0.036, white);
+    }
+  } else if (type === 'tender') {
+    spar([4.75, 1.22, 0], [6.85, 2.52, 0], 0.035, timber);
+  } else {
+    // Bow pennant line, floating pickup and side fenders.
+    spar([4.74, 1.25, 0], [6.68, 0.1, 0], 0.024, timber);
+    solid(new T.SphereGeometry(0.21, 7, 5).translate(6.7, 0.1, 0), 0xe56929);
+    for (const sign of [-1, 1])
+      for (const x of [-1.6, 0.42]) spar([x, 0.72, sign * 1.52], [x, 0.25, sign * 1.54], 0.116, white);
+  }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
   g.setAttribute('paint', new T.Float32BufferAttribute(colours, 3));
@@ -140,8 +159,8 @@ function hull(type) {
   return g;
 }
 
-export function mooredBoats(scene, shared, light, height, settings) {
-  const material = new T.ShaderMaterial({
+export function hullMaterial(shared, light) {
+  return new T.ShaderMaterial({
     uniforms: shared,
     side: T.DoubleSide,
     vertexShader: `
@@ -164,6 +183,39 @@ export function mooredBoats(scene, shared, light, height, settings) {
       #include <colorspace_fragment>
     }`,
   });
+}
+
+// One reusable pose per batch. Three copies the matrix at setMatrixAt.
+export function floatingPose(height) {
+  const pose = new T.Object3D(),
+    probe = new T.Vector3();
+  const sample = (x, z, camera) => height(probe.set(x, 0, z), camera);
+  return (x, z, axis, length, eye, motion) => {
+    const c = Math.cos(axis),
+      s = Math.sin(axis);
+    const mid = sample(x, z, eye);
+    let roll = 0,
+      pitch = 0;
+    if (motion) {
+      const l = length * 0.34,
+        w = length * 0.13;
+      const fore = sample(x + c * l, z + s * l, eye),
+        aft = sample(x - c * l, z - s * l, eye);
+      const port = sample(x + s * w, z - c * w, eye),
+        starboard = sample(x - s * w, z + c * w, eye);
+      pitch = T.MathUtils.clamp(Math.atan2(fore - aft, 2 * l), -0.26, 0.26);
+      roll = T.MathUtils.clamp(Math.atan2(port - starboard, 2 * w), -0.32, 0.32);
+    }
+    pose.position.set(x, mid, z);
+    pose.rotation.set(roll, -axis, pitch, 'YZX');
+    pose.scale.setScalar(length / 10);
+    pose.updateMatrix();
+    return pose.matrix;
+  };
+}
+
+export function mooredBoats(scene, shared, light, height, settings) {
+  const material = hullMaterial(shared, light);
   const groups = ['skiff', 'sloop', 'cabin'].map((type) => {
     const boats = anchorage.filter((b) => b[4] === type);
     const mesh = new T.InstancedMesh(hull(type), material, boats.length);
@@ -174,9 +226,7 @@ export function mooredBoats(scene, shared, light, height, settings) {
     scene.add(mesh);
     return {mesh, boats};
   });
-  const pose = new T.Object3D(),
-    probe = new T.Vector3();
-  const sample = (x, z, camera) => height(probe.set(x, 0, z), camera);
+  const pose = floatingPose(height);
   return {
     update(camera) {
       const eye = camera.position;
@@ -187,26 +237,7 @@ export function mooredBoats(scene, shared, light, height, settings) {
         if (!visible) continue;
         let i = 0;
         for (const [x, z, axis, length] of boats) {
-          const c = Math.cos(axis),
-            s = Math.sin(axis);
-          const mid = sample(x, z, eye);
-          let roll = 0,
-            pitch = 0;
-          if (settings.boatMotion.value && distance < 550) {
-            const l = length * 0.34,
-              w = length * 0.13;
-            const fore = sample(x + c * l, z + s * l, eye),
-              aft = sample(x - c * l, z - s * l, eye);
-            const port = sample(x + s * w, z - c * w, eye),
-              starboard = sample(x - s * w, z + c * w, eye);
-            pitch = T.MathUtils.clamp(Math.atan2(fore - aft, 2 * l), -0.26, 0.26);
-            roll = T.MathUtils.clamp(Math.atan2(port - starboard, 2 * w), -0.32, 0.32);
-          }
-          pose.position.set(x, mid, z);
-          pose.rotation.set(roll, -axis, pitch, 'YZX');
-          pose.scale.setScalar(length / 10);
-          pose.updateMatrix();
-          mesh.setMatrixAt(i++, pose.matrix);
+          mesh.setMatrixAt(i++, pose(x, z, axis, length, eye, settings.boatMotion.value && distance < 550));
         }
         mesh.instanceMatrix.needsUpdate = true;
       }

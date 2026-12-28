@@ -43,16 +43,22 @@ export function createStripMesh(name, uniforms, lighting) {
   // A box between two stations {x, z}: `side` metres off the axis, `half`
   // wide, with its own bottom and top height at each end. An open box has
   // only its top and two long faces, for runs that meet end to end.
-  function slab(p, q, side, half, bottoms, tops, colour, {lane, open = false} = {}) {
+  function slab(p, q, side, half, bottoms, tops, colour, {lane, open = false, miters} = {}) {
     const dx = q.x - p.x,
       dz = q.z - p.z,
       length = Math.hypot(dx, dz);
     const along = new T.Vector3(dx / length, 0, dz / length),
       across = new T.Vector3(-along.z, 0, along.x);
-    const corner = (s, w, y) =>
-      Object.assign(new T.Vector3(s.x + across.x * (side + w * half), y, s.z + across.z * (side + w * half)), {
-        offset: side + w * half,
-      });
+    // Optional along-edge shifts per metre of offset. Adjacent runs can
+    // share a mitred end face at a bend without leaving a wedge of water.
+    const corner = (s, w, y) => {
+      const offset = side + w * half;
+      const shift = miters ? miters[s === p ? 0 : 1] * offset : 0;
+      return Object.assign(
+        new T.Vector3(s.x + across.x * offset + along.x * shift, y, s.z + across.z * offset + along.z * shift),
+        {offset},
+      );
+    };
     const [pl, pr, ql, qr] = [
       [p, 1, 0],
       [p, -1, 0],
