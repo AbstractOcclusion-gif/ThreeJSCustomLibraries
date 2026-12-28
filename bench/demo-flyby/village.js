@@ -1,3 +1,4 @@
+import {evidenceGLSL} from './frontage-evidence.js';
 import {surveyVillage} from './district.js';
 import {createArchitecture} from './architecture.js';
 import {bindStyles, paintVaryings, paintVertex, paintFragment} from './true-colours.js';
@@ -80,13 +81,16 @@ function fragmentShader(lighting, paint) {
 varying vec3 site,slope,facade;
 varying vec2 detail;
 ${lighting}
-${paint ? paintFragment : ''}
+${paint ? paintFragment + evidenceGLSL : ''}
+uniform bool surveyOnly;
 void main(){
  float r=detail.x;
  float closeUp=1.-smoothstep(220.,690.,detail.y);
  vec3 glow=vec3(0.);
  vec3 base;
- ${paint ? 'if(trueColours) villagePaint(detail,facade,base,glow); else' : ''}
+ if(surveyOnly && facade.z<.5){
+   base=${paint ? 'surveyedWall(evidence.x,vec2(evidence.y,metric.y))' : 'vec3(.54,.51,.46)'};
+ }else ${paint ? 'if(trueColours) villagePaint(detail,facade,base,glow); else' : ''}
  if(facade.z>.5){
    // Weathered Mediterranean clay with courses, the occasional slate roof and a ridge cap.
    base=mix(vec3(.33,.085,.033),vec3(.69,.296,.14),r);
@@ -135,9 +139,7 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
   mesh.renderOrder = -3;
   const lots = new Float32Array(data.length),
     colliders = [];
-  const active = new T.InstancedInterleavedBuffer(new Float32Array(data.length), 8).setUsage(
-    T.DynamicDrawUsage,
-  );
+  const active = new T.InstancedInterleavedBuffer(new Float32Array(data.length), 8).setUsage(T.DynamicDrawUsage);
   geometry.setAttribute('lot', new T.InterleavedBufferAttribute(active, 4, 0));
   geometry.setAttribute('shape', new T.InterleavedBufferAttribute(active, 4, 4));
   let length = 0;
@@ -175,16 +177,7 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
   if (district) group.add(mesh, district.mesh);
   const architecture =
     colours?.architecture &&
-    createArchitecture(
-      lots,
-      length,
-      styles.indices,
-      colours,
-      shared,
-      lighting,
-      buildings?.pads,
-      district?.entries,
-    );
+    createArchitecture(lots, length, styles.indices, colours, shared, lighting, buildings?.pads, district?.entries);
   if (architecture) group.add(architecture.group);
   const previous = new T.Vector3(Infinity, 0, 0),
     look = new T.Vector3(),
@@ -266,7 +259,7 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
       };
     },
     get drains() {
-      return architecture?.drains;
+      return shared.surveyOnly?.value ? null : architecture?.drains;
     },
     update(camera) {
       const p = camera.position,
@@ -276,7 +269,8 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
         architecture?.refresh();
         lastCone = undefined;
       }
-      architecture?.update(p, forward, cone);
+      if (architecture && shared.surveyOnly?.value) architecture.group.visible = false;
+      else architecture?.update(p, forward, cone);
       const reach = options?.footprints ? (colours.architecture.budget.level < 2 ? 280 : 480) : 0;
       if (
         lastReach === reach &&

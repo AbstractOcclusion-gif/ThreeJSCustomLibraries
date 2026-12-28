@@ -1,3 +1,4 @@
+import {matchWall, reviewedLots} from './frontage-evidence.js';
 import * as T from 'three';
 import {paintVaryings, STYLE_BYTES} from './true-colours.js';
 
@@ -6,6 +7,7 @@ import {paintVaryings, STYLE_BYTES} from './true-colours.js';
 const vertex = `
 attribute vec4 facet;
 attribute vec3 openings;
+attribute float observation;
 attribute float building;
 uniform highp sampler2D lotTable;
 varying vec3 site,slope,facade;
@@ -26,6 +28,7 @@ void main(){
  float bays=roof?1.:max(1.,floor(facet.w/(2.85+.9*seed)+.35));
  if(!roof && openings.z>0.)bays=openings.z;
  streetPlan=openings;
+ evidence=vec2(observation,facet.z/max(.001,facet.w));
  float u=roof?facet.z:facet.z/facet.w*bays;
  facade=vec3(u,local,roof?1.:0.);
  detail=vec2(seed,distance(cameraPosition,site));
@@ -52,6 +55,7 @@ export function createBlockMesh(entries, shared, fragmentShader) {
   };
   const pos = attribute('position', 3),
     facet = attribute('facet', 4),
+    observed = attribute('observation', 1, Uint8Array),
     openings = attribute('openings', 3, Uint8Array),
     ids = attribute('building', 1, Uint16Array);
   // Four texels per building instead of 28 repeated bytes per vertex.
@@ -87,13 +91,18 @@ export function createBlockMesh(entries, shared, fragmentShader) {
         const start = edge ? edge.span + (x - edge.x) * edge.c - (z - edge.z) * edge.s : 0;
         const span = edge ? 2 * edge.span : length;
         const k = v;
-        if (edge) (edge.quads ??= []).push(k);
+        if (edge) {
+          (edge.quads ??= []).push(k);
+          if (reviewedLots.has(entry.id)) {
+            const record = matchWall(entry.id, edge);
+            if (record) observed.array.fill(record.observed.upper ? 5 : record.observed.groups, k, k + 4);
+          }
+        }
         pos.setXYZ(v++, x, skirt, z);
         pos.setXYZ(v++, u, skirt, w);
         pos.setXYZ(v++, u, factor(u, w), w);
         pos.setXYZ(v++, x, factor(x, z), z);
-        for (let r = 0; r < 4; r++)
-          facet.setXYZW(k + r, nx, nz, start + (r === 1 || r === 2 ? length : 0), span);
+        for (let r = 0; r < 4; r++) facet.setXYZW(k + r, nx, nz, start + (r === 1 || r === 2 ? length : 0), span);
         source.set([k, k + 1, k + 2, k, k + 2, k + 3], t);
         t += 6;
       }
@@ -133,8 +142,7 @@ export function createBlockMesh(entries, shared, fragmentShader) {
       entries.forEach(({id, b, hull}, i) => {
         for (const e of hull.edges)
           if (e.quads)
-            for (const k of e.quads)
-              for (let j = k; j < k + 4; j++) openings.setXYZ(j, e.role, e.door, e.bays);
+            for (const k of e.quads) for (let j = k; j < k + 4; j++) openings.setXYZ(j, e.role, e.door, e.bays);
         const r = b.x * 0.03138 + b.z * 0.1627;
         const k = i * 16;
         table[k] = b.top;

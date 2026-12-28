@@ -89,6 +89,7 @@ export function createLandmarks(world, uniforms, lighting, buildings) {
  varying vec3 site,slope;
  varying vec4 pigment;
  ${lighting}
+ uniform bool surveyOnly;
  ${uniforms.trueColours ? 'uniform bool trueColours;uniform sampler2D wearMap;' : ''}
  void main(){
   vec3 base=pigment.rgb;
@@ -128,6 +129,7 @@ export function createLandmarks(world, uniforms, lighting, buildings) {
   }`
       : ''
   }
+  if(surveyOnly&&slope.y<.5)base=vec3(.54,.51,.46);
   gl_FragColor=vec4(illuminate(site,slope,base,vec3(0.)),1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

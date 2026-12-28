@@ -84,7 +84,7 @@ async function start() {
   const lifetime = new AbortController(),
     {signal} = lifetime;
   onLeave(() => lifetime.abort());
-  const [aircraft, colours, volume, networks, detail, oak, cover, relief,district] = await Promise.all([
+  const [aircraft, colours, volume, networks, detail, oak, cover, relief, district] = await Promise.all([
     loadAircraft(signal, renderer),
     loadColours(
       new URL('./assets/colours.bin', import.meta.url),
@@ -98,7 +98,7 @@ async function start() {
     loadRelief(),
     loadDistrict(),
   ]);
-  detail.district=colours.district=district;
+  detail.district = colours.district = district;
   detail.cover = cover;
   detail.relief = relief;
   const budget = flightBudget();
@@ -135,7 +135,20 @@ async function start() {
   const wind = view.sky.cloudUniforms.uCloudOffset.value;
   const banks = createFog(view, volume, wind, weather);
   shower.attachSky(volume);
-  const scenery = await createScenery(scene, view, volume, wind, weather, banks, networks, true, colours, detail, oak, renderer);
+  const scenery = await createScenery(
+    scene,
+    view,
+    volume,
+    wind,
+    weather,
+    banks,
+    networks,
+    true,
+    colours,
+    detail,
+    oak,
+    renderer,
+  );
   const rays = sunlight(renderer, view, volume, undefined, scenery.streets);
   shower.connect(scene, scenery, camera, renderer);
   $('colourCheck').onchange = () => {
@@ -352,19 +365,163 @@ async function start() {
     audio.sync();
   }
   $('watch').onclick = () => watch(!watching);
+  let drive = null,
+    loadingDrive = false;
+  const roadOverrides = [];
+  function restoreRoadOptions() {
+    for (const input of roadOverrides) if (input.checked) input.click();
+    roadOverrides.length = 0;
+  }
+  function evidenceKey() {
+    $('evidenceKey').hidden =
+      !scenery.surveyOnly.value && inspecting !== 'quay' && inspecting !== 'canal' && !drive;
+    $('legend').hidden = !scenery.surveyOnly.value;
+    $('flipSurvey').textContent = scenery.surveyOnly.value ? 'N14 interpretation' : 'Survey only';
+  }
+  $('surveySwitch').onchange = () => {
+    scenery.surveyOnly.value = $('surveySwitch').checked;
+    evidenceKey();
+    volume.resetHistory();
+    rays.reset();
+  };
+  $('flipSurvey').onclick = () => $('surveySwitch').click();
+  $('surveyStop').onclick = () => {
+    inspect('canal');
+    close();
+  };
+  $('roadDay').onclick = () => {
+    $('daylight').click();
+    close();
+  };
+  $('roadNight').onclick = () => {
+    clock.select(22);
+    close();
+  };
+  $('roadBlue').onclick = () => {
+    $('sunset').click();
+    clock.select((system.day.hour + 0.42) % 24);
+    close();
+  };
+  function leaveRoad() {
+    if (!drive) return;
+    drive.dispose();
+    drive = null;
+    restoreRoadOptions();
+    document.body.classList.remove('driving');
+    evidenceKey();
+    drag = null;
+    keys.clear();
+    close();
+    rays.reset();
+    run(true);
+  }
+  $('driveStart').onclick = async () => {
+    if (loadingDrive || drive) return;
+    for (const id of ['footprints', 'roadCheck', 'wallCheck']) {
+      const input = $(id);
+      if (!input.checked) {
+        roadOverrides.push(input);
+        input.click();
+      }
+    }
+    if (crash.active || down) teleport('reset');
+    if (inspecting) inspect(false);
+    const resume = running;
+    run(false);
+    close();
+    keys.clear();
+    drag = null;
+    loadingDrive = true;
+    audio.sync();
+    $('driveStart').disabled = true;
+    say('Preparing the coast road…');
+    try {
+      const {prepareCar, startDrive} = await import('./drive.js');
+      const car = await prepareCar();
+      if (roadOverrides.includes($('footprints'))) await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (signal.aborted) {
+        car.suv.dispose();
+        return;
+      }
+      if (inspecting) inspect(false);
+      if (running) run(false);
+      drive = startDrive({
+        ...car,
+        scene,
+        scenery,
+        networks,
+        camera,
+        leave: leaveRoad,
+        close,
+        say,
+        reset() {
+          rays.reset();
+          volume.resetHistory();
+        },
+      });
+      document.body.classList.add('driving');
+      evidenceKey();
+      audio.sync();
+      say('Coast road · Hold Go and follow the bend left');
+    } catch (error) {
+      restoreRoadOptions();
+      console.error(error);
+      say('Drive unavailable · ' + error.message);
+      run(resume);
+    } finally {
+      loadingDrive = false;
+      audio.sync();
+      $('driveStart').disabled = false;
+    }
+  };
   function inspect(view) {
+    if (drive) leaveRoad();
     if (view) run(false);
     inspecting = view;
+    evidenceKey();
     scenery.seabed.exposeBed.value = view === 'bottom';
     $('watch').hidden = !view;
     const glowView = view === 'bayGlow' || view === 'portGlow';
     $('compareGlow').hidden = !glowView;
     $('swapLand').hidden = glowView || !landscapeViews[view];
     $('liftBar').hidden = ![
-      'lanterns', 'townLights', 'seaCliff', 'rockShelf', 'alleys', 'wake', 'dock', 'lagoon', 'bottom', 'fleet', 'moorings', 'soil', 'furrow', 'edge', 'join', 'vine', 'slope', 'terrace', 'rows', 'verge',
+      'lanterns',
+      'townLights',
+      'seaCliff',
+      'rockShelf',
+      'alleys',
+      'wake',
+      'dock',
+      'lagoon',
+      'bottom',
+      'fleet',
+      'moorings',
+      'soil',
+      'furrow',
+      'edge',
+      'join',
+      'vine',
+      'slope',
+      'terrace',
+      'rows',
+      'verge',
     ].includes(view);
     if (watching) watch(false);
-    if (['seaCliff', 'rockShelf', 'stars', 'wake', 'dock', 'breakers', 'headland', 'lagoon', 'moorings', 'fleet'].includes(view)) watch(true);
+    if (
+      [
+        'seaCliff',
+        'rockShelf',
+        'stars',
+        'wake',
+        'dock',
+        'breakers',
+        'headland',
+        'lagoon',
+        'moorings',
+        'fleet',
+      ].includes(view)
+    )
+      watch(true);
     document.body.classList.toggle('inspecting', !!view);
     for (const [id, label] of [
       ['facade', 'Façade'],
@@ -462,7 +619,8 @@ async function start() {
       camera.rotateX(bump * 0.75);
       return;
     }
-    const framing = aircraft.craft?.frame ?? (cam === tail ? tailFrame : aircraft.cessna ? cessnaFrame : rustbornFrame);
+    const framing =
+      aircraft.craft?.frame ?? (cam === tail ? tailFrame : aircraft.cessna ? cessnaFrame : rustbornFrame);
     const dist = Math.max(started ? framing.flight : framing.preview, framing.width / camera.aspect);
     offset
       .copy(forward)
@@ -581,6 +739,7 @@ async function start() {
       );
   };
   function switchCam() {
+    if (drive) return drive.swap();
     if (crash.active) {
       orbit += Math.PI / 2;
       return;
@@ -799,6 +958,7 @@ async function start() {
       close();
       return;
     }
+    drive?.beginLook();
     canvas.setPointerCapture(e.pointerId);
     drag = {id: e.pointerId, x: e.clientX, y: e.clientY, a: orbit, b: lift, moved: false};
   };
@@ -807,6 +967,13 @@ async function start() {
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) < 5 && !drag.moved) return;
+    if (drive) {
+      drive.orbit((-dx * 5) / innerWidth, (dy * 3) / innerHeight);
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      drag.moved = true;
+      return;
+    }
     if (inspecting) inspect(false);
     drag.moved = true;
     if (cam === cockpit) {
@@ -823,13 +990,18 @@ async function start() {
   };
   canvas.onpointerup = (e) => {
     if (drag?.id !== e.pointerId) return;
+    drive?.endLook();
     if (!drag.moved) document.body.classList.toggle('hidden');
     drag = null;
   };
   canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
-    if (drag?.id === e.pointerId) drag = null;
+    if (drag?.id === e.pointerId) {
+      drive?.endLook();
+      drag = null;
+    }
   };
   addEventListener('keydown', (e) => {
+    if (drive || loadingDrive) return;
     if (lab.active) {
       if (e.code === 'Escape') lab.stop();
       return;
@@ -868,15 +1040,19 @@ async function start() {
     if (lab.active) dt = 0;
     const hud = now - lastHUD >= 96 || dt === 0;
     if (hud) lastHUD = now;
-    const tick = running ? dt : 0,
-      weatherStep = watching ? dt : tick,
+    const tick = running && !drive ? dt : 0,
+      weatherStep = drive || watching ? dt : tick,
       animation = (started || inspecting) && !clock.previewing() ? weatherStep : dt;
     t += animation;
 
     nightSky.before(animation);
     system.update(animation);
     scenery.traffic.advance(animation);
-    if (inspecting === 'stars') nightSky.look(camera);
+    if (inspecting === 'canal') {
+      camera.up.copy(up);
+      camera.position.set(-45, 12, 499);
+      camera.lookAt(-48, 9, 469);
+    } else if (inspecting === 'stars') nightSky.look(camera);
     else if (inspecting === 'wake') {
       camera.up.set(0, 1, 0);
       scenery.traffic.follow(camera, inspectionHeight());
@@ -886,7 +1062,10 @@ async function start() {
       camera.position.set(x, Math.max(0, scenery.referenceGround(x, z)) + inspectionHeight(), z);
       camera.lookAt(tx, Math.max(0, scenery.referenceGround(tx, tz)) + aim, tz);
     } else if (inspecting) harbourView(camera, harbour, inspecting);
-    shower.update(weatherStep, inspecting ? camera.position : pos, weather, hud);
+    if (drive) drive.update(dt, hud, system.day);
+    const active = drive?.avatar ?? sim,
+      focus = active.pos;
+    shower.update(weatherStep, inspecting ? camera.position : focus, weather, hud);
     const w = weather.weightsByName,
       storm = w.stormy,
       rain = w.rainy,
@@ -896,37 +1075,6 @@ async function start() {
     const bankActive = banks.prepare(w, system.day);
     if (hud && !$('sky').hidden && !$('fogPanel').hidden && !lab.active) updateClimatePanel();
     setFront(front.value, w, bankActive);
-    if (keys.has('Equal') || keys.has('Minus')) {
-      approachHold = null;
-      power(+$('throttle').value + (keys.has('Equal') ? 1 : -1));
-    }
-    const twin = $('twin').checked;
-    let rudder = k('KeyQ') - k('KeyE');
-    if (twin && !crash.active && !lab.active) {
-      const value = +$('throttle').value;
-      const command = powerStick.read(second.move, !!aircraft.vehicle, value, dt);
-      rudder = clamp(rudder + command.yaw, -1, 1);
-      if (command.power !== value) {
-        approachHold = null;
-        power(command.power);
-      }
-    }
-    const throttle = +$('throttle').value * 0.01;
-    const bank = clamp(-touch.move.x + k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'), -1, 1);
-    const climb =
-      clamp(touch.move.y + k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS'), -1, 1) * ($('invert').checked ? -1 : 1);
-    if (recovering && (Math.abs(bank) > 0.18 || Math.abs(climb) > 0.18)) recovery(false);
-    // Hover craft read the stick as a speed, so only the aeroplanes are softened.
-    const feel = aircraft.vehicle ? 1 : +$('feel').value * 0.01;
-    const stickRoll = soften(bank, feel),
-      stickPitch = soften(climb, feel);
-    Object.assign(controls, {
-      roll: stickRoll,
-      pitch: stickPitch,
-      power: throttle,
-      yaw: rudder,
-      strafe: twin && !!aircraft.vehicle,
-    });
     refreshMean($('gusts').checked ? shower.local.gust : 0);
     Object.assign(env, {
       time: volume.uniforms.elapsed.value,
@@ -936,167 +1084,205 @@ async function start() {
       gust: shower.local.gust,
       enabled: $('gusts').checked,
     });
-    if (approachHold && Math.abs(bank) + Math.abs(climb) + Math.abs(controls.yaw) > 0.13) approachHold = null;
-    if (tour !== null && (Math.abs(bank) + Math.abs(climb) > 0.13 || controls.yaw)) takeOver();
-    if (tour !== null) {
-      tour = Math.min(DURATION, tour + tick);
-      place(sim, tour);
-      air.update(sim, animation, env);
-      if (tour === DURATION) takeOver();
-    } else accumulator += tick * (crash.slow && $('slowImpact').checked ? 0.34 : 1);
-    let debrisTime = 0;
-    const before = air.entry;
-    if (!tick && tour === null) air.update(sim, animation, env);
-    while (accumulator + 1e-10 >= STEP) {
-      if (crash.active) {
-        crash.step(STEP);
-        accumulator -= STEP;
-        debrisTime += STEP;
-        continue;
+    if (drive) {
+      air.update(active, animation, env);
+      rig.visible = false;
+      contactShadow.update(sim, 'cessna', 0, true);
+      drawMap(now, active, drive.car.heading + Math.PI);
+    } else {
+      if (keys.has('Equal') || keys.has('Minus')) {
+        approachHold = null;
+        power(+$('throttle').value + (keys.has('Equal') ? 1 : -1));
       }
-      air.update(sim, STEP, env);
-      env.time += STEP;
-      controls.shear = air.shear;
-      controls.pitch = stickPitch;
-      controls.roll = stickRoll;
-      controls.power = throttle;
-      if (recovering) levelControls(STEP);
+      const twin = $('twin').checked;
+      let rudder = k('KeyQ') - k('KeyE');
+      if (twin && !crash.active && !lab.active) {
+        const value = +$('throttle').value;
+        const command = powerStick.read(second.move, !!aircraft.vehicle, value, dt);
+        rudder = clamp(rudder + command.yaw, -1, 1);
+        if (command.power !== value) {
+          approachHold = null;
+          power(command.power);
+        }
+      }
+      const throttle = +$('throttle').value * 0.01;
+      const bank = clamp(-touch.move.x + k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'), -1, 1);
+      const climb =
+        clamp(touch.move.y + k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS'), -1, 1) * ($('invert').checked ? -1 : 1);
+      if (recovering && (Math.abs(bank) > 0.18 || Math.abs(climb) > 0.18)) recovery(false);
+      // Hover craft read the stick as a speed, so only the aeroplanes are softened.
+      const feel = aircraft.vehicle ? 1 : +$('feel').value * 0.01;
+      const stickRoll = soften(bank, feel),
+        stickPitch = soften(climb, feel);
+      Object.assign(controls, {
+        roll: stickRoll,
+        pitch: stickPitch,
+        power: throttle,
+        yaw: rudder,
+        strafe: twin && !!aircraft.vehicle,
+      });
+      if (approachHold && Math.abs(bank) + Math.abs(climb) + Math.abs(controls.yaw) > 0.13) approachHold = null;
+      if (tour !== null && (Math.abs(bank) + Math.abs(climb) > 0.13 || controls.yaw)) takeOver();
+      if (tour !== null) {
+        tour = Math.min(DURATION, tour + tick);
+        place(sim, tour);
+        air.update(sim, animation, env);
+        if (tour === DURATION) takeOver();
+      } else accumulator += tick * (crash.slow && $('slowImpact').checked ? 0.34 : 1);
+      let debrisTime = 0;
+      const before = air.entry;
+      if (!tick && tour === null) air.update(sim, animation, env);
+      while (accumulator + 1e-10 >= STEP) {
+        if (crash.active) {
+          crash.step(STEP);
+          accumulator -= STEP;
+          debrisTime += STEP;
+          continue;
+        }
+        air.update(sim, STEP, env);
+        env.time += STEP;
+        controls.shear = air.shear;
+        controls.pitch = stickPitch;
+        controls.roll = stickRoll;
+        controls.power = throttle;
+        if (recovering) levelControls(STEP);
 
-      controls.jet = aircraft.jet;
-      if (canLand()) landing.prepare(controls);
-      if (parkedHeli()) rotor.step(STEP, controls);
-      const wasGrounded = landing.grounded;
-      if (!landing.advance(STEP, controls)) {
-        if (aircraft.vehicle) hoverPilot.advance(sim, STEP, controls, air, aircraft.vehicle, approachHold);
-        else sim.advance(STEP, controls, air.vel);
-      }
-      accumulator -= STEP;
-      gLoad = damp(gLoad, sim.g, 10, STEP);
-      if (sim.stall) stallUntil = sim.time + 0.85;
-      if (canLand()) {
-        if (crash.check(landing)) {
+        controls.jet = aircraft.jet;
+        if (canLand()) landing.prepare(controls);
+        if (parkedHeli()) rotor.step(STEP, controls);
+        const wasGrounded = landing.grounded;
+        if (!landing.advance(STEP, controls)) {
+          if (aircraft.vehicle) hoverPilot.advance(sim, STEP, controls, air, aircraft.vehicle, approachHold);
+          else sim.advance(STEP, controls, air.vel);
+        }
+        accumulator -= STEP;
+        gLoad = damp(gLoad, sim.g, 10, STEP);
+        if (sim.stall) stallUntil = sim.time + 0.85;
+        if (canLand()) {
+          if (crash.check(landing)) {
+            recovery(false);
+            power(0);
+            cam = chase;
+            orbit = trial === 'wingStrike' ? -0.54 : 0.62;
+            lift = 0.35;
+            drag = null;
+            document.body.classList.add('wreck');
+            $('level').textContent = 'Retry';
+            $('level').title = trial ? 'Repeat this approach' : 'Restart above Collioure';
+            camera.fov = exteriorFov;
+            camera.updateProjectionMatrix();
+            rays.reset();
+            volume.resetHistory();
+            accumulator = 0;
+            break;
+          }
+          if (!wasGrounded && landing.grounded) {
+            approachHold = null;
+            stallUntil = 0;
+            recovery(false);
+            if (aircraft.vehicle) {
+              hoverPilot.reset(sim);
+              power(50);
+            }
+            say('Touchdown');
+          }
+          continue;
+        }
+        const contact = 3.1 + scenery.height(pos, camera.position);
+        if (pos.y < contact) {
+          down = true;
+          pos.y = contact;
+          run(false);
           recovery(false);
-          power(0);
-          cam = chase;
-          orbit = trial === 'wingStrike' ? -0.54 : 0.62;
-          lift = 0.35;
-          drag = null;
-          document.body.classList.add('wreck');
-          $('level').textContent = 'Retry';
-          $('level').title = trial ? 'Repeat this approach' : 'Restart above Collioure';
-          camera.fov = exteriorFov;
-          camera.updateProjectionMatrix();
-          rays.reset();
-          volume.resetHistory();
           accumulator = 0;
+          $('play').textContent = 'Retry';
           break;
         }
-        if (!wasGrounded && landing.grounded) {
-          approachHold = null;
-          stallUntil = 0;
-          recovery(false);
-          if (aircraft.vehicle) {
-            hoverPilot.reset(sim);
-            power(50);
-          }
-          say('Touchdown');
-        }
-        continue;
       }
-      const contact = 3.1 + scenery.height(pos, camera.position);
-      if (pos.y < contact) {
-        down = true;
-        pos.y = contact;
-        run(false);
-        recovery(false);
-        accumulator = 0;
-        $('play').textContent = 'Retry';
-        break;
+      if (air.entry > before) entryUntil = sim.time + 1.6;
+      speed = sim.speed;
+      const agl = landing.gap();
+      contactShadow.update(sim, aircraft.craft?.id ?? 'cessna', agl, crash.active || !canLand());
+      if (aircraft.jet) {
+        const gear = aircraft.craft.gear;
+        gear.scale.y = 1 - T.MathUtils.smoothstep(agl, 30, 68);
+        gear.visible = gear.scale.y > 0.02;
       }
+      if (hud) {
+        const action = canLand() && !crash.active ? landing.action : null;
+        $('motor').hidden = !parkedHeli();
+        const engineAction = rotor.powered ? 'Stop engine' : 'Start engine';
+        if ($('motor').textContent !== engineAction) $('motor').textContent = engineAction;
+        $('landAction').hidden = !action;
+        if (action && $('landAction').textContent !== action) $('landAction').textContent = action;
+        document.body.classList.toggle('parked', landing.grounded && !crash.active);
+      }
+      rig.position.copy(pos);
+      rig.quaternion.copy(orientation);
+      rig.visible = !crash.active && cam !== nose && (!inspecting || inspecting === 'pad');
+      if (crash.active) {
+        crash.draw(debrisTime, orbit, lift);
+      } else {
+        aircraft.update(
+          animation * rotor.speed,
+          sim,
+          controls,
+          !started,
+          volume.uniforms.flightLight.value.w,
+          cam === cockpit,
+        );
+        cameraFrame(animation, dt);
+      }
+      if (hud) {
+        $('load').textContent = gLoad.toFixed(1) + ' G';
+        $('aoa').textContent = Math.round(sim.alpha * 57.296) + '° AoA';
+        $('climb').textContent = (sim.vel.y > 0 ? '+' : '') + Math.round(sim.vel.y) + ' m/s';
+      }
+      const stall = sim.time < stallUntil;
+      const terrainAhead =
+        running &&
+        pos.y < 1400 &&
+        scenery.ground(pos.x + sim.vel.x * 3, pos.z + sim.vel.z * 3) > Math.max(1, pos.y + sim.vel.y * 3 - 24);
+      const guidance = parkedHeli() && rotor.status ? rotor.status : canLand() ? landing.status : '';
+      const alert = crash.active
+        ? crash.report
+        : guidance
+          ? guidance
+          : down
+            ? (scenery.ground(pos.x, pos.z) > 0 ? 'Terrain' : 'Water') + ' contact · Tap Retry'
+            : stall
+              ? 'STALL · Release pitch + add power'
+              : terrainAhead
+                ? 'Terrain ahead · Climb'
+                : recovering
+                  ? 'Recovering'
+                  : sim.buffet > 0.64
+                    ? 'High angle of attack'
+                    : sim.time < entryUntil
+                      ? 'Cloud entry' + (env.enabled ? ' · Gusts' : '')
+                      : air.mass > 0.55
+                        ? 'In cloud'
+                        : '';
+      if (warning.textContent !== alert) {
+        warning.hidden = !alert;
+        warning.textContent = alert;
+        warning.classList.toggle('stall', !crash.active && !guidance && (stall || down || terrainAhead));
+      }
+      if (!$('opts').hidden && hud)
+        $('met').textContent =
+          'Map coverage ' +
+          Math.round(air.region(pos.x, pos.z)[0] * 100) +
+          '% · Cloud density ' +
+          Math.round(air.mass * 100) +
+          '% · Vertical air ' +
+          air.force.toFixed(1) +
+          ' m/s';
+      drawMap(now, sim, yaw);
     }
-    if (air.entry > before) entryUntil = sim.time + 1.6;
-    speed = sim.speed;
-    const agl = landing.gap();
-    contactShadow.update(sim, aircraft.craft?.id ?? 'cessna', agl, crash.active || !canLand());
-    if (aircraft.jet) {
-      const gear = aircraft.craft.gear;
-      gear.scale.y = 1 - T.MathUtils.smoothstep(agl, 30, 68);
-      gear.visible = gear.scale.y > 0.02;
-    }
-    if (hud) {
-      const action = canLand() && !crash.active ? landing.action : null;
-      $('motor').hidden = !parkedHeli();
-      const engineAction = rotor.powered ? 'Stop engine' : 'Start engine';
-      if ($('motor').textContent !== engineAction) $('motor').textContent = engineAction;
-      $('landAction').hidden = !action;
-      if (action && $('landAction').textContent !== action) $('landAction').textContent = action;
-      document.body.classList.toggle('parked', landing.grounded && !crash.active);
-    }
-    rig.position.copy(pos);
-    rig.quaternion.copy(orientation);
-    rig.visible = !crash.active && cam !== nose && (!inspecting || inspecting === 'pad');
-    if (crash.active) {
-      crash.draw(debrisTime, orbit, lift);
-    } else {
-      aircraft.update(
-        animation * rotor.speed,
-        sim,
-        controls,
-        !started,
-        volume.uniforms.flightLight.value.w,
-        cam === cockpit,
-      );
-      cameraFrame(animation, dt);
-    }
-    if (hud) {
-      $('load').textContent = gLoad.toFixed(1) + ' G';
-      $('aoa').textContent = Math.round(sim.alpha * 57.296) + '° AoA';
-      $('climb').textContent = (sim.vel.y > 0 ? '+' : '') + Math.round(sim.vel.y) + ' m/s';
-    }
-    const stall = sim.time < stallUntil;
-    const terrainAhead =
-      running &&
-      pos.y < 1400 &&
-      scenery.ground(pos.x + sim.vel.x * 3, pos.z + sim.vel.z * 3) > Math.max(1, pos.y + sim.vel.y * 3 - 24);
-    const guidance = parkedHeli() && rotor.status ? rotor.status : canLand() ? landing.status : '';
-    const alert = crash.active
-      ? crash.report
-      : guidance
-        ? guidance
-        : down
-          ? (scenery.ground(pos.x, pos.z) > 0 ? 'Terrain' : 'Water') + ' contact · Tap Retry'
-          : stall
-            ? 'STALL · Release pitch + add power'
-            : terrainAhead
-              ? 'Terrain ahead · Climb'
-              : recovering
-                ? 'Recovering'
-                : sim.buffet > 0.64
-                  ? 'High angle of attack'
-                  : sim.time < entryUntil
-                    ? 'Cloud entry' + (env.enabled ? ' · Gusts' : '')
-                    : air.mass > 0.55
-                      ? 'In cloud'
-                      : '';
-    if (warning.textContent !== alert) {
-      warning.hidden = !alert;
-      warning.textContent = alert;
-      warning.classList.toggle('stall', !crash.active && !guidance && (stall || down || terrainAhead));
-    }
-    if (!$('opts').hidden && hud)
-      $('met').textContent =
-        'Map coverage ' +
-        Math.round(air.region(pos.x, pos.z)[0] * 100) +
-        '% · Cloud density ' +
-        Math.round(air.mass * 100) +
-        '% · Vertical air ' +
-        air.force.toFixed(1) +
-        ' m/s';
-    drawMap(now, sim, yaw);
     if (storm > 0.66 && (nextBolt -= animation) <= 0 && $('strikes').checked) {
       const x = (Math.random() > 0.5 ? 1 : -1) * (110 + Math.random() * 200);
-      const hit = new V(x, 0, -410 - Math.random() * 340).applyAxisAngle(up, yaw).add(pos);
-      hit.y = Math.max(0, pos.y - 800);
+      const hit = new V(x, 0, -410 - Math.random() * 340).applyAxisAngle(up, yaw).add(focus);
+      hit.y = Math.max(0, focus.y - 800);
       view.strikeLightning(hit);
       nextBolt = 5 + Math.random() * 5;
     }
@@ -1108,19 +1294,19 @@ async function start() {
       if (mesh.visible) {
         const u = mesh.material.uniforms;
         if (inspecting) continue;
-        u.uVelocity.value.sub(sim.vel);
-        u.uOffset.value.addScaledVector(sim.vel, -animation);
+        u.uVelocity.value.sub(active.vel);
+        u.uOffset.value.addScaledVector(active.vel, -animation);
       }
     glassRain.update(
       animation,
       camera,
       rig,
-      cam === cockpit,
+      !drive && cam === cockpit,
       shower.local.rain,
-      $('lens').checked && !inspecting,
+      $('lens').checked && !inspecting && !drive,
       system.day.daylight,
     );
-    scenery.update(camera, animation, !running && !watching);
+    scenery.update(camera, animation, !running && !watching && !drive);
     shower.impacts(camera.position, system.day.daylight, budget.level);
     if (hud && !$('sky').hidden && !$('water').hidden) {
       choose('seaState', (b) => b.dataset.mode === scenery.mode);
@@ -1138,7 +1324,7 @@ async function start() {
     const weights = volume.uniforms.flightLight.value,
       sunlight = weights.w,
       dusk = volume.uniforms.dusk.value;
-    const lit = air.sunAt(pos, shadows, system.day.lightDir, weights);
+    const lit = air.sunAt(focus, shadows, system.day.lightDir, weights);
     // Allow the eye to adjust into twilight without chasing storm flashes.
     const darkAdaptation = 1 - T.MathUtils.smoothstep(system.day.sunDir.y, -0.19, 0.03);
     renderer.toneMappingExposure = dayExposure * (1 + 0.43 * darkAdaptation);
@@ -1152,7 +1338,9 @@ async function start() {
       .set(storm > 0.4 ? 0xbad9ff : 0xfff0cf)
       .lerp(warmFill, dusk)
       .lerp(nightFill, 1 - sunlight);
-    audio.frame(cam === nose || cam === cockpit, crash.active || watching, aircraft.craft?.id, rotor.speed);
+    if (loadingDrive) audio.frame(false, true);
+    else if (drive) audio.frame(false, false, 'suv', 1, active);
+    else audio.frame(cam === nose || cam === cockpit, crash.active || watching, aircraft.craft?.id, rotor.speed);
     if (hud && !$('opts').hidden) audio.refresh();
     const inside = air.mass;
     mist = damp(mist, inside, 5, animation || 0.09);
@@ -1201,13 +1389,15 @@ async function start() {
         volume.budget.tier.share,
         visibleSun,
         darkAdaptation,
-        !lab.active && (banks.active === 'C' || banks.active === 'D' || banks.active === 'E') && $('softEdges').checked,
+        !lab.active &&
+          (banks.active === 'C' || banks.active === 'D' || banks.active === 'E') &&
+          $('softEdges').checked,
       );
     if (rig.visible || glassRain.visible || nearWeather.some((x) => x.visible)) {
       shower.occlude(image?.depth);
       renderer.autoClear = false;
       renderer.clearDepth();
-      renderer.render(foreground, cam === cockpit ? cabinCamera : camera);
+      renderer.render(foreground, !drive && cam === cockpit ? cabinCamera : camera);
       renderer.autoClear = true;
     }
     if (volume.size.x) splash.hidden = true;
@@ -1226,7 +1416,13 @@ async function start() {
           (budget.level + 1) +
           '/7';
         $('res').textContent =
-          'Clouds ' + volume.size.x + ' × ' + volume.size.y + '  ·  Wind ' + Math.round(weather.wind * 3.6) + ' km/h';
+          'Clouds ' +
+          volume.size.x +
+          ' × ' +
+          volume.size.y +
+          '  ·  Wind ' +
+          Math.round(weather.wind * 3.6) +
+          ' km/h';
       }
       $('alt').textContent = Math.round(pos.y);
       $('speed').textContent = Math.round(speed * 3.6);
@@ -1248,7 +1444,10 @@ async function start() {
     view.sky.cloudUniforms.uCloudMapScale.value,
   );
   air.shower = shower.field.cell;
-  const audio = bindAudio({camera, prop, sim, air, weather: shower.local, scenery, view}, () => running || watching);
+  const audio = bindAudio(
+    {camera, prop, sim, air, weather: shower.local, scenery, view},
+    () => !!drive || loadingDrive || running || watching,
+  );
   document.onvisibilitychange = () => {
     lab.stop();
     budget.reset();
@@ -1270,7 +1469,15 @@ async function start() {
     },
   });
   const nightSky = await bindSky({
-    scene, view, day: system.day, clock, volume, rays, inspect, close, moonBeam: scenery.moonBeam,
+    scene,
+    view,
+    day: system.day,
+    clock,
+    volume,
+    rays,
+    inspect,
+    close,
+    moonBeam: scenery.moonBeam,
   });
   drawMap = createMap($('scope'), air, scenery.ground, shower.field.cell);
   banks.path = 'E';
@@ -1286,6 +1493,7 @@ async function start() {
   route('basin', true);
   onLeave(() => {
     renderer.setAnimationLoop(null);
+    drive?.dispose();
     touch.dispose();
     second.dispose();
     document.onvisibilitychange = null;

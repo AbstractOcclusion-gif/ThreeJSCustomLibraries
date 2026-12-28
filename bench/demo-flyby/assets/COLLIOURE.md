@@ -299,3 +299,46 @@ A 235 m grid now limits nearby lamp selection to nine cells per search. At Stree
 ### Checks
 
 All 149 Flyby tests passed. Repeating the bake produced identical bytes. On the normal bench/demo-flyby/ entry at 720 × 420 in software WebGL, the touch check opened Port-Vendres glow, switched the comparison off and on, set strength to 145%, disabled and restored the effect, started Watch and returned to flight with Universe sky enabled. In the 820 × 464 offline build the warm reflection appeared on the cloud bank above Collioure at 84% cover. The same view with glow disabled retained the street lights. At 0% cover the stars remained visible without the amber bank. The Galaxy Tab A9 still needs an in-flight check for frame times and appearance in motion.
+
+## D01 · First drive
+
+Free flight opens as usual. In Flight settings choose Drive Collioure. The left pad steers. Keep the finger down and slide beyond the rim. Use another finger on Go or Brake / REV. Release Brake at zero to stop or keep holding it to back up. Hold Handbrake to stay on a slope. Drag open scenery to look around. The camera button swaps chase and low bonnet views. Recover returns to the most recent good road position. Fly resumes the aircraft. Keyboard controls are A/D or ←/→, W/S or ↑/↓, Space for handbrake, C for camera, R for recovery and F for flight.
+
+Open settings during a drive for four stationary starts, lighting presets and Wheel contact. Time, weather and façade selection carry across the mode change. The normal Weather panel still works. Blue hour advances 25 minutes past the selected date's sunset preset. Turning on Wheel contact shows grounded status, estimated suspension length from the wheel pose, the vertical ray error against the near terrain triangle, surface normal, physics time and mesh budget. The ray is under the wheel centre. It does not measure the swept tyre's exact contact point.
+
+| Start | X east, Z south (m) | Ground (m) | Heading from north | What to try |
+| --- | --- | --- | --- | --- |
+| Coast | 609, 755 | 20.97 | 345.6° | Start at 15–25 km/h. Ease left uphill. Follow the marked road around the headland and through the S bends. Bear right at the side road. |
+| Junction | 396, 740 | 22.94 | 7.6° | Descend the narrow paved branch slowly. Turn left at the join near 388, 710. Follow the marked road west. |
+| Houses | 229, 739 | 10.37 | 180° | Use 10–15 km/h. Keep slightly left of the centre dashes on the tight right bend past the projecting corners. |
+| Harbour | 173, 791 | 4.32 | 273.4° | Stop here, before the bridge. Rotate the chase view toward the bay. Try Blue hour and Night from the same spot. |
+
+The marked road in the eastern bay is about 668 m from Coast to Harbour. The junction start gives a 326 m drive. These paths are test references and bounds. Steering has no centreline assist. The IGN network bake stores widths and surface classes. Marked segments represent at least two lanes, 5 m minimum width and importance 1–4 at bake time. The primary run samples 5.5 m asphalt. The short approach is 3 m unmarked asphalt. No new linework was inferred from the aerial photo. The field does not retain legal access, traffic direction, vehicle restrictions or source IDs. This is a simulation.
+
+A half-metre audit of the main path found the nearest mapped wall axis at 5.79 m, the nearest line segment of the fitted power network at 4.29 m horizontally, and a building corner only 1.31 m away at lot 841. Painted edges can run under façades. Across the road, the nearest sample at or below sea level was 22 m away in one-metre steps. No parked vehicles are simulated. Vegetation, lamp posts and trim remain visual. The 5.5 m span starts near 160.9, 791.2, over 12 m beyond the finish. The western bound at X 167 prevents driving onto it. No bridge or underpass is validated. The canal alternative narrows to 3 m near the reviewed lots. Several crossings there are 1.2 m paths and the 4 m crossing farther west requires deck collision. Use Canal survey instead.
+
+The launch builds one static Jolt mesh and one dynamic chassis. The mesh contains the final 1.5 m clipmap triangles, nearby footprint walls and the N14 wall triangles. It never uses the flight bridge boxes. A temporary smooth grade replaces a jump at the narrow branch in both physics and rendering. The heights are still approximations. The branch is steep. Driving beyond roughly 10 m from the test paths automatically recovers. Terrain near the car stays on the finest ring. The simulator restores the previous terrain filter on exit.
+
+SUV from [Kenney Car Kit 3.1](https://kenney.nl/assets/car-kit), CC0. The kit loader scales it to 3.9 m and separates the wheels. D01 tints the pale glass swatch and uses a synthetic engine loop on the existing mixer. Jolt Physics and JoltPhysics.js use the MIT licence. The offline build includes the compatibility module's embedded WASM. Run `npm ci`, `node --test tests/demo-flyby/*.test.js`, `npm test`, `BASE_PATH=/ThreeJSCustomLibraries/ npm run build` and `node scripts/build-flyby.mjs`. Keep `dist/Flyby-17-Collioure-D01.html` private and move it out of dist before distributing the gallery. Optional aircraft are excluded from Git and normal builds.
+
+## F01 · Canal survey
+
+Flight settings → Canal survey places the camera at (−45, 12, 499) looking at (−48, 9, 469). Toggle Survey only and N14 interpretation without moving the camera. The N09 Canal façades viewpoint still gives an oblique look at the return. Select Daylight or Night for a repeatable comparison. The observations and CC BY-SA 4.0 attribution in the N09 section above apply. D01 reuses those reviewed observations. The live photographs could not be rechecked in this session.
+
+- Lot 2012 has two front sections (one and three groups) and a return (two). Lot 1999 has four groups with dark blue shutters. The colour is recorded without assigning a shutter to a particular floor. Each dot stands for one group.
+- Lot 2440 has one high opening, represented by an outline square. Lot 2439 occludes the lower elevation from this direction. The gate is inferred and excluded from Survey only.
+- Marker spacing, height and size are schematic. Plain plaster means unresolved. Approximate roofs, estimated heights, scenery, street lamps and city glow remain contextual. Both wall shaders omit invented detail and window glow. The distant oriented boxes have no evidence marks. The nearby decorative instances are hidden.
+
+### Reviewing another wall offline
+
+1. Recover both ends of the wall and the corner from the district geometry. Check them against more than one view where possible. Record the photo ID, date, author, licence and permitted adaptations. Retain the source building key if present. The current pack has only lot indices. Keep photographs outside the build.
+2. Add a reviewed record in `frontage-evidence.js` using directed world endpoints in metres. Only enter resolved attributes. Record obstructions, unknowns and uncertainty. Use separate provenance for any new author or licence. The pilot marker codes cover counts 1–4 and one upper opening. Extend the encoding and tests before importing other types.
+3. Run `node --test tests/demo-flyby/drive.test.js` after every rebake. The fingerprint includes both oriented endpoints at centimetre precision. A stale record loses its marker and the coverage test fails. Check adjacent and party walls, both cameras, the distant transition, day and night. Correct the match by hand using the sources, never by relaxing the tolerance.
+
+## D01.1 · Ground lighting
+
+Open Drive Collioure → Junction → Night. Look beyond the lamp post on the right, below the house. D01 converted warm aerial colours into orange emission independently of any fixture. D01.1 passes zero terrain emission to the existing lighting function. This applies to every terrain ring in flight and on the road. Lamp pools, windows, distant points, lightning, moonlight and cloud glow retain their original paths. No geometry, light placements or textures changed.
+
+To isolate the light, turn off Street lighting, Volumetric lamps, Distant lights and Lamp posts in the landscape settings before entering Drive. The road and slope should both darken. The windows remain lit. The absence of a building needs separate evidence. The original bake skips footprints under 16 m² and the later district pass matches existing lots only.
+
+The current offline export is `dist/Flyby-17-Collioure-D01.1.html`. As with D01, keep it private.

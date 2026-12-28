@@ -13,10 +13,15 @@ const mime = {
   '.webp': 'image/webp',
 };
 const embed = (path) =>
-  'data:' + (mime[extname(path)] ?? 'application/octet-stream') + ';base64,' + readFileSync(path).toString('base64');
+  'data:' +
+  (mime[extname(path)] ?? 'application/octet-stream') +
+  ';base64,' +
+  readFileSync(path).toString('base64');
 const result = await build({
   entryPoints: [bench + '/main.js'],
   bundle: true,
+  // Emscripten only imports this module under Node. The browser uses embedded WASM.
+  external: ['node:module'],
   format: 'esm',
   target: 'es2022',
   minify: true,
@@ -43,13 +48,16 @@ const result = await build({
             ),
           };
         });
-        b.onLoad({filter: /demo-flyby.*\.js$|prefabs\.js$|puff-config\.js$|\/cumulus\.js$/}, (args) => ({
-          contents: text(args.path).replace(
-            /new URL\(\s*['"]([^'"]+)['"],\s*import.meta.url\s*\)(?:\.href)?/g,
-            (_, name) =>
-              name.endsWith('/light.rgba.gz') ? 'null' : JSON.stringify(embed(resolve(dirname(args.path), name))),
-          ),
-        }));
+        b.onLoad(
+          {filter: /demo-flyby.*\.js$|vehicle\/suv\.js$|prefabs\.js$|puff-config\.js$|\/cumulus\.js$/},
+          (args) => ({
+            contents: text(args.path).replace(
+              /new URL\(\s*['"]([^'"]+)['"],\s*import.meta.url\s*\)(?:\.href)?/g,
+              (_, name) =>
+                name.endsWith('/light.rgba.gz') ? 'null' : JSON.stringify(embed(resolve(dirname(args.path), name))),
+            ),
+          }),
+        );
       },
     },
   ],
@@ -57,13 +65,17 @@ const result = await build({
 const js = result.outputFiles.find((f) => f.path.endsWith('.js')).text;
 const css = result.outputFiles.find((f) => f.path.endsWith('.css')).text;
 const licenses =
-  text('LICENSE') + text('node_modules/three/LICENSE') + text('node_modules/cannon-es/LICENSE').replaceAll('*/', '');
+  text('LICENSE') +
+  text('node_modules/jolt-physics/LICENSE') +
+  text('node_modules/three/LICENSE') +
+  text('node_modules/cannon-es/LICENSE').replaceAll('*/', '');
 const html = text(bench + '/index.html')
   .replace('</head>', () => '<style>' + css + '</style></head>')
   .replace(
     /<script type="module" src=".\/main.js"><\/script>/,
-    () => '<script type="module">\n/*\n' + licenses + '*/\n' + js.replaceAll('</script', '<\\/script') + '</script>',
+    () =>
+      '<script type="module">\n/*\n' + licenses + '*/\n' + js.replaceAll('</script', '<\\/script') + '</script>',
   );
 if (!html.includes('base64,') || html.includes('src="./main.js"')) throw Error('Offline entry missing');
 mkdirSync('dist', {recursive: true});
-writeFileSync('dist/Flyby-17-Collioure-N14.html', html);
+writeFileSync('dist/Flyby-17-Collioure-D01.1.html', html);

@@ -25,12 +25,18 @@ const HIT = new Vector3();
 function defineDrives(sound) {
   const ctx = sound.context;
   const loops = {
+    suv: (t) =>
+      0.26 * Math.sin(32 * t) + 0.15 * Math.sin(64 * t) + 0.06 * Math.sin(96 * t) + 0.018 * Math.sin(160 * t),
     jet: (t) =>
-      0.125 * Math.sin(106 * t) + 0.052 * Math.sin(540 * t) + 0.045 * Math.sin(1081 * t) + 0.11 * (Math.random() - 0.5),
+      0.125 * Math.sin(106 * t) +
+      0.052 * Math.sin(540 * t) +
+      0.045 * Math.sin(1081 * t) +
+      0.11 * (Math.random() - 0.5),
     helicopter: (t) =>
       (0.39 + 0.61 * Math.pow(0.5 + 0.5 * Math.cos(17 * t), 6)) *
       (0.36 * Math.sin(68 * t) + 0.21 * Math.sin(136 * t) + 0.13 * Math.sin(238 * t)),
-    drone: (t) => 0.115 * (Math.sin(194 * t) + Math.sin(201 * t) + 0.4 * Math.sin(395 * t) + 0.32 * Math.sin(608 * t)),
+    drone: (t) =>
+      0.115 * (Math.sin(194 * t) + Math.sin(201 * t) + 0.4 * Math.sin(395 * t) + 0.32 * Math.sin(608 * t)),
     ufo: (t) =>
       0.17 * Math.sin(84 * t) +
       0.12 * Math.sin(126 * t) +
@@ -167,13 +173,24 @@ export function makeAudio({camera, prop, sim, air, weather, scenery, view, level
         maxVoices: 3,
       });
     },
-    frame(nose, wrecked = false, vehicle, rotor = 1) {
+    frame(nose, wrecked = false, vehicle, rotor = 1, source = sim) {
       if (!active || !ambience) return;
       const now = sound.context.currentTime;
       if (now < nextMix) return;
       nextMix = now + MIX_INTERVAL;
       spatial.update();
-      const mix = flightMix(sim, air, weather, scenery.heights, nose, scenery.ground(sim.pos.x, sim.pos.z));
+      const mix = flightMix(
+        source,
+        air,
+        weather,
+        scenery.heights,
+        nose,
+        scenery.ground(source.pos.x, source.pos.z),
+      );
+      if (vehicle === 'suv') {
+        mix.buffet = 0;
+        mix.slipstream *= 0.25;
+      }
       const id = wrecked ? null : vehicle;
       if (driveId !== id) {
         drive?.stop(0.12);
@@ -182,9 +199,9 @@ export function makeAudio({camera, prop, sim, air, weather, scenery, view, level
         delete last.drive;
       }
       const rotorChanged = changed('rotor', rotor, 0.002);
-      if (drive && (changed('drive', sim.rpm, 0.002) || rotorChanged)) {
-        drive.setGain((0.31 + 0.43 * sim.rpm) * rotor, 0.14);
-        drive.setPlaybackRate((0.71 + 0.55 * sim.rpm) * (0.3 + 0.7 * rotor), 0.15);
+      if (drive && (changed('drive', source.rpm, 0.002) || rotorChanged)) {
+        drive.setGain((0.31 + 0.43 * source.rpm) * rotor, 0.14);
+        drive.setPlaybackRate((0.71 + 0.55 * source.rpm) * (0.3 + 0.7 * rotor), 0.15);
       }
       if (vehicle === 'helicopter') {
         mix.engine *= 0.36 * rotor;

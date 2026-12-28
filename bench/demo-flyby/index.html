@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Collioure N14</title>
+    <title>Flyby 17 · Collioure D01.1</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -249,6 +249,22 @@
       </div>
     </section>
     <section class="hud" id="opts" hidden>
+      <h3>Collioure · First drive · D01.1</h3>
+      <div id="roadMenu">
+        <div class="grid landscape">
+          <button id="driveStart">Drive Collioure</button><button id="surveyStop">Canal survey</button>
+        </div>
+        <div class="grid" id="roadStops">
+          <button id="start-coast">Coast</button><button id="start-junction">Junction</button><button id="start-lane">Houses</button><button id="start-bay">Harbour</button>
+        </div>
+        <div class="grid">
+          <button id="roadDay">Daylight</button><button id="roadBlue">Blue hour</button><button id="roadNight">Night</button>
+        </div>
+        <label>Survey only<input type="checkbox" id="surveySwitch" /></label>
+        <label id="debugLabel">Wheel contact<input type="checkbox" id="wheelDebug" /></label>
+        <p>Survey marks show the five sections reviewed in N09. The four groups on lot 1999 had dark blue shutters. The entrance on 2440 remains unknown.</p>
+        <p>Kenney SUV · Car Kit 3.1 · CC0. Hold brake to reverse. Follow the marked road downhill and stop before the bridge.</p>
+      </div>
       <h3>Collioure · N14</h3>
       <div class="grid landscape">
         <button id="bayGlowView">Collioure glow</button><button id="portGlowView">Port-Vendres glow</button>
@@ -586,6 +602,16 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&
       <button id="watch" hidden>Watch</button><button id="play">Fly</button>
       <div><b>ALTITUDE</b><strong id="alt">1460</strong> <small>m</small></div>
     </footer>
+    <div class="hud" id="roadHUD">
+      <div id="steering" aria-label="Steer"><span>‹</span><i id="steerKnob"></i><span>›</span></div>
+      <div id="roadBar"><button id="recoverCar">Recover</button><span><b id="roadSpeed">0</b> km/h</span><button id="roadFly">Fly</button></div>
+      <div id="pedals"><button id="park">Handbrake</button><button id="brake">Brake<br>REV</button><button id="go">Go</button></div>
+      <pre id="roadData" hidden></pre>
+    </div>
+    <div class="hud" id="evidenceKey" hidden>
+      <button id="flipSurvey">Survey only</button>
+      <span id="legend" hidden>● Opening group · □ Upper opening · Plain = unknown</span>
+    </div>
     <div id="msg" class="hud"></div>
     <div id="splash">
       <svg><use href="#plane" /></svg><strong id="loadingPlane">FLYBY 17</strong

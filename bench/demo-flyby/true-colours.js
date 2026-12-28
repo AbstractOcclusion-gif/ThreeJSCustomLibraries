@@ -93,10 +93,12 @@ export const paintVaryings = `
 varying vec4 coating,joinery,baysAndHeight;
 varying vec2 metric;
 varying vec3 streetPlan;
+varying vec2 evidence;
 `;
 
 export const paintVertex = `
  streetPlan=vec3(0.);
+ evidence=vec2(0.);
  // Coatings enter the lighting model as linear reflectance. The fourth
  // component is an integer material or architectural finish code.
  vec4 paint=roof>.5?roofPaint:wallPaint;
