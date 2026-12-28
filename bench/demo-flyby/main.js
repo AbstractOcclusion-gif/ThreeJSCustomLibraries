@@ -28,7 +28,7 @@ import {descent} from './crash/vehicle.js';
 import {loadAircraft} from './aircraft.js';
 import {loadCumulus} from '../../src/weather/three/cumulus.js';
 import {createScenery} from './scenery.js';
-import {makePowerStick} from './twin.js';
+import {makePowerStick, soften} from './twin.js';
 import {createTouchControls} from '../kit/touch-controls.js';
 import {startFrameLoop, onLeave} from '../kit/page-lifecycle.js';
 import {createCrash} from './crash/index.js';
@@ -449,6 +449,9 @@ async function start() {
     if (vertical && !crash.active) power(50);
   }
   $('twin').onchange = stickLayout;
+  $('feel').oninput = () => {
+    $('feelVal').textContent = $('feel').value + '%';
+  };
   stickLayout();
   function power(value) {
     $('throttle').value = clamp(value, 0, 100);
@@ -851,9 +854,13 @@ async function start() {
     const climb =
       clamp(touch.move.y + k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS'), -1, 1) * ($('invert').checked ? -1 : 1);
     if (recovering && (Math.abs(bank) > 0.18 || Math.abs(climb) > 0.18)) recovery(false);
+    // Hover craft read the stick as a speed, so only the aeroplanes are softened.
+    const feel = aircraft.vehicle ? 1 : +$('feel').value * 0.01;
+    const stickRoll = soften(bank, feel),
+      stickPitch = soften(climb, feel);
     Object.assign(controls, {
-      roll: bank,
-      pitch: climb,
+      roll: stickRoll,
+      pitch: stickPitch,
       power: throttle,
       yaw: rudder,
       strafe: twin && !!aircraft.vehicle,
@@ -888,8 +895,8 @@ async function start() {
       air.update(sim, STEP, env);
       env.time += STEP;
       controls.shear = air.shear;
-      controls.pitch = climb;
-      controls.roll = bank;
+      controls.pitch = stickPitch;
+      controls.roll = stickRoll;
       controls.power = throttle;
       if (recovering) levelControls(STEP);
 
