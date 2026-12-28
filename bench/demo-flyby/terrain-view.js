@@ -1,3 +1,5 @@
+import {beachGLSL} from './beach.js';
+import {createOverhead} from './overhead.js';
 import {rootHeight} from './cover.js';
 import {reliefBounds, stoneGLSL} from './relief.js';
 import {createUnderstory} from './understory.js';
@@ -109,6 +111,7 @@ ${colours ? 'uniform bool trueColours;uniform sampler2D harbourPhoto;' : ''}
 ${shelfField}
 ${lighting}
 ${detail?.glsl ?? noGroundDetailGLSL}
+${detail?.uniforms?.groundWeights ? beachGLSL : ''}
 ${networks?.glsl ?? ''}
 ${detail?.relief ? stoneGLSL : ''}
 void main(){
@@ -157,6 +160,7 @@ void main(){
  ${detail?.relief ? 'albedo=stoneSurface(albedo,site,normalize(slope),footprint);' : ''}
  ${networks ? 'albedo=surveySurface(albedo,site.xz,uv,footprint);' : ''}
  ${detail?.insets ? 'albedo*=rootOcclusion(site.xz);' : ''}
+ ${detail?.uniforms?.groundWeights ? 'albedo=washSand(albedo,site,groundRange,footprint);' : ''}
  float urban=smoothstep(.56,.82,color.r)*smoothstep(.018,.1,color.r-color.g);
  gl_FragColor=vec4(illuminate(site,normalize(slope+vec3(groundBump.x,0.,groundBump.y)),albedo,urban*vec3(.58,.27,.078)),1.);
  #include <tonemapping_fragment>
@@ -238,6 +242,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
           ...shared,
           ...networks?.uniforms,
           ...detail?.uniforms,
+          ...surf.beachUniforms,
           wideShelf: water.wideShelf,
           bayShelf: water.bayShelf,
           regionPhoto: {value: region},
@@ -258,6 +263,8 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   world.relief = relief;
   let revision = relief?.version;
   const ground = (x, z) => (relief?.active(x, z) ? rootHeight(world, x, z, ROAD_RINGS.cellSize) : world.heightAt(x, z));
+  const utilityOptions = {powerPoles: true, overheadLines: true};
+  const overhead = detail?.district && createOverhead(scene, shared, illumination, ground, buildings, utilityOptions);
   const cover = detail?.cover;
   const forest = createForest(world, shared, illumination, water, oak, cover, buildings);
   const plants =
@@ -282,6 +289,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
     lastZ = Infinity;
   return {
     buildings,
+    utilityOptions,
     get drains() {
       return village.drains;
     },
@@ -310,6 +318,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       }
       landmarks.update(camera);
       village.update(camera);
+      overhead?.update(camera, changed, detail?.district.footprints);
       markings?.update(camera);
       forest.update(camera);
       plants?.update(camera, forest.roots);
@@ -320,6 +329,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       clip.dispose();
       landmarks.dispose();
       village.dispose();
+      overhead?.dispose();
       markings?.dispose();
       forest.dispose();
       plants?.dispose();

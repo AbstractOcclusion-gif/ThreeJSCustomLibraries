@@ -42,14 +42,14 @@ test('ground map uses north-first survey coordinates and four registered surface
   groundSurfaces.dispose();
 });
 
-test('inspection height, slider values and custom toggles survive a round trip to N08', () => {
+test('inspection height, slider values and custom toggles survive a round trip to N08.1', () => {
   const nodes = new Map();
   const $ = (id) => {
     if (!nodes.has(id))
       nodes.set(id, {
         id,
         checked: true,
-        hasAttribute: (attr) => attr === 'data-blend',
+        hasAttribute: (attr) => attr === (['brightSurf', 'returnFlow', 'beachWash', 'coastDrift'].includes(id) ? 'data-n09' : 'data-blend'),
         classList: {toggle() {}},
         get valueAsNumber() {
           return Number(this.value);
@@ -57,7 +57,7 @@ test('inspection height, slider values and custom toggles survive a round trip t
       });
     return nodes.get(id);
   };
-  const inputs = ['distanceScale', 'materialMap', 'photoScale'].map($);
+  const inputs = ['distanceScale', 'materialMap', 'photoScale', 'brightSurf', 'returnFlow', 'beachWash', 'coastDrift'].map($);
   $('landPanel').querySelectorAll = () => inputs;
   const uniforms = {
     grainReach: {value: 160},
@@ -66,10 +66,16 @@ test('inspection height, slider values and custom toggles survive a round trip t
     materialMap: {value: true},
   };
   let selected;
+  const surfControls = {
+    brightSurf: {value: true},
+    returnFlow: {value: true},
+    beachWash: {value: true},
+    coastDrift: {value: true},
+  };
   const height = bindLandscape(
     $,
     {uniforms, relief: {set() {}}, cover: {}},
-    {},
+    {surfControls},
     (v) => (selected = v),
     () => {},
   );
@@ -82,13 +88,19 @@ test('inspection height, slider values and custom toggles survive a round trip t
   $('farScale').value = '3.5';
   $('farScale').oninput();
   $('materialMap').checked = false;
-  $('swapLand').onclick();
-  assert.ok($('grainReach').disabled && !uniforms.distanceScale.value);
+  $('returnFlow').checked = false;
   $('swapLand').onclick();
   assert.ok(!$('grainReach').disabled && uniforms.distanceScale.value);
+  assert.ok(Object.values(surfControls).every((u) => !u.value));
+  $('swapLand').onclick();
+  assert.ok(!$('grainReach').disabled && uniforms.distanceScale.value);
+  assert.ok(surfControls.brightSurf.value && !surfControls.returnFlow.value);
+  assert.ok(surfControls.beachWash.value && surfControls.coastDrift.value);
   assert.equal(uniforms.materialMap.value, false);
   assert.equal(uniforms.farScale.value, 3.5);
   assert.equal(height(), 240);
+  $('n08').onclick();
+  assert.ok($('grainReach').disabled && !uniforms.distanceScale.value);
   $('blend').onclick();
   assert.equal(uniforms.farScale.value, 6);
   assert.ok(uniforms.materialMap.value);

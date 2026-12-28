@@ -172,8 +172,9 @@ export function frontage(a, b, k, p, near, full, edge) {
   if (!near && b.factory) return;
   a.shadow(0, -0.08, span * 2.35, 0.61);
   a.box(span - 0.19, -height * 0.5, 0.1, 0.112, height, 0.115, zinc);
-  if (b.factory) return;
-  const bays = Math.max(1, Math.floor((2 * span) / (2.85 + 0.9 * seed) + 0.35));
+  if(edge?.role>=7)return;
+  if (b.factory || edge?.role===5 || edge?.role===6) return;
+  const bays = edge?.bays || Math.max(1, Math.floor((2 * span) / (2.85 + 0.9 * seed) + 0.35));
   const step = (2 * span) / bays,
     storey = height / levels;
   const colour = canvas[Math.floor(fract(27 * seed + k * 0.37) * canvas.length)];
@@ -184,7 +185,13 @@ export function frontage(a, b, k, p, near, full, edge) {
       const rand = fract(53 * seed + bay * 0.713 + f * 0.371 + bay * f * 0.39);
       const u = (j + 0.5) * step - span,
         y = -(f + 0.5) * storey;
-      const shop = b.shop && f === levels - 1;
+      const shop = (edge?.role ? edge.role===3||edge.role===4 : b.shop) && f===levels-1;
+      if(edge?.door===j+1 && f===levels-1 && !shop) {
+        const canopy=Math.min(1.9,step*.68);
+        a.box(u,-height+2.49,.21,canopy,.12,.52,limestone);
+        a.shadow(u,-height+2.43,canopy,.45);
+        continue;
+      }
       const deck =
         !shop &&
         f < levels - 1 &&

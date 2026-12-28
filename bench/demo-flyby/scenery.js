@@ -1,3 +1,4 @@
+import {saveSupports} from './overhead.js';
 import {showerSurface} from './shower-shader.js';
 import {limitBreakers} from './waterline.js';
 import {bankShader} from './bank-shader.js';
@@ -114,8 +115,10 @@ const surface = (local) => `
   float streak=smoothstep(.29,.64,c.a*.78+b.b*.52+d.a*.39+torn*.51);
   float wash=breakingSea*whitecaps*(curl*(.44+.56*flecks)+streak*.56);
   foam=clamp(foam*(1.-.52*breakingSea)+wash,0.,1.);
-  foam=max(foam,shoreFoam(bed,vWorld.xz,range,footprint,c.ba+d.rg,flecks));
+  float shore=shoreFoam(bed,vWorld.xz,range,footprint,c.ba+d.rg,flecks,lace);
+  foam=max(foam,shore);
   col=mix(col,vec3(.80,.96,1.)*(.23+daylight*.73+.44*breakingSea),foam);
+  if(brightSurf)col+=vec3(.11,.105,.094)*shore*(.52+.48*daylight);
   // A low-cost, shallow-water approximation. Use the existing spectral
   // slopes for the moving folds, and the coast field for optical depth.
   // The bed is synthetic. No extra pass, sampler or readback.
@@ -156,7 +159,19 @@ const surface = (local) => `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
  }`;
-export async function createScenery(scene, view, volume, wind, weather, fog, networks, landing = false, colours, detail, oak) {
+export async function createScenery(
+  scene,
+  view,
+  volume,
+  wind,
+  weather,
+  fog,
+  networks,
+  landing = false,
+  colours,
+  detail,
+  oak,
+) {
   const bytes = await fetch(new URL('./assets/spectrum.rgba', import.meta.url)).then((r) => r.arrayBuffer());
   const slopes = new T.DataTexture(new Uint8Array(bytes), 256, 256, T.RGBAFormat);
   slopes.wrapS = slopes.wrapT = T.RepeatWrapping;
@@ -237,6 +252,14 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
   const controls = {foam: 1, glint: 1};
   return {
     controls,
+    saveSupports,
+    utilityOptions: terrain.utilityOptions,
+    surfControls: {
+      beachWash: material.uniforms.beachWash,
+      brightSurf: material.uniforms.brightSurf,
+      returnFlow: material.uniforms.returnFlow,
+      coastDrift: material.uniforms.coastDrift,
+    },
     shoalLight: material.uniforms.shoalLight,
     waves,
     mode: 'auto',

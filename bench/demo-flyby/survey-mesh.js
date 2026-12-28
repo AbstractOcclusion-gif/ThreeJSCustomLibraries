@@ -5,6 +5,7 @@ import {paintVaryings, STYLE_BYTES} from './true-colours.js';
 // ranges change during a flight. One small table holds the settings and palette per building.
 const vertex = `
 attribute vec4 facet;
+attribute vec3 openings;
 attribute float building;
 uniform highp sampler2D lotTable;
 varying vec3 site,slope,facade;
@@ -23,6 +24,8 @@ void main(){
  site=vec3(position.x,eave+local,position.z);
  slope=roof?vec3(facet.x*rise,1.,facet.y*rise):vec3(facet.x,0.,facet.y);
  float bays=roof?1.:max(1.,floor(facet.w/(2.85+.9*seed)+.35));
+ if(!roof && openings.z>0.)bays=openings.z;
+ streetPlan=openings;
  float u=roof?facet.z:facet.z/facet.w*bays;
  facade=vec3(u,local,roof?1.:0.);
  detail=vec2(seed,distance(cameraPosition,site));
@@ -49,6 +52,7 @@ export function createBlockMesh(entries, shared, fragmentShader) {
   };
   const pos = attribute('position', 3),
     facet = attribute('facet', 4),
+    openings = attribute('openings', 3, Uint8Array),
     ids = attribute('building', 1, Uint16Array);
   // Four texels per building instead of 28 repeated bytes per vertex.
   const table = new Float32Array(256 * 4 * Math.ceil(entries.length / 64));
@@ -83,6 +87,7 @@ export function createBlockMesh(entries, shared, fragmentShader) {
         const start = edge ? edge.span + (x - edge.x) * edge.c - (z - edge.z) * edge.s : 0;
         const span = edge ? 2 * edge.span : length;
         const k = v;
+        if (edge) (edge.quads ??= []).push(k);
         pos.setXYZ(v++, x, skirt, z);
         pos.setXYZ(v++, u, skirt, w);
         pos.setXYZ(v++, u, factor(u, w), w);
@@ -119,7 +124,10 @@ export function createBlockMesh(entries, shared, fragmentShader) {
     mesh,
     refresh(data, lots, enabled) {
       if (!enabled) return;
-      entries.forEach(({id, b}, i) => {
+      entries.forEach(({id, b, hull}, i) => {
+        for (const e of hull.edges)
+          if (e.quads)
+            for (const k of e.quads) for (let j = k; j < k + 4; j++) openings.setXYZ(j, e.role, e.door, e.bays);
         const r = b.x * 0.03138 + b.z * 0.1627;
         const k = i * 16;
         table[k] = b.top;
@@ -131,6 +139,7 @@ export function createBlockMesh(entries, shared, fragmentShader) {
         // float. RGB components are normalized exactly once.
         table[k + 15] = data[id * STYLE_BYTES + 11] + Math.min(0.99999, r - Math.floor(r));
       });
+      openings.needsUpdate = true;
       texture.needsUpdate = true;
     },
     begin() {

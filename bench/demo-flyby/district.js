@@ -1,3 +1,4 @@
+import {planFrontage} from './frontage-plan.js';
 import {loadPacked} from './coast.js';
 import {STYLE_BYTES} from './true-colours.js';
 import {createBlockMesh} from './survey-mesh.js';
@@ -11,7 +12,15 @@ const UNKNOWN = 0,
   FARM = 5,
   SPORT = 6,
   CHURCH = 7;
-export const buildingOptions = ['footprints', 'roofLevels', 'storeys', 'templates', 'roofTypes'];
+export const buildingOptions = [
+  'footprints',
+  'roofLevels',
+  'storeys',
+  'templates',
+  'roofTypes',
+  'frontageUse',
+  'quayCounts',
+];
 export const loadDistrict = async () =>
   decodeDistrict(await loadPacked(new URL('./assets/district.gz', import.meta.url)));
 
@@ -206,6 +215,7 @@ export function surveyVillage(
         } else if (model === 'annex') paint.set([182, 160, 132], j + 4);
         else if (model === 'apartments') paint.set([222, 204, 174], j + 4);
       }
+      planFrontage(entry, paint, j, options);
       Object.assign(b, old, {top, rise, bottom: base - rise - 6, hull: null, outline: null});
       if (options.footprints)
         Object.assign(b, {

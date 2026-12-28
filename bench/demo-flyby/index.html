@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Collioure N08.1</title>
+    <title>Flyby 17 · Collioure N09</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -227,28 +227,47 @@
       </div>
     </section>
     <section class="hud" id="opts" hidden>
-      <h3>Collioure · N08.1</h3>
+      <h3>Collioure · N09</h3>
       <div class="grid landscape">
-        <button id="soilView">Hillside soil</button><button id="furrowView">Vineyard soil</button>
-        <button id="edgeView">Vineyard edge</button><button id="joinView">Port edge</button>
-        <button id="oldTownView">Old town</button><button id="shopsView">Waterfront</button>
-        <button id="yardView">Courtyard</button><button id="portView">Port sheds</button>
+        <button id="breakersView">Beach foam</button><button id="headlandView">Rocky shore</button>
+        <button id="quayView">Canal façades</button><button id="lineView">Power lines</button>
       </div>
       <details>
         <summary>Landscape views</summary>
         <div class="grid landscape">
+        <button id="soilView">Hillside soil</button><button id="furrowView">Vineyard soil</button>
+        <button id="edgeView">Vineyard edge</button><button id="joinView">Port edge</button>
+        <button id="oldTownView">Old town</button><button id="shopsView">Waterfront</button>
+        <button id="yardView">Courtyard</button><button id="portView">Port sheds</button>
           <button id="terraceView">Terraces</button><button id="slopeView">Hillside</button>
           <button id="grassCloseView">Grass</button><button id="rowsView">Low rows</button>
           <button id="vergeView">Roadside</button><button id="vineView">Vineyard</button>
           <button id="pineView">Woodland</button><button id="coveView">Shallows</button>
         </div>
       </details>
-      <p>Pause on a soil or edge view and drag Height to compare textures. Tap Fly to return.</p>
+      <p>Shore views play the waves. Compare at the same camera with See N08.1. Tap Fly to return.</p>
       <div class="grid landscape" id="landPresets">
-        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button><button id="n08">N08</button><button id="blend">N08.1</button>
+        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button><button id="n08">N08</button><button id="blend">N08.1</button><button id="n09">N09</button>
       </div>
       <details id="landPanel" open>
         <summary>Buildings and landscape</summary>
+        <label>Stronger shore foam<input type="checkbox" id="brightSurf" data-n09 checked /></label>
+        <label>Foam follows coastline<input type="checkbox" id="coastDrift" data-n09 checked /></label>
+        <label>Beach run-up &amp; wet sand<input type="checkbox" id="beachWash" data-n09 checked /></label>
+        <label>Receding wash<input type="checkbox" id="returnFlow" data-n09 checked /></label>
+        <label>Doors &amp; bays by use<input type="checkbox" id="frontageUse" data-n09 checked /></label>
+        <label>Canal photo observations<input type="checkbox" id="quayCounts" data-n09 checked /></label>
+        <label>Mapped power poles<input type="checkbox" id="powerPoles" data-n09 checked /></label>
+        <label>Overhead spans<input type="checkbox" id="overheadLines" data-n09 checked /></label>
+        <details><summary>N09 sources</summary>
+          <p>Enedis · mapped supports (ODbL 1.0) and aerial routes (Open Licence 2.0), December 2026. Height and sag are illustrative. No flight collisions.</p>
+          <button id="saveSupports">Save support data · ODbL</button>
+          <p>IGN BD TOPO · Open Licence 2.0. Canal observations from Đuro Jiří, Panoramax, February 2026. Bay counts checked by eye. Other details are inferred.</p>
+          <p><a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> ·
+          <a href="https://panoramax.openstreetmap.fr/#pic=352b46b5-67ac-44fc-a63e-0bf324ca6d20" target="_blank" rel="noopener">Corner</a> ·
+          <a href="https://panoramax.openstreetmap.fr/#pic=283831e0-2398-4aad-820d-80050099de07" target="_blank" rel="noopener">Canal</a> ·
+          <a href="https://panoramax.openstreetmap.fr/#pic=cbf1b078-cbb0-42d0-af4f-191da1721185" target="_blank" rel="noopener">Market</a></p>
+        </details>
         <label>Survey material map<input type="checkbox" id="materialMap" data-blend checked /></label>
         <label>Blend by surface height<input type="checkbox" id="heightBlend" data-blend checked /></label>
         <label>Ground normals &amp; roughness<input type="checkbox" id="surfaceLight" data-blend checked /></label>
@@ -471,7 +490,7 @@
     </label>
     <footer class="hud">
       <div><b>AIRSPEED</b><strong id="speed">—</strong> <small>km/h</small></div>
-      <button id="swapLand" hidden>See N08</button>
+      <button id="swapLand" hidden>See N08.1</button>
       <button id="watch" hidden>Watch</button><button id="play">Fly</button>
       <div><b>ALTITUDE</b><strong id="alt">1460</strong> <small>m</small></div>
     </footer>

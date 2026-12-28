@@ -358,6 +358,7 @@ async function start() {
     $('swapLand').hidden = !landscapeViews[view];
     $('liftBar').hidden = !['soil', 'furrow', 'edge', 'join', 'vine', 'slope', 'terrace', 'rows', 'verge'].includes(view);
     if (watching) watch(false);
+    if (view === 'breakers' || view === 'headland') watch(true);
     document.body.classList.toggle('inspecting', !!view);
     for (const [id, label] of [
       ['facade', 'Façade'],
@@ -372,6 +373,7 @@ async function start() {
     volume.resetHistory();
     rays.reset();
   }
+  $('saveSupports').onclick = scenery.saveSupports;
   const inspectionHeight = bindLandscape(
     $,
     detail,
@@ -850,7 +852,7 @@ async function start() {
     if (hud) lastHUD = now;
     const tick = running ? dt : 0,
       weatherStep = watching ? dt : tick,
-      animation = started && !clock.previewing() ? weatherStep : dt;
+      animation = (started || inspecting) && !clock.previewing() ? weatherStep : dt;
     t += animation;
 
     system.update(animation);

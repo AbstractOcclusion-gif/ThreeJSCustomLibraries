@@ -1,3 +1,4 @@
+import {streetGLSL} from './frontage-plan.js';
 import * as T from 'three';
 
 export const STYLE_BYTES = 16;
@@ -91,9 +92,11 @@ export function bindStyles(geometry, data, count) {
 export const paintVaryings = `
 varying vec4 coating,joinery,baysAndHeight;
 varying vec2 metric;
+varying vec3 streetPlan;
 `;
 
 export const paintVertex = `
+ streetPlan=vec3(0.);
  // Coatings enter the lighting model as linear reflectance. The fourth
  // component is an integer material or architectural finish code.
  vec4 paint=roof>.5?roofPaint:wallPaint;
@@ -112,6 +115,7 @@ uniform bool trueColours;
 uniform sampler2D wearMap;
 ${paintVaryings}
 float band(float x,float edge,float aa){return 1.-smoothstep(edge-aa,edge+aa,x);}
+${streetGLSL}
 void villagePaint(vec2 detail, vec3 facade,out vec3 base,out vec3 glow){
  float seed=detail.x;
  float fine=1.-smoothstep(80.,290.,detail.y);
@@ -156,6 +160,13 @@ void villagePaint(vec2 detail, vec3 facade,out vec3 base,out vec3 glow){
  vec2 halfPane=abs(fract(baysAndHeight.xy)-.5);
  vec2 aa=clamp(fwidth(baysAndHeight.xy)*.54,vec2(.007),vec2(.23));
  float rand=fract(53.*seed+bay*.713+floorId*.371+bay*floorId*.39);
+ if(streetPlan.x>.5){
+   vec3 facadePaint,facadeLight;
+   if(streetFinish(streetPlan,baysAndHeight.xy,aa,floorId,metric.y,baysAndHeight.z,
+                   coating.rgb,joinery.rgb,fine,facadePaint,facadeLight)){
+     base=facadePaint;glow=facadeLight;return;
+   }
+ }
  float industrial=max(step(2.5,kind)*(1.-step(4.5,kind)),step(6.5,kind));
  if(kind>6.5 || abs(kind-4.)<.25){
    // Corrugated halls have clerestory glazing and a loading door.

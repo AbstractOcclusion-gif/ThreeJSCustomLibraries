@@ -146,3 +146,43 @@ Open `/bench/demo-flyby/` or build with `node scripts/build-flyby.mjs` for `dist
 - Four 1K colour slices share one texture unit. The weight map and surface array use two more, saving one unit versus four separate colour maps. Added GPU storage is about 9.2 MiB including surface mips. These textures stay resident in both presets. No extra terrain draws, live tile service or terrain mesh changes are needed. Compare memory or startup against the original build separately.
 
 Regenerate both new assets with `python3 scripts/bake-flyby-materials.py` from the repository root using NumPy, Pillow and SciPy. No downloads are required for the bake. Verify with `node --test tests/demo-flyby/*.test.js`.
+
+## N09 · Shore, canal and power lines
+
+Open `/bench/demo-flyby/` and use Flight settings → Beach foam, Rocky shore, Canal façades or Power lines. The two water views play automatically. Pause weather to compare the same instant. See N08.1 switches off just the eight N09 effects. See N09 restores the selection. Fly returns to the aircraft.
+
+### Shoreline
+
+The [WebGPUWater shoreline](https://github.com/AbstractOcclusion-gif/unity6-webgpu-interactive-water/tree/4c04b99/Packages/com.abstractocclusion.webgpuwater/Runtime/Shaders) in WaterSurfWaves and WaterSurfaceFragStages has a Three.js port in src/water/ocean. Flyby reuses its analytic wave fronts, run-up, drying level and eroding deposit. The sea and ground materials share the same beat, swell, wind, shore field and lace texture.
+
+- Stronger shore foam brings out the crest and discontinuous whitewater in light weather. Whitecaps at zero suppresses foam. Calm suppresses the run-up too.
+- Foam follows coastline shifts the near pattern along each local shore normal, with wind and eddies along the tangent.
+- Beach run-up & wet sand shades a thin wash and a darker drying margin on low, sandy cells. The mask uses the baked sand weight even if the ground material treatment is hidden. It fades out between 210 and 360 m. The 8 m survey and synthetic offshore slope limit placement accuracy.
+- Receding wash adds a broken seaward front and, on wet sand, foam that dissolves during withdrawal.
+
+These are shading effects. They do not displace terrain, change the aircraft collision surface or require a simulation buffer, extra render pass or live imagery. Beach shading shares the sea texture in one additional ground sampler. Time and frame rate on the Galaxy Tab A9 still need a device check.
+
+### Façades
+
+Doors & bays by use fits a frontage pattern to the measured wall width and the N08 building class. Doors favour a broad, exposed face. Canal photo observations overrides five sections on three current lots. Each override checks a lot index and an edge midpoint. Review the matches after a new building bake.
+
+Observations from photographs by Đuro Jiří, 15 February 2026 on Panoramax, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The observations are shared under that licence. The photos are linked for checking and are absent from the flight.
+
+- Lot 2012, [corner](https://panoramax.openstreetmap.fr/#pic=352b46b5-67ac-44fc-a63e-0bf324ca6d20) and [reverse view](https://panoramax.openstreetmap.fr/#pic=cbf1b078-cbb0-42d0-af4f-191da1721185). Four columns across two canal-facing sections (one and three), two on the return. Four main levels interpreted below the attic.
+- Lot 1999, [canal](https://panoramax.openstreetmap.fr/#pic=283831e0-2398-4aad-820d-80050099de07). Four columns and dark blue shutters.
+- Lot 2440, [market gable](https://panoramax.openstreetmap.fr/#pic=cbf1b078-cbb0-42d0-af4f-191da1721185). One upper opening. The gate is inferred.
+
+Counts refer to visible vertical groups of openings. The matches and colours are visual interpretations. Entrances, occluded floors, exact dimensions and other façades remain estimates. No automatic inventory or Google imagery is used.
+
+### Enedis
+
+The December 2026 extract uses 863 distinct mapped support locations and 670 low-voltage plus 32 medium-voltage aerial route sections. Files use decimetres in local X and Z. Convert to Lambert-93 metres as E = 707000 + X/10 and N = 6159000 − Z/10.
+
+- [Enedis support positions](https://opendata.enedis.fr/datasets/position-geographique-des-poteaux-hta-et-bt) in supports.json, clipped, projected, rounded and deduplicated. This adapted database is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Use N09 sources → Save support data for the Lambert-93 extract.
+- [Enedis BT](https://opendata.enedis.fr/datasets/reseau-bt) and [Enedis HTA](https://opendata.enedis.fr/datasets/reseau-hta) in overhead.json, clipped, projected and rounded under [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence).
+
+Mapped power poles and Overhead spans have independent switches. Straight runs require two mapped endpoints within 1.5 m of route vertices, 6–120 m apart. The demo screens the span against terrain and buildings. Only retained endpoints become visible poles. Heights of 8.1 and 10.8 m, sag and crossarms are illustrative. Two nearby batches update their visibility lists after 24 m of camera motion. Lines have no flight collisions. This scenery is unsuitable for navigation.
+
+### Build
+
+Use `npm ci`, `node --test tests/demo-flyby/*.test.js` and `node scripts/build-flyby.mjs` to produce `dist/Flyby-17-Collioure-N09.html`. The usual local aircraft files belong in private-assets/flyby and are excluded from the patch. No network is needed for the flight. Optional data refresh uses Python 3 and pyproj. Run `python3 /absolute/path/to/scripts/bake-flyby-utilities.py` from an empty writable cache directory. It fetches the Enedis extracts, caches each page and writes both assets in the checkout. Reusing the cache repeats the same bake. A fresh download may give updated survey records.

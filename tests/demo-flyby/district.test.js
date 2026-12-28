@@ -169,3 +169,27 @@ test('near batch reuses its index buffer, respects Eco at rest and leaves three 
   assert.equal(near.visible, false);
   assert.equal(far.visible, false);
 });
+
+test('quay observations change only the matched bays and can be removed separately', () => {
+  view('quay');
+  change(allFlags(true));
+  const south = (i) =>
+    lot(i)
+      .hull.edges.filter((e) => e.c > 0.98 && e.span > 1.45)
+      .map((e) => e.bays);
+  assert.deepEqual(south(2012).sort(), [1, 3]);
+  assert.ok(south(1999).includes(4));
+  assert.ok(lot(2440).hull.edges.some((e) => e.role === 8 && e.door === 1));
+  const outline = lot(2012).outline,
+    y = lot(2012).top;
+  change({frontageUse: false});
+  assert.ok(south(1999).includes(4));
+  assert.equal(near.geometry.attributes.openings.getX(lot(2440).hull.edges.find((e) => e.role === 8).quads[0]), 8);
+  change({quayCounts: false});
+  assert.ok(near.geometry.attributes.openings.array.every((n) => n === 0));
+  assert.equal(lot(2012).outline, outline);
+  assert.equal(lot(2012).top, y);
+  change({frontageUse: true});
+  assert.equal(lot(2955).hull.edges.filter((e) => e.door > 0).length, 1);
+  change(allFlags(true));
+});
