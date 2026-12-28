@@ -1,3 +1,4 @@
+import {makeSeabed, bedBounds, floorInspection} from './seabed.js';
 import {beachGLSL} from './beach.js';
 import {createOverhead} from './overhead.js';
 import {rootHeight} from './cover.js';
@@ -109,6 +110,7 @@ varying vec3 site,slope;
 uniform sampler2D regionPhoto,bayPhoto;
 ${colours ? 'uniform bool trueColours;uniform sampler2D harbourPhoto;' : ''}
 ${shelfField}
+${floorInspection}
 ${lighting}
 ${detail?.glsl ?? noGroundDetailGLSL}
 ${detail?.uniforms?.groundWeights ? beachGLSL : ''}
@@ -117,7 +119,8 @@ ${detail?.relief ? stoneGLSL : ''}
 void main(){
  // The imagery includes the sea. In deep troughs a submerged triangle can
  // otherwise draw the photographed surface above the moving one.
- if(site.y<=0. && shoreField(site.xz).x>0.)discard;
+ bool underwater=site.y<=0. && shoreField(site.xz).x>0.;
+ if(underwater&&!exposeBed)discard;
  vec2 uv=detailUV(site.xz);
  groundRange=distance(cameraPosition,site);
  groundDx=dFdx(site.xz);
@@ -160,8 +163,9 @@ void main(){
  ${detail?.relief ? 'albedo=stoneSurface(albedo,site,normalize(slope),footprint);' : ''}
  ${networks ? 'albedo=surveySurface(albedo,site.xz,uv,footprint);' : ''}
  ${detail?.insets ? 'albedo*=rootOcclusion(site.xz);' : ''}
- ${detail?.uniforms?.groundWeights ? 'albedo=washSand(albedo,site,groundRange,footprint);' : ''}
- float urban=smoothstep(.56,.82,color.r)*smoothstep(.018,.1,color.r-color.g);
+ ${detail?.uniforms?.groundWeights ? 'if(!exposeBed)albedo=washSand(albedo,site,groundRange,footprint);' : ''}
+ if(underwater)albedo=depthBands(-site.y,slope,footprint);
+ float urban=underwater?0.:smoothstep(.56,.82,color.r)*smoothstep(.018,.1,color.r-color.g);
  gl_FragColor=vec4(illuminate(site,normalize(slope+vec3(groundBump.x,0.,groundBump.y)),albedo,urban*vec3(.58,.27,.078)),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -199,10 +203,11 @@ function cullSeabed({meshes}, exposed) {
 
 export async function makeTerrain(scene, water, fog, networks, landing = false, colours, detail, oak) {
   const loader = new T.TextureLoader();
-  const [world, region, bay, roofs] = await Promise.all([
+  const [world, region, bay, seabed, roofs] = await Promise.all([
     loadCoast(networks?.cuts),
     loader.loadAsync(new URL('./assets/region.webp', import.meta.url).href),
     loader.loadAsync(new URL('./assets/bay.webp', import.meta.url).href),
+    makeSeabed(),
     fetch(new URL('./assets/buildings.bin', import.meta.url)).then((r) => {
       if (!r.ok) throw Error('Missing buildings');
       return r.arrayBuffer();
@@ -210,6 +215,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   ]);
   // The original rasters, heights and UVs all start in the north.
   region.flipY = bay.flipY = false;
+  Object.assign(water, seabed.uniforms);
   const surf = await createSurf(water, world.size);
   const shared = {...fog, ...colours?.uniforms};
   for (const key of [
@@ -226,9 +232,13 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
     shared[key] = water[key];
   if (landing) gradeStrip(world);
   const illumination = water.shower ? makeLighting(true) : lighting;
-  if (water.shower) for (const key of ['shower', 'showerTime', 'stormHit', 'stormFX']) shared[key] = water[key];
+  if (water.shower)
+    for (const key of ['shower', 'showerTime', 'stormHit', 'stormFX']) shared[key] = water[key];
   const buildings = landing ? createBuildings() : null;
   const extra = networks?.attach(scene, world, shared, illumination, buildings);
+  seabed.attach(world);
+  const {carvedBed, exposeBed} = seabed.uniforms;
+  let previousBed = carvedBed.value;
   const relief = detail?.relief;
   const clip = createTerrainClipmap({
     tint: relief?.tint,
@@ -238,6 +248,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       new T.ShaderMaterial({
         defines: relief ? {SURVEY_RELIEF: 1} : {},
         uniforms: {
+          exposeBed,
           stoneFaces: relief?.faces ?? {value: false},
           ...shared,
           ...networks?.uniforms,
@@ -262,9 +273,11 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   // follow the triangles of the new near ring, including road shoulders.
   world.relief = relief;
   let revision = relief?.version;
-  const ground = (x, z) => (relief?.active(x, z) ? rootHeight(world, x, z, ROAD_RINGS.cellSize) : world.heightAt(x, z));
+  const ground = (x, z) =>
+    relief?.active(x, z) ? rootHeight(world, x, z, ROAD_RINGS.cellSize) : world.heightAt(x, z);
   const utilityOptions = {powerPoles: true, overheadLines: true};
-  const overhead = detail?.district && createOverhead(scene, shared, illumination, ground, buildings, utilityOptions);
+  const overhead =
+    detail?.district && createOverhead(scene, shared, illumination, ground, buildings, utilityOptions);
   const cover = detail?.cover;
   const forest = createForest(world, shared, illumination, water, oak, cover, buildings);
   const plants =
@@ -289,6 +302,9 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
     lastZ = Infinity;
   return {
     buildings,
+    shared,
+    illumination,
+    seabed: seabed.uniforms,
     utilityOptions,
     get drains() {
       return village.drains;
@@ -302,7 +318,12 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       const jump = Math.max(Math.abs(x - lastX), Math.abs(z - lastZ)) > 80;
       lastX = x;
       lastZ = z;
-      const inspect = (networks?.shelf?.mode.value ?? 0) > 1;
+      const inspect = exposeBed.value || (networks?.shelf?.mode.value ?? 0) > 1;
+      const bedChanged = previousBed !== carvedBed.value;
+      if (bedChanged) {
+        clip.invalidate(bedBounds);
+        previousBed = carvedBed.value;
+      }
       const changed = revision !== relief?.version;
       if (changed) {
         revision = relief.version;
@@ -311,6 +332,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       if (
         clip.update(x, z, jump ? clip.levels : RING_MOVES[networks ? 'roads' : 'surveyed']) ||
         changed ||
+        bedChanged ||
         inspect !== exposed
       ) {
         exposed = inspect;
@@ -335,6 +357,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       plants?.dispose();
       cover?.dispose();
       extra?.dispose();
+      seabed.dispose();
       surf.dispose();
       region.dispose();
       bay.dispose();

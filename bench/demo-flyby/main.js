@@ -354,11 +354,14 @@ async function start() {
   function inspect(view) {
     if (view) run(false);
     inspecting = view;
+    scenery.seabed.exposeBed.value = view === 'bottom';
     $('watch').hidden = !view;
     $('swapLand').hidden = !landscapeViews[view];
-    $('liftBar').hidden = !['soil', 'furrow', 'edge', 'join', 'vine', 'slope', 'terrace', 'rows', 'verge'].includes(view);
+    $('liftBar').hidden = ![
+      'lagoon', 'bottom', 'fleet', 'moorings', 'soil', 'furrow', 'edge', 'join', 'vine', 'slope', 'terrace', 'rows', 'verge',
+    ].includes(view);
     if (watching) watch(false);
-    if (view === 'breakers' || view === 'headland') watch(true);
+    if (['breakers', 'headland', 'lagoon', 'moorings', 'fleet'].includes(view)) watch(true);
     document.body.classList.toggle('inspecting', !!view);
     for (const [id, label] of [
       ['facade', 'Façade'],

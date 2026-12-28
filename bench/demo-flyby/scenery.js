@@ -1,3 +1,5 @@
+import {mooredBoats} from './moorings.js';
+import {floorGLSL} from './seabed.js';
 import {saveSupports} from './overhead.js';
 import {showerSurface} from './shower-shader.js';
 import {limitBreakers} from './waterline.js';
@@ -19,7 +21,7 @@ const surface = (local) => `
   // Apply the signed mask after horizontal displacement as well. Coarse
   // triangles can span a spit even when all three vertices lie offshore.
   vec4 bed=shoreField(vWorld.xz);
-  if(bed.x<=0.)discard;
+  if(bed.x<=0.||(exposeBed&&distance(cameraPosition.xz,vWorld.xz)<cutRadius))discard;
   vec2 p=vec2(dot(vSource,wind),dot(vSource,crosswind));
   vec2 largeUv=p/flightTiles.w;
   vec4 d=texture2D(waves,largeUv-vec2(clock*12./flightTiles.w,0.))-.5;
@@ -103,6 +105,8 @@ const surface = (local) => `
   float nearCoast=(1.-smoothstep(6.,235.,abs(bed.x)+22.*d.x))*(1.-smoothstep(1050.,3900.,range));
   nearCoast*=smoothstep(-36.,0.,bed.x);
   col=mix(col,vec3(.014,.32,.29)*(.25+.86*daylight),nearCoast*(1.-fresnel)*.76);
+  float bottomDepth;
+  col=shallows(col,vWorld,V,n,footprint,range,bed.x,fresnel,reflected*skylight,daylight,lace,bottomDepth);
   float flecks=texture2D(lace,p*vec2(.13,.21)-vec2(.17*clock,0.)+b.rg*.14).r;
   float spray=.71*crest+.13*smoothstep(1.,1.95,chop)*smoothstep(20.,96.,range)+.73*a.a+.48*b.a+.29*c.a+.21*d.a+.48*(flecks-.5);
   float foam=whitecaps*smoothstep(.33,.85,spray)*(.44+.51*flecks);
@@ -116,6 +120,12 @@ const surface = (local) => `
   float wash=breakingSea*whitecaps*(curl*(.44+.56*flecks)+streak*.56);
   foam=clamp(foam*(1.-.52*breakingSea)+wash,0.,1.);
   float shore=shoreFoam(bed,vWorld.xz,range,footprint,c.ba+d.rg,flecks,lace);
+  // A weak wave should die over the shoal before the 66 m surf cutoff.
+  if(bottomDepth>=0.){
+    float reach=min(10.,1.9+uSurfAmplitude*1.6);
+    shore*=1.-smoothstep(reach,reach+2.6,bottomDepth);
+    shore*=1.-smoothstep(39.,66.,bed.x);
+  }
   foam=max(foam,shore);
   col=mix(col,vec3(.80,.96,1.)*(.23+daylight*.73+.44*breakingSea),foam);
   if(brightSurf)col+=vec3(.11,.105,.094)*shore*(.52+.48*daylight);
@@ -123,7 +133,7 @@ const surface = (local) => `
   // slopes for the moving folds, and the coast field for optical depth.
   // The bed is synthetic. No extra pass, sampler or readback.
   if(shoalLight && nearCoast>.01 && daylight>0. && footprint<.34){
-    float depth=max(0.,bed.x)*clamp(bed.w*.45,.055,.23);
+    float depth=bottomDepth>=0.?bottomDepth:max(0.,bed.x)*clamp(bed.w*.45,.055,.23);
     float open=(1.-foam)*(1.-fresnel)*daylight*flightLight.w;
     float clear=smoothstep(.08,.38,depth)*(1.-smoothstep(1.2,4.2,depth));
     float focused=1.-smoothstep(.006,.058+footprint*.15,abs(a.x+.55*b.y));
@@ -241,18 +251,31 @@ export async function createScenery(
  ${volume.uniforms.shower ? showerSurface + 'varying float windPulse;' : ''}
  ${bankShader}
  ${shelfGLSL}
+ ${floorGLSL}
  ${APERIODIC_GLSL}
  vec4 tile(vec2 q,ivec2 cell,vec2 dx,vec2 dy){
   return textureGrad(waves,oceanAperiodicSampleUv(q,cell),dx,dy)-.5;
  }`,
     ) + surface(volume.uniforms.shower);
-  const terrain = await makeTerrain(scene, material.uniforms, fog.uniforms, networks, landing, colours, detail, oak);
+  const terrain = await makeTerrain(
+    scene,
+    material.uniforms,
+    fog.uniforms,
+    networks,
+    landing,
+    colours,
+    detail,
+    oak,
+  );
+  Object.assign(terrain.seabed, {boats: {value: true}, boatMotion: {value: true}});
+  const fleet = mooredBoats(scene, terrain.shared, terrain.illumination, field.height, terrain.seabed);
   sea.setEnvironment(view.environment);
   scene.add(sea.mesh);
   const controls = {foam: 1, glint: 1};
   return {
     controls,
     saveSupports,
+    seabed: terrain.seabed,
     utilityOptions: terrain.utilityOptions,
     surfControls: {
       beachWash: material.uniforms.beachWash,
@@ -265,6 +288,7 @@ export async function createScenery(
     mode: 'auto',
     heights,
     dispose() {
+      fleet.dispose();
       terrain.dispose();
       sea.dispose();
       slopes.dispose();
@@ -304,6 +328,7 @@ export async function createScenery(
       sea.update(dt, this.mode === 'auto' ? undefined : 0, camera.position, weather.windHeading);
       if (material.uniforms.windAuto) material.uniforms.windAuto.value = this.mode === 'auto';
       field.sync(heights);
+      fleet.update(camera);
       terrain.update(camera, heights, controls.foam, dt);
     },
   };

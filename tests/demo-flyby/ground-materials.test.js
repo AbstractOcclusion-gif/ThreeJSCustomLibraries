@@ -7,8 +7,9 @@ import {decodeMaterials} from '../../bench/demo-flyby/ground-materials.js';
 import {bindLandscape, landscapeViews} from '../../bench/demo-flyby/landscape-panel.js';
 
 const asset = (name) =>
-  Uint8Array.from(gunzipSync(readFileSync(new URL('../../bench/demo-flyby/assets/' + name + '.gz', import.meta.url))))
-    .buffer;
+  Uint8Array.from(
+    gunzipSync(readFileSync(new URL('../../bench/demo-flyby/assets/' + name + '.gz', import.meta.url))),
+  ).buffer;
 
 test('ground map uses north-first survey coordinates and four registered surface slices', () => {
   const weights = asset('materials'),
@@ -42,14 +43,21 @@ test('ground map uses north-first survey coordinates and four registered surface
   groundSurfaces.dispose();
 });
 
-test('inspection height, slider values and custom toggles survive a round trip to N08.1', () => {
+test('inspection height, slider values and custom toggles survive a round trip to N09', () => {
   const nodes = new Map();
+  const added = ['carvedBed', 'clearWater', 'bentLight', 'boats', 'boatMotion'];
   const $ = (id) => {
     if (!nodes.has(id))
       nodes.set(id, {
         id,
         checked: true,
-        hasAttribute: (attr) => attr === (['brightSurf', 'returnFlow', 'beachWash', 'coastDrift'].includes(id) ? 'data-n09' : 'data-blend'),
+        hasAttribute: (attr) =>
+          attr ===
+          (added.includes(id)
+            ? 'data-n10'
+            : ['brightSurf', 'returnFlow', 'beachWash', 'coastDrift'].includes(id)
+              ? 'data-n09'
+              : 'data-blend'),
         classList: {toggle() {}},
         get valueAsNumber() {
           return Number(this.value);
@@ -57,7 +65,16 @@ test('inspection height, slider values and custom toggles survive a round trip t
       });
     return nodes.get(id);
   };
-  const inputs = ['distanceScale', 'materialMap', 'photoScale', 'brightSurf', 'returnFlow', 'beachWash', 'coastDrift'].map($);
+  const inputs = [
+    'distanceScale',
+    'materialMap',
+    'photoScale',
+    'brightSurf',
+    'returnFlow',
+    'beachWash',
+    'coastDrift',
+    ...added,
+  ].map($);
   $('landPanel').querySelectorAll = () => inputs;
   const uniforms = {
     grainReach: {value: 160},
@@ -72,10 +89,12 @@ test('inspection height, slider values and custom toggles survive a round trip t
     beachWash: {value: true},
     coastDrift: {value: true},
   };
+  const seabed = Object.fromEntries(added.map((id) => [id, {value: true}]));
+  seabed.depthClarity = {value: 1.55};
   const height = bindLandscape(
     $,
     {uniforms, relief: {set() {}}, cover: {}},
-    {surfControls},
+    {surfControls, seabed},
     (v) => (selected = v),
     () => {},
   );
@@ -89,12 +108,21 @@ test('inspection height, slider values and custom toggles survive a round trip t
   $('farScale').oninput();
   $('materialMap').checked = false;
   $('returnFlow').checked = false;
+  $('bentLight').checked = false;
+  $('depthClarity').value = '2.25';
+  $('depthClarity').oninput();
   $('swapLand').onclick();
   assert.ok(!$('grainReach').disabled && uniforms.distanceScale.value);
-  assert.ok(Object.values(surfControls).every((u) => !u.value));
+  assert.ok(added.every((id) => !seabed[id].value));
+  assert.equal($('swapLand').textContent, 'See N10');
+  assert.ok($('depthClarity').disabled);
+  assert.ok(surfControls.brightSurf.value && !surfControls.returnFlow.value);
   $('swapLand').onclick();
   assert.ok(!$('grainReach').disabled && uniforms.distanceScale.value);
   assert.ok(surfControls.brightSurf.value && !surfControls.returnFlow.value);
+  assert.ok(seabed.clearWater.value && !seabed.bentLight.value && seabed.boats.value);
+  assert.equal(seabed.depthClarity.value, 2.25);
+  assert.ok(!$('depthClarity').disabled);
   assert.ok(surfControls.beachWash.value && surfControls.coastDrift.value);
   assert.equal(uniforms.materialMap.value, false);
   assert.equal(uniforms.farScale.value, 3.5);

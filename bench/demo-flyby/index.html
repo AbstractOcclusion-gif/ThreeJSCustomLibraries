@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Collioure N09</title>
+    <title>Flyby 17 · Collioure N10</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -227,8 +227,10 @@
       </div>
     </section>
     <section class="hud" id="opts" hidden>
-      <h3>Collioure · N09</h3>
+      <h3>Collioure · N10</h3>
       <div class="grid landscape">
+        <button id="lagoonView">Clear water</button><button id="bottomView">Seabed · 5 m</button>
+        <button id="mooringsView">Moorings</button><button id="fleetView">Harbour overview</button>
         <button id="breakersView">Beach foam</button><button id="headlandView">Rocky shore</button>
         <button id="quayView">Canal façades</button><button id="lineView">Power lines</button>
       </div>
@@ -245,12 +247,20 @@
           <button id="pineView">Woodland</button><button id="coveView">Shallows</button>
         </div>
       </details>
-      <p>Shore views play the waves. Compare at the same camera with See N08.1. Tap Fly to return.</p>
+      <p>Shore views play the waves. Compare with See N09. Seabed shows estimated depths with contours every 5 m. Tap Fly to return.</p>
       <div class="grid landscape" id="landPresets">
-        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button><button id="n08">N08</button><button id="blend">N08.1</button><button id="n09">N09</button>
+        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button><button id="n08">N08</button><button id="blend">N08.1</button><button id="n09">N09</button><button id="n10">N10</button>
       </div>
       <details id="landPanel" open>
         <summary>Buildings and landscape</summary>
+        <label>Carved seabed<input type="checkbox" id="carvedBed" data-n10 checked /></label>
+        <label>Clear shallows<input type="checkbox" id="clearWater" data-n10 checked /></label>
+        <label>Wave refraction<input type="checkbox" id="bentLight" data-n10 checked /></label>
+        <div class="row"><label for="depthClarity">Depth clarity</label><output id="depthClarityValue"></output></div>
+        <input type="range" id="depthClarity" min="0.2" max="3" step="0.05" value="1.55" />
+        <label>Moored boats<input type="checkbox" id="boats" data-n10 checked /></label>
+        <label>Boat pitch &amp; roll<input type="checkbox" id="boatMotion" data-n10 checked /></label>
+        <p>IGN BD ORTHO · Open Licence 2.0. Depths are visual estimates. Boat positions follow the aerial photo. No boat collisions.</p>
         <label>Stronger shore foam<input type="checkbox" id="brightSurf" data-n09 checked /></label>
         <label>Foam follows coastline<input type="checkbox" id="coastDrift" data-n09 checked /></label>
         <label>Beach run-up &amp; wet sand<input type="checkbox" id="beachWash" data-n09 checked /></label>
@@ -490,7 +500,7 @@
     </label>
     <footer class="hud">
       <div><b>AIRSPEED</b><strong id="speed">—</strong> <small>km/h</small></div>
-      <button id="swapLand" hidden>See N08.1</button>
+      <button id="swapLand" hidden>See N09</button>
       <button id="watch" hidden>Watch</button><button id="play">Fly</button>
       <div><b>ALTITUDE</b><strong id="alt">1460</strong> <small>m</small></div>
     </footer>

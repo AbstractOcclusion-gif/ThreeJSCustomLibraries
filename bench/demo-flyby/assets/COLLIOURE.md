@@ -186,3 +186,25 @@ Mapped power poles and Overhead spans have independent switches. Straight runs r
 ### Build
 
 Use `npm ci`, `node --test tests/demo-flyby/*.test.js` and `node scripts/build-flyby.mjs` to produce `dist/Flyby-17-Collioure-N09.html`. The usual local aircraft files belong in private-assets/flyby and are excluded from the patch. No network is needed for the flight. Optional data refresh uses Python 3 and pyproj. Run `python3 /absolute/path/to/scripts/bake-flyby-utilities.py` from an empty writable cache directory. It fetches the Enedis extracts, caches each page and writes both assets in the checkout. Reusing the cache repeats the same bake. A fresh download may give updated survey records.
+
+## N10 · Clear water and moorings
+
+Open Flight settings → Clear water. The Seabed view uses the same camera and removes the water within 410 m, with a light contour every 5 m. Use the height control in both views. The open-water view resumes automatically when leaving this inspection. Moorings shows the largest sailboat close up. Harbour overview looks across the fleet. See N09 disables just the five N10 switches and See N10 restores their custom selection. In Seabed this comparison shows the old depth profile in the same cutaway. Select Fly to return to the aircraft.
+
+### Depth and colour
+
+- Carved seabed applies a depth correction to fully submerged terrain samples within the detailed 8 km bay. It protects shoreline cells and fades back to the original relief towards the survey boundary. Aircraft contact still checks the moving ocean. The same correction limits foam in deeper water.
+- Clear shallows computes how much light reaches the surface from a textured bottom. The existing daylight, storm shading, reflections and foam still apply. The kit's Open ocean II extinction coefficients attenuate each colour channel separately. Depth clarity ranges from 0.20 to 3.00 with 1.55 selected initially.
+- Wave refraction bends the bottom lookup using the animated water normal. Turn it off to compare a vertical lookup. Transparency is a shading approximation inside the original ocean pass. It does not reveal arbitrary submerged objects.
+
+The north-first 1024² RGBA8 map in seabed.gz stores estimated depth, sediment weight, local tonal contrast and original depth. The depth channels span 0–42 m. It adds 4 MiB of GPU texture storage, one sea sampler and no extra render target. Land and open water keep the existing scenery. The source is the same IGN BD ORTHO and terrain pack credited above, Licence Ouverte 2.0. The bake excludes bright foam, white gaps and boat highlights from the colour estimate. Where colour is missing, distance from shore and the height of the adjacent bank supply the estimate. These depths are synthetic and unsuitable for navigation. The coast concepts follow the earlier Earth flight experiments. The data and code here are specific to Flyby.
+
+### Moorings
+
+Moored boats draws five skiffs, five sloops and three cabin boats at approximate centres, axes and lengths read from isolated bright hulls in the existing IGN harbour image. This is a fixed snapshot. Vessel class, colours, equipment and orientation along the observed axis are artistic choices. The models include fenders, bow lines and pickup floats. They do not have collision shapes or independent buoy physics.
+
+Three instanced batches total 6,253 triangles and switch off outside 1,250 m of the anchorage or in Seabed. Each visible hull follows the wave height at its centre. Boat pitch & roll adds four height samples per hull within 550 m of the anchorage. The new views and switches have been checked in software WebGL. Performance on the Galaxy Tab A9 is pending.
+
+### Rebuild
+
+Use Node 22 or later. Run `npm ci`, `node --test tests/demo-flyby/*.test.js` and `node scripts/build-flyby.mjs` to produce `dist/Flyby-17-Collioure-N10.html`. The usual optional aircraft belong in private-assets/flyby and are excluded from the patch. All new data is included. To reproduce the offline map from the existing local assets, use Python 3, NumPy, Pillow and SciPy and run `python3 scripts/bake-flyby-seabed.py`. No new downloads are needed for this bake or during flight.

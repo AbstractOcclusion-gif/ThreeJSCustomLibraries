@@ -1,6 +1,10 @@
 import {buildingOptions} from './district.js';
 // Fixed comparisons relative to the N06 datum, even when relief changes.
 export const landscapeViews = {
+  lagoon: [201, 553, 118, 110, 579, 0],
+  bottom: [201, 553, 118, 110, 579, 0],
+  moorings: [284, 634, 9.5, 266, 600, 5.2],
+  fleet: [366, 478, 61, 190, 538, 0],
   breakers: [-2823, -1845, 15, -2843, -1821, 0],
   headland: [-344, -250, 32, -369, -203, 0],
   quay: [-32, 494, 8.5, -60, 469, 6],
@@ -41,7 +45,15 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
     };
   const panel = $('landPanel');
   const controls = [...panel.querySelectorAll('input[type=checkbox]')];
-  const additions = controls.filter((input) => input.hasAttribute('data-n09'));
+  const additions = controls.filter((input) => input.hasAttribute('data-n10'));
+  const clarity = $('depthClarity');
+  const strength = scenery.seabed.depthClarity;
+  clarity.defaultValue = clarity.value = String(strength.value);
+  clarity.oninput = () => {
+    strength.value = clarity.valueAsNumber;
+    $('depthClarityValue').value = strength.value.toFixed(2) + '×';
+  };
+  clarity.oninput();
   const scales = [$('grainReach'), $('farScale')];
   for (const slider of scales) {
     const uniform = detail.uniforms[slider.id];
@@ -54,22 +66,25 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
     slider.oninput();
   }
   const swap = $('swapLand');
-  const presets = ['t01', 'n06', 'n07', 'n08', 'blend', 'n09'];
+  const presets = ['t01', 'n06', 'n07', 'n08', 'blend', 'n09', 'n10'];
   function enabled(input, preset) {
     const since = additions.includes(input)
-      ? 'n09'
-      : input.hasAttribute('data-blend')
-        ? 'blend'
-        : input.hasAttribute('data-n08')
-          ? 'n08'
-          : input.hasAttribute('data-n07')
-            ? 'n07'
-            : 'n06';
+      ? 'n10'
+      : input.hasAttribute('data-n09')
+        ? 'n09'
+        : input.hasAttribute('data-blend')
+          ? 'blend'
+          : input.hasAttribute('data-n08')
+            ? 'n08'
+            : input.hasAttribute('data-n07')
+              ? 'n07'
+              : 'n06';
     return presets.indexOf(preset) >= presets.indexOf(since);
   }
   function apply() {
     for (const slider of scales) slider.disabled = !$('distanceScale').checked;
-    swap.textContent = additions.some((i) => i.checked) ? 'See N08.1' : 'See N09';
+    clarity.disabled = !$('clearWater').checked;
+    swap.textContent = additions.some((i) => i.checked) ? 'See N09' : 'See N10';
     for (const input of controls) {
       if (buildingOptions.includes(input.id) && detail.district[input.id] !== input.checked) {
         detail.district[input.id] = input.checked;
@@ -79,6 +94,7 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
     detail.relief.set($('lidarTerrain').checked, $('terraces').checked, $('stoneFaces').checked);
     for (const {id, checked} of controls) {
       if (id === 'shoalLight') scenery.shoalLight.value = checked;
+      else if (scenery.seabed[id]) scenery.seabed[id].value = checked;
       else if (scenery.surfControls?.[id]) scenery.surfControls[id].value = checked;
       else if (Object.hasOwn(scenery.utilityOptions ?? {}, id)) scenery.utilityOptions[id] = checked;
       else if (detail.uniforms[id]) detail.uniforms[id].value = checked;
@@ -93,7 +109,9 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
   for (const preset of presets)
     $(preset).onclick = () => {
       saved = undefined;
-      if (preset === 'blend' || preset === 'n09')
+      clarity.value = clarity.defaultValue;
+      clarity.oninput();
+      if (preset === 'blend' || preset === 'n09' || preset === 'n10')
         for (const slider of scales) {
           slider.value = slider.defaultValue;
           slider.oninput();
@@ -105,7 +123,7 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
   // Compare just the new effects without losing a custom selection.
   let saved;
   swap.onclick = () => {
-    if (!saved && controls.every((i) => !i.checked)) return $('n09').click();
+    if (!saved && controls.every((i) => !i.checked)) return $('n10').click();
     if (additions.some((i) => i.checked)) {
       saved = additions.map((i) => i.checked);
       for (const i of additions) i.checked = false;
