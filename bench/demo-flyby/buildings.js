@@ -15,7 +15,9 @@ export const sites = [
 export function createBuildings() {
   const grid = new Map(),
     pads = [];
-  let highest = -Infinity;
+  const all = [];
+  let highest = -Infinity,
+    version = 0;
   function record(lots, i) {
     const [x, eave, z, angle, w, d, h, rise] = lots.subarray(i, i + 8);
     const site = sites.find((p) => p.x === x && p.z === z);
@@ -42,13 +44,26 @@ export function createBuildings() {
       pads.push(b);
     }
     insert(b);
+    return b;
   }
   function block(outline, top, bottom, obstacle = false) {
     const xs = outline.map((p) => p[0]),
       zs = outline.map((p) => p[1]);
     const w = (Math.max(...xs) - Math.min(...xs)) / 2,
       d = (Math.max(...zs) - Math.min(...zs)) / 2;
-    insert({x: Math.min(...xs) + w, z: Math.min(...zs) + d, w, d, top, bottom, rise: 0, cos: 1, sin: 0, outline, obstacle});
+    insert({
+      x: Math.min(...xs) + w,
+      z: Math.min(...zs) + d,
+      w,
+      d,
+      top,
+      bottom,
+      rise: 0,
+      cos: 1,
+      sin: 0,
+      outline,
+      obstacle,
+    });
   }
   function box(x, z, bottom, width, h, depth, angle) {
     insert({
@@ -67,10 +82,20 @@ export function createBuildings() {
     });
   }
   function insert(b) {
+    all.push(b);
+    index(b);
+  }
+  function reindex() {
+    grid.clear();
+    highest = -Infinity;
+    for (const b of all) index(b);
+    version++;
+  }
+  function index(b) {
     const {x, z, w, d} = b;
     highest = Math.max(highest, b.top + b.rise);
-    const dx = Math.abs(b.cos) * w + Math.abs(b.sin) * d + reach,
-      dz = Math.abs(b.sin) * w + Math.abs(b.cos) * d + reach;
+    const dx = b.outline ? w + reach : Math.abs(b.cos) * w + Math.abs(b.sin) * d + reach,
+      dz = b.outline ? d + reach : Math.abs(b.sin) * w + Math.abs(b.cos) * d + reach;
     for (let j = Math.floor((x - dx) / cell); j <= Math.floor((x + dx) / cell); j++)
       for (let k = Math.floor((z - dz) / cell); k <= Math.floor((z + dz) / cell); k++) {
         const index = key(j, k);
@@ -87,8 +112,11 @@ export function createBuildings() {
       if (b.top + b.rise <= high) continue;
       if (b.outline) {
         if (polygonHit(b, x, z)) {
-          high = b.top;
-          best = b;
+          const y = b.top + (b.hull ? b.rise * b.hull.factor(x, z) : 0);
+          if (y > high) {
+            high = y;
+            best = b;
+          }
         }
         continue;
       }
@@ -175,6 +203,10 @@ export function createBuildings() {
   }
   return {
     record,
+    reindex,
+    get version() {
+      return version;
+    },
     block,
     box,
     pads,

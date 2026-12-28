@@ -1426,3 +1426,85 @@ body.inspecting
     top: calc(var(--gap) + 230px);
   }
 }
+
+.grid.landscape {
+  grid-template-columns: repeat(2, 1fr);
+  margin-top: 10px;
+}
+#opts details:has(.landscape) summary,
+#landPanel summary {
+  padding: 14px 0 8px;
+  cursor: pointer;
+  color: #abe7de;
+}
+#compareGlow,
+#swapLand {
+  background: #255966;
+  white-space: nowrap;
+}
+@media (max-width: 430px) {
+  body.inspecting footer button {
+    padding: 0 7px;
+    min-width: 0;
+  }
+}
+
+#landPresets {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+#landPanel input[type='range'] {
+  width: 100%;
+  height: 32px;
+  margin: 0;
+}
+#landPanel label[for] {
+  min-height: 26px;
+  color: #abe7de;
+}
+#landPanel output {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+#liftBar {
+  left: 50%;
+  bottom: calc(68px + var(--gap));
+  transform: translateX(-50%);
+  padding: 0 12px;
+  width: min(320px, 92vw);
+  gap: 8px;
+  border-radius: 16px;
+  background: var(--ink);
+  border: var(--edge);
+  font-size: 13px;
+}
+#liftBar input {
+  flex: 1;
+  height: 36px;
+}
+#liftBar output {
+  color: var(--gold);
+  min-width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+body:has(#opts:not([hidden]), #sky:not([hidden]), #plot:not([hidden])) #liftBar {
+  display: none;
+}
+
+#clockPanel :is(select, input[type='date']) {
+  width: 168px;
+  height: 34px;
+  user-select: text;
+  font: inherit;
+  color: #fff;
+  background: #193847;
+  border: 1px solid #536e7c;
+  border-radius: 8px;
+  max-width: 62%;
+  padding: 6px;
+  color-scheme: dark;
+}
+#aimSky, #skyDefaults { width:100%; background:#1b5462; border-radius:8px; min-height:36px; }
+#aimSky:disabled { opacity:.5; }

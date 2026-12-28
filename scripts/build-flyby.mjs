@@ -9,6 +9,7 @@ const mime = {
   '.mp3': 'audio/mpeg',
   '.ogg': 'audio/ogg',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
 };
 const embed = (path) =>
@@ -65,4 +66,4 @@ const html = text(bench + '/index.html')
   );
 if (!html.includes('base64,') || html.includes('src="./main.js"')) throw Error('Offline entry missing');
 mkdirSync('dist', {recursive: true});
-writeFileSync('dist/Flyby-17-Living-Weather-W05.html', html);
+writeFileSync('dist/Flyby-17-Collioure-N14.html', html);

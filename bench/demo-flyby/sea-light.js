@@ -28,13 +28,13 @@ export function createSeaLight({data, width: size}) {
   const texture = new DataTexture(pixels, size, size, RGBAFormat);
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.minFilter = texture.magFilter = LinearFilter;
-  let lastCut;
+  let lastCut, lastFilter;
   function channel(source, cut, radius) {
     for (let i = 0; i < field.length; i++) {
       const rank = data[i * 4 + source] * (1030 / 255) - 720;
       field[i] = 1 - MathUtils.smoothstep(rank - cut, -26, 52);
     }
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < (radius ? 2 : 0); pass++) {
       blurRows(field, scratch, size, radius);
       blurRows(scratch, field, size, radius);
     }
@@ -42,12 +42,13 @@ export function createSeaLight({data, width: size}) {
   }
   return {
     texture,
-    update(cut) {
+    update(cut, fine = false) {
       // Pack all three directions. Time and wind only change shader uniforms.
-      if (lastCut === cut) return;
-      channel(0, cut, DAY_RADIUS);
-      channel(1, cut, DAY_RADIUS);
-      channel(2, cut, SUNSET_RADIUS);
+      if (lastCut === cut && fine === lastFilter) return;
+      lastFilter = fine;
+      channel(0, cut, fine ? 0 : DAY_RADIUS);
+      channel(1, cut, fine ? 0 : DAY_RADIUS);
+      channel(2, cut, fine ? 1 : SUNSET_RADIUS);
       lastCut = cut;
       texture.needsUpdate = true;
     },

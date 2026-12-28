@@ -1,14 +1,22 @@
+import {loadDistrict} from './district.js';
+import {loadRelief} from './relief.js';
 import {bindFullscreen} from './fullscreen.js';
 import {createRotor} from './rotor.js';
 import {createHarbourWeather} from './shower-panel.js';
 import {harbourView} from './architecture-views.js';
 import {loadColours} from './true-colours.js';
+import {loadNetworks} from './networks.js';
+import {loadGroundDetail} from './ground-detail.js';
+import {loadCover} from './cover.js';
+import {bindLandscape, landscapeViews} from './landscape-panel.js';
+import {loadEzTree} from './ez-tree.js';
 import {makeLanding, makeContactShadow} from './landing.js';
 import {createFog} from './fog.js';
 import {place, DURATION} from './fog-route.js';
 import {createLab} from './fog-lab.js';
 import {bindFog} from './fog-panel.js';
 import {bindWeather} from './weather-panel.js';
+import {bindSky} from './sky-panel.js';
 import {sunlight} from './light.js';
 import {makeWeather, setFront} from './weather.js';
 import {bindAudio} from './audio-panel.js';
@@ -26,7 +34,7 @@ import {descent} from './crash/vehicle.js';
 import {loadAircraft} from './aircraft.js';
 import {loadCumulus} from '../../src/weather/three/cumulus.js';
 import {createScenery} from './scenery.js';
-import {makePowerStick} from './twin.js';
+import {makePowerStick, soften} from './twin.js';
 import {createTouchControls} from '../kit/touch-controls.js';
 import {startFrameLoop, onLeave} from '../kit/page-lifecycle.js';
 import {createCrash} from './crash/index.js';
@@ -76,14 +84,23 @@ async function start() {
   const lifetime = new AbortController(),
     {signal} = lifetime;
   onLeave(() => lifetime.abort());
-  const [aircraft, colours, volume] = await Promise.all([
+  const [aircraft, colours, volume, networks, detail, oak, cover, relief,district] = await Promise.all([
     loadAircraft(signal, renderer),
     loadColours(
       new URL('./assets/colours.bin', import.meta.url),
       new URL('./assets/harbour.webp', import.meta.url).href,
     ),
     loadCumulus({fieldUrl: new URL('./assets/ranks.gz', import.meta.url), signal}),
+    loadNetworks(),
+    loadGroundDetail(),
+    loadEzTree(),
+    loadCover(),
+    loadRelief(),
+    loadDistrict(),
   ]);
+  detail.district=colours.district=district;
+  detail.cover = cover;
+  detail.relief = relief;
   const budget = flightBudget();
   volume.budget = budget;
   colours.architecture = {enabled: true, budget};
@@ -116,13 +133,25 @@ async function start() {
   const nearWeather = shower.meshes;
   const glassRain = createGlassRain(foreground, nearWeather);
   const wind = view.sky.cloudUniforms.uCloudOffset.value;
-  const rays = sunlight(renderer, view, volume);
   const banks = createFog(view, volume, wind, weather);
   shower.attachSky(volume);
-  const scenery = await createScenery(scene, view, volume, wind, weather, banks, undefined, true, colours);
+  const scenery = await createScenery(scene, view, volume, wind, weather, banks, networks, true, colours, detail, oak, renderer);
+  const rays = sunlight(renderer, view, volume, undefined, scenery.streets);
   shower.connect(scene, scenery, camera, renderer);
   $('colourCheck').onchange = () => {
     colours.architecture.enabled = $('colourCheck').checked;
+  };
+  $('roadCheck').onchange = () => {
+    networks.enabled = $('roadCheck').checked;
+  };
+  $('wallCheck').onchange = () => {
+    networks.walls = $('wallCheck').checked;
+  };
+  $('oakCheck').onchange = () => {
+    oak.enabled = $('oakCheck').checked;
+  };
+  $('detailCheck').onchange = () => {
+    detail.enabled = $('detailCheck').checked;
   };
   shower.bind(() => {
     volume.resetHistory();
@@ -326,8 +355,16 @@ async function start() {
   function inspect(view) {
     if (view) run(false);
     inspecting = view;
+    scenery.seabed.exposeBed.value = view === 'bottom';
     $('watch').hidden = !view;
+    const glowView = view === 'bayGlow' || view === 'portGlow';
+    $('compareGlow').hidden = !glowView;
+    $('swapLand').hidden = glowView || !landscapeViews[view];
+    $('liftBar').hidden = ![
+      'lanterns', 'townLights', 'seaCliff', 'rockShelf', 'alleys', 'wake', 'dock', 'lagoon', 'bottom', 'fleet', 'moorings', 'soil', 'furrow', 'edge', 'join', 'vine', 'slope', 'terrace', 'rows', 'verge',
+    ].includes(view);
     if (watching) watch(false);
+    if (['seaCliff', 'rockShelf', 'stars', 'wake', 'dock', 'breakers', 'headland', 'lagoon', 'moorings', 'fleet'].includes(view)) watch(true);
     document.body.classList.toggle('inspecting', !!view);
     for (const [id, label] of [
       ['facade', 'Façade'],
@@ -342,6 +379,32 @@ async function start() {
     volume.resetHistory();
     rays.reset();
   }
+  $('saveSupports').onclick = scenery.saveSupports;
+  const inspectionHeight = bindLandscape(
+    $,
+    detail,
+    scenery,
+    (view) => {
+      if (view === 'bayGlow' || view === 'portGlow') {
+        inspect(view);
+        clock.select(22);
+        if ($('cycle').checked) $('cycle').click();
+        document.querySelector('[data-w="cloudy 3"]').click();
+        $('coverage').value = '84';
+        $('coverage').dispatchEvent(new Event('input'));
+        close();
+        return;
+      }
+      if (view === 'lanterns' || view === 'townLights') clock.select(22);
+      if (view === 'seaCliff' || view === 'rockShelf') $('daylight').click();
+      inspect(view);
+      close();
+    },
+    () => {
+      volume.resetHistory();
+      rays.reset();
+    },
+  );
   for (const id of ['facade', 'roofs', 'pad', 'bay'])
     $(id + 'View').onclick = () => inspect(inspecting === id ? false : id);
   function cameraFrame(dt, realDt) {
@@ -436,6 +499,9 @@ async function start() {
     if (vertical && !crash.active) power(50);
   }
   $('twin').onchange = stickLayout;
+  $('feel').oninput = () => {
+    $('feelVal').textContent = $('feel').value + '%';
+  };
   stickLayout();
   function power(value) {
     $('throttle').value = clamp(value, 0, 100);
@@ -804,17 +870,29 @@ async function start() {
     if (hud) lastHUD = now;
     const tick = running ? dt : 0,
       weatherStep = watching ? dt : tick,
-      animation = started && !clock.previewing() ? weatherStep : dt;
+      animation = (started || inspecting) && !clock.previewing() ? weatherStep : dt;
     t += animation;
 
+    nightSky.before(animation);
     system.update(animation);
-    if (inspecting) harbourView(camera, harbour, inspecting);
+    scenery.traffic.advance(animation);
+    if (inspecting === 'stars') nightSky.look(camera);
+    else if (inspecting === 'wake') {
+      camera.up.set(0, 1, 0);
+      scenery.traffic.follow(camera, inspectionHeight());
+    } else if (landscapeViews[inspecting]) {
+      const [x, z, , tx, tz, aim] = landscapeViews[inspecting];
+      camera.up.set(0, 1, 0);
+      camera.position.set(x, Math.max(0, scenery.referenceGround(x, z)) + inspectionHeight(), z);
+      camera.lookAt(tx, Math.max(0, scenery.referenceGround(tx, tz)) + aim, tz);
+    } else if (inspecting) harbourView(camera, harbour, inspecting);
     shower.update(weatherStep, inspecting ? camera.position : pos, weather, hud);
     const w = weather.weightsByName,
       storm = w.stormy,
       rain = w.rainy,
       fog = w.foggy;
     skyControls(w);
+    nightSky.sync();
     const bankActive = banks.prepare(w, system.day);
     if (hud && !$('sky').hidden && !$('fogPanel').hidden && !lab.active) updateClimatePanel();
     setFront(front.value, w, bankActive);
@@ -838,9 +916,13 @@ async function start() {
     const climb =
       clamp(touch.move.y + k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS'), -1, 1) * ($('invert').checked ? -1 : 1);
     if (recovering && (Math.abs(bank) > 0.18 || Math.abs(climb) > 0.18)) recovery(false);
+    // Hover craft read the stick as a speed, so only the aeroplanes are softened.
+    const feel = aircraft.vehicle ? 1 : +$('feel').value * 0.01;
+    const stickRoll = soften(bank, feel),
+      stickPitch = soften(climb, feel);
     Object.assign(controls, {
-      roll: bank,
-      pitch: climb,
+      roll: stickRoll,
+      pitch: stickPitch,
       power: throttle,
       yaw: rudder,
       strafe: twin && !!aircraft.vehicle,
@@ -875,8 +957,8 @@ async function start() {
       air.update(sim, STEP, env);
       env.time += STEP;
       controls.shear = air.shear;
-      controls.pitch = climb;
-      controls.roll = bank;
+      controls.pitch = stickPitch;
+      controls.roll = stickRoll;
       controls.power = throttle;
       if (recovering) levelControls(STEP);
 
@@ -1020,6 +1102,7 @@ async function start() {
     }
     const localFlash = shower.lightning(weatherStep, camera.position, audio);
     view.update(animation);
+    nightSky.show();
     shower.precipitate(animation, camera.position, system.day);
     for (const mesh of nearWeather)
       if (mesh.visible) {
@@ -1186,6 +1269,9 @@ async function start() {
       nextBolt = 2.7;
     },
   });
+  const nightSky = await bindSky({
+    scene, view, day: system.day, clock, volume, rays, inspect, close, moonBeam: scenery.moonBeam,
+  });
   drawMap = createMap($('scope'), air, scenery.ground, shower.field.cell);
   banks.path = 'E';
   const updateClimatePanel = bindFog(banks, {volume, choose});
@@ -1212,6 +1298,7 @@ async function start() {
     lab.stop();
     banks.dispose();
     rays.dispose();
+    nightSky.dispose();
     scenery.dispose();
     fx.dispose();
     post.dispose();

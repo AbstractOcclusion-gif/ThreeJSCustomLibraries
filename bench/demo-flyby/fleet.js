@@ -23,7 +23,8 @@ const specs = {
     origin: [-0.28, 0.93, 0.023],
     frame: {preview: 17, flight: 21, width: 16},
     speed: 57,
-    climb: 14,
+    climb: 22,
+    lift: 3.4,
     turn: 0.89,
     bank: 0.48,
     response: 1.55,
@@ -36,7 +37,8 @@ const specs = {
     origin: [0.03, -0.12, -0.23],
     frame: {preview: 1.65, flight: 2.45, width: 1.5},
     speed: 32,
-    climb: 11,
+    climb: 16,
+    lift: 5.5,
     turn: 1.85,
     bank: 0.56,
     response: 3.7,
@@ -184,7 +186,8 @@ export function makeHoverPilot() {
       sim.stall = false;
     },
     advance(sim, dt, input, air, craft, trial) {
-      const {turn, bank, speed, response, climb, drift} = craft;
+      // lift: how quickly the vertical speed follows the stick, per second.
+      const {turn, bank, speed, response, climb, drift, lift = response} = craft;
       const axis = input.power * 2 - 1;
       const vertical = Math.abs(axis) < 0.06 ? 0 : (Math.sign(axis) * (Math.abs(axis) - 0.06)) / 0.94;
       const forward = trial ? trial.forward : input.pitch;
@@ -211,7 +214,12 @@ export function makeHoverPilot() {
       );
       if (!trial && !input.precision) target.addScaledVector(p.subVectors(air.vel, air.mean), drift);
       const oldY = sim.vel.y;
-      sim.vel.lerp(target, 1 - Math.exp(-response * dt));
+      // A landing trial keeps the single response it was tuned with.
+      const follow = 1 - Math.exp(-response * dt),
+        rise = trial ? follow : 1 - Math.exp(-lift * dt);
+      sim.vel.x += (target.x - sim.vel.x) * follow;
+      sim.vel.y += (target.y - sim.vel.y) * rise;
+      sim.vel.z += (target.z - sim.vel.z) * follow;
       sim.pos.addScaledVector(sim.vel, dt);
       sim.g = 1 + (sim.vel.y - oldY) / (dt * 9.81);
       sim.rpm = damp(sim.rpm, clamp(0.42 + Math.abs(forward) * 0.3 + Math.max(0, vertical) * 0.27, 0, 1), 3, dt);

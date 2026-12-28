@@ -55,6 +55,13 @@ if(water>.002){
  vec3 N=normalize(vec3(grain*.085+rings*.22,1.,grain*.12-rings*.17));
  vec3 R=reflect(-V,N);
  float glint=pow(max(0.,dot(R,uSkySun)),105.);
+ if(glint>.0001){
+   glint*=castLight(site,N);
+   if(guardGlints){
+     vec2 offset=uSkySun.xz*(max(0.,520.-site.y)/max(.08,uSkySun.y));
+     glint*=cloudBeam((site.xz+offset-flightWind)/8960.+.5,flightLight.xyz)*flightLight.w*smoothstep(.01,.13,uSkySun.y);
+   }
+ }
  vec3 sky=mix(vec3(.015,.032,.069),mix(seaHorizon,vec3(.113,.21,.33),.51+.43*rain),flightLight.w);
  vec3 light=sky*(.52+abs(R.y)*.25)+vec3(2.,1.4,.74)*glint*(1.-rain);
  vec2 local=uv0-.5;

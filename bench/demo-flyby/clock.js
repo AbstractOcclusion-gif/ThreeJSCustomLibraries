@@ -1,3 +1,4 @@
+import {sunHour} from './observer.js';
 import {Color, MathUtils, Vector3} from 'three';
 import {DayCycle, hourLabel} from '../../src/weather/index.js';
 import {CUMULUS_LIGHTS} from '../../src/weather/three/cumulus.js';
@@ -33,6 +34,7 @@ export function updateFlightLight(day, volume) {
 
 export function bindClock({day, volume, rays, view}) {
   const $ = (id) => document.getElementById(id);
+  let times = stops;
   const hour = $('hour'),
     auto = $('run-day'),
     duration = $('cycleSeconds');
@@ -82,7 +84,8 @@ export function bindClock({day, volume, rays, view}) {
     if (previousDuration !== null) stop.textContent = 'Hold · ' + time;
     hour.value = day.hour;
     hour.setAttribute('aria-valuetext', time);
-    for (const button of buttons) button.classList.toggle('selected', Math.abs(day.hour - stops[button.id]) < 0.001);
+    for (const button of buttons)
+      button.classList.toggle('selected', Math.abs(day.hour - times[button.id]) < 0.001);
   }
   function configure() {
     const seconds = clamp(Math.round(Number(duration.value)) || day.settings.cycleSeconds, min, max);
@@ -121,9 +124,22 @@ export function bindClock({day, volume, rays, view}) {
     b.onclick = () => {
       changeDuration(b.value);
     };
-  for (const b of buttons) b.onclick = () => select(stops[b.id]);
+  for (const b of buttons) b.onclick = () => select(times[b.id]);
   hour.oninput = () => select(Number(hour.value));
   configure();
   refresh();
-  return {refresh, watchDawn, previewing: () => previousDuration !== null};
+  return {
+    refresh,
+    watchDawn,
+    select,
+    astronomy(date) {
+      times =
+        date === null
+          ? stops
+          : {...stops, daylight: 12, sunrise: sunHour(date, false), sunset: sunHour(date, true)};
+      lastHour = undefined;
+      lastMinute = -1;
+    },
+    previewing: () => previousDuration !== null,
+  };
 }

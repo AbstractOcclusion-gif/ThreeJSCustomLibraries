@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Living Weather W05</title>
+    <title>Flyby 17 · Collioure N14</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -128,11 +128,30 @@
         <label>Auto weather<input id="cycle" type="checkbox" /></label>
       </div>
       <div id="clockPanel" hidden>
-        <div class="row"><label for="hour">Time of day</label><output id="hour-value" for="hour">17:33</output></div>
+        <div class="row"><label id="hourTitle" for="hour">Time of day</label><output id="hour-value" for="hour">17:33</output></div>
         <input class="slider" id="hour" type="range" min="0" max="23.95" step="0.05" value="17.55" />
         <div id="timeOfDay" class="grid">
           <button id="sunrise">Sunrise</button><button id="daylight">Daylight</button>
           <button id="sunset">Sunset</button><button id="midnight">Midnight</button>
+        </div>
+        <label>Universe sky · UTC<input type="checkbox" id="universeSky" checked /></label>
+        <div id="skyControls" hidden>
+          <label>Collioure<input type="date" id="skyDate" value="2026-12-28" min="1900-01-01" max="2100-12-31"/></label>
+          <label>Milky Way<input type="checkbox" id="galaxy" checked /></label>
+          <label>Constellation lines<input type="checkbox" id="figureLines" /></label>
+          <label>Highlight<select id="figure"><option value="all">All figures</option></select></label>
+          <p id="skyStatus"></p>
+          <button id="aimSky">Look at selection</button>
+          <div class="row"><label for="starGain">Star brightness</label><output id="gainLabel">1.0×</output></div>
+          <input type="range" class="slider" id="starGain" min="0.2" max="3" step="0.1" value="1"/>
+          <div class="row"><label for="starSize">Star size</label><output id="starSizeLabel" for="starSize">1.0×</output></div>
+          <input type="range" class="slider" id="starSize" min="0.5" max="2" step="0.1" value="1" />
+          <div class="row"><label for="galaxyGain">Milky Way brightness</label><output id="galaxyGainLabel" for="galaxyGain">1.0×</output></div>
+          <input type="range" class="slider" id="galaxyGain" min="0" max="3" step="0.1" value="1" />
+          <div class="row"><label for="lineGain">Line strength</label><output id="lineGainLabel" for="lineGain">1.0×</output></div>
+          <input type="range" class="slider" id="lineGain" min="0" max="2" step="0.1" value="1" />
+          <button id="skyDefaults">Reset sky appearance</button>
+          <p>Look at selection fixes the camera over the bay. Run Auto time to watch stars drift. Tap Fly to return.</p>
         </div>
         <div class="row" id="durationRow">
           <label for="cycleSeconds" id="durationLabel">Day duration · s</label>
@@ -179,6 +198,9 @@
         <p>Presets restore automatic cover and seas. Storm can produce lightning flashes.</p>
       </div>
       <div id="lighting" hidden>
+        <label>City glow on clouds<input id="cityGlow" type="checkbox" checked /></label>
+        <div class="row"><label for="glowPower">City glow strength</label><output id="glowReadout">100%</output></div>
+        <input class="slider" type="range" id="glowPower" min="5" max="250" step="5" value="100" />
         <label>Volumetric sunlight<input id="beams" type="checkbox" checked /></label>
         <div class="row"><label for="rays">Shaft strength</label><output id="rayValue">100%</output></div>
         <input class="slider" type="range" id="rays" min="0" max="240" step="5" value="100" />
@@ -227,6 +249,129 @@
       </div>
     </section>
     <section class="hud" id="opts" hidden>
+      <h3>Collioure · N14</h3>
+      <div class="grid landscape">
+        <button id="bayGlowView">Collioure glow</button><button id="portGlowView">Port-Vendres glow</button>
+        <button id="lanternsView">Street lamps</button><button id="townLightsView">Night approach</button>
+        <button id="seaCliffView">Sea cliffs</button><button id="rockShelfView">Waterline rocks</button>
+        <button id="alleysView">Harbour shadows</button><button id="orion">Orion at night</button>
+        <button id="pole">North sky</button><button id="wakeView">Follow launch</button><button id="dockView">At the quay</button>
+        <button id="lagoonView">Clear water</button><button id="bottomView">Seabed · 5 m</button>
+        <button id="mooringsView">Moorings</button><button id="fleetView">Harbour overview</button>
+      </div>
+      <details>
+        <summary>Landscape views</summary>
+        <div class="grid landscape">
+        <button id="breakersView">Beach foam</button><button id="headlandView">Rocky shore</button>
+        <button id="quayView">Canal façades</button><button id="lineView">Power lines</button>
+        <button id="soilView">Hillside soil</button><button id="furrowView">Vineyard soil</button>
+        <button id="edgeView">Vineyard edge</button><button id="joinView">Port edge</button>
+        <button id="oldTownView">Old town</button><button id="shopsView">Waterfront</button>
+        <button id="yardView">Courtyard</button><button id="portView">Port sheds</button>
+          <button id="terraceView">Terraces</button><button id="slopeView">Hillside</button>
+          <button id="grassCloseView">Grass</button><button id="rowsView">Low rows</button>
+          <button id="vergeView">Roadside</button><button id="vineView">Vineyard</button>
+          <button id="pineView">Woodland</button><button id="coveView">Shallows</button>
+        </div>
+      </details>
+      <p>Glow views set 22:00 and 84% cloud cover. Compare with Glow off, then Watch weather to see clouds cross the town. Adjust strength in Weather → Light.</p>
+      <p>Street lamps and Night approach set 22:00. The two rock views set daylight. Roadside lights and rock shapes are inferred from the survey.</p>
+      <p>Shore views play the waves. Compare with See N12. Seabed shows estimated depths with contours every 5 m. Tap Fly to return.</p>
+      <div class="grid landscape" id="landPresets">
+        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button><button id="n08">N08</button><button id="blend">N08.1</button><button id="n09">N09</button><button id="n10">N10</button><button id="n11">N11</button><button id="n12">N12</button><button id="n13">N13</button>
+      </div>
+      <details id="landPanel" open>
+        <summary>Buildings and landscape</summary>
+        <label>Lamp posts<input type="checkbox" id="lampPosts" data-n13 checked /></label>
+        <label>Distant lights<input type="checkbox" id="lampPoints" data-n13 checked /></label>
+        <label>Street lighting<input type="checkbox" id="lampPools" data-n13 checked /></label>
+        <label>Volumetric lamps<input type="checkbox" id="lampAir" data-n13 checked /></label>
+        <label>Sea cliffs<input type="checkbox" id="seaCliffs" data-n13 checked /></label>
+        <label>Shore boulders<input type="checkbox" id="shoreRocks" data-n13 checked /></label>
+        <label>Rock texture<input type="checkbox" id="rockDetail" data-n13 checked /></label>
+        <label>Terrain shadows<input type="checkbox" id="terrainShadows" data-n12 checked /></label>
+        <label>Building shadows<input type="checkbox" id="buildingShadows" data-n12 checked /></label>
+        <label>Earth cloud shadows<input type="checkbox" id="earthClouds" data-n12 checked /></label>
+        <label>Shade wet highlights<input type="checkbox" id="guardGlints" data-n12 checked /></label>
+        <label>Cloud reflections<input type="checkbox" id="cloudReflections" data-n12 checked /></label>
+        <label>Moving launches<input type="checkbox" id="traffic" data-n11 checked /></label>
+        <label>Textured wakes<input type="checkbox" id="wakes" data-n11 checked /></label>
+        <div class="row"><label for="wakeOpacity">Wake opacity</label><output id="wakeOpacityValue"></output></div>
+        <input type="range" id="wakeOpacity" min="0" max="1" step="0.05" value="0.95" />
+        <label>Quay decks<input type="checkbox" id="quayDecks" data-n11 checked /></label>
+        <label>Breakwater rocks<input type="checkbox" id="breakwater" data-n11 checked /></label>
+        <label>Bollards<input type="checkbox" id="bollards" data-n11 checked /></label>
+        <label>Tyre fenders<input type="checkbox" id="fenders" data-n11 checked /></label>
+        <label>Boarding ladders<input type="checkbox" id="ladders" data-n11 checked /></label>
+        <label>Life rings<input type="checkbox" id="lifeRings" data-n11 checked /></label>
+        <label>Tied skiffs<input type="checkbox" id="tenders" data-n11 checked /></label>
+        <p>Illustrative routes and fittings. IGN BD TOPO quay alignment. Pause weather to freeze the boats and waves.</p>
+        <label>Carved seabed<input type="checkbox" id="carvedBed" data-n10 checked /></label>
+        <label>Clear shallows<input type="checkbox" id="clearWater" data-n10 checked /></label>
+        <label>Wave refraction<input type="checkbox" id="bentLight" data-n10 checked /></label>
+        <div class="row"><label for="depthClarity">Depth clarity</label><output id="depthClarityValue"></output></div>
+        <input type="range" id="depthClarity" min="0.2" max="3" step="0.05" value="1.55" />
+        <label>Moored boats<input type="checkbox" id="boats" data-n10 checked /></label>
+        <label>Boat pitch &amp; roll<input type="checkbox" id="boatMotion" data-n10 checked /></label>
+        <p>IGN BD ORTHO · Open Licence 2.0. Depths are visual estimates. Boat positions follow the aerial photo. No boat collisions.</p>
+        <label>Stronger shore foam<input type="checkbox" id="brightSurf" data-n09 checked /></label>
+        <label>Foam follows coastline<input type="checkbox" id="coastDrift" data-n09 checked /></label>
+        <label>Beach run-up &amp; wet sand<input type="checkbox" id="beachWash" data-n09 checked /></label>
+        <label>Receding wash<input type="checkbox" id="returnFlow" data-n09 checked /></label>
+        <label>Doors &amp; bays by use<input type="checkbox" id="frontageUse" data-n09 checked /></label>
+        <label>Canal photo observations<input type="checkbox" id="quayCounts" data-n09 checked /></label>
+        <label>Mapped power poles<input type="checkbox" id="powerPoles" data-n09 checked /></label>
+        <label>Overhead spans<input type="checkbox" id="overheadLines" data-n09 checked /></label>
+        <details><summary>N09 sources</summary>
+          <p>Enedis · mapped supports (ODbL 1.0) and aerial routes (Open Licence 2.0), December 2026. Height and sag are illustrative. No flight collisions.</p>
+          <button id="saveSupports">Save support data · ODbL</button>
+          <p>IGN BD TOPO · Open Licence 2.0. Canal observations from Đuro Jiří, Panoramax, February 2026. Bay counts checked by eye. Other details are inferred.</p>
+          <p><a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> ·
+          <a href="https://panoramax.openstreetmap.fr/#pic=352b46b5-67ac-44fc-a63e-0bf324ca6d20" target="_blank" rel="noopener">Corner</a> ·
+          <a href="https://panoramax.openstreetmap.fr/#pic=283831e0-2398-4aad-820d-80050099de07" target="_blank" rel="noopener">Canal</a> ·
+          <a href="https://panoramax.openstreetmap.fr/#pic=cbf1b078-cbb0-42d0-af4f-191da1721185" target="_blank" rel="noopener">Market</a></p>
+        </details>
+        <label>Survey material map<input type="checkbox" id="materialMap" data-blend checked /></label>
+        <label>Blend by surface height<input type="checkbox" id="heightBlend" data-blend checked /></label>
+        <label>Ground normals &amp; roughness<input type="checkbox" id="surfaceLight" data-blend checked /></label>
+        <label>Scale grain by distance<input type="checkbox" id="distanceScale" data-blend checked /></label>
+        <label for="grainReach">Detail reach<output id="grainReachValue" for="grainReach"></output></label>
+        <input type="range" id="grainReach" min="80" max="240" step="10" />
+        <label for="farScale">Far texture size<output id="farScaleValue" for="farScale"></output></label>
+        <input type="range" id="farScale" min="2" max="9" step="0.5" />
+        <label>Scale photo coverage<input type="checkbox" id="photoScale" data-blend checked /></label>
+        <label>Soft photo edges<input type="checkbox" id="patchFeather" data-blend checked /></label>
+        <label>Match photo colours<input type="checkbox" id="patchTone" data-blend checked /></label>
+        <label>Soft ground grain<input type="checkbox" id="softGrain" data-blend checked /></label>
+        <label>Surveyed footprints<input type="checkbox" id="footprints" data-n08 checked /></label>
+        <label>IGN roof elevations<input type="checkbox" id="roofLevels" data-n08 checked /></label>
+        <label>Reported storeys<input type="checkbox" id="storeys" data-n08 checked /></label>
+        <label>Façades by use and size<input type="checkbox" id="templates" data-n08 checked /></label>
+        <label>Roof profiles by use<input type="checkbox" id="roofTypes" data-n08 checked /></label>
+        <label>District aerial photos<input type="checkbox" id="districtPhotos" data-n08 checked /></label>
+        <label>Building contact shade<input type="checkbox" id="districtShade" data-n08 checked /></label>
+        <label>LiDAR terrain<input type="checkbox" id="lidarTerrain" data-n07 checked /></label>
+        <label>Vineyard terraces<input type="checkbox" id="terraces" data-n07 checked /></label>
+        <label>Stone faces · inferred<input type="checkbox" id="stoneFaces" data-n07 checked /></label>
+        <label>Terrace aerial photos<input type="checkbox" id="terracePhotos" data-n07 checked /></label>
+        <label>Fine grass patches<input type="checkbox" id="fineGrass" data-n07 checked /></label>
+        <label>Varied shrubs and vines<input type="checkbox" id="plantVariety" data-n07 checked /></label>
+        <label>Fine texture scale<input type="checkbox" id="fineGrain" checked /></label>
+        <label>Break up repeats<input type="checkbox" id="scatterGrain" checked /></label>
+        <label>Distance fade<input type="checkbox" id="fadeGrain" checked /></label>
+        <label>IGN close-up imagery<input type="checkbox" id="insetsOn" checked /></label>
+        <label>Plant contact shadows<input type="checkbox" id="rootShade" checked /></label>
+        <label>Grass<input type="checkbox" id="grass" checked /></label>
+        <label>Mediterranean scrub<input type="checkbox" id="scrub" checked /></label>
+        <label>Mapped hedges<input type="checkbox" id="hedgesOn" checked /></label>
+        <label>Vine rows<input type="checkbox" id="vines" checked /></label>
+        <label>Photo-guided vine rows<input type="checkbox" id="photoRows" checked /></label>
+        <label>LiDAR treetop positions<input type="checkbox" id="peaks" checked /></label>
+        <label>LiDAR canopy heights<input type="checkbox" id="lidar" checked /></label>
+        <label>Distant oak views<input type="checkbox" id="impostors" checked /></label>
+        <label>Mapped woodland types<input type="checkbox" id="species" checked /></label>
+        <label>Shallow-water light<input type="checkbox" id="shoalLight" checked /></label>
+      </details>
       <div id="aircraftControls" hidden>
         <h3>Aircraft</h3>
         <div class="grid" id="hangar">
@@ -235,6 +380,10 @@
           ><button id="jet" hidden>F-14</button>
         </div>
         <label>Living Architecture · C05<input type="checkbox" id="colourCheck" checked /></label>
+        <label>Roads, rail and bridges · N01<input type="checkbox" id="roadCheck" checked /></label>
+        <label>Ground detail · N02<input type="checkbox" id="detailCheck" checked /></label>
+        <label>Walls, quays and ruins · N03<input type="checkbox" id="wallCheck" checked /></label>
+        <label>EZ-Tree oaks nearby · T01<input type="checkbox" id="oakCheck" checked /></label>
         <h3 id="practice">Landing practice</h3>
         <div id="starts" class="grid">
           <button id="roofStart">Rooftop 01</button><button id="roofNext">Rooftop 02</button
@@ -245,6 +394,8 @@
           shower. Land the helicopter and tap Stop engine to listen.
         </p>
         <label>Two joysticks<input type="checkbox" id="twin" checked /></label>
+        <div class="row"><label for="feel">Plane stick sensitivity</label><output id="feelVal">40%</output></div>
+        <input class="slider" type="range" min="20" max="100" value="40" step="5" id="feel" />
         <p id="stickGuide"></p>
         <p id="verticalNote" hidden>
           Stick up to move forward, left or right to turn. Set lift to 50% to hold altitude. Hover brakes to a stop.
@@ -291,12 +442,40 @@
       <p id="res"></p>
       <p id="met"></p>
       <p>
-        Terrain by TerraSketch · IGN BD TOPO, RGE ALTI and BD ORTHO, 21–22 Dec 2026 ·
+        Terrain by TerraSketch · IGN BD TOPO, RGE ALTI and BD ORTHO, 21–28 Dec 2026 · IGN LiDAR HD and BD Forêt V2 · 28 Dec 2026 ·
         <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/" target="_blank" rel="noopener"
           >Licence Ouverte 2.0</a
         >. Border relief via Mapzen, EU-DEM (Copernicus data and information funded by the European Union), USGS
-        SRTM/GMTED2010 and NOAA ETOPO1. Shore depth, tree placement, façades and lighting are illustrative.
+        SRTM/GMTED2010 and NOAA ETOPO1. Shore depth, plant positions, species, façades and lighting are illustrative.
       </p>
+      <details>
+        <summary>Night sky credits</summary>
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere">Universe night sky · Collioure
+
+Star positions, brightness and colour from HYG v4.1 and sky glow from AT-HYG v3.2, David Nash, The Astronomy Nexus.
+https://github.com/astronexus/HYG-Database
+https://github.com/astronexus/ATHYG-Database
+
+These adapted data retain CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+The offline pack quantizes 8,920 J2000 directions through magnitude 6.5 with magnitudes and B−V colours. The 512 × 256 sky glow sums fainter catalogue starlight through magnitude 11, with some colours estimated. It is an approximation of the Milky Way.
+
+Constellation names and lines from Olaf Frohn’s d3-celestial, converted to 743 pairs of star indices. Serpens has two figures. These lines are illustrative.
+https://github.com/ofrohn/d3-celestial
+
+Copyright (c) 2015, Olaf Frohn
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&quot; AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</p>
+      </details>
       <p>
         <strong>Loop</strong> · Start level at 330 km/h or more, use full power and hold the stick up. Ease off near the
         horizon.
@@ -396,8 +575,14 @@
         >65%</strong
       >
     </div>
+    <label class="hud" id="liftBar" hidden>
+      Height<input type="range" id="viewLift" min="0" max="1000" step="1" aria-label="Inspection height" />
+      <output for="viewLift" id="liftValue"></output>
+    </label>
     <footer class="hud">
       <div><b>AIRSPEED</b><strong id="speed">—</strong> <small>km/h</small></div>
+      <button id="compareGlow" hidden>Glow off</button>
+      <button id="swapLand" hidden>See N12</button>
       <button id="watch" hidden>Watch</button><button id="play">Fly</button>
       <div><b>ALTITUDE</b><strong id="alt">1460</strong> <small>m</small></div>
     </footer>

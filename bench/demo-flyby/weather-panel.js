@@ -1,3 +1,4 @@
+import {bindGlow} from './city-glow.js';
 import {bindClock} from './clock.js';
 import {MathUtils} from 'three';
 const {clamp, lerp} = MathUtils;
@@ -40,6 +41,7 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
     fogTab: 'fogPanel',
     fxTab: 'fx',
   };
+  bindGlow($,volume);
   const clock = bindClock({day: system.day, volume, view, rays});
   for (const name in tabs)
     $(name).onclick = () => {

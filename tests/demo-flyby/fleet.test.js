@@ -9,7 +9,7 @@ import {Biplane, STEP} from '../../bench/demo-flyby/physics.mjs';
 import {makeDetector} from '../../bench/demo-flyby/crash/airframe.js';
 import {simulateWreck} from '../../bench/demo-flyby/crash/dynamics.js';
 import {splitSkin} from '../../bench/demo-flyby/crash/skin.js';
-import {makePowerStick} from '../../bench/demo-flyby/twin.js';
+import {makePowerStick, soften} from '../../bench/demo-flyby/twin.js';
 import {makeEffects} from '../../bench/demo-flyby/crash/effects.js';
 
 const quiet = {vel: new T.Vector3(), mean: new T.Vector3()};
@@ -158,4 +158,32 @@ test('twin left stick can strafe while keeping heading, single stick turns', () 
       assert.ok(Math.abs(yaw) < 0.001);
     } else assert.ok(yaw < -0.95);
   }
+});
+
+test('a softened stick keeps its full travel, its sign and its order', () => {
+  for (const sensitivity of [0.2, 0.4, 1]) {
+    assert.equal(soften(1, sensitivity), 1);
+    assert.equal(soften(-1, sensitivity), -1);
+    assert.equal(soften(0, sensitivity), 0);
+    for (let v = 0.1; v < 1; v += 0.1) assert.ok(soften(v, sensitivity) < soften(v + 0.1, sensitivity));
+  }
+  // Linear at 1, and at 0.4 a third of the travel moves the surfaces less than half as far.
+  assert.equal(soften(0.3, 1), 0.3);
+  assert.ok(soften(0.33, 0.4) < 0.33 / 2);
+});
+test('lift follows the stick faster than the craft follows a turn, and a landing trial is unchanged', () => {
+  const craft = {speed: 45, turn: 1, bank: 0.5, climb: 20, drift: 0, response: 1.5};
+  const rise = (extra, trial) => {
+    const pilot = makeHoverPilot(),
+      sim = new Biplane();
+    sim.q.identity();
+    pilot.reset(sim);
+    for (let i = 0; i < 60; i++) pilot.advance(sim, STEP, {...centre, power: 1}, quiet, {...craft, ...extra}, trial);
+    return sim.vel.y;
+  };
+  const slow = rise({}),
+    quick = rise({lift: 4});
+  assert.ok(quick > slow * 1.4 && quick <= 20);
+  const landing = {forward: 0, tilt: 0, lean: 0, drop: -3};
+  assert.equal(rise({lift: 4}, landing), rise({}, landing));
 });

@@ -1,3 +1,4 @@
+import {attachCityGlow} from './city-glow.js';
 import {CLEAR_WIND} from './sea-state.js';
 import {makeCover, attachSky, sunlight} from './light.js';
 import {createWeatherSystem, DEFAULT_WEATHER_STATES} from '../../src/weather/index.js';
@@ -85,6 +86,7 @@ export async function makeWeather({scene, camera, renderer, volume, signal, loca
     );
   const shadows = await makeCover(volume, signal);
   attachSky(volume);
+  await attachCityGlow(volume);
   localWeather?.attachDrops(drops);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.getElementById('strikes').checked = !reduced;

@@ -61,6 +61,36 @@ function stack(a, x, y, z, seed, near) {
 export function roof(a, b, near) {
   const {w, d, x, z, top, c, s, seed, rise} = b;
   a.frame(x, top, z, c, s, b.fade);
+  if (b.hull) {
+    // Choose the centroid of the largest actual roof triangle. Never
+    // bridge an open court with the old rectangular ridge or railings.
+    const {triangles, points, factor} = b.hull;
+    let area = 0,
+      px,
+      pz;
+    for (let i = 0; i < triangles.length; i += 3) {
+      const [x0, z0] = points[triangles[i]],
+        [x1, z1] = points[triangles[i + 1]],
+        [x2, z2] = points[triangles[i + 2]];
+      const size = Math.abs((x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0));
+      if (size > area) {
+        area = size;
+        px = (x0 + x1 + x2) / 3;
+        pz = (z0 + z1 + z2) / 3;
+      }
+    }
+    if (area < 9) return;
+    const u = (px - x) * c - (pz - z) * s,
+      v = (px - x) * s + (pz - z) * c,
+      y = rise * factor(px, pz);
+    if (b.factory || !rise) {
+      if (area > 36) {
+        a.box(u, y + 0.32, v, 1.9, 0.84, 1.28, zinc);
+        a.panel(u, y + 0.76, v, 0.96, 0.96, iron, F.fan, -quarter);
+      }
+    } else if (seed > 0.18) stack(a, u, y, v, seed, near);
+    return;
+  }
   if (!rise) return services(a, b);
   const inset = (seed >= 0.49 ? 0.72 : 0.035) * d;
   const halfRidge = w - inset;
@@ -128,31 +158,40 @@ function balcony(a, x, y, w, rand, near) {
 
 // Match the C04 façade shader's bay centres and open/closed pattern.
 // Storeys are counted from the eaves down, regardless of terrain slope.
-export function frontage(a, b, k, p, near, full) {
+export function frontage(a, b, k, p, near, full, edge) {
   const {x, z, top, w, d, c, s, height, levels, wood, seed} = b;
-  const span = k % 2 ? d : w,
+  const span = edge ? edge.span : k % 2 ? d : w,
     offset = k % 2 ? w : d;
-  const cos = k === 0 ? c : k === 1 ? -s : k === 2 ? -c : s;
-  const sin = k === 0 ? s : k === 1 ? c : k === 2 ? -s : -c;
-  if ((p.x - x) * sin + (p.z - z) * cos < offset - 1 || b.cover[k] > 214) return;
-  a.frame(x + offset * sin, top, z + offset * cos, cos, sin, b.fade);
+  const cos = edge ? edge.c : k === 0 ? c : k === 1 ? -s : k === 2 ? -c : s;
+  const sin = edge ? edge.s : k === 0 ? s : k === 1 ? c : k === 2 ? -s : -c;
+  const ox = edge?.x ?? x + offset * sin,
+    oz = edge?.z ?? z + offset * cos;
+  if ((p.x - ox) * sin + (p.z - oz) * cos < -1 || b.cover[k] > 214) return;
+  a.frame(ox, top, oz, cos, sin, b.fade);
   a.box(0, -0.08, 0.095, span * 2, 0.21, 0.21, zinc);
   if (!near && b.factory) return;
   a.shadow(0, -0.08, span * 2.35, 0.61);
   a.box(span - 0.19, -height * 0.5, 0.1, 0.112, height, 0.115, zinc);
-  if (b.factory) return;
-  const bays = Math.max(1, Math.floor((2 * span) / (2.85 + 0.9 * seed) + 0.35));
+  if(edge?.role>=7)return;
+  if (b.factory || edge?.role===5 || edge?.role===6) return;
+  const bays = edge?.bays || Math.max(1, Math.floor((2 * span) / (2.85 + 0.9 * seed) + 0.35));
   const step = (2 * span) / bays,
     storey = height / levels;
   const colour = canvas[Math.floor(fract(27 * seed + k * 0.37) * canvas.length)];
   for (let f = 0; f < levels; f++) {
     for (let j = 0; j < bays; j++) {
       if (full()) return;
-      const bay = k === 1 || k === 2 ? bays - 1 - j : j;
+      const bay = !edge && (k === 1 || k === 2) ? bays - 1 - j : j;
       const rand = fract(53 * seed + bay * 0.713 + f * 0.371 + bay * f * 0.39);
       const u = (j + 0.5) * step - span,
         y = -(f + 0.5) * storey;
-      const shop = b.shop && f === levels - 1;
+      const shop = (edge?.role ? edge.role===3||edge.role===4 : b.shop) && f===levels-1;
+      if(edge?.door===j+1 && f===levels-1 && !shop) {
+        const canopy=Math.min(1.9,step*.68);
+        a.box(u,-height+2.49,.21,canopy,.12,.52,limestone);
+        a.shadow(u,-height+2.43,canopy,.45);
+        continue;
+      }
       const deck =
         !shop &&
         f < levels - 1 &&
