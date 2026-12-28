@@ -1,6 +1,10 @@
 import {buildingOptions} from './district.js';
 // Fixed comparisons relative to the N06 datum, even when relief changes.
 export const landscapeViews = {
+  soil: [-625, 2392, 8, -621, 2397, 0],
+  furrow: [-1134, 2132, 8, -1138, 2136, 0],
+  edge: [-1100, 2374, 125, -1120, 2250, 0],
+  join: [1884, 1440, 150, 1910, 1600, 0],
   oldTown: [69, 440, 48, -34, 344, 6],
   shops: [171, 745, 9.5, 198, 768, 5.3],
   yard: [1828, 1678, 68, 1778, 1730, 11],
@@ -15,21 +19,52 @@ export const landscapeViews = {
   cove: [123, 704, 6.1, 115, 725, 0.1],
 };
 export function bindLandscape($, detail, scenery, inspect, reset) {
-  for (const name of Object.keys(landscapeViews)) $(name + 'View').onclick = () => inspect(name);
+  const lift = $('viewLift');
+  const label = $('liftValue');
+  // A square law keeps fine control close to the vines. Only the inspection
+  // camera moves, relative to the same fixed ground datum in both presets.
+  let height;
+  lift.oninput = () => {
+    height = Math.round(10 * (2 + 238 * (lift.valueAsNumber / 1000) ** 2)) / 10;
+    label.value = height + ' m';
+  };
+  for (const [name, view] of Object.entries(landscapeViews))
+    $(name + 'View').onclick = () => {
+      height = view[2];
+      lift.value = String(Math.sqrt(Math.max(0, height - 2) / 238) * 1000);
+      label.value = height + ' m';
+      inspect(name);
+    };
   const panel = $('landPanel');
-  const controls = [...panel.querySelectorAll('input')];
-  const additions = controls.filter((input) => input.hasAttribute('data-n08'));
+  const controls = [...panel.querySelectorAll('input[type=checkbox]')];
+  const additions = controls.filter((input) => input.hasAttribute('data-blend'));
+  const scales = [$('grainReach'), $('farScale')];
+  for (const slider of scales) {
+    const uniform = detail.uniforms[slider.id];
+    const output = $(slider.id + 'Value');
+    slider.defaultValue = slider.value = String(uniform.value);
+    slider.oninput = () => {
+      uniform.value = slider.valueAsNumber;
+      output.value = slider.value + (slider.id === 'grainReach' ? ' m' : '×');
+    };
+    slider.oninput();
+  }
   const swap = $('swapLand');
-  const presets = ['t01', 'n06', 'n07', 'n08'];
+  const presets = ['t01', 'n06', 'n07', 'n08', 'blend'];
   function enabled(input, preset) {
-    return (
-      preset === 'n08' ||
-      (preset !== 't01' && !additions.includes(input) && (preset === 'n07' || !input.hasAttribute('data-n07')))
-    );
+    const since = additions.includes(input)
+      ? 'blend'
+      : input.hasAttribute('data-n08')
+        ? 'n08'
+        : input.hasAttribute('data-n07')
+          ? 'n07'
+          : 'n06';
+    return presets.indexOf(preset) >= presets.indexOf(since);
   }
   function apply() {
-    swap.textContent = additions.some((i) => i.checked) ? 'See N07' : 'See N08';
-    for (const input of additions) {
+    for (const slider of scales) slider.disabled = !$('distanceScale').checked;
+    swap.textContent = additions.some((i) => i.checked) ? 'See N08' : 'See N08.1';
+    for (const input of controls) {
       if (buildingOptions.includes(input.id) && detail.district[input.id] !== input.checked) {
         detail.district[input.id] = input.checked;
         detail.district.version++;
@@ -50,6 +85,11 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
   for (const preset of presets)
     $(preset).onclick = () => {
       saved = undefined;
+      if (preset === 'blend')
+        for (const slider of scales) {
+          slider.value = slider.defaultValue;
+          slider.oninput();
+        }
       for (const input of controls) input.checked = enabled(input, preset);
       apply();
       reset();
@@ -57,7 +97,7 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
   // Compare just the new effects without losing a custom selection.
   let saved;
   swap.onclick = () => {
-    if (controls.every((i) => !i.checked)) return $('n08').click();
+    if (!saved && controls.every((i) => !i.checked)) return $('blend').click();
     if (additions.some((i) => i.checked)) {
       saved = additions.map((i) => i.checked);
       for (const i of additions) i.checked = false;
@@ -65,9 +105,11 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
     apply();
     reset();
   };
-  panel.onchange = () => {
+  panel.onchange = ({target}) => {
+    if (target.type === 'range') return;
     apply();
     reset();
   };
   apply();
+  return () => height;
 }

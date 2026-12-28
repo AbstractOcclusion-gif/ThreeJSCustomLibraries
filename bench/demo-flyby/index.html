@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Collioure N08</title>
+    <title>Flyby 17 · Collioure N08.1</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -227,8 +227,10 @@
       </div>
     </section>
     <section class="hud" id="opts" hidden>
-      <h3>Collioure · N08</h3>
+      <h3>Collioure · N08.1</h3>
       <div class="grid landscape">
+        <button id="soilView">Hillside soil</button><button id="furrowView">Vineyard soil</button>
+        <button id="edgeView">Vineyard edge</button><button id="joinView">Port edge</button>
         <button id="oldTownView">Old town</button><button id="shopsView">Waterfront</button>
         <button id="yardView">Courtyard</button><button id="portView">Port sheds</button>
       </div>
@@ -241,12 +243,24 @@
           <button id="pineView">Woodland</button><button id="coveView">Shallows</button>
         </div>
       </details>
-      <p>Choose a view to pause. Tap Fly to return to the aircraft.</p>
+      <p>Pause on a soil or edge view and drag Height to compare textures. Tap Fly to return.</p>
       <div class="grid landscape" id="landPresets">
-        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button><button id="n08">N08</button>
+        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button><button id="n08">N08</button><button id="blend">N08.1</button>
       </div>
       <details id="landPanel" open>
         <summary>Buildings and landscape</summary>
+        <label>Survey material map<input type="checkbox" id="materialMap" data-blend checked /></label>
+        <label>Blend by surface height<input type="checkbox" id="heightBlend" data-blend checked /></label>
+        <label>Ground normals &amp; roughness<input type="checkbox" id="surfaceLight" data-blend checked /></label>
+        <label>Scale grain by distance<input type="checkbox" id="distanceScale" data-blend checked /></label>
+        <label for="grainReach">Detail reach<output id="grainReachValue" for="grainReach"></output></label>
+        <input type="range" id="grainReach" min="80" max="240" step="10" />
+        <label for="farScale">Far texture size<output id="farScaleValue" for="farScale"></output></label>
+        <input type="range" id="farScale" min="2" max="9" step="0.5" />
+        <label>Scale photo coverage<input type="checkbox" id="photoScale" data-blend checked /></label>
+        <label>Soft photo edges<input type="checkbox" id="patchFeather" data-blend checked /></label>
+        <label>Match photo colours<input type="checkbox" id="patchTone" data-blend checked /></label>
+        <label>Soft ground grain<input type="checkbox" id="softGrain" data-blend checked /></label>
         <label>Surveyed footprints<input type="checkbox" id="footprints" data-n08 checked /></label>
         <label>IGN roof elevations<input type="checkbox" id="roofLevels" data-n08 checked /></label>
         <label>Reported storeys<input type="checkbox" id="storeys" data-n08 checked /></label>
@@ -451,9 +465,13 @@
         >65%</strong
       >
     </div>
+    <label class="hud" id="liftBar" hidden>
+      Height<input type="range" id="viewLift" min="0" max="1000" step="1" aria-label="Inspection height" />
+      <output for="viewLift" id="liftValue"></output>
+    </label>
     <footer class="hud">
       <div><b>AIRSPEED</b><strong id="speed">—</strong> <small>km/h</small></div>
-      <button id="swapLand" hidden>See N07</button>
+      <button id="swapLand" hidden>See N08</button>
       <button id="watch" hidden>Watch</button><button id="play">Fly</button>
       <div><b>ALTITUDE</b><strong id="alt">1460</strong> <small>m</small></div>
     </footer>

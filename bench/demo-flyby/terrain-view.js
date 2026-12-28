@@ -120,7 +120,9 @@ void main(){
  groundDx=dFdx(site.xz);
  groundDy=dFdy(site.xz);
  float footprint=max(length(groundDx),length(groundDy));
- vec3 color=mix(texture2D(regionPhoto,regionUV(site.xz),-1.42).rgb,texture2D(bayPhoto,uv,-1.47).rgb,detailWeight(uv));
+ float bayWeight=detailWeight(uv);
+ ${detail?.insets ? 'if(patchFeather)bayWeight=patchWeight(uv-.5,.394,.5);' : ''}
+ vec3 color=mix(texture2D(regionPhoto,regionUV(site.xz),-1.42).rgb,texture2D(bayPhoto,uv,-1.47).rgb,bayWeight);
  ${
    colours
      ? `
@@ -128,8 +130,19 @@ void main(){
    vec2 harbour=site.xz/1600.+vec2(.5,0.);
    float reach=max(abs(harbour.x-.5),abs(harbour.y-.5));
    if(reach<.5){
-     float inset=(1.-smoothstep(.41,.5,reach))*(1.-smoothstep(1200.,2450.,distance(cameraPosition,site)));
-     color=mix(color,texture2D(harbourPhoto,harbour,-.55).rgb,inset);
+     float weight=1.-smoothstep(.41,.5,reach);
+     ${detail?.insets ? 'if(patchFeather)weight=patchWeight(harbour-.5,.295,.5);' : ''}
+     float inset=weight*(1.-smoothstep(1200.,2450.,groundRange));
+     vec3 harbourRGB=texture2D(harbourPhoto,harbour,-.55).rgb;
+     ${
+       detail?.insets
+         ? `if(patchTone && weight<1.){
+       vec3 coarse=textureLod(harbourPhoto,harbour,4.).rgb;
+       harbourRGB+=.65*(1.-weight)*clamp(color-coarse,vec3(-.25),vec3(.25));
+     }`
+         : ''
+     }
+     color=mix(color,harbourRGB,inset);
    }
  }`
      : ''
@@ -145,7 +158,7 @@ void main(){
  ${networks ? 'albedo=surveySurface(albedo,site.xz,uv,footprint);' : ''}
  ${detail?.insets ? 'albedo*=rootOcclusion(site.xz);' : ''}
  float urban=smoothstep(.56,.82,color.r)*smoothstep(.018,.1,color.r-color.g);
- gl_FragColor=vec4(illuminate(site,normalize(slope),albedo,urban*vec3(.58,.27,.078)),1.);
+ gl_FragColor=vec4(illuminate(site,normalize(slope+vec3(groundBump.x,0.,groundBump.y)),albedo,urban*vec3(.58,.27,.078)),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`;

@@ -1449,5 +1449,45 @@ body.inspecting
 }
 
 #landPresets {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+#landPanel input[type='range'] {
+  width: 100%;
+  height: 32px;
+  margin: 0;
+}
+#landPanel label[for] {
+  min-height: 26px;
+  color: #abe7de;
+}
+#landPanel output {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+#liftBar {
+  left: 50%;
+  bottom: calc(68px + var(--gap));
+  transform: translateX(-50%);
+  padding: 0 12px;
+  width: min(320px, 92vw);
+  gap: 8px;
+  border-radius: 16px;
+  background: var(--ink);
+  border: var(--edge);
+  font-size: 13px;
+}
+#liftBar input {
+  flex: 1;
+  height: 36px;
+}
+#liftBar output {
+  color: var(--gold);
+  min-width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+body:has(#opts:not([hidden]), #sky:not([hidden]), #plot:not([hidden])) #liftBar {
+  display: none;
 }

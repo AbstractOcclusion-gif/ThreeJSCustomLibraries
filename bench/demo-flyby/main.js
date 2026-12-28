@@ -356,6 +356,7 @@ async function start() {
     inspecting = view;
     $('watch').hidden = !view;
     $('swapLand').hidden = !landscapeViews[view];
+    $('liftBar').hidden = !['soil', 'furrow', 'edge', 'join', 'vine', 'slope', 'terrace', 'rows', 'verge'].includes(view);
     if (watching) watch(false);
     document.body.classList.toggle('inspecting', !!view);
     for (const [id, label] of [
@@ -371,7 +372,7 @@ async function start() {
     volume.resetHistory();
     rays.reset();
   }
-  bindLandscape(
+  const inspectionHeight = bindLandscape(
     $,
     detail,
     scenery,
@@ -854,9 +855,9 @@ async function start() {
 
     system.update(animation);
     if (landscapeViews[inspecting]) {
-      const [x, z, height, tx, tz, aim] = landscapeViews[inspecting];
+      const [x, z, , tx, tz, aim] = landscapeViews[inspecting];
       camera.up.set(0, 1, 0);
-      camera.position.set(x, Math.max(0, scenery.referenceGround(x, z)) + height, z);
+      camera.position.set(x, Math.max(0, scenery.referenceGround(x, z)) + inspectionHeight(), z);
       camera.lookAt(tx, Math.max(0, scenery.referenceGround(tx, tz)) + aim, tz);
     } else if (inspecting) harbourView(camera, harbour, inspecting);
     shower.update(weatherStep, inspecting ? camera.position : pos, weather, hud);

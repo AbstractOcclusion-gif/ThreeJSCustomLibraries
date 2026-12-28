@@ -66,6 +66,7 @@ vec3 surveySurface(vec3 albedo,vec2 p,vec2 uv,float footprint){
   else grain=mix(vec3(1.),groundGrain(kind.z<.5&&kind.y<${float((LEVEL.dirt + LEVEL.gravel) / 2)}?${GROUND_LAYER.path}:${GROUND_LAYER.gravel},p,1.),${float(PAINT.grain)});
   road*=mix(vec3(1.),grain,near);
  }
+ groundBump*=1.-cover;
  return mix(albedo,road,cover);
 }`;
 
