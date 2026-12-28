@@ -16,6 +16,7 @@ import {place, DURATION} from './fog-route.js';
 import {createLab} from './fog-lab.js';
 import {bindFog} from './fog-panel.js';
 import {bindWeather} from './weather-panel.js';
+import {bindSky} from './sky-panel.js';
 import {sunlight} from './light.js';
 import {makeWeather, setFront} from './weather.js';
 import {bindAudio} from './audio-panel.js';
@@ -358,10 +359,10 @@ async function start() {
     $('watch').hidden = !view;
     $('swapLand').hidden = !landscapeViews[view];
     $('liftBar').hidden = ![
-      'wake', 'dock', 'lagoon', 'bottom', 'fleet', 'moorings', 'soil', 'furrow', 'edge', 'join', 'vine', 'slope', 'terrace', 'rows', 'verge',
+      'alleys', 'wake', 'dock', 'lagoon', 'bottom', 'fleet', 'moorings', 'soil', 'furrow', 'edge', 'join', 'vine', 'slope', 'terrace', 'rows', 'verge',
     ].includes(view);
     if (watching) watch(false);
-    if (['wake', 'dock', 'breakers', 'headland', 'lagoon', 'moorings', 'fleet'].includes(view)) watch(true);
+    if (['stars', 'wake', 'dock', 'breakers', 'headland', 'lagoon', 'moorings', 'fleet'].includes(view)) watch(true);
     document.body.classList.toggle('inspecting', !!view);
     for (const [id, label] of [
       ['facade', 'Façade'],
@@ -858,9 +859,11 @@ async function start() {
       animation = (started || inspecting) && !clock.previewing() ? weatherStep : dt;
     t += animation;
 
+    nightSky.before(animation);
     system.update(animation);
     scenery.traffic.advance(animation);
-    if (inspecting === 'wake') {
+    if (inspecting === 'stars') nightSky.look(camera);
+    else if (inspecting === 'wake') {
       camera.up.set(0, 1, 0);
       scenery.traffic.follow(camera, inspectionHeight());
     } else if (landscapeViews[inspecting]) {
@@ -875,6 +878,7 @@ async function start() {
       rain = w.rainy,
       fog = w.foggy;
     skyControls(w);
+    nightSky.sync();
     const bankActive = banks.prepare(w, system.day);
     if (hud && !$('sky').hidden && !$('fogPanel').hidden && !lab.active) updateClimatePanel();
     setFront(front.value, w, bankActive);
@@ -1084,6 +1088,7 @@ async function start() {
     }
     const localFlash = shower.lightning(weatherStep, camera.position, audio);
     view.update(animation);
+    nightSky.show();
     shower.precipitate(animation, camera.position, system.day);
     for (const mesh of nearWeather)
       if (mesh.visible) {
@@ -1250,6 +1255,9 @@ async function start() {
       nextBolt = 2.7;
     },
   });
+  const nightSky = await bindSky({
+    scene, view, day: system.day, clock, volume, rays, inspect, close, moonBeam: scenery.moonBeam,
+  });
   drawMap = createMap($('scope'), air, scenery.ground, shower.field.cell);
   banks.path = 'E';
   const updateClimatePanel = bindFog(banks, {volume, choose});
@@ -1276,6 +1284,7 @@ async function start() {
     lab.stop();
     banks.dispose();
     rays.dispose();
+    nightSky.dispose();
     scenery.dispose();
     fx.dispose();
     post.dispose();

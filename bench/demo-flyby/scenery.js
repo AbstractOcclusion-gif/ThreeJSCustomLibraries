@@ -1,3 +1,4 @@
+import {createLocalLight, directLightGLSL} from './direct-light.js';
 import {createQuayside} from './quayside.js';
 import {movingBoats} from './traffic.js';
 import {mooredBoats} from './moorings.js';
@@ -74,19 +75,26 @@ const surface = (local) => `
   vec3 source=flightLight.w>.5?uSkySun:uMoonDir;
   vec2 drift=source.xz*((520.-vWorld.y)/max(.08,source.y));
   float openSky=texture2D(seaLight,cloudUv).r;
-  float lit=dot(texture2D(seaLight,cloudUv+drift/8960.).rgb,flightLight.xyz);
+  float lit=cloudBeam(cloudUv+drift/8960.,flightLight.xyz);
+  float direct=castLight(vWorld,vec3(0.,1.,0.));
   // Fade both direct shading and glints to zero as the source switches.
   float visible=smoothstep(.01,.13,source.y)*smoothstep(0.,.55,abs(2.*flightLight.w-1.));
-  float daylight=visible*lit*(1.+dusk*(1.-lit))*(1.-.91*stormFront.x);
+  float daylight=visible*lit*(guardGlints?1.:1.+dusk*(1.-lit))*(1.-.91*stormFront.x)*direct;
   float skylight=mix(.76,.58,dusk)+mix(.24,.09,dusk)*openSky;
   skylight=mix(mix(1.,skylight,smoothstep(0.,.32,amount)),.58,stormFront.x);
   float fresnel=.025+.82*pow(1.-clamp(dot(n,V),0.,1.),4.5);
   vec3 reflected=sky(R,0.);
   vec3 skyHue=mix(vec3(.16,.42,.8),vec3(.18,.18,.38),dusk);
-  float nearSun=pow(max(0.,dot(R,uSkySun)),10.);
+  float nearSun=pow(max(0.,dot(R,uSkySun)),10.)*direct*(guardGlints?lit:1.);
   vec3 rim=mix(seaHorizon,vec3(1.9,.63,.18),nearSun*dusk*flightLight.w);
   reflected=mix(mix(rim,skyHue,smoothstep(.03,.58,R.y)),min(reflected,vec3(2.)),.24);
   reflected=mix(reflected,vec3(.095,.147,.21),.89*stormFront.x);
+  if(cloudReflections && amount>0. && R.y>.01 && range<2500.){
+    vec2 reflectedUv=cloudUv+R.xz*(520.-vWorld.y)/(8960.*max(.10,R.y));
+    float cloud=1.-textureLod(seaLight,reflectedUv,0.).r;
+    vec3 silver=mix(vec3(.10,.12,.17),vec3(.69,.75,.83),flightLight.w)*(1.-.74*stormFront.x);
+    reflected=mix(reflected,silver,.6*cloud*(1.-smoothstep(1400.,2500.,range))*smoothstep(.01,.12,R.y));
+  }
   float height=mix(.42,.24,breakingSea)*vWorld.y+min(1.,sea)*(c.b*.7+d.b*.65+b.b);
   vec3 blue=mix(vec3(.004,.064,.125),vec3(.011,.026,.067),dusk);
   vec3 body=blue+vec3(.008,.094,.084)*smoothstep(-.8,1.5,height);
@@ -150,7 +158,7 @@ const surface = (local) => `
   vec3 sunTint=mix(vec3(1.,.92,.74),vec3(1.,.46,.136),dusk);
   vec3 nightSea=col*vec3(.13,.21,.34)+vec3(.004,.012,.029);
   col=mix(nightSea,col,flightLight.w);
-  float lunar=visible*(1.-abs(2.*uMoonPhase-1.))*lit;
+  float lunar=visible*(1.-abs(2.*uMoonPhase-1.))*lit*direct;
   vec3 glitter=flightLight.w>.5 ? sunTint*daylight : vec3(.045,.073,.12)*lunar;
   col+=glitter*(sparkle+shine)*glint;
   ${
@@ -200,11 +208,12 @@ export async function createScenery(
   });
   const {material} = sea;
   const {shadeGrid, cut, dusk, amount, front, flash} = volume.uniforms;
+  const sunlight = createLocalLight(renderer);
   const light = createSeaLight(shadeGrid.value.image);
   const heights = {wind: 0, swell: 0};
   const waves = {significantWaveHeight: 1.5, swellHeight: 2.4, aperiodic: true};
   fog.uniforms.fogLight.value = light.texture;
-  Object.assign(material.uniforms, fog.uniforms, {
+  Object.assign(material.uniforms, fog.uniforms, sunlight.uniforms, {
     flightTiles: {value: new T.Vector4(...tileSizes)},
     breakTiling: {value: true},
     shoalLight: {value: false},
@@ -242,7 +251,7 @@ export async function createScenery(
       'uniform float clock, heading, chop, whitecaps;',
       `
  uniform float clock, heading, chop, whitecaps, dusk, amount, lightning;
- uniform sampler2D seaLight;
+ #define seaLight fogLight
  uniform vec4 flightLight;
  uniform vec2 flightWind;
  uniform vec3 seaHorizon;
@@ -253,6 +262,7 @@ export async function createScenery(
  uniform float breakingSea;
  ${volume.uniforms.shower ? showerSurface + 'varying float windPulse;' : ''}
  ${bankShader}
+ ${directLightGLSL}
  ${shelfGLSL}
  ${floorGLSL}
  ${APERIODIC_GLSL}
@@ -269,6 +279,7 @@ export async function createScenery(
     colours,
     detail,
     oak,
+    sunlight,
   );
   Object.assign(terrain.seabed, {boats: {value: true}, boatMotion: {value: true}});
   const fleet = mooredBoats(scene, terrain.shared, terrain.illumination, field.height, terrain.seabed);
@@ -294,6 +305,8 @@ export async function createScenery(
     saveSupports,
     traffic,
     harbourOptions,
+    lightingOptions: sunlight.options,
+    moonBeam: sunlight.uniforms.moonBeam,
     seabed: terrain.seabed,
     utilityOptions: terrain.utilityOptions,
     surfControls: {
@@ -307,6 +320,7 @@ export async function createScenery(
     mode: 'auto',
     heights,
     dispose() {
+      sunlight.dispose();
       traffic.dispose();
       quay.dispose();
       fleet.dispose();
@@ -330,7 +344,7 @@ export async function createScenery(
       return Math.max(terrain.clearance(p.x, p.z), field.height(p, camera));
     },
     update(camera, dt, instant) {
-      light.update(cut.value);
+      light.update(cut.value, sunlight.options.earthClouds.value);
       const speed = view.environment.wind.speed;
       seaTargets(this.mode, speed, waves);
       advanceSea(heights, waves, dt, instant);
@@ -353,6 +367,7 @@ export async function createScenery(
       quay.update(camera);
       fleet.update(camera);
       terrain.update(camera, heights, controls.foam, dt);
+      sunlight.update(camera, material.uniforms, terrain, detail);
     },
   };
 }

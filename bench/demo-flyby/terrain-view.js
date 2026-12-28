@@ -1,3 +1,4 @@
+import {directLightGLSL} from './direct-light.js';
 import {makeSeabed, bedBounds, floorInspection} from './seabed.js';
 import {beachGLSL} from './beach.js';
 import {createOverhead} from './overhead.js';
@@ -52,13 +53,16 @@ ${bankShader}
 uniform vec3 uSkySun,uMoonDir,seaHorizon;
 uniform vec4 flightLight,stormFront;
 uniform vec2 flightWind;
-uniform float dusk,lightning;
-uniform sampler2D seaLight;
+uniform float dusk,lightning,moonBeam;
+#define seaLight fogLight
+${directLightGLSL}
 vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
  float sun=flightLight.w;
  vec3 light= sun>.5?uSkySun:uMoonDir;
  vec2 proj=light.xz*max(0.,520.-p.y)/max(.08,light.y);
- float lit=dot(texture2D(seaLight,(p.xz+proj-flightWind)/8960.+.5).rgb,flightLight.xyz);
+ float lit=cloudBeam((p.xz+proj-flightWind)/8960.+.5,flightLight.xyz);
+ float direct=castLight(p,n);
+ lit*=direct;
  float facing=max(0.,dot(n,light));
  float beam=facing*lit*smoothstep(.01,.13,light.y)*(1.-stormFront.x*.92);
  vec3 gold=mix(vec3(1.42,1.34,1.18),vec3(2.15,1.04,.47),dusk);
@@ -72,7 +76,7 @@ vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
      : ''
  }
  vec3 day=ambient*(1.-.6*stormFront.x)+gold*beam;
- vec3 night=vec3(.047,.075,.16)*(.5+beam);
+ vec3 night=vec3(.047,.075,.16)*(.5+beam*moonBeam);
  vec3 col=base*mix(night,day,sun)+emission*(1.-sun)+lightning*base;
  ${
    local
@@ -93,6 +97,7 @@ vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
       vec3 V=normalize(cameraPosition-p);
       float rim=1.-clamp(dot(n,V),0.,1.);
       float spark=pow(max(0.,dot(reflect(-V,n),uSkySun)),58.);
+      spark*=guardGlints?lit*sun*smoothstep(.01,.13,uSkySun.y)*step(.001,facing)*(1.-stormFront.x*.92):direct;
       vec3 sky=mix(vec3(.012,.024,.056),vec3(.105,.162,.237),sun);
       col+=film*face*(sky*rim*rim+.17*gold*spark*(1.-showerShade(p.xz)));
     }
@@ -201,7 +206,17 @@ function cullSeabed({meshes}, exposed) {
   }
 }
 
-export async function makeTerrain(scene, water, fog, networks, landing = false, colours, detail, oak) {
+export async function makeTerrain(
+  scene,
+  water,
+  fog,
+  networks,
+  landing = false,
+  colours,
+  detail,
+  oak,
+  sunlight,
+) {
   const loader = new T.TextureLoader();
   const [world, region, bay, seabed, roofs] = await Promise.all([
     loadCoast(networks?.cuts),
@@ -217,7 +232,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   region.flipY = bay.flipY = false;
   Object.assign(water, seabed.uniforms);
   const surf = await createSurf(water, world.size);
-  const shared = {...fog, ...colours?.uniforms};
+  const shared = {...fog, ...colours?.uniforms, ...sunlight?.uniforms};
   for (const key of [
     'uSkySun',
     'uMoonDir',
@@ -271,6 +286,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   const landmarks = createLandmarks(world, shared, illumination, buildings);
   // Static meshes use the protected N06 datum. Contact and vegetation
   // follow the triangles of the new near ring, including road shoulders.
+  sunlight?.attach(clip, village, landmarks);
   world.relief = relief;
   let revision = relief?.version;
   const ground = (x, z) =>

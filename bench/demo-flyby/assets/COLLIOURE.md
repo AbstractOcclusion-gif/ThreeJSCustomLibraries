@@ -226,3 +226,28 @@ The launches share a single instanced draw out to 1,250 m. Each uses one height 
 The route test checks 2,048 samples per loop against the baked coast, moorings and the other loop. Further tests cover pause, wake regeneration, distance culling, independent controls and disposal. Both inspection views, touch controls and the return to flight were checked in software WebGL. The Galaxy Tab A9 frame rate still needs a device test.
 
 Use Node 22 or later. Run `npm ci`, `node --test tests/demo-flyby/*.test.js` and `node scripts/build-flyby.mjs` to produce `dist/Flyby-17-Collioure-N11.html`. The usual optional aircraft belong in private-assets/flyby and are excluded from the source patch.
+
+## N12 · Shadows and the Universe night sky
+
+### Try it
+
+- Select Clear in Weather, Daylight in Weather → Time and Harbour shadows in Flight settings. Compare See N11 and See N12 with the same wave state. Look for the moving boundary between the castle shadow and the bright water beside it as you scrub Time. Fly low between streets and look at the wet ground after a shower.
+- Flight settings has separate Terrain shadows, Building shadows, Earth cloud shadows, Shade wet highlights and Cloud reflections switches. See N11 disables just these five and See N12 restores the previous combination. The sky has its own switch under Weather → Time.
+- Choose Orion at night or North sky in Flight settings. Both set a clear sky at 22:00 UTC on 28 December 2026 and pause automatic time and weather changes. The observer sits above the bay. North sky highlights all figures. In Weather → Time, choose one constellation, check its central azimuth clockwise from north and altitude, then use Look at selection. A negative altitude puts that centre below the local horizontal plane. Hills, clouds and daylight can still hide a figure above the plane.
+- Run Auto time to see the stars drift across the fixed view. Try increasing cloud cover. Turn off Constellation lines, adjust Star brightness or hide the Milky Way. Fly keeps the sky settings. Turn off Universe sky · UTC to return to the original flight clock at the current hour.
+
+### Local lighting
+
+The shared kit stays unchanged. Two 768² depth tiles from createSunShadows use nearby relief rings, landmarks and the village roof and wall geometry including off-camera lots. The depth batches borrow the survey buffers. They refresh after 52 m of horizontal travel, a light direction change of about 0.15°, or a change to the caster selection or relief. A camera rotation alone costs no new depth passes. Beyond 345 m the receivers use a cheaper lookup. Local shadows fade over 800–1,150 m and switch off above 1,650 m altitude. Very distant peaks, vegetation, moving objects and small trim are outside the caster set. Grazing angles and fine objects can show map bias or a step during refresh.
+
+The Earth cloud filter uses four bilinear samples to reconstruct a smooth projected shadow from Flyby's existing periodic cloud grid. The three cached light directions remain an approximation at intermediate angles. Wet surfaces, sea glitter, shallow caustics and foam use direct visibility. Ambient sky reflection remains in shade. The separate reflected ray samples the cloud layer for nearby water. There is no new full-screen or reflection render pass.
+
+### Astronomy and data
+
+The default N11 clock is retained until Universe sky is selected. The astronomical mode uses Collioure at 42.526° N, 3.085° E, UTC dates and local sidereal rotation. The Sun and Moon follow the low-precision Universe Earth elements, with lunar parallax at sea level, apparent radius, phase and the direction of illumination. The sky uses fixed J2000 directions, without precession, proper motion or atmospheric refraction. Star brightness, colour, extinction and the glow of the Milky Way are display approximations. The time controls are for visual exploration.
+
+The offline pack has 8,920 stars through magnitude 6.5 and 743 segments for 88 constellations. Serpens has two selectable parts. The points use one draw, the guides one optional draw. The dome samples the Milky Way map. Daylight hides the points and guides. The normal terrain and cloud composite occludes the sky. See SKY.md for sources, changes and licences. The baked data are included. To refresh them locally, run node scripts/bake-flyby-sky.mjs /path/to/Universe/bench/demo-sky/maps from the project root.
+
+### Checks
+
+All 141 Flyby tests passed. Additional checks compared the local solar and lunar directions, phase and radius with Universe Earth's skyAt at 120 UTC instants, and exercised date rollover and switching back to the original clock. Software WebGL ran the ordinary bench/demo-flyby/ page with touch input at 820 × 464 and the standalone build with network access disabled. The checks covered landscape presets, switching the harbour comparison, clear and overcast night skies, selecting Cassiopeia, hiding guide lines and returning to flight. A layout check at 360 and 820 pixels wide confirmed date entry. Tablet frame time and the shadow transitions at flight speed still need an on-device playtest.

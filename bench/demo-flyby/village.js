@@ -135,7 +135,9 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
   mesh.renderOrder = -3;
   const lots = new Float32Array(data.length),
     colliders = [];
-  const active = new T.InstancedInterleavedBuffer(new Float32Array(data.length), 8).setUsage(T.DynamicDrawUsage);
+  const active = new T.InstancedInterleavedBuffer(new Float32Array(data.length), 8).setUsage(
+    T.DynamicDrawUsage,
+  );
   geometry.setAttribute('lot', new T.InterleavedBufferAttribute(active, 4, 0));
   geometry.setAttribute('shape', new T.InterleavedBufferAttribute(active, 4, 4));
   let length = 0;
@@ -173,7 +175,16 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
   if (district) group.add(mesh, district.mesh);
   const architecture =
     colours?.architecture &&
-    createArchitecture(lots, length, styles.indices, colours, shared, lighting, buildings?.pads, district?.entries);
+    createArchitecture(
+      lots,
+      length,
+      styles.indices,
+      colours,
+      shared,
+      lighting,
+      buildings?.pads,
+      district?.entries,
+    );
   if (architecture) group.add(architecture.group);
   const previous = new T.Vector3(Infinity, 0, 0),
     look = new T.Vector3(),
@@ -181,6 +192,79 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
   let lastCone, lastReach;
   return {
     mesh: group,
+    // Preserve hidden casters when the colour pass culls a street behind us.
+    // Survey and template depth shaders use the same roof vertices as the colour pass.
+    castInto(parent, material) {
+      const batches = [];
+      function batch(g, vertexShader, uniforms = {}) {
+        const m = new T.Mesh(g, material);
+        m.customDepthMaterial = new T.ShaderMaterial({
+          vertexShader,
+          uniforms,
+          side: T.DoubleSide,
+          fragmentShader: 'void main(){gl_FragColor=vec4(1.);}',
+        });
+        m.frustumCulled = false;
+        m.castShadow = true;
+        parent.add(m);
+        batches.push(m);
+        return m;
+      }
+      const basic = houseGeometry();
+      const poses = new T.InstancedInterleavedBuffer(new Float32Array(length), 8);
+      basic.setAttribute('lot', new T.InterleavedBufferAttribute(poses, 4, 0));
+      basic.setAttribute('shape', new T.InterleavedBufferAttribute(poses, 4, 4));
+      const blocks = batch(basic, vertexShader(false).replace(/site\.y-=smoothstep[^;]+;/, ''));
+      let survey, indices;
+      if (district) {
+        const original = district.mesh;
+        const g = new T.BufferGeometry();
+        for (const [name, attribute] of Object.entries(original.geometry.attributes))
+          g.setAttribute(name, attribute);
+        indices = new T.BufferAttribute(new Uint32Array(district.source.length), 1);
+        g.setIndex(indices);
+        survey = batch(g, original.material.vertexShader, {lotTable: original.material.uniforms.lotTable});
+      }
+      return {
+        update(p, polygons) {
+          let used = 0,
+            n = 0;
+          for (let i = 0; i < length; i += 8) {
+            if (Math.abs(lots[i] - p.x) > 1420 || Math.abs(lots[i + 2] - p.z) > 1420) continue;
+            const entry = polygons && district?.entries[i / 8];
+            if (entry) {
+              indices.array.set(district.source.subarray(entry.first, entry.last), used);
+              used += entry.last - entry.first;
+            } else {
+              for (let j = 0; j < 8; j++) poses.array[n++] = lots[i + j];
+            }
+          }
+          basic.instanceCount = n / 8;
+          blocks.visible = n > 0;
+          if (n) {
+            poses.clearUpdateRanges();
+            poses.addUpdateRange(0, n);
+            poses.needsUpdate = true;
+          }
+          if (survey) {
+            survey.visible = used > 0;
+            survey.geometry.setDrawRange(0, used);
+            if (used) {
+              indices.clearUpdateRanges();
+              indices.addUpdateRange(0, used);
+              indices.needsUpdate = true;
+            }
+          }
+        },
+        dispose() {
+          for (const m of batches) {
+            m.customDepthMaterial.dispose();
+            m.geometry.dispose();
+            m.removeFromParent();
+          }
+        },
+      };
+    },
     get drains() {
       return architecture?.drains;
     },

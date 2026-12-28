@@ -43,8 +43,9 @@ test('ground map uses north-first survey coordinates and four registered surface
   groundSurfaces.dispose();
 });
 
-test('inspection height, slider values and custom toggles survive a round trip to N10', () => {
+test('inspection height, slider values and custom toggles survive a round trip to N11', () => {
   const nodes = new Map();
+  const lighting = ['terrainShadows', 'buildingShadows', 'earthClouds', 'guardGlints', 'cloudReflections'];
   const added = [
     'traffic',
     'wakes',
@@ -64,13 +65,15 @@ test('inspection height, slider values and custom toggles survive a round trip t
         checked: true,
         hasAttribute: (attr) =>
           attr ===
-          (added.includes(id)
-            ? 'data-n11'
-            : coast.includes(id)
-              ? 'data-n10'
-              : ['brightSurf', 'returnFlow', 'beachWash', 'coastDrift'].includes(id)
-                ? 'data-n09'
-                : 'data-blend'),
+          (lighting.includes(id)
+            ? 'data-n12'
+            : added.includes(id)
+              ? 'data-n11'
+              : coast.includes(id)
+                ? 'data-n10'
+                : ['brightSurf', 'returnFlow', 'beachWash', 'coastDrift'].includes(id)
+                  ? 'data-n09'
+                  : 'data-blend'),
         classList: {toggle() {}},
         get valueAsNumber() {
           return Number(this.value);
@@ -88,6 +91,7 @@ test('inspection height, slider values and custom toggles survive a round trip t
     'coastDrift',
     ...coast,
     ...added,
+    ...lighting,
   ].map($);
   $('landPanel').querySelectorAll = () => inputs;
   const uniforms = {
@@ -103,6 +107,7 @@ test('inspection height, slider values and custom toggles survive a round trip t
     beachWash: {value: true},
     coastDrift: {value: true},
   };
+  const lightingOptions = Object.fromEntries(lighting.map((id) => [id, {value: true}]));
   const harbourOptions = Object.fromEntries(added.map((id) => [id, {value: true}]));
   harbourOptions.wakeOpacity = {value: 0.95};
   const seabed = Object.fromEntries(coast.map((id) => [id, {value: true}]));
@@ -110,7 +115,7 @@ test('inspection height, slider values and custom toggles survive a round trip t
   const height = bindLandscape(
     $,
     {uniforms, relief: {set() {}}, cover: {}},
-    {surfControls, seabed, harbourOptions},
+    {surfControls, seabed, harbourOptions, lightingOptions},
     (v) => (selected = v),
     () => {},
   );
@@ -125,6 +130,7 @@ test('inspection height, slider values and custom toggles survive a round trip t
   $('materialMap').checked = false;
   $('returnFlow').checked = false;
   $('bentLight').checked = false;
+  $('cloudReflections').checked = false;
   $('lifeRings').checked = false;
   $('wakeOpacity').value = '0.65';
   $('wakeOpacity').oninput();
@@ -132,9 +138,10 @@ test('inspection height, slider values and custom toggles survive a round trip t
   $('depthClarity').oninput();
   $('swapLand').onclick();
   assert.ok(!$('grainReach').disabled && uniforms.distanceScale.value);
-  assert.ok(added.every((id) => !harbourOptions[id].value));
-  assert.equal($('swapLand').textContent, 'See N11');
-  assert.ok($('wakeOpacity').disabled && !$('depthClarity').disabled);
+  assert.ok(lighting.every((id) => !lightingOptions[id].value));
+  assert.ok(harbourOptions.wakes.value && !harbourOptions.lifeRings.value);
+  assert.equal($('swapLand').textContent, 'See N12');
+  assert.ok(!$('wakeOpacity').disabled && !$('depthClarity').disabled);
   assert.ok(seabed.clearWater.value && !seabed.bentLight.value && seabed.boats.value);
   assert.ok(surfControls.brightSurf.value && !surfControls.returnFlow.value);
   $('swapLand').onclick();
@@ -142,6 +149,7 @@ test('inspection height, slider values and custom toggles survive a round trip t
   assert.ok(surfControls.brightSurf.value && !surfControls.returnFlow.value);
   assert.ok(seabed.clearWater.value && !seabed.bentLight.value && seabed.boats.value);
   assert.ok(harbourOptions.wakes.value && !harbourOptions.lifeRings.value && !$('wakeOpacity').disabled);
+  assert.ok(lightingOptions.terrainShadows.value && !lightingOptions.cloudReflections.value);
   assert.equal(harbourOptions.wakeOpacity.value, 0.65);
   assert.equal(seabed.depthClarity.value, 2.25);
   assert.ok(!$('depthClarity').disabled);

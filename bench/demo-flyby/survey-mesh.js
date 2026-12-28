@@ -92,7 +92,8 @@ export function createBlockMesh(entries, shared, fragmentShader) {
         pos.setXYZ(v++, u, skirt, w);
         pos.setXYZ(v++, u, factor(u, w), w);
         pos.setXYZ(v++, x, factor(x, z), z);
-        for (let r = 0; r < 4; r++) facet.setXYZW(k + r, nx, nz, start + (r === 1 || r === 2 ? length : 0), span);
+        for (let r = 0; r < 4; r++)
+          facet.setXYZW(k + r, nx, nz, start + (r === 1 || r === 2 ? length : 0), span);
         source.set([k, k + 1, k + 2, k, k + 2, k + 3], t);
         t += 6;
       }
@@ -113,7 +114,11 @@ export function createBlockMesh(entries, shared, fragmentShader) {
   });
   const mesh = new T.Mesh(
     g,
-    new T.ShaderMaterial({uniforms: {...shared, lotTable: {value: texture}}, vertexShader: vertex, fragmentShader}),
+    new T.ShaderMaterial({
+      uniforms: {...shared, lotTable: {value: texture}},
+      vertexShader: vertex,
+      fragmentShader,
+    }),
   );
   mesh.frustumCulled = false;
   mesh.visible = false;
@@ -122,12 +127,14 @@ export function createBlockMesh(entries, shared, fragmentShader) {
   let used = 0;
   return {
     mesh,
+    source,
     refresh(data, lots, enabled) {
       if (!enabled) return;
       entries.forEach(({id, b, hull}, i) => {
         for (const e of hull.edges)
           if (e.quads)
-            for (const k of e.quads) for (let j = k; j < k + 4; j++) openings.setXYZ(j, e.role, e.door, e.bays);
+            for (const k of e.quads)
+              for (let j = k; j < k + 4; j++) openings.setXYZ(j, e.role, e.door, e.bays);
         const r = b.x * 0.03138 + b.z * 0.1627;
         const k = i * 16;
         table[k] = b.top;

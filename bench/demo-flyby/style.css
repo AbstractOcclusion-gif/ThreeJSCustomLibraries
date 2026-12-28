@@ -1491,3 +1491,19 @@ body.inspecting
 body:has(#opts:not([hidden]), #sky:not([hidden]), #plot:not([hidden])) #liftBar {
   display: none;
 }
+
+#clockPanel :is(select, input[type='date']) {
+  width: 168px;
+  height: 34px;
+  user-select: text;
+  font: inherit;
+  color: #fff;
+  background: #193847;
+  border: 1px solid #536e7c;
+  border-radius: 8px;
+  max-width: 62%;
+  padding: 6px;
+  color-scheme: dark;
+}
+#aimSky { width:100%; }
+#aimSky:disabled { opacity:.5; }
