@@ -40,21 +40,21 @@ export function decodeSky(buffer) {
 const vertex = `
 uniform mat3 toLocal;
 uniform vec3 moon;
-uniform float disc,brightness,scale;
+uniform float disc,brightness,scale,guideLight;
 attribute vec4 photo;
 varying vec3 tint;
 void main(){
  vec3 ray=toLocal*position;
  vec4 q=projectionMatrix*vec4(mat3(viewMatrix)*ray,1.);
  gl_Position=q.xyww;
- float transmission=smoothstep(.02,.27,ray.y)*brightness;
+ float transmission=smoothstep(.02,.27,ray.y);
  if(dot(ray,moon)>cos(disc))transmission=0.;
  #ifdef GUIDE
- tint=vec3(.055,.185,.38)*transmission;
+ tint=vec3(.055,.185,.38)*transmission*guideLight;
  #else
  float intensity=clamp(pow(10.,.4*(3.-photo.a)),.018,45.);
  gl_PointSize=scale*(2.1+1.47*pow(intensity,.26));
- tint=photo.rgb*(.018+1.45*pow(intensity,.75))*transmission;
+ tint=photo.rgb*(.018+1.45*pow(intensity,.75))*transmission*brightness;
  #endif
 }`;
 const fragment = `
@@ -81,6 +81,7 @@ export async function starField(scene, view) {
     moon: view.uniforms.uMoonDir,
     disc: view.uniforms.uMoonRadius,
     brightness: gain,
+    guideLight: {value: 0},
     scale: {value: 1},
   };
   Object.assign(dome.uniforms, {
@@ -156,15 +157,17 @@ export async function starField(scene, view) {
         ? out.set(0, 0, 1).applyMatrix3(axes)
         : out.copy(ranges.get(id).target).applyMatrix3(axes);
     },
-    update(on, figure, showLines, showGalaxy, power, day, sky) {
+    update(on, figure, showLines, showGalaxy, look, day, sky) {
       enabled.value = on;
       const dark = 1 - T.MathUtils.smoothstep(day.sunDir.y, -0.21, -0.055);
       const moonlight = sky && sky.moon.y > 0 ? (1 - Math.cos(2 * Math.PI * sky.phase)) * 0.5 : 0;
-      gain.value = dark * power * (1 - 0.42 * moonlight);
-      uniforms.scale.value = Math.max(0.82, Math.min(1.6, innerHeight / 720));
-      dome.uniforms.milkyLight.value = showGalaxy ? gain.value : 0;
+      const exposure = dark * (1 - 0.42 * moonlight);
+      gain.value = exposure * look.starGain;
+      uniforms.guideLight.value = exposure * look.lineGain;
+      uniforms.scale.value = look.starSize * Math.max(0.82, Math.min(1.6, innerHeight / 720));
+      dome.uniforms.milkyLight.value = showGalaxy ? exposure * look.galaxyGain : 0;
       stars.visible = on && gain.value > 0.001;
-      guide.visible = stars.visible && showLines;
+      guide.visible = on && showLines && uniforms.guideLight.value > 0.001;
       const subset = ranges.get(figure);
       lines.setDrawRange(subset?.start ?? 0, subset?.length ?? indices.length);
     },

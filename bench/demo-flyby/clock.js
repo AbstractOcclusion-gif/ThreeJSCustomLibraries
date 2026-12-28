@@ -133,7 +133,10 @@ export function bindClock({day, volume, rays, view}) {
     watchDawn,
     select,
     astronomy(date) {
-      times = date === null ? stops : {...stops, sunrise: sunHour(date, false), sunset: sunHour(date, true)};
+      times =
+        date === null
+          ? stops
+          : {...stops, daylight: 12, sunrise: sunHour(date, false), sunset: sunHour(date, true)};
       lastHour = undefined;
       lastMinute = -1;
     },

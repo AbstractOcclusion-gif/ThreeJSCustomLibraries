@@ -1,6 +1,12 @@
 import {buildingOptions} from './district.js';
 // Fixed comparisons relative to the N06 datum, even when relief changes.
 export const landscapeViews = {
+  bayGlow: [1240, 40, 184, -280, 620, 368],
+  portGlow: [2360, 220, 152, 1870, 1890, 410],
+  lanterns: [-168, 724, 3.2, -126, 728, 2.5],
+  townLights: [415, 745, 172, -210, 510, 5],
+  seaCliff: [-350, -269, 22, -396, -199, 7],
+  rockShelf: [-414, -232, 5.5, -383, -195, 5],
   alleys: [161, 552, 65, 56, 480, 3],
   wake: [390, 441, 24, 290, 479, 0],
   dock: [59, 493, 5.6, 79, 479, 1],
@@ -48,7 +54,7 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
     };
   const panel = $('landPanel');
   const controls = [...panel.querySelectorAll('input[type=checkbox]')];
-  const additions = controls.filter((input) => input.hasAttribute('data-n12'));
+  const additions = controls.filter((input) => input.hasAttribute('data-n13'));
   const opacity = $('wakeOpacity');
   opacity.oninput = () => {
     scenery.harbourOptions.wakeOpacity.value = opacity.valueAsNumber;
@@ -76,30 +82,32 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
     slider.oninput();
   }
   const swap = $('swapLand');
-  const presets = ['t01', 'n06', 'n07', 'n08', 'blend', 'n09', 'n10', 'n11', 'n12'];
+  const presets = ['t01', 'n06', 'n07', 'n08', 'blend', 'n09', 'n10', 'n11', 'n12', 'n13'];
   function enabled(input, preset) {
     const since = additions.includes(input)
-      ? 'n12'
-      : input.hasAttribute('data-n11')
-        ? 'n11'
-        : input.hasAttribute('data-n10')
-          ? 'n10'
-          : input.hasAttribute('data-n09')
-            ? 'n09'
-            : input.hasAttribute('data-blend')
-              ? 'blend'
-              : input.hasAttribute('data-n08')
-                ? 'n08'
-                : input.hasAttribute('data-n07')
-                  ? 'n07'
-                  : 'n06';
+      ? 'n13'
+      : input.hasAttribute('data-n12')
+        ? 'n12'
+        : input.hasAttribute('data-n11')
+          ? 'n11'
+          : input.hasAttribute('data-n10')
+            ? 'n10'
+            : input.hasAttribute('data-n09')
+              ? 'n09'
+              : input.hasAttribute('data-blend')
+                ? 'blend'
+                : input.hasAttribute('data-n08')
+                  ? 'n08'
+                  : input.hasAttribute('data-n07')
+                    ? 'n07'
+                    : 'n06';
     return presets.indexOf(preset) >= presets.indexOf(since);
   }
   function apply() {
     for (const slider of scales) slider.disabled = !$('distanceScale').checked;
     clarity.disabled = !$('clearWater').checked;
     opacity.disabled = !$('traffic').checked || !$('wakes').checked;
-    swap.textContent = additions.some((i) => i.checked) ? 'See N11' : 'See N12';
+    swap.textContent = additions.some((i) => i.checked) ? 'See N12' : 'See N13';
     for (const input of controls) {
       if (buildingOptions.includes(input.id) && detail.district[input.id] !== input.checked) {
         detail.district[input.id] = input.checked;
@@ -130,7 +138,14 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
       opacity.oninput();
       clarity.value = clarity.defaultValue;
       clarity.oninput();
-      if (preset === 'blend' || preset === 'n09' || preset === 'n10' || preset === 'n11' || preset === 'n12')
+      if (
+        preset === 'blend' ||
+        preset === 'n09' ||
+        preset === 'n10' ||
+        preset === 'n11' ||
+        preset === 'n12' ||
+        preset === 'n13'
+      )
         for (const slider of scales) {
           slider.value = slider.defaultValue;
           slider.oninput();
@@ -142,7 +157,7 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
   // Compare just the new effects without losing a custom selection.
   let saved;
   swap.onclick = () => {
-    if (!saved && controls.every((i) => !i.checked)) return $('n12').click();
+    if (!saved && controls.every((i) => !i.checked)) return $('n13').click();
     if (additions.some((i) => i.checked)) {
       saved = additions.map((i) => i.checked);
       for (const i of additions) i.checked = false;

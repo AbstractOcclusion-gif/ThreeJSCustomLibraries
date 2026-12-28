@@ -1437,6 +1437,7 @@ body.inspecting
   cursor: pointer;
   color: #abe7de;
 }
+#compareGlow,
 #swapLand {
   background: #255966;
   white-space: nowrap;
@@ -1505,5 +1506,5 @@ body:has(#opts:not([hidden]), #sky:not([hidden]), #plot:not([hidden])) #liftBar 
   padding: 6px;
   color-scheme: dark;
 }
-#aimSky { width:100%; }
+#aimSky, #skyDefaults { width:100%; background:#1b5462; border-radius:8px; min-height:36px; }
 #aimSky:disabled { opacity:.5; }

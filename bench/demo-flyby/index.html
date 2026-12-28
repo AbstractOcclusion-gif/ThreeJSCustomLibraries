@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Collioure N12</title>
+    <title>Flyby 17 · Collioure N14</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -134,7 +134,7 @@
           <button id="sunrise">Sunrise</button><button id="daylight">Daylight</button>
           <button id="sunset">Sunset</button><button id="midnight">Midnight</button>
         </div>
-        <label>Universe sky · UTC<input type="checkbox" id="universeSky" /></label>
+        <label>Universe sky · UTC<input type="checkbox" id="universeSky" checked /></label>
         <div id="skyControls" hidden>
           <label>Collioure<input type="date" id="skyDate" value="2026-12-28" min="1900-01-01" max="2100-12-31"/></label>
           <label>Milky Way<input type="checkbox" id="galaxy" checked /></label>
@@ -144,6 +144,13 @@
           <button id="aimSky">Look at selection</button>
           <div class="row"><label for="starGain">Star brightness</label><output id="gainLabel">1.0×</output></div>
           <input type="range" class="slider" id="starGain" min="0.2" max="3" step="0.1" value="1"/>
+          <div class="row"><label for="starSize">Star size</label><output id="starSizeLabel" for="starSize">1.0×</output></div>
+          <input type="range" class="slider" id="starSize" min="0.5" max="2" step="0.1" value="1" />
+          <div class="row"><label for="galaxyGain">Milky Way brightness</label><output id="galaxyGainLabel" for="galaxyGain">1.0×</output></div>
+          <input type="range" class="slider" id="galaxyGain" min="0" max="3" step="0.1" value="1" />
+          <div class="row"><label for="lineGain">Line strength</label><output id="lineGainLabel" for="lineGain">1.0×</output></div>
+          <input type="range" class="slider" id="lineGain" min="0" max="2" step="0.1" value="1" />
+          <button id="skyDefaults">Reset sky appearance</button>
           <p>Look at selection fixes the camera over the bay. Run Auto time to watch stars drift. Tap Fly to return.</p>
         </div>
         <div class="row" id="durationRow">
@@ -191,6 +198,9 @@
         <p>Presets restore automatic cover and seas. Storm can produce lightning flashes.</p>
       </div>
       <div id="lighting" hidden>
+        <label>City glow on clouds<input id="cityGlow" type="checkbox" checked /></label>
+        <div class="row"><label for="glowPower">City glow strength</label><output id="glowReadout">100%</output></div>
+        <input class="slider" type="range" id="glowPower" min="5" max="250" step="5" value="100" />
         <label>Volumetric sunlight<input id="beams" type="checkbox" checked /></label>
         <div class="row"><label for="rays">Shaft strength</label><output id="rayValue">100%</output></div>
         <input class="slider" type="range" id="rays" min="0" max="240" step="5" value="100" />
@@ -239,8 +249,11 @@
       </div>
     </section>
     <section class="hud" id="opts" hidden>
-      <h3>Collioure · N12</h3>
+      <h3>Collioure · N14</h3>
       <div class="grid landscape">
+        <button id="bayGlowView">Collioure glow</button><button id="portGlowView">Port-Vendres glow</button>
+        <button id="lanternsView">Street lamps</button><button id="townLightsView">Night approach</button>
+        <button id="seaCliffView">Sea cliffs</button><button id="rockShelfView">Waterline rocks</button>
         <button id="alleysView">Harbour shadows</button><button id="orion">Orion at night</button>
         <button id="pole">North sky</button><button id="wakeView">Follow launch</button><button id="dockView">At the quay</button>
         <button id="lagoonView">Clear water</button><button id="bottomView">Seabed · 5 m</button>
@@ -261,12 +274,21 @@
           <button id="pineView">Woodland</button><button id="coveView">Shallows</button>
         </div>
       </details>
-      <p>Shore views play the waves. Compare with See N11. Seabed shows estimated depths with contours every 5 m. Tap Fly to return.</p>
+      <p>Glow views set 22:00 and 84% cloud cover. Compare with Glow off, then Watch weather to see clouds cross the town. Adjust strength in Weather → Light.</p>
+      <p>Street lamps and Night approach set 22:00. The two rock views set daylight. Roadside lights and rock shapes are inferred from the survey.</p>
+      <p>Shore views play the waves. Compare with See N12. Seabed shows estimated depths with contours every 5 m. Tap Fly to return.</p>
       <div class="grid landscape" id="landPresets">
-        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button><button id="n08">N08</button><button id="blend">N08.1</button><button id="n09">N09</button><button id="n10">N10</button><button id="n11">N11</button><button id="n12">N12</button>
+        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button><button id="n08">N08</button><button id="blend">N08.1</button><button id="n09">N09</button><button id="n10">N10</button><button id="n11">N11</button><button id="n12">N12</button><button id="n13">N13</button>
       </div>
       <details id="landPanel" open>
         <summary>Buildings and landscape</summary>
+        <label>Lamp posts<input type="checkbox" id="lampPosts" data-n13 checked /></label>
+        <label>Distant lights<input type="checkbox" id="lampPoints" data-n13 checked /></label>
+        <label>Street lighting<input type="checkbox" id="lampPools" data-n13 checked /></label>
+        <label>Volumetric lamps<input type="checkbox" id="lampAir" data-n13 checked /></label>
+        <label>Sea cliffs<input type="checkbox" id="seaCliffs" data-n13 checked /></label>
+        <label>Shore boulders<input type="checkbox" id="shoreRocks" data-n13 checked /></label>
+        <label>Rock texture<input type="checkbox" id="rockDetail" data-n13 checked /></label>
         <label>Terrain shadows<input type="checkbox" id="terrainShadows" data-n12 checked /></label>
         <label>Building shadows<input type="checkbox" id="buildingShadows" data-n12 checked /></label>
         <label>Earth cloud shadows<input type="checkbox" id="earthClouds" data-n12 checked /></label>
@@ -559,7 +581,8 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&
     </label>
     <footer class="hud">
       <div><b>AIRSPEED</b><strong id="speed">—</strong> <small>km/h</small></div>
-      <button id="swapLand" hidden>See N11</button>
+      <button id="compareGlow" hidden>Glow off</button>
+      <button id="swapLand" hidden>See N12</button>
       <button id="watch" hidden>Watch</button><button id="play">Fly</button>
       <div><b>ALTITUDE</b><strong id="alt">1460</strong> <small>m</small></div>
     </footer>

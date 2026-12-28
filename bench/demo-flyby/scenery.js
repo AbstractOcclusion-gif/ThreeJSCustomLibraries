@@ -1,3 +1,4 @@
+import {createSeaCliffs} from './sea-cliffs.js';
 import {createLocalLight, directLightGLSL} from './direct-light.js';
 import {createQuayside} from './quayside.js';
 import {movingBoats} from './traffic.js';
@@ -282,6 +283,7 @@ export async function createScenery(
     sunlight,
   );
   Object.assign(terrain.seabed, {boats: {value: true}, boatMotion: {value: true}});
+  const cliffs = await createSeaCliffs(scene, terrain, sunlight);
   const fleet = mooredBoats(scene, terrain.shared, terrain.illumination, field.height, terrain.seabed);
   const harbourOptions = {
     traffic: {value: true},
@@ -305,7 +307,8 @@ export async function createScenery(
     saveSupports,
     traffic,
     harbourOptions,
-    lightingOptions: sunlight.options,
+    streets: terrain.streets,
+    lightingOptions: {...sunlight.options, ...terrain.streets.options, ...cliffs.options},
     moonBeam: sunlight.uniforms.moonBeam,
     seabed: terrain.seabed,
     utilityOptions: terrain.utilityOptions,
@@ -320,6 +323,7 @@ export async function createScenery(
     mode: 'auto',
     heights,
     dispose() {
+      cliffs.dispose();
       sunlight.dispose();
       traffic.dispose();
       quay.dispose();
@@ -367,6 +371,14 @@ export async function createScenery(
       quay.update(camera);
       fleet.update(camera);
       terrain.update(camera, heights, controls.foam, dt);
+      terrain.streets.update(
+        camera,
+        material.uniforms.uSkySun.value.y,
+        volume.budget.level,
+        renderer.domElement.height,
+      );
+      cliffs.update(camera);
+      terrain.cliffsOn = cliffs.options.seaCliffs.value && !terrain.seabed.exposeBed.value;
       sunlight.update(camera, material.uniforms, terrain, detail);
     },
   };

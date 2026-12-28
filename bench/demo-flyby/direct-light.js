@@ -49,6 +49,9 @@ export function createLocalLight(renderer) {
   return {
     options,
     uniforms: {...map.sun.uniforms, moonBeam: {value: 1}, localShadows: enabled, ...options},
+    outcrop(geometry) {
+      return caster(ground, geometry);
+    },
     attach(clip, village, landmarks) {
       for (const ring of clip.rings.slice(0, 6)) {
         const group = new T.Group();
@@ -74,7 +77,8 @@ export function createLocalLight(renderer) {
         (ground.visible ? 1 : 0) +
         (town.visible ? 2 : 0) +
         (day ? 4 : 0) +
-        8 * (terrain.buildings.version + (detail?.relief?.version ?? 0));
+        (terrain.cliffsOn ? 8 : 0) +
+        16 * (terrain.buildings.version + (detail?.relief?.version ?? 0));
       if (
         previous === version &&
         Math.hypot(anchor.x - p.x, anchor.z - p.z) < travel &&

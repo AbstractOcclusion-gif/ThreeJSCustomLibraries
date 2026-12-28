@@ -40,7 +40,23 @@ export async function bindSky({scene, view, day, clock, volume, rays, inspect, c
     if (!date.validity.valid || !Number.isFinite(date.valueAsNumber)) date.value = date.defaultValue;
     reset();
   };
-  power.oninput = () => ($('gainLabel').value = Number(power.value).toFixed(1) + '×');
+  const look = {};
+  const sliders = [power, $('starSize'), $('galaxyGain'), $('lineGain')];
+  for (const slider of sliders) {
+    const output = slider === power ? $('gainLabel') : $(slider.id + 'Label');
+    slider.oninput = () => {
+      look[slider.id] = slider.valueAsNumber;
+      output.value = look[slider.id].toFixed(1) + '×';
+    };
+    slider.oninput();
+  }
+  $('skyDefaults').onclick = () => {
+    for (const slider of sliders) {
+      slider.value = slider.defaultValue;
+      slider.oninput();
+    }
+    glow.checked = true;
+  };
   function resolve() {
     const ms = midnight() + day.hour * 3600000;
     if (ms !== instant) {
@@ -114,7 +130,7 @@ export async function bindSky({scene, view, day, clock, volume, rays, inspect, c
     show() {
       moonBeam.value = active() ? (1 - sky.sun.dot(sky.moon)) * 0.5 : 1;
       if (active()) view.uniforms.uMoonRadius.value = sky.radius;
-      field.update(active(), figure.value, lines.checked, glow.checked, Number(power.value), day, sky);
+      field.update(active(), figure.value, lines.checked, glow.checked, look, day, sky);
     },
     look(camera) {
       camera.position.set(260, 42, 515);

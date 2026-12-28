@@ -133,10 +133,10 @@ async function start() {
   const nearWeather = shower.meshes;
   const glassRain = createGlassRain(foreground, nearWeather);
   const wind = view.sky.cloudUniforms.uCloudOffset.value;
-  const rays = sunlight(renderer, view, volume);
   const banks = createFog(view, volume, wind, weather);
   shower.attachSky(volume);
   const scenery = await createScenery(scene, view, volume, wind, weather, banks, networks, true, colours, detail, oak, renderer);
+  const rays = sunlight(renderer, view, volume, undefined, scenery.streets);
   shower.connect(scene, scenery, camera, renderer);
   $('colourCheck').onchange = () => {
     colours.architecture.enabled = $('colourCheck').checked;
@@ -357,12 +357,14 @@ async function start() {
     inspecting = view;
     scenery.seabed.exposeBed.value = view === 'bottom';
     $('watch').hidden = !view;
-    $('swapLand').hidden = !landscapeViews[view];
+    const glowView = view === 'bayGlow' || view === 'portGlow';
+    $('compareGlow').hidden = !glowView;
+    $('swapLand').hidden = glowView || !landscapeViews[view];
     $('liftBar').hidden = ![
-      'alleys', 'wake', 'dock', 'lagoon', 'bottom', 'fleet', 'moorings', 'soil', 'furrow', 'edge', 'join', 'vine', 'slope', 'terrace', 'rows', 'verge',
+      'lanterns', 'townLights', 'seaCliff', 'rockShelf', 'alleys', 'wake', 'dock', 'lagoon', 'bottom', 'fleet', 'moorings', 'soil', 'furrow', 'edge', 'join', 'vine', 'slope', 'terrace', 'rows', 'verge',
     ].includes(view);
     if (watching) watch(false);
-    if (['stars', 'wake', 'dock', 'breakers', 'headland', 'lagoon', 'moorings', 'fleet'].includes(view)) watch(true);
+    if (['seaCliff', 'rockShelf', 'stars', 'wake', 'dock', 'breakers', 'headland', 'lagoon', 'moorings', 'fleet'].includes(view)) watch(true);
     document.body.classList.toggle('inspecting', !!view);
     for (const [id, label] of [
       ['facade', 'Façade'],
@@ -383,6 +385,18 @@ async function start() {
     detail,
     scenery,
     (view) => {
+      if (view === 'bayGlow' || view === 'portGlow') {
+        inspect(view);
+        clock.select(22);
+        if ($('cycle').checked) $('cycle').click();
+        document.querySelector('[data-w="cloudy 3"]').click();
+        $('coverage').value = '84';
+        $('coverage').dispatchEvent(new Event('input'));
+        close();
+        return;
+      }
+      if (view === 'lanterns' || view === 'townLights') clock.select(22);
+      if (view === 'seaCliff' || view === 'rockShelf') $('daylight').click();
       inspect(view);
       close();
     },

@@ -251,3 +251,51 @@ The offline pack has 8,920 stars through magnitude 6.5 and 743 segments for 88 c
 ### Checks
 
 All 141 Flyby tests passed. Additional checks compared the local solar and lunar directions, phase and radius with Universe Earth's skyAt at 120 UTC instants, and exercised date rollover and switching back to the original clock. Software WebGL ran the ordinary bench/demo-flyby/ page with touch input at 820 × 464 and the standalone build with network access disabled. The checks covered landscape presets, switching the harbour comparison, clear and overcast night skies, selecting Cassiopeia, hiding guide lines and returning to flight. A layout check at 360 and 820 pixels wide confirmed date entry. Tablet frame time and the shadow transitions at flight speed still need an on-device playtest.
+
+## N13 · Street lamps, sea cliffs and the Universe sky
+
+### Try it
+
+In Flight settings, choose Night approach to see the town from the bay, then Street lamps to look down a road. Both set the clock to 22:00. Raise the Height slider to see the light budgets change. Switch off Volumetric lamps to leave light on the street without the beams. Switch off Street lighting to see what the points and local scattering contribute alone. Lamp posts and Distant lights have separate switches too.
+
+Sea cliffs and Waterline rocks switch to Daylight and start the waves. Sea cliffs, Shore boulders and Rock texture can be compared separately. In an inspection view, See N12 disables the seven N13 scenery switches together. See N13 restores your previous selection. The UTC sky is independent of the scenery presets. Fly returns to the aircraft.
+
+Weather → Time now opens with Universe sky · UTC enabled throughout the demo. Flight starts at computed sunrise on 28 December 2026 over Collioure. Daylight selects 12:00 UTC. Change the date and hour, or use Orion at night or North sky for a clear winter evening. Adjust Star brightness, Star size, Milky Way brightness and Line strength independently. Reset sky appearance restores 1× and the Milky Way, leaving the observer time and selected figure alone. The older clock remains available by unchecking Universe sky · UTC. Settings apply to this flight session.
+
+### Lighting
+
+The offline street bake selects 3,589 plausible lamp positions on the verges of paved IGN BD TOPO streets near buildings. It checks clearance from mapped footprints, railway tracks, junctions and water. Fixture placement, height and colour are estimates. One depth-tested point batch fades out by 3.65 km. A single instanced fixture batch covers the nearest 235 m. Daylight suppresses the lighting, leaving the posts.
+
+The kit light rig drives at most 12 real spotlights within 158 m. Surface lighting uses the same positions, cone attenuation and inverse-square falloff as the air. At most four beams scatter within 55 m, fading from 28 m. The two lowest quality tiers cap these budgets at six spots and two beams. Transitions at the selection limit are feathered. The lights have no individual shadow maps, so a thin wall can leak light within a cone. Buildings and land occlude the distant points and bound the visible air along the view ray.
+
+The lighting reference is AbstractOcclusion-gif/Luminex-Volumetric-Lights. Its local-air, light culling and quality ideas fit the kit's existing createLightRig and createVolumetricLight. Flyby shares the depth, history and low-resolution air pass used for sun shafts. With only street lighting active, the pass integrates local cones with three to five samples and skips long-range sunlight. No separate Unity compute pipeline or new full-screen render target is required.
+
+### Coast
+
+The offline bake locates 200 steep coastal sections along the zero crossing of the heightfield. It checks offshore depth, inland heights, roads and buildings, then records slope direction and available rise up to 48 m inland. The scene uses the kit's seeded coast cliff and boulder hulls. Tilted plates rise from the waterline into the slope. The large plates participate in the terrain shadow cache. The smaller blocks have a shorter viewing distance. The rock batches contain 108,028 triangles across all 30 spatial groups before culling. Colour and normal detail use triplanar projections of the kit's Poly Haven Aerial Rocks 02 and Rock Wall 02 maps, CC0. The waterline darkens with a band of wet stone.
+
+The lamp and rock meshes are visual scenery. Flight collision, navigation, waves and the coastline field still follow the underlying survey. Individual cliff faces and loose rocks are procedural. The shared kit and the permanent Flyby 17 reference are unchanged. No live map or sky requests are needed. Rebuild the placement data with node scripts/bake-flyby-streets.mjs if the underlying survey changes. The packaged streets.json already contains it.
+
+### Checks
+
+All 145 Flyby tests passed. Repeating the placement bake produced identical bytes. On the normal bench/demo-flyby/ entry at 720 × 420 in software WebGL, the touch check covered all ten scenery presets, the street view, comparison, setting all four sky sliders to 1.6× and resetting them, the sea cliff view and the return to flight with Universe sky still enabled. Offline checks at 820 × 464 included the lamp comparison, town approach, cliff and waterline views and Orion with adjusted controls. Frame rate and transitions at flight speed on the Galaxy Tab A9 remain to be tested.
+
+## N14 · City light under clouds
+
+In Flight settings, open Collioure glow or Port-Vendres glow. Both pause the view at 22:00 with 84% cloud cover. Toggle Glow off and Glow on for the same view. Tap Watch to see clouds cross the light, then Fly to return to the aircraft. Weather → Light has a separate City glow on clouds switch and a 5–250% strength slider. Turning off the glow remembers its strength. The effect starts enabled at 100% in normal flight. Street lamp switches control the visible fixtures and their local light independently.
+
+### Light sources
+
+The offline bake combines 3,589 inferred street lamp sites with size-weighted contributions from 6,548 building records. The result estimates upward light emission. It does not measure local brightness, model changing occupancy or account for terrain between each lamp and the clouds. Run `node scripts/bake-flyby-glow.mjs` after rebuilding the lamp or building data. The checked-in uplight.gz is sufficient for ordinary builds.
+
+The 8 km Collioure survey uses a north-first 128 × 128 RG8 field with 62.5 m cells. The channels store light spread at two scales, using Gaussian kernels with standard deviations of 250 and 720 m. The field fades out at the survey boundary. It occupies 32 KiB uncompressed.
+
+### Rendering and performance
+
+Flyby reconstructs a world position from the cloud pass's accumulated depth and opacity, following the Earth demo's approach. The field stays fixed as the weather moves. After marching, a cloudy night pixel needs at most one extra filtered lookup. Light fades with daylight and cloud height, and is weaker inside and above the cloud layer. Separated banks along a single ray can share one approximate position. The effect adds no draw call or render target.
+
+A 235 m grid now limits nearby lamp selection to nine cells per search. At Street lamps, 201 candidate distance checks replace the previous 3,589. Terrain changes still refresh the full set of elevations. Only populated instance ranges are marked for upload. The quality levels, frame cap, shared kit and permanent reference are unchanged.
+
+### Checks
+
+All 149 Flyby tests passed. Repeating the bake produced identical bytes. On the normal bench/demo-flyby/ entry at 720 × 420 in software WebGL, the touch check opened Port-Vendres glow, switched the comparison off and on, set strength to 145%, disabled and restored the effect, started Watch and returned to flight with Universe sky enabled. In the 820 × 464 offline build the warm reflection appeared on the cloud bank above Collioure at 84% cover. The same view with glow disabled retained the street lights. At 0% cover the stars remained visible without the amber bank. The Galaxy Tab A9 still needs an in-flight check for frame times and appearance in motion.

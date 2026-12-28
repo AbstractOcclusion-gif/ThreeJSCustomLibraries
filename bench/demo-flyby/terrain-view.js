@@ -1,3 +1,5 @@
+import {createStreets, streetGLSL, streetCapacity} from './street-lights.js';
+import {lightRigGLSL} from '../../src/lighting/index.js';
 import {directLightGLSL} from './direct-light.js';
 import {makeSeabed, bedBounds, floorInspection} from './seabed.js';
 import {beachGLSL} from './beach.js';
@@ -56,6 +58,8 @@ uniform vec2 flightWind;
 uniform float dusk,lightning,moonBeam;
 #define seaLight fogLight
 ${directLightGLSL}
+${lightRigGLSL(streetCapacity)}
+${streetGLSL}
 vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
  float sun=flightLight.w;
  vec3 light= sun>.5?uSkySun:uMoonDir;
@@ -87,6 +91,7 @@ vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
      : ''
  }
  float range=distance(p,cameraPosition);
+ if(lampPools && uRigCount>0 && range<185.)col+=base*lampIrradiance(p,n);
  ${
    local
      ? `if(stormFX.z>.5 && range<235.){
@@ -249,6 +254,9 @@ export async function makeTerrain(
   const illumination = water.shower ? makeLighting(true) : lighting;
   if (water.shower)
     for (const key of ['shower', 'showerTime', 'stormHit', 'stormFX']) shared[key] = water[key];
+  const ground = (x, z) =>
+    world.relief?.active(x, z) ? rootHeight(world, x, z, ROAD_RINGS.cellSize) : world.heightAt(x, z);
+  const streets = createStreets(scene, {shared, illumination, heightAt: ground}, detail?.relief);
   const buildings = landing ? createBuildings() : null;
   const extra = networks?.attach(scene, world, shared, illumination, buildings);
   seabed.attach(world);
@@ -289,8 +297,6 @@ export async function makeTerrain(
   sunlight?.attach(clip, village, landmarks);
   world.relief = relief;
   let revision = relief?.version;
-  const ground = (x, z) =>
-    relief?.active(x, z) ? rootHeight(world, x, z, ROAD_RINGS.cellSize) : world.heightAt(x, z);
   const utilityOptions = {powerPoles: true, overheadLines: true};
   const overhead =
     detail?.district && createOverhead(scene, shared, illumination, ground, buildings, utilityOptions);
@@ -318,6 +324,7 @@ export async function makeTerrain(
     lastZ = Infinity;
   return {
     buildings,
+    streets,
     shared,
     illumination,
     seabed: seabed.uniforms,
@@ -363,6 +370,7 @@ export async function makeTerrain(
       surf.update(heights, foam);
     },
     dispose() {
+      streets.dispose();
       scene.remove(clip.group, village.mesh, forest.group, landmarks.mesh);
       clip.dispose();
       landmarks.dispose();

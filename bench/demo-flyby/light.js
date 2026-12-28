@@ -7,7 +7,9 @@ export async function makeCover(volume, signal) {
   let data = new Uint8Array(await response.arrayBuffer());
   if (data[0] === 31 && data[1] === 139)
     data = new Uint8Array(
-      await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
+      await new Response(
+        new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip')),
+      ).arrayBuffer(),
     );
   if (data.length !== 112 * 112 * 36 * 4) throw new Error('Bad sunlight cache');
   const texture = new T.Data3DTexture(data, 112, 112, 36);
@@ -47,9 +49,12 @@ export function attachSky(volume) {
     direct=mix(direct,incident,altered);`,
   );
   patch('float ambient=c.g;', 'float ambient=mix(c.g,.13+.38*skyOpen+.30*face,altered);');
-  patch('float skip=clamp((-raw-56.)*.9,localStep,520.);', 'float skip=clamp((-raw-51.)*.85,localStep,460.);');
+  patch(
+    'float skip=clamp((-raw-56.)*.9,localStep,520.);',
+    'float skip=clamp((-raw-51.)*.85,localStep,460.);',
+  );
 }
-export function sunlight(renderer, view, volume, mapCover) {
+export function sunlight(renderer, view, volume, mapCover, streets) {
   const {shadeGrid, cut, dusk, amount, flightLight} = volume.uniforms;
   const shift = view.sky.cloudUniforms.uCloudOffset;
   const sky = new T.WebGLRenderTarget(1, 1, {depthBuffer: false, type: T.HalfFloatType});
@@ -75,6 +80,9 @@ export function sunlight(renderer, view, volume, mapCover) {
   const pass = createVolumetricLight({
     renderer,
     cloudDepth: true,
+    rig: streets?.rig,
+    lightDensity: 0.037,
+    lightSteps: 5,
     sun: cover,
     scale: 0.22,
     steps: 13,
@@ -98,23 +106,29 @@ export function sunlight(renderer, view, volume, mapCover) {
       sky.setSize(Math.ceil(size.x * tier.sea), Math.ceil(size.y * tier.sea));
       input.volume = null;
       view.render({output: sky, airLit: true, layers: input});
-      if (!active) {
+      const local = streets?.hasAir && inside < 0.95;
+      if (!active && !local) {
         reset = true;
         return input;
       }
       const s = pass.settings;
       s.scale = tier.air;
-      s.steps = tier.airSteps;
-      s.density = 0.000049 * (1 - inside) * (1 - T.MathUtils.smoothstep(camera.position.y, 3200, 3900));
+      s.steps = active ? tier.airSteps : 1;
+      s.lightSteps = tier.air < 0.18 ? 3 : 5;
+      s.distance = active ? 4700 : 85;
+      s.lights = local ? 1 : 0;
+      s.density =
+        (active ? 0.000049 : 0) * (1 - inside) * (1 - T.MathUtils.smoothstep(camera.position.y, 3200, 3900));
       s.temporal = reset ? 0 : 0.62;
       reset = false;
-      s.sun = power * T.MathUtils.lerp(4.7, 9, dusk.value);
+      s.sun = (active ? power : 0) * T.MathUtils.lerp(4.7, 9, dusk.value);
       input.volume = pass.captureAir(scene, camera, view.environment, input);
       return input;
     },
     dispose() {
       sky.dispose();
       pass.dispose();
+      volume.uniforms.townUplight?.value.dispose();
       shadeGrid.value.dispose();
     },
   };
