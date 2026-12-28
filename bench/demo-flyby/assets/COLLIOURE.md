@@ -85,3 +85,26 @@ Added IGN BD TOPO V3, BD Forêt V2, BD ORTHO and LiDAR HD from [Géoplateforme](
 The supplied derived assets suffice. Use npm ci and node scripts/build-flyby.mjs from the repository root. The output is dist/Flyby-17-Collioure-N06.html. Optional private aircraft are included only when present locally in private-assets/flyby. Keep the private build out of Git.
 
 To refresh data, run scripts/bake-flyby-cover.py and scripts/bake-flyby-insets.py by absolute path in a separate writable cache directory with Python, Pillow, NumPy and SciPy. Then run scripts/bake-flyby-rows.py to refit rows. The first two scripts use the network if source data is absent. Live data can change. To rebake the view atlases, use node scripts/bake-flyby-plants.mjs from the project root with Playwright and Chromium installed. CHROMIUM can specify a browser executable. Run node --test tests/demo-flyby/*.test.js. Tablet pacing, blade aliasing, steep ground, angular tree switches and estimated vineyard alignment need a real-device flight.
+
+## Flyby 17 N07 · Vineyard terraces
+
+Based on the published N06 revision 39646a0348bac0bf32a5898b3e1b91b73d113179. Open /bench/demo-flyby/ and select Terraces, Hillside, Low rows or Grass under Settings. See N06 compares the new layers at the same camera pose. See N07 restores the selection. The T01, N06 and N07 buttons reset the whole Landscape panel to each feature set. Fly resumes the aircraft. The N06 preset uses the new build with the six additions disabled. Use the original build for a memory or frame rate baseline.
+
+### Measured and inferred details
+
+IGN LiDAR HD MNT and BD ORTHO from [Géoplateforme](https://data.geopf.fr/), obtained 28 December 2026 under [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/). The MNT is the bare-earth elevation from the url_mnt field of the metadata collection used for N06. The same 15 one-kilometre tiles are joined before filtering. The two new BD ORTHO insets use the same request scale and extent as the four N06 insets. All data is local in flight.
+
+- LiDAR terrain samples the 50 cm MNT on the existing near mesh at 1.5 m intervals. The height correction is rounded to 5 cm and limited to ±6.35 m. Relief fades near voids, the coast, survey edges, buildings, mapped walls and bridges. The N05 road grade still takes precedence.
+- Vineyard terraces restore the difference between the local profile and a smoothed hillside within and immediately beside mapped vine parcels. The signed difference is rounded to 4 cm and limited to ±1.24 m. The two height controls add independently. Turn both on for the closest match. Narrow walls remain rounded at the mesh spacing.
+- Stone faces shade likely risers based on local slope contrast in those parcels. Stone type, joints and even the presence of masonry are inferred. This switch changes only the surface.
+- Terrace aerial photos add two 320 m squares centred at flight coordinates (-1620, 2080) and (-620, 2420). Photo-guided vine rows can use 27 more local row fits there.
+- Fine grass patches use a continuous seeded density field, three intersecting textured planes and six bent blade tips per clump. Varied shrubs and vines use separate procedural silhouettes for low scrub, hedges and vine stocks. Each of the four plant families has eight variants. Individual plants are illustrative. Crossed planes can still show from directly above.
+- The near terrain and contact routines share the graded mesh triangles. Far rings progressively lose the corrections. The relief data occupies about 17 MiB decoded. The grass and woody layers still have one instanced draw each and the N06 caps. An individual grass clump uses 24 triangles, down from 27, but denser patches increase instance counts and alpha overdraw. Compare actual pacing on the Galaxy Tab A9.
+
+### Build and checks
+
+Use npm ci, node scripts/build-flyby.mjs and node --test tests/demo-flyby/*.test.js. The playable output is dist/Flyby-17-Collioure-N07.html. Keep the offline build and optional aircraft private. No survey download is needed to build from the tracked assets.
+
+To regenerate, run scripts/bake-flyby-relief.py and scripts/bake-flyby-insets.py by absolute path in an external cache directory with the dependencies described for N06, then scripts/bake-flyby-rows.py. Run node scripts/bake-flyby-sprigs.mjs in the repository with Playwright and Chromium available. Set CHROMIUM to override the executable. The sprig bake draws the original procedural atlas offline.
+
+As a resampling check, two 65 by 65 vertex windows at the new inset centres were compared against the input MNT at the same lattice points before road grading. Mean absolute differences fell from 1.076 m and 0.846 m on the old grid to 0.034 m and 0.032 m with both height layers. These numbers measure reconstruction of the source samples. They do not measure independent survey accuracy, between-vertex detail or wall height.

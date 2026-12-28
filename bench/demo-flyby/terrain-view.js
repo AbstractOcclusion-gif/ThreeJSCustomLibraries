@@ -1,3 +1,5 @@
+import {rootHeight} from './cover.js';
+import {reliefBounds, stoneGLSL} from './relief.js';
 import {createUnderstory} from './understory.js';
 import {showerSurface} from './shower-shader.js';
 import {bankShader} from './bank-shader.js';
@@ -21,6 +23,10 @@ const RINGS = {levels: 8, cells: 64, cellSize: 6, snapCells: 4, normalDetail: 1,
 const ROAD_RINGS = {...RINGS, levels: 10, cells: 96, cellSize: 1.5};
 const RING_MOVES = {surveyed: 1, roads: 3};
 const vertexShader = `
+#ifdef SURVEY_RELIEF
+attribute vec3 color;
+varying float riser;
+#endif
 attribute float terrainCoarse;
 uniform vec4 terrainMorph;
 varying vec3 site,slope;
@@ -29,6 +35,9 @@ void main(){
  vec2 d=abs(site.xz-terrainMorph.xy);
  site.y=mix(site.y,terrainCoarse,smoothstep(terrainMorph.z,terrainMorph.w,max(d.x,d.y)));
  slope=normal;
+ #ifdef SURVEY_RELIEF
+ riser=color.r;
+ #endif
  gl_Position=projectionMatrix*viewMatrix*vec4(site,1.);
 }`;
 
@@ -101,6 +110,7 @@ ${shelfField}
 ${lighting}
 ${detail?.glsl ?? noGroundDetailGLSL}
 ${networks?.glsl ?? ''}
+${detail?.relief ? stoneGLSL : ''}
 void main(){
  // The imagery includes the sea. In deep troughs a submerged triangle can
  // otherwise draw the photographed surface above the moving one.
@@ -131,6 +141,7 @@ void main(){
  float vegetation=1.-smoothstep(.28,.61,color.r);
  albedo*=mix(vec3(1.14,1.02,.92),vec3(.81,1.10,.66),vegetation);
  albedo=groundDetail(albedo,site.xz,footprint,vegetation);
+ ${detail?.relief ? 'albedo=stoneSurface(albedo,site,normalize(slope),footprint);' : ''}
  ${networks ? 'albedo=surveySurface(albedo,site.xz,uv,footprint);' : ''}
  ${detail?.insets ? 'albedo*=rootOcclusion(site.xz);' : ''}
  float urban=smoothstep(.56,.82,color.r)*smoothstep(.018,.1,color.r-color.g);
@@ -201,12 +212,16 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   if (water.shower) for (const key of ['shower', 'showerTime', 'stormHit', 'stormFX']) shared[key] = water[key];
   const buildings = landing ? createBuildings() : null;
   const extra = networks?.attach(scene, world, shared, illumination, buildings);
+  const relief = detail?.relief;
   const clip = createTerrainClipmap({
+    tint: relief?.tint,
     world,
     ...(networks ? ROAD_RINGS : RINGS),
     createMaterial: (field) =>
       new T.ShaderMaterial({
+        defines: relief ? {SURVEY_RELIEF: 1} : {},
         uniforms: {
+          stoneFaces: relief?.faces ?? {value: false},
           ...shared,
           ...networks?.uniforms,
           ...detail?.uniforms,
@@ -225,6 +240,11 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   const village = createVillage(new Int16Array(roofs), world, shared, illumination, buildings, colours);
   const markings = landing ? createMarkings(scene, buildings.pads, shared, illumination) : null;
   const landmarks = createLandmarks(world, shared, illumination, buildings);
+  // Static meshes use the protected N06 datum. Contact and vegetation
+  // follow the triangles of the new near ring, including road shoulders.
+  world.relief = relief;
+  let revision = relief?.version;
+  const ground = (x, z) => (relief?.active(x, z) ? rootHeight(world, x, z, ROAD_RINGS.cellSize) : world.heightAt(x, z));
   const cover = detail?.cover;
   const forest = createForest(world, shared, illumination, water, oak, cover, buildings);
   const plants =
@@ -252,8 +272,9 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
     get drains() {
       return village.drains;
     },
-    heightAt: world.heightAt,
-    clearance: extra?.height ?? world.heightAt,
+    heightAt: ground,
+    referenceHeight: world.referenceHeight ?? world.heightAt,
+    clearance: extra?.height ?? ground,
     update(camera, heights, foam, dt) {
       extra?.update(camera, dt);
       const {x, z} = camera.position;
@@ -261,7 +282,16 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       lastX = x;
       lastZ = z;
       const inspect = (networks?.shelf?.mode.value ?? 0) > 1;
-      if (clip.update(x, z, jump ? clip.levels : RING_MOVES[networks ? 'roads' : 'surveyed']) || inspect !== exposed) {
+      const changed = revision !== relief?.version;
+      if (changed) {
+        revision = relief.version;
+        clip.invalidate(reliefBounds);
+      }
+      if (
+        clip.update(x, z, jump ? clip.levels : RING_MOVES[networks ? 'roads' : 'surveyed']) ||
+        changed ||
+        inspect !== exposed
+      ) {
         exposed = inspect;
         for (const ring of clip.rings) cullSeabed(ring, exposed);
       }
@@ -269,7 +299,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       village.update(camera);
       markings?.update(camera);
       forest.update(camera);
-      plants?.update(camera,forest.roots);
+      plants?.update(camera, forest.roots);
       surf.update(heights, foam);
     },
     dispose() {

@@ -7,7 +7,7 @@ from PIL import Image
 
 ASSETS=Path(__file__).resolve().parents[1]/'bench/demo-flyby/assets'
 # Centres in flight X/Z, each square spans 320 m in Lambert-93.
-CENTRES=[[-260,1340],[-1120,2120],[2140,2240],[-1380,424]]
+CENTRES=[[-260,1340],[-1120,2120],[2140,2240],[-1380,424],[-1620,2080],[-620,2420]]
 SIDE=1024
 SPAN=320
 
@@ -30,7 +30,7 @@ def inset(p):
     return image
 
 if __name__=='__main__':
-    atlas=Image.new('RGB',(SIDE*2,SIDE*2))
+    atlas=Image.new('RGB',(SIDE*2,SIDE*3))
     with ThreadPoolExecutor(3) as pool:
         for i,image in enumerate(pool.map(inset,CENTRES)):
             atlas.paste(image,(i%2*SIDE,i//2*SIDE))

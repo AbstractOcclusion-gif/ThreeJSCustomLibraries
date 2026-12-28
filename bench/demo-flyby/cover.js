@@ -1,7 +1,7 @@
 import fits from './assets/rows.json' with {type: 'json'};
 import {BAY, SOUTH, loadPacked} from './coast.js';
 import {hash2} from '../../src/core/hash.js';
-import {TextureLoader} from 'three';
+import {SRGBColorSpace, TextureLoader} from 'three';
 
 export const TILE = 12,
   VINE = 32;
@@ -10,7 +10,9 @@ const STEP = 2,
   AREA = SIZE * SIZE;
 const HEDGE_SPACING = 1.38;
 export const keyFor = (i, j) => i * 65536 + j;
-const rowFits = new Map(fits.rows.map(([i, j, u, v, t]) => [keyFor(i, j), {u, v, t}]));
+const fitMap = (rows) => new Map(rows.map(([i, j, u, v, t]) => [keyFor(i, j), {u, v, t}]));
+const rowFits = fitMap(fits.rows),
+  terraceFits = fitMap(fits.extra);
 export function decodeCover(bytes, crownBytes) {
   const crowns = crownBytes && new Uint8Array(crownBytes);
   if (crowns && crowns.length !== 668 * 668 * 3) throw Error('Invalid woodland peaks');
@@ -66,14 +68,20 @@ export function decodeCover(bytes, crownBytes) {
 
 export async function loadCover() {
   const loader = new TextureLoader();
-  const [data, oak, bush, pine, peaks] = await Promise.all([
+  const [data, oak, bush, pine, peaks, sprigs] = await Promise.all([
     loadPacked(new URL('./assets/cover.gz', import.meta.url)),
     loader.loadAsync(new URL('./assets/oak-views.png', import.meta.url).href),
     loader.loadAsync(new URL('./assets/bush-views.png', import.meta.url).href),
     loader.loadAsync(new URL('./assets/pine-views.png', import.meta.url).href),
     loadPacked(new URL('./assets/crowns.gz', import.meta.url)),
+    loader.loadAsync(new URL('./assets/sprigs.webp', import.meta.url).href),
   ]);
+  sprigs.colorSpace = SRGBColorSpace;
   return {
+    sprigs,
+    terracePhotos: true,
+    plantVariety: true,
+    fineGrass: true,
     ...decodeCover(data, peaks),
     photoRows: true,
     peaks: true,
@@ -91,22 +99,34 @@ export async function loadCover() {
       oak.dispose();
       bush.dispose();
       pine.dispose();
+      sprigs.dispose();
     },
   };
 }
 
 // Hit the same triangle diagonal as the inner clipmap. A direct sample of
 // the smooth road cut can leave small plants suspended above its edge.
-export function rootHeight(world, x, z, cell) {
+export function rootHeight(world, x, z, cell, slope) {
   const a = Math.floor(x / cell) * cell,
     b = Math.floor(z / cell) * cell;
   const u = (x - a) / cell,
     v = (z - b) / cell;
   const east = world.heightAt(a + cell, b, cell),
     south = world.heightAt(a, b + cell, cell);
-  return u + v <= 1
-    ? world.heightAt(a, b, cell) * (1 - u - v) + east * u + south * v
-    : world.heightAt(a + cell, b + cell, cell) * (u + v - 1) + east * (1 - v) + south * (1 - u);
+  if (u + v <= 1) {
+    const nw = world.heightAt(a, b, cell);
+    if (slope) {
+      slope.dx = (east - nw) / cell;
+      slope.dz = (south - nw) / cell;
+    }
+    return nw * (1 - u - v) + east * u + south * v;
+  }
+  const se = world.heightAt(a + cell, b + cell, cell);
+  if (slope) {
+    slope.dx = (se - south) / cell;
+    slope.dz = (se - east) / cell;
+  }
+  return se * (u + v - 1) + east * (1 - v) + south * (1 - u);
 }
 
 // A stable lattice per estimated bearing. Query the mask again at each
@@ -133,6 +153,23 @@ function vineyard(x0, z0, bearing, zone, add, fit) {
     }
 }
 
+// Continuous in world metres. The 2 m mask limits occupancy, while these
+// patches cross both mask cells and the 12 m vegetation cache boundaries.
+function patch(x, z) {
+  const gx = x * 0.19 + z * 0.074,
+    gz = z * 0.19 - x * 0.074;
+  const i = Math.floor(gx),
+    j = Math.floor(gz);
+  const a = gx - i,
+    b = gz - j,
+    tx = a * a * (3 - 2 * a),
+    tz = b * b * (3 - 2 * b);
+  return (
+    (1 - tz) * ((1 - tx) * hash2(i, j, 37) + tx * hash2(i + 1, j, 37)) +
+    tz * ((1 - tx) * hash2(i, j + 1, 37) + tx * hash2(i + 1, j + 1, 37))
+  );
+}
+
 export function growTile(i, j, field, world, buildings, roadAt, cell, grassOnly) {
   const x0 = i * TILE,
     z0 = j * TILE,
@@ -143,10 +180,17 @@ export function growTile(i, j, field, world, buildings, roadAt, cell, grassOnly)
     const margin = kind === 'grass' ? 0.36 : 0.85;
     if (roadAt(x, z, road) && road.distance < road.half + margin) return;
     if (buildings?.surface(x, z)) return;
-    const y = rootHeight(world, x, z, cell);
+    if (kind === 'vines' && field.plantVariety) {
+      // Preserve the measured row direction and gaps. Avoid the risers.
+      if (world.relief?.steep(x, z)) return;
+      h *= 0.72 + 0.46 * patch(x, z);
+    }
+    const point = {kind, x, y: 0, z, h, measured: 0, seed: hash2(x, z, 19)};
+    const y = rootHeight(world, x, z, cell, field.fineGrass && kind === 'grass' ? point : null);
     if (y < 1.6) return;
-    const measured = field.height(x, z);
-    result.push({kind, x, y, z, h, measured, seed: hash2(x, z, 19)});
+    point.y = y;
+    point.measured = field.height(x, z);
+    result.push(point);
   }
   if (!grassOnly) {
     const hedge = field.hedges.get(keyFor(i, j));
@@ -166,17 +210,34 @@ export function growTile(i, j, field, world, buildings, roadAt, cell, grassOnly)
       if (!density) continue;
       if (grassOnly) {
         const weight = density * (tag >= 16 && !vine ? 0.35 : 1);
-        const n = Math.floor(11 * weight + hash2(u, v, 8));
+        const cover = field.fineGrass ? patch(u + 1, v + 1) : 0;
+        const n = Math.floor((field.fineGrass ? 6 + 26 * cover : 11) * weight + hash2(u, v, 8));
         for (let k = 0; k < n; k++) {
           const x = u + STEP * hash2(u, v, 2 * k),
             z = v + STEP * hash2(u, v, 2 * k + 1);
-          add('grass', x, z, 0.15 + 0.31 * hash2(x, z, 3));
+          if (field.fineGrass) {
+            const lush = patch(x, z);
+            if (lush < 0.18 || (vine && world.relief?.steep(x, z))) continue;
+            const size = (0.15 + 0.4 * lush) * (0.58 + 0.84 * hash2(x, z, 41));
+            add('grass', x, z, size);
+          } else add('grass', x, z, 0.15 + 0.31 * hash2(x, z, 3));
+        }
+      } else if (field.plantVariety) {
+        const scrub = tag >= 8 && tag < 16;
+        const lush = patch(u + 1, v + 1);
+        if (hash2(u, v, 11) > density * (scrub ? 0.53 : 0.082) * (0.25 + lush)) continue;
+        const count = 1 + Math.floor(hash2(u, v, 20) * lush * 3);
+        for (let k = 0; k < count; k++) {
+          const x = u + STEP * hash2(u, v, 24 + k * 2),
+            z = v + STEP * hash2(u, v, 25 + k * 2);
+          add('scrub', x, z, 0.24 + hash2(x, z, 51) ** 1.55 * (0.45 + lush));
         }
       } else if (hash2(u, v, 11) < density * (tag >= 8 && tag < 16 ? 0.57 : 0.105)) {
         add('scrub', u + STEP * hash2(u, v, 2), v + STEP * hash2(u, v, 3), 0.52 + 0.87 * hash2(u, v, 9));
       }
     }
-  const fit = field.photoRows && rowFits.get(keyFor(i, j));
+  const key = keyFor(i, j);
+  const fit = field.photoRows && (rowFits.get(key) || (field.terracePhotos && terraceFits.get(key)));
   for (const bearing of bearings) vineyard(x0, z0, bearing, field.zone, add, fit);
   return result;
 }

@@ -1,3 +1,4 @@
+import {grassPatches} from './grass-patches.js';
 import * as T from 'three';
 import {createGrassClumpGeometries, createFreeVegetation} from '../../src/vegetation/free-assets.js';
 import {TILE, keyFor, growTile} from './cover.js';
@@ -11,7 +12,8 @@ const GRASS = {count: 4600, range: 32, eco: 24},
 const forms = {grass: 0, scrub: 1, hedgesOn: 2, vines: 3};
 const vertex = `
 attribute vec4 root;
-attribute vec2 variant;
+attribute vec4 variant;
+uniform bool varied;
 attribute float bendWeight;
 uniform float span,clock,chop,heading;
 varying vec3 site,tint;
@@ -33,13 +35,35 @@ void main(){
  local*=variant.y>2.5?.82:(variant.y>1.5?.92:1.08);
  float bend=.055;
  #endif
+ if(varied){
+   float shape=fract(seed*41.51);
+   float mirror=step(.5,fract(seed*29.12));
+   float style=floor(fract(seed*13.47)*8.);
+   tex=(vec2(style,3.-variant.y)+vec2(mix(uv.x,1.-uv.x,mirror),uv.y))/vec2(8.,4.);
+   #ifdef GRASS
+     if(uv.x<0.)tex=vec2(-1.);
+     local*=1.4+.68*shape;
+     tint=mix(vec3(.44,.49,.33),vec3(.88,.81,.62),fract(seed*7.52));
+   #else
+     local*=variant.y>2.5?1.43+.64*shape:.78+.85*shape;
+     tint=mix(vec3(.42,.53,.42),vec3(.94,.89,.73),fract(seed*7.52));
+   #endif
+   local.x+=bendWeight*(shape-.5)*.37;
+ }
  float wind=sin(1.8*clock+dot(root.xz,vec2(.45,.32)))+.34*sin(clock*3.1+angle);
  local+=bend*bendWeight*min(1.5,chop)*wind*vec2(cos(heading),sin(heading));
- site=root.xyz+vec3(local.x*(.52+.48*fade),position.y*fade-.065,local.y*(.52+.48*fade))*h;
+ float width=varied?sqrt(fade):.52+.48*fade;
+ site=root.xyz+vec3(local.x*width,position.y*fade-.065,local.y*width)*h;
+ #ifdef GRASS
+ if(varied){
+   site.y+=dot(site.xz-root.xz,variant.zw);
+   tint*=.66+.48*bendWeight;
+ }else
+ #endif
  tint*=.39+.74*bendWeight;
  gl_Position=projectionMatrix*viewMatrix*vec4(site,1.);
 }`;
-function batch(grass, map, shared, water, lighting, insets) {
+function batch(grass, map, shared, water, lighting, field, insets) {
   const cfg = grass ? GRASS : WOODY;
   const [template, spare] = grass
     ? map.grassGeometries
@@ -62,8 +86,11 @@ function batch(grass, map, shared, water, lighting, insets) {
     return a;
   };
   const root = buffer('root', 4),
-    variant = buffer('variant', 2),
+    variant = buffer('variant', 4),
     span = {value: cfg.range};
+  // Keep the N06 blade geometry for A/B. The new atlas uses the kit's
+  // three crossed clump planes, with shared instance buffers and draw.
+  const clumps = grass ? grassPatches(template, root, variant) : null;
   const m = new T.ShaderMaterial({
     side: T.DoubleSide,
     defines: grass ? {GRASS: 1} : {},
@@ -73,6 +100,7 @@ function batch(grass, map, shared, water, lighting, insets) {
       chop: water.chop,
       heading: water.heading,
       span,
+      varied: {value: false},
       sprig: {value: grass ? map.atlas : map},
     },
     vertexShader: vertex,
@@ -80,16 +108,22 @@ function batch(grass, map, shared, water, lighting, insets) {
     varying vec3 site,tint;
     varying vec2 tex;
     uniform sampler2D sprig;
+    uniform bool varied;
     ${lighting}
     void main(){
       vec4 c=texture2D(sprig,tex);
-      if(c.a<.36)discard;
+      #ifdef GRASS
+      if(tex.x<0.)c=vec4(.235,.32,.073,1.);
+      if(c.a<(varied?.245:.36)) discard;
+      #else
+      if(c.a<(varied?.30:.36)) discard;
+      #endif
       #ifdef GRASS
       float grain=.8+.7*c.g;
       #else
       float grain=.42+.81*c.g;
       #endif
-      gl_FragColor=vec4(illuminate(site,vec3(0.,1.,0.),tint*grain,vec3(0.)),1.);
+      gl_FragColor=vec4(illuminate(site,vec3(0.,1.,0.),tint*(varied?c.rgb:vec3(grain)),vec3(0.)),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -104,6 +138,10 @@ function batch(grass, map, shared, water, lighting, insets) {
     mesh,
     span,
     begin(eco) {
+      const varied = !!(grass ? field.fineGrass : field.plantVariety);
+      mesh.geometry = grass && varied ? clumps : g;
+      m.uniforms.varied.value = varied;
+      m.uniforms.sprig.value = varied ? field.sprigs : grass ? map.atlas : map;
       count = 0;
       limit = eco ? cfg.count * 0.6 : cfg.count;
       span.value = eco ? cfg.eco : cfg.range;
@@ -113,15 +151,18 @@ function batch(grass, map, shared, water, lighting, insets) {
       let h = p.h;
       if (lidar && p.measured >= 0) {
         if (p.kind === 'hedgesOn') h = T.MathUtils.clamp(p.measured, 1.05, 4.4);
-        if (p.kind === 'scrub') h = T.MathUtils.clamp(0.5 * p.h + 0.5 * p.measured, 0.46, 1.65);
+        if (p.kind === 'scrub')
+          h = field.plantVariety
+            ? T.MathUtils.clamp(0.68 * p.h + 0.32 * p.measured, 0.21, 1.58)
+            : T.MathUtils.clamp(0.5 * p.h + 0.5 * p.measured, 0.46, 1.65);
       }
       insets?.stamp(p, h, span.value);
       root.setXYZW(count, p.x, p.y, p.z, h);
-      variant.setXY(count++, p.seed, forms[p.kind]);
+      variant.setXYZW(count++, p.seed, forms[p.kind], p.dx ?? 0, p.dz ?? 0);
     },
     upload() {
       mesh.visible = count > 0;
-      g.instanceCount = count;
+      mesh.geometry.instanceCount = count;
       if (count)
         for (const a of [root, variant]) {
           a.clearUpdateRanges();
@@ -130,6 +171,7 @@ function batch(grass, map, shared, water, lighting, insets) {
         }
     },
     dispose() {
+      clumps?.dispose();
       g.dispose();
       template.dispose();
       m.dispose();
@@ -150,8 +192,8 @@ export function createUnderstory(
   insets,
 ) {
   const atlas = createFreeVegetation({meadowBlades: true});
-  const grass = batch(true, atlas, shared, water, lighting),
-    woody = batch(false, field.bush, shared, water, lighting, insets);
+  const grass = batch(true, atlas, shared, water, lighting, field),
+    woody = batch(false, field.bush, shared, water, lighting, field, insets);
   const cache = new Map(),
     prev = new T.Vector3(Infinity, 0, 0),
     look = new T.Vector3(),
@@ -175,9 +217,16 @@ export function createUnderstory(
       const p = camera.position,
         cone = viewCone(camera),
         eco = budget?.level < 2;
-      if (matched !== field.photoRows) {
+      const layout = [
+        field.photoRows,
+        field.terracePhotos,
+        field.fineGrass,
+        field.plantVariety,
+        world.relief?.version,
+      ].join('/');
+      if (matched !== layout) {
         cache.clear();
-        matched = field.photoRows;
+        matched = layout;
       }
       const state = [
         matched,

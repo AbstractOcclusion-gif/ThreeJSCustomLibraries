@@ -255,6 +255,7 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
       return terrain.drains;
     },
     ground: terrain.heightAt,
+    referenceGround: terrain.referenceHeight,
     clearance: terrain.clearance,
     height(p, camera) {
       // Wave sampling can early-out above 24 m. Terrain never does.

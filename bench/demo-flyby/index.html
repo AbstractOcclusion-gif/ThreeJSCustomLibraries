@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Collioure N06</title>
+    <title>Flyby 17 · Collioure N07</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -227,15 +227,25 @@
       </div>
     </section>
     <section class="hud" id="opts" hidden>
-      <h3>Collioure · N06</h3>
+      <h3>Collioure · N07</h3>
       <div class="grid landscape">
+        <button id="terraceView">Terraces</button><button id="slopeView">Hillside</button>
+        <button id="grassCloseView">Grass</button><button id="rowsView">Low rows</button>
         <button id="vergeView">Roadside</button><button id="vineView">Vineyard</button>
         <button id="pineView">Woodland</button><button id="coveView">Shallows</button>
       </div>
       <p>Choose a view to pause. Tap Fly to return to the aircraft.</p>
-      <div class="grid landscape"><button id="t01">Original · T01</button><button id="n06">Survey · N06</button></div>
+      <div class="grid landscape" id="landPresets">
+        <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button>
+      </div>
       <details id="landPanel" open>
         <summary>Landscape effects</summary>
+        <label>LiDAR terrain<input type="checkbox" id="lidarTerrain" data-n07 checked /></label>
+        <label>Vineyard terraces<input type="checkbox" id="terraces" data-n07 checked /></label>
+        <label>Stone faces · inferred<input type="checkbox" id="stoneFaces" data-n07 checked /></label>
+        <label>Terrace aerial photos<input type="checkbox" id="terracePhotos" data-n07 checked /></label>
+        <label>Fine grass patches<input type="checkbox" id="fineGrass" data-n07 checked /></label>
+        <label>Varied shrubs and vines<input type="checkbox" id="plantVariety" data-n07 checked /></label>
         <label>Fine texture scale<input type="checkbox" id="fineGrain" checked /></label>
         <label>Break up repeats<input type="checkbox" id="scatterGrain" checked /></label>
         <label>Distance fade<input type="checkbox" id="fadeGrain" checked /></label>
@@ -429,7 +439,7 @@
     </div>
     <footer class="hud">
       <div><b>AIRSPEED</b><strong id="speed">—</strong> <small>km/h</small></div>
-      <button id="swapLand" hidden>See T01</button>
+      <button id="swapLand" hidden>See N06</button>
       <button id="watch" hidden>Watch</button><button id="play">Fly</button>
       <div><b>ALTITUDE</b><strong id="alt">1460</strong> <small>m</small></div>
     </footer>

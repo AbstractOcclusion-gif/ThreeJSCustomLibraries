@@ -1,3 +1,4 @@
+import {loadRelief} from './relief.js';
 import {bindFullscreen} from './fullscreen.js';
 import {createRotor} from './rotor.js';
 import {createHarbourWeather} from './shower-panel.js';
@@ -81,7 +82,7 @@ async function start() {
   const lifetime = new AbortController(),
     {signal} = lifetime;
   onLeave(() => lifetime.abort());
-  const [aircraft, colours, volume, networks, detail, oak, cover] = await Promise.all([
+  const [aircraft, colours, volume, networks, detail, oak, cover, relief] = await Promise.all([
     loadAircraft(signal, renderer),
     loadColours(
       new URL('./assets/colours.bin', import.meta.url),
@@ -92,8 +93,10 @@ async function start() {
     loadGroundDetail(),
     loadEzTree(),
     loadCover(),
+    loadRelief(),
   ]);
   detail.cover = cover;
+  detail.relief = relief;
   const budget = flightBudget();
   volume.budget = budget;
   colours.architecture = {enabled: true, budget};
@@ -850,8 +853,8 @@ async function start() {
     if (landscapeViews[inspecting]) {
       const [x, z, height, tx, tz, aim] = landscapeViews[inspecting];
       camera.up.set(0, 1, 0);
-      camera.position.set(x, Math.max(0, scenery.ground(x, z)) + height, z);
-      camera.lookAt(tx, Math.max(0, scenery.ground(tx, tz)) + aim, tz);
+      camera.position.set(x, Math.max(0, scenery.referenceGround(x, z)) + height, z);
+      camera.lookAt(tx, Math.max(0, scenery.referenceGround(tx, tz)) + aim, tz);
     } else if (inspecting) harbourView(camera, harbour, inspecting);
     shower.update(weatherStep, inspecting ? camera.position : pos, weather, hud);
     const w = weather.weightsByName,

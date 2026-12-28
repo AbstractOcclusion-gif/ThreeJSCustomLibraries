@@ -1,3 +1,4 @@
+import {rootHeight} from './cover.js';
 import {gustGLSL} from './gust.js';
 import {crownCard} from './crown.js';
 import {viewCone} from './visibility.js';
@@ -227,6 +228,7 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
   const roots = [];
   let lastCone,
     lastFlags,
+    lastRelief,
     near = generated;
   return {
     group,
@@ -244,6 +246,7 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
         (field?.peaks ? 16 : 0);
       if (
         flags === lastFlags &&
+        lastRelief === world.relief?.version &&
         wanted === near &&
         cone === lastCone &&
         prev.distanceToSquared(p) < REFRESH ** 2 &&
@@ -252,6 +255,7 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
         return;
       if ((flags ^ lastFlags) & 16) cache.clear();
       lastFlags = flags;
+      lastRelief = world.relief?.version;
       oakViews.value = !!(field?.impostors && wanted === authored);
       leaves.value = oakViews.value ? field.oak : canopy;
       if (wanted !== near) {
@@ -300,9 +304,15 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
               if (stand === 2) stand = hash2(a[i], a[i + 2], 20) < 0.42 ? 1 : 0;
               const dst = stand === 1 ? pine : d < split ** 2 && near.count < near.limit ? near : far;
               if (dst.count >= dst.limit) continue;
-              if (field && d < (78 + REFRESH) ** 2) roots.push({x: a[i], y: a[i + 1], z: a[i + 2], h});
+              // Keep far roots on the original datum as the fine rings fade.
+              let y = a[i + 1];
+              if (d < 175 ** 2 && world.relief?.active(a[i], a[i + 2])) {
+                const nearY = rootHeight(world, a[i], a[i + 2], 1.5) - 0.8;
+                y = T.MathUtils.lerp(nearY, y, T.MathUtils.smoothstep(Math.sqrt(d), 58, 175));
+              }
+              if (field && d < (78 + REFRESH) ** 2) roots.push({x: a[i], y, z: a[i + 2], h});
               dst.stands.setX(dst.count, stand);
-              dst.plants.setXYZW(dst.count++, a[i], a[i + 1], a[i + 2], h);
+              dst.plants.setXYZW(dst.count++, a[i], y, a[i + 2], h);
             }
           }
       near.upload();

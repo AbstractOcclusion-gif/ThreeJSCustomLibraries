@@ -7,18 +7,18 @@ const SIZE = 256,
   STEP = 0.625;
 export const insetGLSL = `
 uniform sampler2D closePhoto,rootMask;
-uniform bool insetsOn,rootShade;
+uniform bool insetsOn,rootShade,terracePhotos;
 uniform vec2 maskCentre;
 vec3 localPhoto(vec3 base,vec2 p){
- if(!insetsOn||groundRange>520.)return base;
+ if(groundRange>520.)return base;
  ${pack.centres
    .map(
-     ([x, z], i) => `{
+     ([x, z], i) => `if(${i < 4 ? 'insetsOn' : 'terracePhotos'}){
   vec2 q=(p-vec2(${x}.,${z}.))/${pack.span}.;
   float edge=max(abs(q.x),abs(q.y));
   if(edge<.49){
-   vec2 atlas=(q+.5+vec2(${i % 2}.,${Math.floor(i / 2)}.))*.5;
-   vec3 image=textureGrad(closePhoto,atlas,groundDx/${2 * pack.span}.,groundDy/${2 * pack.span}.).rgb;
+   vec2 atlas=(q+.5+vec2(${i % 2}.,${Math.floor(i / 2)}.))/vec2(2.,3.);
+   vec3 image=textureGrad(closePhoto,atlas,groundDx/vec2(${2 * pack.span}.,${3 * pack.span}.),groundDy/vec2(${2 * pack.span}.,${3 * pack.span}.)).rgb;
    float fade=(1.-smoothstep(.35,.49,edge))*(1.-smoothstep(220.,520.,groundRange));
    // Suppress baked shadows and tame the bright green cast under Flyby lighting.
    float luma=dot(image,vec3(.2126,.7152,.0722));
@@ -52,6 +52,7 @@ export async function loadInsets(loader) {
       maskCentre: {value: centre},
       rootShade: {value: true},
       insetsOn: {value: true},
+      terracePhotos: {value: true},
     },
     clear(p) {
       this.eyeY = p.y;

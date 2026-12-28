@@ -39,6 +39,7 @@ def fit(ortho,x,z,west,north):
     return [int(u[b,a]*FFT),int(v[b,a]*FFT),round(phase*256)]
 
 rows=[]
+extra=[]
 for n,(cx,cz) in enumerate(pack['centres']):
     ortho=np.asarray(atlas.crop((SIDE*(n%2),SIDE*(n//2),SIDE*(n%2+1),SIDE*(n//2+1))),float)
     r=pack['span']//2
@@ -49,6 +50,6 @@ for n,(cx,cz) in enumerate(pack['centres']):
                 continue
             result=fit(ortho,(i+.5)*TILE,(j+.5)*TILE,cx-r,cz-r)
             if result:
-                rows.append([i,j,*result])
-print('Confident row tiles',len(rows))
-(ASSETS/'rows.json').write_text(json.dumps(dict(period=FFT*scale,rows=rows),separators=(',',':'))+'\n')
+                (rows if n<4 else extra).append([i,j,*result])
+print('Confident row tiles',len(rows),len(extra))
+(ASSETS/'rows.json').write_text(json.dumps(dict(period=FFT*scale,rows=rows,extra=extra),separators=(',',':'))+'\n')

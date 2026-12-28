@@ -58,13 +58,17 @@ export function gradeRoads(world, sample) {
   const {heightAt, canopy} = world;
   const level = smoothRelief(heightAt);
   const road = {distance: 0, half: 0, x: 0, z: 0};
-  world.heightAt = (x, z, cell = 0) => {
-    const ground = heightAt(x, z, cell);
+  function grade(x, z, cell, ground) {
     if (cell > GRADE.maxCell || !sample(x, z, road) || road.half < GRADE.minHalf) return ground;
     const beyond = road.distance - Math.max(road.half + GRADE.verge, cell * GRADE.cellFlat),
       ease = Math.max(GRADE.shoulder, cell * GRADE.cellEase);
     if (beyond >= ease) return ground;
     return MathUtils.lerp(level(road.x, road.z), ground, MathUtils.smoothstep(beyond, 0, ease));
+  }
+  world.referenceHeight = (x, z) => grade(x, z, 0, heightAt(x, z));
+  world.heightAt = (x, z, cell = 0) => {
+    const delta = cell && world.relief ? world.relief.offset(x, z, cell) : 0;
+    return grade(x, z, cell, heightAt(x, z, cell) + delta);
   };
   world.canopy = (x, z) => (sample(x, z, road) && road.distance < road.half + GRADE.treeGap ? 0 : canopy(x, z));
 }
