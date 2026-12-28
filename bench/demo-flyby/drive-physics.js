@@ -25,7 +25,7 @@ export function createDrivePhysics(J, suv, surface) {
     body = host.addBox({
       halfExtents: [suv.size.x / 2, 0.25, suv.size.z / 2],
       position: [609, 27, 755],
-      mass: 1500,
+      mass: suv.mass ?? 1500,
     });
     vehicle = createVehicle({
       J,
@@ -41,6 +41,7 @@ export function createDrivePhysics(J, suv, surface) {
       coastBrake: 0.21,
       engineTorque: 340,
       maxSteerDegrees: 37,
+      ...suv.tune,
     });
   } catch (error) {
     dispose();
@@ -132,6 +133,9 @@ export function createDrivePhysics(J, suv, surface) {
     position,
     rotation,
     nose,
+    get steering() {
+      return input.steer;
+    },
     get heading() {
       return heading;
     },

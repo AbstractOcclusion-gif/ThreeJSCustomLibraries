@@ -43,6 +43,8 @@ void main(){
 const fragmentShader = (lighting) => `
 uniform sampler2D chips;
 uniform float rainfall;
+uniform vec4 lamps;
+uniform float beamPower;
 uniform vec3 crossings;
 varying vec4 lane;
 varying vec3 site,slope;
@@ -104,6 +106,16 @@ void main(){
  }
  vec3 n=normalize(slope+vec3(chip.g,0.,chip.b)*.085*closeUp);
  vec3 colour=illuminate(site,n,base,vec3(0.));
+ // Twin dipped beams on the local road mesh only. No extra light or shadow pass.
+ if(beamPower>0.){
+   vec2 delta=site.xz-lamps.xy;
+   float ahead=dot(delta,lamps.zw);
+   float across=abs(dot(delta,vec2(lamps.w,-lamps.z)));
+   float spread=.74+.175*max(0.,ahead);
+   float cone=1.-smoothstep(spread*.29,spread,abs(across-.52));
+   float reach=smoothstep(1.7,3.8,ahead)*(1.-smoothstep(6.,38.,ahead));
+   colour+=base*vec3(1.,.86,.59)*beamPower*reach*cone*1.35;
+ }
  if(wet>.01 && stone<.5){
    vec3 V=normalize(cameraPosition-site);
    vec3 R=reflect(-V,n);
@@ -130,7 +142,14 @@ export function showRoad(layer, scene, {shared, illumination}, walks = [-20, -20
   const chips = {value: aggregate()},
     rainfall = {value: 0};
   const material = new T.ShaderMaterial({
-    uniforms: {...shared, chips, rainfall, crossings: {value: new T.Vector3(...walks)}},
+    uniforms: {
+      ...shared,
+      chips,
+      rainfall,
+      lamps: {value: new T.Vector4()},
+      beamPower: {value: 0},
+      crossings: {value: new T.Vector3(...walks)},
+    },
     vertexShader,
     fragmentShader: fragmentShader(illumination),
   });
@@ -141,7 +160,9 @@ export function showRoad(layer, scene, {shared, illumination}, walks = [-20, -20
   const focus = new T.Vector3(Infinity, 0, 0);
   return {
     mesh,
-    update(position, rain) {
+    update(position, rain, nose, power = 0) {
+      material.uniforms.beamPower.value = power;
+      if (power) material.uniforms.lamps.value.set(position.x, position.z, nose.x, nose.z);
       rainfall.value = rain;
       if (focus.distanceToSquared(position) < 10 ** 2) return;
       focus.copy(position);

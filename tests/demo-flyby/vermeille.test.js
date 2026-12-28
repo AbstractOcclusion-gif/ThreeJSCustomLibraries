@@ -1,6 +1,6 @@
-import {test} from 'node:test';
+import {test, after} from 'node:test';
 import assert from 'node:assert/strict';
-import {Scene, Vector3} from 'three';
+import {Box3, Scene, Vector3} from 'three';
 import {world, buildings, strips, suv, J} from './drive-fixture.js';
 import {createRoadLayer} from '../../bench/demo-flyby/living-road.js';
 import {createDrivePhysics} from '../../bench/demo-flyby/drive-physics.js';
@@ -8,13 +8,40 @@ import {rootHeight} from '../../bench/demo-flyby/cover.js';
 import {streetPlan, showStreets} from '../../bench/demo-flyby/living-streets.js';
 import {showRoad} from '../../bench/demo-flyby/road-finish.js';
 
+const gt = process.env.FLYBY_TEST_OPEL === '1' ? await (await import('./opel-fixture.js')).testOpel() : null;
+if (gt) {
+  after(() => gt.dispose());
+  test('GT hubs, body batches and independent lamps', () => {
+    let draws = 0;
+    for (const part of [gt.body, ...gt.wheels])
+      part.traverse((n) => {
+        if (n.isMesh) {
+          draws++;
+          assert.notEqual(n.material.name, 'shadow');
+        }
+      });
+    assert.ok(draws <= 18);
+    for (const w of gt.wheels) {
+      const b = new Box3().setFromObject(w, true);
+      assert.ok(b.getCenter(new Vector3()).length() < 0.002);
+      assert.ok(Math.abs(b.max.y - gt.layout.wheelRadius) < 0.002);
+    }
+    const lamp = gt.body.getObjectByName('lHeadlight');
+    assert.equal(gt.animate(0, false, 0, false, false), 0);
+    const closed = lamp.quaternion.clone();
+    assert.equal(gt.animate(0.6, true, 1, false, true), 1);
+    assert.ok(closed.angleTo(lamp.quaternion) > 2);
+    assert.equal(gt.animate(0.6, false, 0, true, false), 0);
+    assert.ok(closed.angleTo(lamp.quaternion) < 0.002);
+  });
+}
 const layer = createRoadLayer(true);
 const net = layer.network;
 const cut = {heightAt: layer.filter(world.heightAt)};
 const bed = (x, z) => rootHeight(cut, x, z, 1.5);
 const height = layer.surface(bed);
 function create() {
-  return createDrivePhysics(J, suv, {
+  return createDrivePhysics(J, gt ?? suv, {
     height,
     layer,
     bed,

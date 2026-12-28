@@ -31,7 +31,7 @@ const result = await build({
     {
       name: 'flyby-assets',
       setup(b) {
-        b.onLoad({filter: /demo-flyby\/fleet\.js$/}, (args) => ({
+        b.onLoad({filter: /demo-flyby\/(?:fleet|opel)\.js$/}, (args) => ({
           contents: text(args.path).replace(/['"](\/flyby\/[^'"]+\.glb)['"]/g, (_, name) =>
             JSON.stringify(existsSync('private-assets' + name) ? embed('private-assets' + name) : name),
           ),
@@ -69,7 +69,10 @@ const licenses =
   text('node_modules/jolt-physics/LICENSE') +
   text('node_modules/three/LICENSE') +
   text('node_modules/cannon-es/LICENSE').replaceAll('*/', '');
+const gt = existsSync('private-assets/flyby/opel-gt.glb');
 const html = text(bench + '/index.html')
+  .replace('id="gtChoice" hidden', gt ? 'id="gtChoice"' : 'id="gtChoice" hidden')
+  .replace('id="opel"', gt ? 'id="opel" checked' : 'id="opel"')
   .replace('</head>', () => '<style>' + css + '</style></head>')
   .replace(
     /<script type="module" src=".\/main.js"><\/script>/,
@@ -78,4 +81,4 @@ const html = text(bench + '/index.html')
   );
 if (!html.includes('base64,') || html.includes('src="./main.js"')) throw Error('Offline entry missing');
 mkdirSync('dist', {recursive: true});
-writeFileSync('dist/Flyby-17-Collioure-D03.html', html);
+writeFileSync('dist/Flyby-17-Collioure-D04.html', html);

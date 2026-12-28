@@ -404,3 +404,15 @@ The mesh uses a moving index window, with a second batch for the signs and stree
 The test driver steers the same Jolt SUV with fixed physics steps. The test only uses the line to choose control inputs. Southbound, rainy northbound and the quay turn all completed without recovery or a missed wheel contact at 60 Hz. The largest sampled vertical ray difference was under 0.03 mm. This measures renderer and collider agreement, not geographic accuracy. Software WebGL does not establish tablet FPS.
 
 Run `node --test tests/demo-flyby/vermeille.test.js`, `npm test`, `BASE_PATH=/ThreeJSCustomLibraries/ npm run build` and `node scripts/build-flyby.mjs`. Keep the standalone HTML with private aircraft outside the public distribution.
+
+## D04 · Opel GT private test
+
+The private standalone builder checks for `private-assets/flyby/opel-gt.glb`. With this file in place, run `node scripts/build-flyby.mjs` and move `dist/Flyby-17-Collioure-D04.html` out of the public distribution. The normal bench and a build without the model use the Kenney SUV. Keep the GLB and the embedded HTML private.
+
+[Opel GT Retopo](https://sketchfab.com/3d-models/opel-gt-retopo-badcab3c8a3d42359c8416db8a7427fe) by [systmh](https://sketchfab.com/systmh) is supplied under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The model adaptations use the same licence. They include scaling, aligning the axles, recentering and resizing the wheels, batching meshes, adjusting glass and paint, and sampling only the headlamp tracks from the animation.
+
+Select Drive Collioure in the sliders panel. Before entering Drive, clear Opel GT to compare with the SUV. In the GT, cycle the camera through chase, bonnet and the driver's seat. Drag to look around. The headlamps turn over automatically at dusk. Open headlights forces them up during the day. The pools of light affect the Living Roads surface only.
+
+The demo uses an approximate 4.10 m shell, 1,050 kg chassis, rear drive, 215 N·m engine and the existing 40 km/h powered speed cap. Vehicle dimensions and controls are gameplay choices. The wheelbase comes from the scaled model. Rolling radius is shared by the four physics contacts. The front and rear tyre widths remain visually distinct. The road surface, collisions, recovery, engine audio and sign set are shared with the SUV.
+
+Use `FLYBY_TEST_OPEL=1 node --test tests/demo-flyby/vermeille.test.js` for the private rig and both directions of the road test. Omit the variable to exercise the SUV. The exterior uses 14 meshes including the four wheels. In the cabin, the added speedometer uses a static 256 px canvas and a separate needle driven by chassis speed. Its 0–60 km/h scale was chosen for this route. The road shader computes both beams in its existing pass. Measure frame rate on the target device.

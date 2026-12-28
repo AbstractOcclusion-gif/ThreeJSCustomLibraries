@@ -1,5 +1,6 @@
 import * as T from 'three';
 import initJolt from 'jolt-physics';
+import {loadOpel} from './opel.js';
 import {loadSuv} from '../vehicle/suv.js';
 import {createCameraDirector, createCameraCollision, createThirdPersonRig} from '../../src/camera/index.js';
 import {bindDriver} from './drive-input.js';
@@ -17,7 +18,10 @@ export async function prepareCar() {
     runtime = null;
     throw e;
   });
-  return {J: await runtime, suv: await loadSuv()};
+  return {
+    J: await runtime,
+    suv: $('opel').checked && !$('gtChoice').hidden ? await loadOpel() : await loadSuv(),
+  };
 }
 export function startDrive({J, suv, scenery, networks, scene, camera, leave, close, say, reset}) {
   const lifetime = new AbortController(),
@@ -64,14 +68,16 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
     {wheels} = suv;
   suv.body.position.set(0, suspension.mount - suspension.rest - suv.layout.wheelRadius, -suv.centreZ);
   model.add(suv.body);
-  // Tint the pale glass swatch of the CC0 kit in the scene only.
-  const shell = suv.body.getObjectByName('body');
-  const uv = shell.geometry.attributes.uv;
-  const colors = new T.BufferAttribute(new Float32Array(uv.count * 3).fill(1), 3);
-  for (let i = 0; i < uv.count; i++)
-    if (uv.getX(i) < 0.11 && uv.getY(i) > 0.75) colors.setXYZ(i, 0.025, 0.052, 0.082);
-  shell.geometry.setAttribute('color', colors);
-  shell.material.vertexColors = true;
+  if (!suv.eye) {
+    // Tint the pale glass swatch of the CC0 kit in the scene only.
+    const shell = suv.body.getObjectByName('body');
+    const uv = shell.geometry.attributes.uv;
+    const colors = new T.BufferAttribute(new Float32Array(uv.count * 3).fill(1), 3);
+    for (let i = 0; i < uv.count; i++)
+      if (uv.getX(i) < 0.11 && uv.getY(i) > 0.75) colors.setXYZ(i, 0.025, 0.052, 0.082);
+    shell.geometry.setAttribute('color', colors);
+    shell.material.vertexColors = true;
+  }
   const ambient = new T.HemisphereLight(0xfff8e5, 0x8999bd),
     sun = new T.DirectionalLight();
   sun.target = model;
@@ -108,6 +114,7 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
   camera.near = 0.18;
   camera.updateProjectionMatrix();
   let bonnet = false,
+    cabin = false,
     drag = false,
     pan = 0,
     tilt = 0;
@@ -139,15 +146,21 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
   function recover(start) {
     controls.clear();
     car.recover(start);
-    if (start === starts.bay) bonnet = false;
+    if (start === starts.bay) setView(false, false);
     center();
     if (start === starts.bay) look.look(-0.74, -0.085);
     close();
   }
+  function setView(hood, inside) {
+    bonnet = hood;
+    cabin = inside;
+    camera.near = cabin ? 0.035 : 0.18;
+    camera.updateProjectionMatrix();
+  }
   function swap() {
-    bonnet = !bonnet;
+    setView(!bonnet && !cabin, bonnet && !!suv.eye);
     center();
-    say(bonnet ? 'Bonnet' : 'Chase');
+    say(cabin ? 'Driver' : bonnet ? 'Bonnet' : 'Chase');
   }
   const click = (id, fn) => $(id).addEventListener('click', fn, {signal});
   click('roadFly', leave);
@@ -202,7 +215,7 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
       drag = true;
     },
     orbit(dx, dy) {
-      if (bonnet) {
+      if (bonnet || cabin) {
         pan += dx;
         tilt = T.MathUtils.clamp(tilt - dy, -0.65, 0.65);
       } else look.look(dx, dy);
@@ -212,13 +225,22 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
     },
     update(dt, hud, day, rain) {
       const before = performance.now();
-      if (!car.step(dt, controls.read(), rain)) {
+      const command = controls.read();
+      if (!car.step(dt, command, rain)) {
         controls.clear();
         center();
         say('Survey limit · back on the road');
       }
       const ms = performance.now() - before;
-      pavement?.update(position, rain);
+      const beams = suv.animate?.(
+        dt,
+        day.daylight < 0.36 || $('gtLights').checked,
+        car.steering,
+        command.handBrake || command.throttle * vehicle.speed < -0.1,
+        cabin,
+        vehicle.speed,
+      );
+      pavement?.update(position, rain, nose, beams);
       streets?.update(position);
       if (net && hud) {
         if (net.project(position.x, position.z, progress)) {
@@ -262,24 +284,32 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
       sun.position.copy(position).addScaledVector(day.lightDir, 50);
       sun.intensity = 2.2 * day.daylight;
       ambient.intensity = 0.6 + 1.55 * day.daylight;
-      if (bonnet) {
+      if (bonnet || cabin) {
         if (!drag) {
           pan *= Math.exp(-5 * dt);
           tilt *= Math.exp(-5 * dt);
         }
-        target.copy(position);
-        target.y += 0.92;
-        direction.set(Math.sin(car.heading + pan), 0, Math.cos(car.heading + pan));
-        aim.copy(target).addScaledVector(nose, 1.12);
-        collision(target, aim, camera.position, dt);
-        camera.lookAt(
-          aim
-            .copy(camera.position)
-            .add(direction)
-            .addScaledVector(up, tilt - 0.06 + 0.55 * nose.y),
-        );
-        if (camera.fov !== 68) {
-          camera.fov = 68;
+        if (cabin) {
+          camera.position.copy(suv.eye).add(suv.body.position).applyQuaternion(rotation).add(position);
+          camera.quaternion.copy(rotation);
+          camera.rotateY(Math.PI + pan);
+          camera.rotateX(tilt - 0.135);
+        } else {
+          target.copy(position);
+          target.y += 0.92;
+          direction.set(Math.sin(car.heading + pan), 0, Math.cos(car.heading + pan));
+          aim.copy(target).addScaledVector(nose, 1.12);
+          collision(target, aim, camera.position, dt);
+          camera.lookAt(
+            aim
+              .copy(camera.position)
+              .add(direction)
+              .addScaledVector(up, tilt - 0.06 + 0.55 * nose.y),
+          );
+        }
+        const fov = cabin ? 78 : 68;
+        if (camera.fov !== fov) {
+          camera.fov = fov;
           camera.updateProjectionMatrix();
         }
       } else {
@@ -291,7 +321,7 @@ export function startDrive({J, suv, scenery, networks, scene, camera, leave, clo
         director.update(dt, {target});
       }
       const show = !bonnet && camera.position.distanceToSquared(position) > 5;
-      model.visible = show;
+      model.visible = cabin || show;
       for (const wheel of wheels) wheel.visible = show;
       if (hud) {
         $('roadSpeed').textContent = (vehicle.speed < -0.4 ? 'R ' : '') + Math.round(avatar.speed * 3.6);

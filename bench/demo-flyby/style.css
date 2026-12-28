@@ -1516,7 +1516,7 @@ body:has(#opts:not([hidden]), #sky:not([hidden]), #plot:not([hidden])) #liftBar 
 body:not(.driving) #roadHUD,body:not(.driving) #roadStops,body:not(.driving) #debugLabel,
 body.driving :is(.touch-controls,footer,#brand svg,#aircraftName,#warning,#level,#power,#attitude,#instruments,#leftHint,#motor,#hover,#takeOver,#landAction,#driveStart,#surveyStop),
 body.driving #opts > :not(:first-child,#roadMenu,#timing,#res,#audioPanel,#quality,label:has(#sound),label:has(#pace)) {display:none!important}
-body.driving #brand:before {content:'D03';color:var(--gold);font-weight:800}
+body.driving #brand:before {content:'D04';color:var(--gold);font-weight:800}
 body.driving:not(.hidden) #roadHUD {display:block!important;inset:auto var(--gap) var(--gap);height:0;pointer-events:none}
 #roadHUD > *,#evidenceKey {background:var(--ink);border:var(--edge);border-radius:16px;pointer-events:auto}
 #roadHUD > * {position:absolute;bottom:0}
@@ -1566,3 +1566,6 @@ body.driving:has(#plot:not([hidden])) #evidenceKey {display:none!important}
   #roadHUD #roadBar span {min-width:62px}
   #roadHUD #tripProgress {bottom:54px}
 }
+
+body.driving #gtSelect,#gtChoice[hidden],#gtChoice:not(:has(#opel:checked)) #lampSelect,#roadMenu:has(#gtChoice[hidden]) #gtCredits {display:none!important}
+#gtCredits a {color:var(--gold)}
