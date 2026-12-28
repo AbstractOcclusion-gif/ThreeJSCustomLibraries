@@ -10,7 +10,10 @@ const DETAIL = {
   tile: [3, 4, 2.5, 3], // m covered by one repeat of each layer
   fade: [0.15, 0.9], // m per pixel over which the grain gives way to the photo
   strength: 1, // share of the grain applied right under the camera
-  antiTiling: 0.6, // kit anti-tiling amount, hides the repeat on open ground
+  antiTiling: 1, // kit anti-tiling amount, at full strength on open ground
+  // A second, wider copy of each layer, turned so its repeat never lines up
+  // with the first: tiles per tile, turn in radians, share of its variation.
+  wide: {repeat: 0.29, turn: 0.65, share: 0.8},
   meanSide: 16, // px, each map is averaged at this size once it has loaded
   anisotropy: 4,
 };
@@ -51,7 +54,10 @@ float groundNear(float footprint){
 }
 vec3 groundGrain(int layer,vec2 p,float repeat){
  float scale=repeat/groundTile[layer];
- return groundTexture(layer,p*scale,groundDx*scale,groundDy*scale).rgb/groundMean[layer];
+ vec3 fine=groundTexture(layer,p*scale,groundDx*scale,groundDy*scale).rgb/groundMean[layer];
+ mat2 turned=mat2(${float(Math.cos(DETAIL.wide.turn))},${float(Math.sin(DETAIL.wide.turn))},${float(-Math.sin(DETAIL.wide.turn))},${float(Math.cos(DETAIL.wide.turn))})*(scale*${float(DETAIL.wide.repeat)});
+ vec3 wide=groundTexture(layer,turned*p,turned*groundDx,turned*groundDy).rgb/groundMean[layer];
+ return fine*mix(vec3(1.),wide,${float(DETAIL.wide.share)});
 }
 // vegetation: 0 on bare or built ground, 1 where the photo is green.
 vec3 groundDetail(vec3 albedo,vec2 p,float footprint,float vegetation){

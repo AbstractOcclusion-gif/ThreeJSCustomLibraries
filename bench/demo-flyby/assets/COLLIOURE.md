@@ -50,7 +50,7 @@ The network bake uses IGN BD TOPO road and railway segments (`troncon_de_route`,
 
 Roads, tracks and the railway are levelled across their width at the height of their own centreline, with a 0.6 m verge and a 2.5 m shoulder back into the hillside. Footpaths narrower than 2.4 m keep the surveyed ground. The relief is still the 8 m grid, so cuttings and embankments are smooth slopes. Near the aircraft the terrain mesh now has 1.5 m cells in place of 6 m, with two more rings to keep the same reach. Trees keep 1.5 m clear of any road or path.
 
-Below about 0.9 m per pixel the ground, tracks, paths and ballast take their grain from four of the library's CC0 [Poly Haven](https://polyhaven.com) colour maps in `assets/terrain` (`sparse_grass`, `dry_ground_rocks`, `gravelly_sand`, `grass_path_2`). Each is divided by its own average colour, so the aerial photo keeps its hue. Asphalt is still procedural, with the gravel map as fine aggregate. No new data was fetched for this batch.
+Below about 0.9 m per pixel the ground, tracks, paths and ballast take their grain from four of the library's CC0 [Poly Haven](https://polyhaven.com) colour maps in `assets/terrain` (`sparse_grass`, `dry_ground_rocks`, `gravelly_sand`, `grass_path_2`). Each is divided by its own average colour, so the aerial photo keeps its hue. The library's anti-tiling runs at full strength, and each layer is multiplied by a wider, turned copy of itself, so no repeat shows on open ground. Asphalt is still procedural, with the gravel map as fine aggregate. No new data was fetched for this batch.
 
 ## Flyby N03 · Walls, quays, ruins and dashed lines
 
