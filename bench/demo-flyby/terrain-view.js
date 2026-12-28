@@ -13,10 +13,11 @@ import {createVillage} from './village.js';
 import {noGroundDetailGLSL} from './ground-detail.js';
 
 const RINGS = {levels: 8, cells: 64, cellSize: 6, snapCells: 4, normalDetail: 1, skySamples: 0};
-// A road cut needs cells well under a carriageway width. Two more rings keep
-// the same reach, and the small inner rings then move often enough at flight
-// speed that several may have to follow the aircraft in one frame.
-const ROAD_RINGS = {...RINGS, levels: 10, cellSize: 1.5};
+// A road cut needs cells well under a carriageway width, and enough of them
+// that the two carved rings reach about 150 m from the aircraft. Two more
+// rings keep the same reach, and the small inner rings then move often enough
+// at flight speed that several may have to follow the aircraft in one frame.
+const ROAD_RINGS = {...RINGS, levels: 10, cells: 96, cellSize: 1.5};
 const RING_MOVES = {surveyed: 1, roads: 3};
 const vertexShader = `
 attribute float terrainCoarse;
@@ -139,9 +140,11 @@ void main(){
 const TROUGH = -20;
 function cullSeabed({meshes}, exposed) {
   const attr = meshes[0].geometry.attributes.position;
-  const stride = RINGS.cells + 1;
+  // A ring's vertices form a square grid, whatever its ring settings.
+  const stride = Math.sqrt(attr.count),
+    cells = stride - 1;
   const across = Math.sqrt(meshes.length);
-  const size = RINGS.cells / across;
+  const size = cells / across;
   for (let k = 0; k < meshes.length; k++) {
     const mesh = meshes[k];
     if (mesh.userData.version !== attr.version) {
@@ -149,8 +152,8 @@ function cullSeabed({meshes}, exposed) {
         z = Math.floor(k / across) * size;
       mesh.userData.version = attr.version;
       mesh.userData.land = false;
-      for (let j = Math.max(0, z - 1); j <= Math.min(z + size + 1, RINGS.cells) && !mesh.userData.land; j++) {
-        for (let i = Math.max(0, x - 1); i <= Math.min(x + size + 1, RINGS.cells); i++) {
+      for (let j = Math.max(0, z - 1); j <= Math.min(z + size + 1, cells) && !mesh.userData.land; j++) {
+        for (let i = Math.max(0, x - 1); i <= Math.min(x + size + 1, cells); i++) {
           if (attr.getY(j * stride + i) > TROUGH) {
             mesh.userData.land = true;
             break;

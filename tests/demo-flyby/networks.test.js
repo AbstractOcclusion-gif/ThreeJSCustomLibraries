@@ -73,7 +73,7 @@ test('a graded road is level across its width and trees keep clear of it', () =>
   const world = {heightAt: (x) => 0.4 * x, canopy: () => 1};
   const road = (x, z, out) => Object.assign(out, {distance: Math.abs(x), half: 3, x: 0, z}) && true;
   gradeRoads(world, road);
-  for (const x of [-3, -1.5, 0, 2, 3]) assert.equal(world.heightAt(x, 5), 0);
+  for (const x of [-3, -1.5, 0, 2, 3, 3 + GRADE.verge]) assert.ok(Math.abs(world.heightAt(x, 5)) < 1e-3);
   const far = 3 + GRADE.verge + GRADE.shoulder;
   assert.equal(world.heightAt(far, 5), 0.4 * far);
   const mid = world.heightAt(far - 1, 5);
@@ -108,4 +108,18 @@ test('walls follow the ground, keep a plausible height and every surveyed kind b
   assert.ok(height([{kind: 'quay', points: [[0, 0, 11], [10, 0, 11]]}]).low <= -1.5);
   assert.ok(pack.walls.length > 100 && height(pack.walls.slice(0, 40)).count > 0);
   assert.throws(() => createWalls([{kind: 'moat', points: [[0, 0, 1], [5, 0, 1]]}], world, {}, ''), /Unknown wall kind/);
+});
+
+test('a graded road rides a smoothed relief, not every ripple of the survey grid', () => {
+  // A hillside with a 0.6 m ripple every 16 m along a road that runs north along x = 0.
+  const ripple = (x, z) => 0.2 * x + 0.6 * Math.sin((z * Math.PI) / 8);
+  const world = {heightAt: ripple, canopy: () => 1};
+  gradeRoads(world, (x, z, out) => Object.assign(out, {distance: Math.abs(x), half: 3, x: 0, z}) && true);
+  let raw = 0,
+    graded = 0;
+  for (let z = 100; z < 200; z += 2) {
+    raw = Math.max(raw, Math.abs(ripple(0, z + 2) - 2 * ripple(0, z) + ripple(0, z - 2)));
+    graded = Math.max(graded, Math.abs(world.heightAt(0, z + 2) - 2 * world.heightAt(0, z) + world.heightAt(0, z - 2)));
+  }
+  assert.ok(graded < raw / 4, `${graded} against ${raw}`);
 });
