@@ -1,6 +1,6 @@
-import {planFrontage} from './frontage-plan.js';
+import {planFrontage, quay} from './frontage-plan.js';
 import {loadPacked} from './coast.js';
-import {STYLE_BYTES} from './true-colours.js';
+import {STYLE_BYTES, TYPES} from './true-colours.js';
 import {createBlockMesh} from './survey-mesh.js';
 
 // Primary and secondary use codes in scripts/bake-flyby-buildings.py.
@@ -20,11 +20,18 @@ export const buildingOptions = [
   'roofTypes',
   'frontageUse',
   'quayCounts',
+  'buildingAge',
 ];
 export const loadDistrict = async () =>
-  decodeDistrict(await loadPacked(new URL('./assets/district.gz', import.meta.url)));
+  decodeDistrict(
+    ...(await Promise.all([
+      loadPacked(new URL('./assets/district.gz', import.meta.url)),
+      loadPacked(new URL('./assets/facts.bin', import.meta.url)),
+    ])),
+  );
 
-export function decodeDistrict(buffer) {
+// facts: four bytes per lot from scripts/bake-flyby-buildings.py.
+export function decodeDistrict(buffer, facts) {
   const a = new Int16Array(buffer);
   if (a[0] !== 8 || a[1] !== 6548) throw Error('Invalid BD TOPO district');
   let i = 2;
@@ -60,6 +67,11 @@ export function decodeDistrict(buffer) {
     });
   }
   if (i !== a.length) throw Error('Truncated BD TOPO district');
+  if (facts) {
+    const f = new Uint8Array(facts);
+    if (f.length !== 4 * records.length) throw Error('Mismatched building facts');
+    records.forEach((r, n) => Object.assign(r, {age: f[4 * n], homes: f[4 * n + 2], light: !!(f[4 * n + 3] & 1)}));
+  }
   return {records, version: 0, ...Object.fromEntries(buildingOptions.map((id) => [id, true]))};
 }
 
@@ -76,6 +88,30 @@ export function templateFor({use, second, area, floors, height}) {
   }
   return floors >= 4 || height >= 12 || area > 310 ? 'apartments' : 'house';
 }
+// Age classes of the tax file: 1 to 1900, 2 to 1948, 3 to 1974, 4 to 1999, 5 since.
+const HOMES_IN_BLOCK = 5;
+export function typeFor({age, homes, light}, model) {
+  if (light && (model === 'house' || model === 'annex' || model === 'apartments')) return 'shed';
+  if (!age || !['house', 'apartments', 'mixed', 'shop'].includes(model)) return null;
+  const flats = model === 'apartments' || homes >= HOMES_IN_BLOCK;
+  if (age === 1) return flats ? 'townhouse' : 'fisher';
+  if (age === 2) return 'townhouse';
+  if (flats) return age === 3 ? 'block' : 'residence';
+  return age > 3 && model === 'house' ? 'villa' : null;
+}
+// pitch and cap as below, bay: metres per opening, wall: usual render and
+// joinery colours, mixed into the lot's own.
+const typeProfiles = {
+  fisher: {pitch: 0.3, cap: 2.2, bay: 2.9},
+  townhouse: {pitch: 0.34, cap: 2.4, bay: 2.9},
+  villa: {pitch: 0.27, cap: 1.8, bay: 4.4, wall: [236, 222, 198], wood: [226, 222, 212]},
+  block: {pitch: 0.23, cap: 1.9, bay: 3.3, wall: [228, 221, 207], wood: [214, 210, 200]},
+  residence: {pitch: 0.25, cap: 2, bay: 4.1, wall: [232, 206, 168], wood: [222, 216, 204]},
+  shed: {pitch: 0.12, cap: 0.6, bay: 6},
+};
+const FLAT = {pitch: 0.02, cap: 0.15}; // a hint of fall, so it is not drawn as a practice pad
+const CLAY = 1,
+  USUAL = 0.6; // share of the usual colour of a type
 const profiles = {
   house: {finish: 0, pitch: 0.36, cap: 2.4},
   apartments: {finish: 5, pitch: 0.23, cap: 1.9},
@@ -187,7 +223,11 @@ export function surveyVillage(
       const {record, b, model, hull, original: old, id} = entry;
       const j = id * STYLE_BYTES,
         at = i * 8;
-      const profile = profiles[model];
+      // The lots counted on photos keep their own openings and roof.
+      const type = options.templates && options.buildingAge && !quay.has(id) ? typeFor(record, model) : null;
+      entry.type = type && typeProfiles[type];
+      const flat = type === 'block' && paint[j + 3] !== CLAY;
+      const profile = flat ? FLAT : (entry.type ?? profiles[model]);
       const measured = options.roofLevels && (record.height > 0 || record.peak !== null);
       const base = old.top - original[at + 6];
       let peak = old.top + old.rise;
@@ -208,10 +248,16 @@ export function surveyVillage(
       lots[at + 7] = rise;
       if (options.storeys && record.floors > 0) paint[j + 7] = record.floors;
       if (options.templates) {
-        paint[j + 11] = profile.finish;
+        paint[j + 11] = type ? TYPES[type].finish : profiles[model].finish;
         if (model === 'hall' || model === 'retail') {
           if (model === 'retail' && !record.floors) paint[j + 7] = Math.max(1, Math.round(height / 4.3));
           paint.set([148, 155, 158, model === 'hall' ? 7 : 3, 200, 196, 180], j);
+        } else if (entry.type) {
+          const {wall, wood} = entry.type;
+          for (let c = 0; c < 3 && wall; c++) {
+            paint[j + 4 + c] += USUAL * (wall[c] - paint[j + 4 + c]);
+            paint[j + 8 + c] += USUAL * (wood[c] - paint[j + 8 + c]);
+          }
         } else if (model === 'annex') paint.set([182, 160, 132], j + 4);
         else if (model === 'apartments') paint.set([222, 204, 174], j + 4);
       }

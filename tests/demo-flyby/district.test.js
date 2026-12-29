@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {PerspectiveCamera, Vector3} from 'three';
-import {decodeDistrict, templateFor, buildingOptions} from '../../bench/demo-flyby/district.js';
+import {decodeDistrict, templateFor, typeFor, buildingOptions} from '../../bench/demo-flyby/district.js';
+import {TYPES} from '../../bench/demo-flyby/true-colours.js';
 import {createBuildings} from '../../bench/demo-flyby/buildings.js';
 import {createVillage} from '../../bench/demo-flyby/village.js';
 import {decodeCoast} from '../../bench/demo-flyby/coast.js';
@@ -16,7 +17,8 @@ const asset = (name) => readFileSync(new URL('../../bench/demo-flyby/assets/' + 
 const packed = (name) => Uint8Array.from(gunzipSync(asset(name + '.gz'))).buffer;
 const world = decodeCoast(packed('collioure'));
 gradeRoads(world, createRoadSampler(packed('networks')));
-const options = decodeDistrict(packed('district'));
+const facts = Uint8Array.from(asset('facts.bin')).buffer;
+const options = decodeDistrict(packed('district'), facts);
 const data = Uint8Array.from(asset('colours.bin')),
   original = data.slice();
 const lots = new Int16Array(Uint8Array.from(asset('buildings.bin')).buffer);
@@ -60,6 +62,20 @@ test('district matches the N07 lots, distinguishes mixed use, and preserves hole
   assert.equal(templateFor(rec[2955]), 'hall');
   assert.equal(templateFor({use: 0, area: 25, height: 3}), 'annex');
   assert.equal(templateFor({use: 1, area: 200, height: 17, floors: 5}), 'apartments');
+});
+
+test('age, homes and light structures pick the building type', () => {
+  assert.throws(() => decodeDistrict(packed('district'), new ArrayBuffer(8)), /facts/);
+  const counts = {};
+  for (const r of options.records) {
+    const type = typeFor(r, templateFor(r));
+    counts[type] = (counts[type] ?? 0) + 1;
+  }
+  for (const type of Object.keys(TYPES)) assert.ok(counts[type] > 50, type + ' ' + counts[type]);
+  assert.equal(typeFor({age: 1, homes: 1}, 'house'), 'fisher');
+  assert.equal(typeFor({age: 3, homes: 12}, 'house'), 'block');
+  assert.equal(typeFor({age: 0, homes: 0}, 'house'), null);
+  assert.equal(typeFor({age: 1, homes: 0}, 'chapel'), null);
 });
 
 test('open courtyard stays empty in collision, debris and the actual roof triangles', () => {

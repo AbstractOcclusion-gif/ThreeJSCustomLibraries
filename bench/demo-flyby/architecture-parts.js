@@ -1,4 +1,5 @@
 import {finish as F} from './architecture-batch.js';
+import {TYPES} from './true-colours.js';
 
 const iron = 0x343737,
   limestone = 0xe3cdb1,
@@ -7,6 +8,7 @@ const iron = 0x343737,
 const canvas = [0xb44832, 0x297979, 0xcc882f, 0x784358];
 const signs = [-1, 1];
 const quarter = Math.PI / 2;
+const FLAT = 0.2; // m, a roof with less rise carries plant, not chimneys
 const fract = (x) => x - Math.floor(x);
 
 function services(a, b) {
@@ -83,7 +85,7 @@ export function roof(a, b, near) {
     const u = (px - x) * c - (pz - z) * s,
       v = (px - x) * s + (pz - z) * c,
       y = rise * factor(px, pz);
-    if (b.factory || !rise) {
+    if (b.factory || rise < FLAT) {
       if (area > 36) {
         a.box(u, y + 0.32, v, 1.9, 0.84, 1.28, zinc);
         a.panel(u, y + 0.76, v, 0.96, 0.96, iron, F.fan, -quarter);
@@ -156,6 +158,14 @@ function balcony(a, x, y, w, rand, near) {
   }
 }
 
+// One slab and parapet along the whole front, as on the blocks of the 1960s.
+function gallery(a, span, floor, wall) {
+  const width = 2 * span - 0.4;
+  a.shadow(0, floor, width, 1.12);
+  a.box(0, floor, 0.55, width, 0.16, 1.15, limestone);
+  a.box(0, floor + 0.52, 1.08, width, 0.92, 0.08, wall);
+}
+
 // Match the C04 façade shader's bay centres and open/closed pattern.
 // Storeys are counted from the eaves down, regardless of terrain slope.
 export function frontage(a, b, k, p, near, full, edge) {
@@ -178,7 +188,10 @@ export function frontage(a, b, k, p, near, full, edge) {
   const step = (2 * span) / bays,
     storey = height / levels;
   const colour = canvas[Math.floor(fract(27 * seed + k * 0.37) * canvas.length)];
+  const type = b.type,
+    galleries = type === TYPES.block && bays >= 3;
   for (let f = 0; f < levels; f++) {
+    if (galleries && f < levels - 1 && !full()) gallery(a, span, -(f + 0.88) * storey, b.wall);
     for (let j = 0; j < bays; j++) {
       if (full()) return;
       const bay = !edge && (k === 1 || k === 2) ? bays - 1 - j : j;
@@ -192,8 +205,11 @@ export function frontage(a, b, k, p, near, full, edge) {
         a.shadow(u,-height+2.43,canopy,.45);
         continue;
       }
+      // Blind bays of the façade shader.
+      if (type && !shop && fract(rand * 7.3) < type.blind) continue;
       const deck =
         !shop &&
+        (!type || type === TYPES.townhouse || type === TYPES.residence) &&
         f < levels - 1 &&
         b.cover[k] < 156 &&
         rand > 0.16 &&
@@ -203,22 +219,24 @@ export function frontage(a, b, k, p, near, full, edge) {
         continue;
       }
       const floor = y - 0.38 * storey;
-      const h = (deck ? 0.632 : 0.505) * storey;
+      const h = (deck ? 0.632 : type ? 2 * type.height : 0.505) * storey;
       const centre = deck ? floor + h * 0.5 : y;
       if (deck) {
         a.panel(u, centre, 0.04, step * 0.36, h, rand > 0.52 ? 0x253339 : 0x303f48, F.glass);
         balcony(a, u, floor, step * 0.84, rand, near);
         if (rand > 0.8) shade(a, u, y + 0.29 * storey, step * 0.81, colour);
-      } else if (near) a.box(u, y - 0.27 * storey, 0.1, step * 0.46, 0.1, 0.28, limestone);
-      if (!near) continue;
+      } else if (near && !galleries)
+        a.box(u, y - (type ? type.height + 0.02 : 0.27) * storey, 0.1, step * (type ? 2 * type.width + 0.12 : 0.46), 0.1, 0.28, limestone);
+      if (!near || (type && !type.louvres)) continue;
+      const pane = type ? type.width : 0.161;
       const open = rand >= 0.16,
         tilt = open ? 0.055 + 0.24 * fract(rand * 14) : 0;
       for (const sign of signs) {
         a.box(
-          u + sign * step * (open ? 0.264 : 0.081),
+          u + sign * step * (open ? (type ? 1.5 * pane + 0.02 : 0.264) : pane / 2),
           centre,
           0.087 + 0.08 * step * Math.sin(tilt),
-          step * (open ? 0.17 : 0.16),
+          step * (type ? pane : open ? 0.17 : 0.16),
           h,
           0.069,
           wood,

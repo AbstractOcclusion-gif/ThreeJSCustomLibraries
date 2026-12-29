@@ -37,7 +37,7 @@ export function planFrontage(entry, paint, j, options) {
     e.bays = 0;
     e.door = 0;
     if (role) {
-      e.bays = Math.max(1, Math.round((2 * e.span) / spacing[role]));
+      e.bays = Math.max(1, Math.round((2 * e.span) / (entry.type?.bay ?? spacing[role])));
       if (e === front && e.span > 1.3) e.door = role === 1 || role === 3 ? 1 : Math.ceil(e.bays / 2);
     }
     const match = observed && observed.find(([x, z]) => Math.hypot(x - e.x, z - e.z) < 0.25);
