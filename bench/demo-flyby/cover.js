@@ -13,9 +13,11 @@ export const keyFor = (i, j) => i * 65536 + j;
 const fitMap = (rows) => new Map(rows.map(([i, j, u, v, t]) => [keyFor(i, j), {u, v, t}]));
 const rowFits = fitMap(fits.rows),
   terraceFits = fitMap(fits.extra);
-export function decodeCover(bytes, crownBytes) {
-  const crowns = crownBytes && new Uint8Array(crownBytes);
-  if (crowns && crowns.length !== 668 * 668 * 3) throw Error('Invalid woodland peaks');
+export function decodeCover(bytes, crownBytes, loneBytes) {
+  const crowns = crownBytes && new Uint8Array(crownBytes),
+    lone = loneBytes && new Uint8Array(loneBytes);
+  for (const grid of [crowns, lone])
+    if (grid && grid.length !== 668 * 668 * 3) throw Error('Invalid woodland peaks');
   const offset = AREA + AREA / 2;
   if (bytes.byteLength <= offset || bytes.byteLength % 4) throw Error('Invalid Collioure cover');
   const cover = new Uint8Array(bytes, 0, AREA),
@@ -58,7 +60,12 @@ export function decodeCover(bytes, crownBytes) {
         j = Math.floor(z / 12) + 250;
       if (!crowns || i < 0 || j < 0 || i >= 668 || j >= 668) return null;
       const k = (j * 668 + i) * 3;
-      return crowns[k + 2] ? {x: x + crowns[k] * 0.5, z: z + crowns[k + 1] * 0.5, h: crowns[k + 2] * 0.25} : null;
+      // Mapped woodland first, then the trees and shrubs of bake-flyby-strays.py.
+      const alone = !crowns[k + 2] && !!lone && this.peaks && this.lonePlants;
+      const grid = alone ? lone : crowns;
+      return grid[k + 2]
+        ? {x: x + grid[k] * 0.5, z: z + grid[k + 1] * 0.5, h: grid[k + 2] * 0.25, lone: alone}
+        : null;
     },
     zone: (x, z) => sample(x, z, cover, STEP, SIZE),
     stand: (x, z) => sample(x, z, stands, STEP * 2, SIZE / 2),
@@ -68,12 +75,13 @@ export function decodeCover(bytes, crownBytes) {
 
 export async function loadCover() {
   const loader = new TextureLoader();
-  const [data, oak, bush, pine, peaks, sprigs] = await Promise.all([
+  const [data, oak, bush, pine, peaks, lone, sprigs] = await Promise.all([
     loadPacked(new URL('./assets/cover.gz', import.meta.url)),
     loader.loadAsync(new URL('./assets/oak-views.png', import.meta.url).href),
     loader.loadAsync(new URL('./assets/bush-views.png', import.meta.url).href),
     loader.loadAsync(new URL('./assets/pine-views.png', import.meta.url).href),
     loadPacked(new URL('./assets/crowns.gz', import.meta.url)),
+    loadPacked(new URL('./assets/lone-plants.gz', import.meta.url)),
     loader.loadAsync(new URL('./assets/sprigs.webp', import.meta.url).href),
   ]);
   sprigs.colorSpace = SRGBColorSpace;
@@ -82,7 +90,8 @@ export async function loadCover() {
     terracePhotos: true,
     plantVariety: true,
     fineGrass: true,
-    ...decodeCover(data, peaks),
+    ...decodeCover(data, peaks, lone),
+    lonePlants: true,
     photoRows: true,
     peaks: true,
     oak,
@@ -102,6 +111,13 @@ export async function loadCover() {
       sprigs.dispose();
     },
   };
+}
+
+// The tree density channel only knows woodland. Call this before the airfield
+// and the roads clear their ground, so they keep lone plants off it as well.
+export function admitLonePlants(world, field) {
+  const {canopy} = world;
+  world.canopy = (x, z) => (field.crown(Math.floor(x / 12) * 12, Math.floor(z / 12) * 12)?.lone ? 1 : canopy(x, z));
 }
 
 // Hit the same triangle diagonal as the inner clipmap. A direct sample of

@@ -15,8 +15,6 @@ export function createLocalLight(renderer) {
     distance: span,
     reach: 1600,
     lambda: 0.53,
-    normalOffset: 0.84,
-    depthBias: 0.52,
     softness: 0.72,
     blend: 0.16,
   });
