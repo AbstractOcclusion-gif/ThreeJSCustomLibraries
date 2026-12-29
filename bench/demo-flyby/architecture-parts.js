@@ -131,6 +131,9 @@ export function roof(a, b, near) {
   );
 }
 
+// How far (m) balconies, galleries and awnings stand out from the wall.
+export const OVERHANG = 1.3;
+
 function shade(a, x, y, w, colour) {
   for (const s of signs) a.drip(x + s * 0.44 * w, y - 0.61, 1.18);
   a.shadow(x, y, w * 1.19, 1.28);
@@ -189,7 +192,8 @@ export function frontage(a, b, k, p, near, full, edge) {
     storey = height / levels;
   const colour = canvas[Math.floor(fract(27 * seed + k * 0.37) * canvas.length)];
   const type = b.type,
-    galleries = type === TYPES.block && bays >= 3;
+    overRoad = edge ? edge.overRoad : b.overRoad?.[k],
+    galleries = !overRoad && type === TYPES.block && bays >= 3;
   for (let f = 0; f < levels; f++) {
     if (galleries && f < levels - 1 && !full()) gallery(a, span, -(f + 0.88) * storey, b.wall);
     for (let j = 0; j < bays; j++) {
@@ -209,13 +213,14 @@ export function frontage(a, b, k, p, near, full, edge) {
       if (type && !shop && fract(rand * 7.3) < type.blind) continue;
       const deck =
         !shop &&
+        !overRoad &&
         (!type || type.balconies) &&
         f < levels - 1 &&
         b.cover[k] < 156 &&
         rand > 0.16 &&
         (fract(seed * 29 + bay * 0.43 + k * 0.37) > 0.46 || (f === levels - 2 && seed > 0.44));
       if (shop) {
-        if (rand > 0.2) shade(a, u, y + storey * 0.38, step * 0.92, colour);
+        if (rand > 0.2 && !overRoad) shade(a, u, y + storey * 0.38, step * 0.92, colour);
         continue;
       }
       const floor = y - 0.38 * storey;

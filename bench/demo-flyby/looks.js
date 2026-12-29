@@ -12,6 +12,7 @@ export const ORIGINAL = Object.freeze({
   nightGlow: 1,
   shafts: true,
   rayGain: 1,
+  flare: 1, // not in 13.1: Compare leaves it out
 });
 export const LOOKS = {
   Original: ORIGINAL,

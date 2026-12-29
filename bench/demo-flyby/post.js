@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {ORIGINAL, TONE_MAPS} from './looks.js';
+import {createLensFlare} from './lens-flare.js';
 import {gradeShader} from '../../src/camera/grade-shader.js';
 import {sunRayShader} from '../../src/weather/three/sun-ray-shader.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
@@ -29,6 +30,7 @@ export function createFlightPost(renderer, filter = null) {
     hasAir: {value: false},
     tDiffuse: {value: null},
     sceneDepth: {value: null},
+    lens: {value: new T.Vector2()},
     sunScreen: {value: new T.Vector3()},
     texel: {value: new T.Vector2()},
     uBloom: {value: 0},
@@ -46,6 +48,9 @@ export function createFlightPost(renderer, filter = null) {
     uSaturation: {value: 1},
     uVignette: {value: 0},
   };
+  // Drawn with the quad's last pass only, over the finished picture.
+  const flare = createLensFlare(u);
+  quad.add(flare.mesh);
   const shader = (fragmentShader) =>
     new T.ShaderMaterial({
       toneMapped: false,
@@ -74,13 +79,62 @@ export function createFlightPost(renderer, filter = null) {
    }
    return col;
  }`;
+  // The clouds and the lit air are drawn small. Stretched as they are, the haze behind a pole spreads over the pole and
+  // the clear air in front of it spreads around it. As in the kit's own passes (cloudLayerAt in cloud-flight.js), only the
+  // small pixels that saw this pixel's distance count. A pole thinner than a small pixel may have none: it then takes the
+  // share of the haze that lies in front of it. Far things are read straight: ridges and the sea's horizon would jitter.
+  // A pixel on an outline is part object, part background, but has a single depth. Its colour tells the two shares, so
+  // that it takes as much of each one's haze, not all or none of it.
+  const layerSample = /* glsl */ `
+ uniform highp sampler2D sceneDepth;
+ uniform vec2 lens;
+ const float LAYER_EDGE=30.;            // how fast a small pixel that saw another distance loses its say (per relative difference)
+ const float LAYER_FLOOR=.0001;         // what every one keeps, so the four never all drop out
+ const vec2 LAYER_NEAR=vec2(250.,900.); // m: up to where outlines are kept apart, and from where nothing is
+ const float OUTLINE=1.1;               // how many times further the background is than the object, at least
+ const float OUTLINE_CONTRAST=.0004;    // squared colour difference under which an outline does not show
+ vec2 outlineNear,outlineFar;
+ float farShare=-1.;                    // the background's share of this pixel; below 0 away from outlines
+ float metresAt(vec2 uv){return 1./(lens.x*(textureLod(sceneDepth,uv,0.).r*2.-1.)+lens.y);}
+ float keptApart(float metres){return 1.-smoothstep(LAYER_NEAR.x,LAYER_NEAR.y,metres);}
+ void findOutline(vec2 uv){
+   vec2 pixel=1./vec2(textureSize(sceneDepth,0));
+   float low=1e9,high=0.;
+   for(int k=0;k<4;k++){
+     vec2 beside=uv+pixel*(k<2?vec2(float(k*2-1),0.):vec2(0.,float(k*2-5)));
+     float metres=metresAt(beside);
+     if(metres<low){low=metres;outlineNear=beside;}
+     if(metres>high){high=metres;outlineFar=beside;}
+   }
+   if(high<low*OUTLINE||low>LAYER_NEAR.y)return;
+   vec3 object=textureLod(tDiffuse,outlineNear,0.).rgb,gap=textureLod(tDiffuse,outlineFar,0.).rgb-object;
+   float contrast=dot(gap,gap);
+   if(contrast>OUTLINE_CONTRAST)farShare=clamp(dot(textureLod(tDiffuse,uv,0.).rgb-object,gap)/contrast,0.,1.);
+ }
+ vec4 layerAt(sampler2D layer,vec2 uv){
+   vec2 size=vec2(textureSize(layer,0)),at=uv*size-.5,cell=floor(at),f=at-cell;
+   float here=metresAt(uv),total=0.;
+   vec4 sum=vec4(0.);
+   for(int k=0;k<4;k++){
+     vec2 corner=vec2(k&1,k>>1),centre=(clamp(cell+corner,vec2(0.),size-1.)+.5)/size;
+     float seen=metresAt(centre),apart=keptApart(min(here,seen));
+     vec2 share=mix(1.-f,f,corner);
+     float weight=share.x*share.y*exp(-LAYER_EDGE*apart*abs(seen-here)/here)+LAYER_FLOOR;
+     sum+=mix(vec4(0.,0.,0.,1.),textureLod(layer,centre,0.),mix(1.,min(1.,here/seen),apart))*weight;
+     total+=weight;
+   }
+   return sum/total;
+ }
+ vec4 hazeAt(sampler2D layer,vec2 uv){
+   return farShare<0.?layerAt(layer,uv):mix(layerAt(layer,outlineNear),layerAt(layer,outlineFar),farShare);
+ }`;
   const sky = (smooth = false) => `
  uniform sampler2D tClouds,tDiffuse;
  uniform bool hasClouds;
- ${smooth ? sceneSample : ''}
+ ${smooth ? sceneSample + layerSample : ''}
  vec3 skyAt(vec2 uv){
    vec3 col=${smooth ? 'sampleScene(uv)' : 'texture2D(tDiffuse,uv).rgb'};
-   if(hasClouds){vec4 cloud=texture2D(tClouds,uv);col=col*cloud.a+cloud.rgb;}
+   if(hasClouds){vec4 cloud=${smooth ? 'hazeAt(tClouds,uv)' : 'texture2D(tClouds,uv)'};col=col*cloud.a+cloud.rgb;}
    return col;
  }`;
   const gather = shader(
@@ -128,9 +182,10 @@ export function createFlightPost(renderer, filter = null) {
     sky(true) + (filter?.glsl ?? '') +
       `uniform sampler2D tGlow,tAir;uniform vec2 texel;uniform bool hasAir;uniform float uNight,uRadius,uNightGlow,uSoft;
  vec3 background(vec2 p){
+   if(hasClouds||hasAir)findOutline(p);
    vec3 col=skyAt(p);
    ${filter ? 'col=sceneFilter(col,p);' : ''}
-   if(hasAir){vec4 air=texture2D(tAir,p);col=col*air.a+air.rgb;}
+   if(hasAir){vec4 air=hazeAt(tAir,p);col=col*air.a+air.rgb;}
    return col;
  }
  vec3 diffuseBloom(vec2 p){
@@ -182,6 +237,7 @@ export function createFlightPost(renderer, filter = null) {
     // the look's own. Two small passes more.
     softGlow: null,
     dispose() {
+      flare.dispose();
       flat.dispose();
       edges.dispose();
       target.dispose();
@@ -206,6 +262,8 @@ export function createFlightPost(renderer, filter = null) {
       u.hasClouds.value = !!input.clouds;
       u.tDiffuse.value = input.color;
       u.sceneDepth.value = input.depth;
+      // What turns a depth into metres from the eye.
+      u.lens.value.set(eye.projectionMatrixInverse.elements[11], eye.projectionMatrixInverse.elements[15]);
       const facing = eye.getWorldDirection(forward).dot(sun);
       point.copy(sun).multiplyScalar(9000).add(eye.position).project(eye);
       const fade = 1 - T.MathUtils.smoothstep(Math.max(Math.abs(point.x), Math.abs(point.y)), 0.92, 1.32);
@@ -228,6 +286,7 @@ export function createFlightPost(renderer, filter = null) {
       u.uSaturation.value = look.film ? look.saturation : 1;
       u.uVignette.value = look.film ? look.vignette : 0;
       u.uExposure.value = renderer.toneMappingExposure * (look.film ? look.exposure : 1);
+      flare.mesh.visible = false;
       quad.material = gather;
       renderer.setRenderTarget(target);
       renderer.render(quad, camera);
@@ -251,6 +310,9 @@ export function createFlightPost(renderer, filter = null) {
         edges.uniforms.resolution.value.set(1 / size.x, 1 / size.y);
         quad.material = edges;
       }
+      // Without the scene's depth nothing says whether the sun is hidden.
+      const sees = !this.compare && input.depth && facing > 0.1;
+      flare.aim(point.x, point.y, sun.y, sees ? settings.flare * sunlight * fade * (1 - inside) : 0, size.x / size.y);
       renderer.setRenderTarget(null);
       renderer.render(quad, camera);
     },

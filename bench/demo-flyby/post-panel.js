@@ -72,6 +72,7 @@ export function bindPostPanel(post) {
   range('nightGlow', 'Night glow', 0, 2, 0.05);
   toggle(glow, 'shafts', 'God rays');
   range('rayGain', 'Ray strength', 0, 2, 0.05);
+  range('flare', 'Lens flare', 0, 2, 0.05);
 
   function valid(look) {
     if (!look || !Object.hasOwn(TONE_MAPS, look.toneMap)) return false;
@@ -84,7 +85,9 @@ export function bindPostPanel(post) {
   }
   let saved = null;
   try {
-    const look = JSON.parse(localStorage.getItem(STORAGE));
+    // A look saved before a control existed takes its usual value.
+    const stored = JSON.parse(localStorage.getItem(STORAGE));
+    const look = stored && {...ORIGINAL, ...stored};
     if (valid(look)) saved = look;
   } catch {
     /* Some offline browsers deny storage. Session save still works. */

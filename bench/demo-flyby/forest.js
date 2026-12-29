@@ -24,6 +24,32 @@ const crown = {
   lobes: {count: [2, 2]},
   cards: {perUnitArea: 3, subcells: 1, scale: 1.28, yCompensation: 0.63},
 };
+const TALLEST = 23; // m, a measured tree is drawn no higher
+const drawnHeight = (field, measured, h) => (field?.lidar && measured >= 3 ? Math.min(measured, TALLEST) : h);
+// Mixed stands (2) are part pine, part oak.
+const drawnStand = (x, z, stand) => (stand === 2 ? (hash2(x, z, 20) < 0.42 ? 1 : 0) : stand);
+// The crown radius of the vertex shader below. Keep the two in step.
+export function crownRadius(x, z, h, stand) {
+  const turn = x * 0.157 + z * 0.071,
+    seed = turn - Math.floor(turn);
+  if (stand === 1) return h * T.MathUtils.lerp(0.215, 0.32, seed);
+  return h * T.MathUtils.lerp(0.24, 0.51, seed) * ({3: 1.08, 5: 1.11, 6: 0.89}[stand] ?? 1);
+}
+const NUDGES = 4; // moves before a tree with no room beside the road is left out
+const road = {};
+// Slides a tree away from the road until its whole crown is clear of the carriageway. False when there is no room.
+export function clearRoad(world, spot, h, stand) {
+  for (let i = 0; i <= NUDGES; i++) {
+    const {x, z} = spot,
+      over = crownRadius(x, z, h, drawnStand(x, z, stand)) - world.roadGap(x, z, road);
+    if (over <= 0) return true;
+    const push = (over + 0.05) / Math.max(road.distance, 0.01);
+    spot.x += (x - road.x) * push;
+    spot.z += (z - road.z) * push;
+  }
+  return false;
+}
+const spot = {};
 function grow(world, tx, tz, field, buildings) {
   const sites = [];
   for (let i = 0; i < TILE; i += STEP)
@@ -35,14 +61,21 @@ function grow(world, tx, tz, field, buildings) {
         z = peak ? peak.z : v + STEP * hash2(u, v, 2);
       const density = world.canopy(x, z);
       if (!density || (peak ? buildings?.surface(x, z) : density <= hash2(u, v, 3))) continue;
-      const y = world.heightAt(x, z);
-      if (y < 3) continue;
       // A lone shrub can be lower than a mapped tree. Keep its full height
       // above ground, and its place among the vines.
       const h = peak?.lone ? peak.h + SINK : 7 + hash2(u, v, 4) * 10;
       const zone = peak?.lone ? 0 : (field?.zone(x, z) ?? 0);
       const measured = peak ? (peak.lone ? h : peak.h) : (field?.height(x, z) ?? -1);
-      sites.push(x, y - SINK, z, h, zone, measured, field?.stand(x, z) ?? 0);
+      const stand = field?.stand(x, z) ?? 0;
+      spot.x = x;
+      spot.z = z;
+      if (world.roadGap) {
+        if (!clearRoad(world, spot, drawnHeight(field, measured, h), field?.species ? stand : 0)) continue;
+        if (spot.x !== x && buildings?.surface(spot.x, spot.z)) continue;
+      }
+      const y = world.heightAt(spot.x, spot.z);
+      if (y < 3) continue;
+      sites.push(spot.x, y - SINK, spot.z, h, zone, measured, stand);
     }
   return new Float32Array(sites);
 }
@@ -260,7 +293,7 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
         forward.dot(look) > 0.993
       )
         return;
-      if ((flags ^ lastFlags) & 48 || lastBuildings!==buildings?.version) cache.clear();
+      if ((flags ^ lastFlags) & 57 || lastBuildings!==buildings?.version) cache.clear();
       lastBuildings=buildings?.version;
       lastFlags = flags;
       lastRelief = world.relief?.version;
@@ -301,7 +334,7 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
             for (let i = 0; i < a.length; i += 7) {
               if (field?.vines && a[i + 4] >= 32) continue;
               const measured = a[i + 5];
-              const h = field?.lidar && measured >= 3 ? Math.min(measured, 23) : a[i + 3];
+              const h = drawnHeight(field, measured, a[i + 3]);
               const u = a[i] - p.x,
                 v = a[i + 1] - p.y,
                 w = a[i + 2] - p.z;
@@ -309,8 +342,7 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
               if (d > REACH ** 2 || u * forward.x + v * forward.y + w * forward.z < cone * Math.sqrt(d) - 65) continue;
               if (d < 175 ** 2 && world.driveNet?.sample(a[i], a[i + 2], clearance)) continue;
               const split = oakViews.value && d < 114 ** 2 ? 86 + 28 * hash2(a[i], a[i + 2], 16) : 100;
-              let stand = field?.species ? a[i + 6] : 0;
-              if (stand === 2) stand = hash2(a[i], a[i + 2], 20) < 0.42 ? 1 : 0;
+              const stand = field?.species ? drawnStand(a[i], a[i + 2], a[i + 6]) : 0;
               const dst = stand === 1 ? pine : d < split ** 2 && near.count < near.limit ? near : far;
               if (dst.count >= dst.limit) continue;
               // Keep far roots on the original datum as the fine rings fade.

@@ -70,5 +70,8 @@ export function gradeRoads(world, sample) {
     const delta = cell && world.relief ? world.relief.offset(x, z, cell) : 0;
     return grade(x, z, cell, heightAt(x, z, cell) + delta);
   };
+  // Metres from the nearest carriageway's edge, below zero on it. Footpaths don't count: branches may cross those.
+  world.roadGap = (x, z, out = road) =>
+    sample(x, z, out) && out.half >= GRADE.minHalf ? out.distance - out.half : Infinity;
   world.canopy = (x, z) => (sample(x, z, road) && road.distance < road.half + GRADE.treeGap ? 0 : canopy(x, z));
 }

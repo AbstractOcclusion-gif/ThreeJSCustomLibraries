@@ -54,15 +54,12 @@ export function attachSky(volume) {
     'float skip=clamp((-raw-51.)*.85,localStep,460.);',
   );
 }
-// Share of the sky under cloud at which daylight shafts reach full strength.
+// Share of the sky under cloud at which light shafts reach full strength.
 // Without gaps to shine through, lit air is only haze over the whole sky,
-// which the sky capture already holds. It turned blue noon skies grey.
+// at sunset too: the sky capture already holds the sun's glow. It put the
+// sun behind fog in blue skies.
 const FULL_SHAFTS = 0.8;
-// A December noon already counts as 0.13 dusk. Below this the sky is still blue.
-const BLUE_SKY = 0.4;
-export function shaftShare(cloud, dusk) {
-  return T.MathUtils.lerp(T.MathUtils.smoothstep(cloud, 0, FULL_SHAFTS), 1, T.MathUtils.smoothstep(dusk, BLUE_SKY, 1));
-}
+export const shaftShare = (cloud) => T.MathUtils.smoothstep(cloud, 0, FULL_SHAFTS);
 export function sunlight(renderer, view, volume, mapCover, streets) {
   const {shadeGrid, cut, dusk, amount, flightLight} = volume.uniforms;
   const shift = view.sky.cloudUniforms.uCloudOffset;
@@ -110,7 +107,8 @@ export function sunlight(renderer, view, volume, mapCover, streets) {
       reset = true;
     },
     draw(scene, camera, tier, power, inside, enabled) {
-      const active = enabled && power > 0 && inside <= 0.95 && camera.position.y <= 3900;
+      const shafts = shaftShare(amount.value);
+      const active = enabled && power > 0 && shafts > 0 && inside <= 0.95 && camera.position.y <= 3900;
       renderer.getDrawingBufferSize(size);
       sky.setSize(Math.ceil(size.x * tier.sea), Math.ceil(size.y * tier.sea));
       input.volume = null;
@@ -128,7 +126,9 @@ export function sunlight(renderer, view, volume, mapCover, streets) {
       s.lights = local ? 1 : 0;
       s.density =
         (active ? 0.000049 : 0) *
-        shaftShare(amount.value, dusk.value) * (1 - inside) * (1 - T.MathUtils.smoothstep(camera.position.y, 3200, 3900));
+        shafts *
+        (1 - inside) *
+        (1 - T.MathUtils.smoothstep(camera.position.y, 3200, 3900));
       s.temporal = reset ? 0 : 0.62;
       reset = false;
       s.sun = (active ? power : 0) * T.MathUtils.lerp(4.7, 9, dusk.value);
