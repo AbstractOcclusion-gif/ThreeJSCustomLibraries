@@ -16,6 +16,10 @@ ASSETS = kit.ASSETS
 USES = ['Indifférencié', 'Résidentiel', 'Commercial et services', 'Industriel',
         'Annexe', 'Agricole', 'Sportif', 'Religieux']
 
+# Last year of each age class. The tax file rounds most old houses to 1900.
+AGES = [1900, 1948, 1974, 1999]
+NEIGHBOURS, STREET = 5, 80  # known years looked at around a lot, within metres
+
 
 def district(box):
     w, s, e, n = box
@@ -85,6 +89,30 @@ def shell(polygon, x, z, angle):
     return [len(counts),len(indices),*counts,*(n for p in vertices for n in p),*indices]
 
 
+def year(f):
+    return int(f['date_d_apparition'][:4]) if f['date_d_apparition'] else 0
+
+
+def facts(lots, records):
+    # Four bytes per lot: age class, first Cerema wall code, homes, flags.
+    # Flag 1 is a light structure, 2 an age taken from the neighbours.
+    years = np.array([year(f) for f in records])
+    where = lots[:, :2]/4
+    known = np.flatnonzero(years)
+    far, near = cKDTree(where[known]).query(where, k=NEIGHBOURS, distance_upper_bound=STREET)
+    out = np.zeros((len(lots), 4), 'u1')
+    for i, f in enumerate(records):
+        guess = years[known[near[i][np.isfinite(far[i])]]]
+        when = years[i] or (int(np.median(guess)) if len(guess) else 0)
+        wall = (f['materiaux_des_murs'] or '0').strip('0')[:1] or '0'
+        out[i] = [np.searchsorted(AGES, when) + 1 if when else 0, int(wall) if wall.isdigit() else 0,
+                  min(255, f['nombre_de_logements'] or 0),
+                  bool(f['construction_legere']) + 2*(not years[i] and when > 0)]
+    print('Age classes', Counter(out[:, 0].tolist()), 'own year', int((years > 0).sum()),
+          'light', int((out[:, 3] & 1).sum()), 'walls', Counter(out[:, 1].tolist()))
+    return out
+
+
 def bake():
     polys, props = survey()
     lots = np.fromfile(ASSETS/'buildings.bin', '<i2').reshape(-1, 8)
@@ -119,6 +147,7 @@ def bake():
     data = gzip.compress(payload, mtime=0)
     print(len(payload),len(data))
     (ASSETS/'district.gz').write_bytes(data)
+    (ASSETS/'facts.bin').write_bytes(facts(lots, [props[i] for i in ids]).tobytes())
 
 
 if __name__ == '__main__':

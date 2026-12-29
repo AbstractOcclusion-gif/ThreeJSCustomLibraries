@@ -12,6 +12,8 @@ const tiers = [
 const preset = {eco: 0, auto: 3, fine: 6};
 const interval = 1000 / 30,
   slack = 1.5;
+// Frame caps offered in flight. 0 follows the display.
+export const CAPS = [30, 60, 0];
 export function flightBudget() {
   let mode,
     level,
@@ -20,7 +22,7 @@ export function flightBudget() {
     spare = false,
     quiet = 0,
     warm = 0,
-    cap = true;
+    cap = CAPS[0];
   let sum = 0,
     count = 0,
     idle = 0,
@@ -72,18 +74,19 @@ export function flightBudget() {
     },
     setMode,
     reset,
-    limit(value) {
-      cap = value;
+    limit(fps) {
+      cap = fps;
       reset();
     },
     // Only skip rendering. Physics receives the entire time since the last drawn frame.
     tick(now) {
+      const wait = cap ? 1000 / cap : interval;
       if (cap && now + slack < next) {
         spare = true;
         return -1;
       }
-      if (!next || now - next > interval * 0.8) next = now;
-      next += interval;
+      if (!next || now - next > wait * 0.8) next = now;
+      next += wait;
       const ms = last === null ? 0 : now - last;
       last = now;
       if (ms > 0 && ms < 500) {
@@ -103,12 +106,14 @@ export function flightBudget() {
       fps = (count * 1000) / sum;
       const urgent = fps < 23;
       const slow = fps < 28.6 || late / count > 0.13;
-      const fast = cap ? idle / count > 0.9 && late === 0 && fps > 29.5 : fps > 39 && p90 < 31;
+      // Quality always aims for a steady 30. Higher caps only spend what is left.
+      const paced = cap === CAPS[0];
+      const fast = paced ? idle / count > 0.9 && late === 0 && fps > 29.5 : fps > 39 && p90 < 31;
       resetWindow();
       if (locked) return false;
       if (
         (fog?.active === 'C' || fog?.active === 'D' || (fog?.active === 'E' && fog.zones.zoneSteps.value > 0)) &&
-        fog.adapt(slow || (!cap && fps < 55), fast && (cap || fps > 58))
+        fog.adapt(slow || (!paced && fps < 55), fast && (paced || fps > 58))
       )
         return false;
       if (mode !== 'auto') return false;

@@ -6,28 +6,36 @@ import {loadPacked} from './coast.js';
 // mix of soil with grass, rock or beach gravel, plus a confidence channel.
 const FIELD = 1000,
   SURFACE = 512,
-  COUNT = 4;
-const array = (pixels, size, options) => {
-  const t = new T.DataArrayTexture(pixels, size, size, COUNT);
+  COUNT = 4,
+  // The terrain shader already fills the 16 texture units a tablet offers, so
+  // the bare ground colour of bake-flyby-strays.py rides as one more slice.
+  BARE = COUNT;
+const array = (pixels, size, depth, options) => {
+  const t = new T.DataArrayTexture(pixels, size, size, depth);
   configureTexture(t, {wrap: T.RepeatWrapping, filter: 'mipmap', ...options});
   t.needsUpdate = true;
   return t;
 };
 
-export function decodeMaterials(weights, surfaces) {
-  if (weights.byteLength !== FIELD * FIELD * 4 || surfaces.byteLength !== SURFACE * SURFACE * COUNT * 4)
+export function decodeMaterials(weights, surfaces, bare) {
+  const slice = SURFACE * SURFACE * 4;
+  if (weights.byteLength !== FIELD * FIELD * 4 || surfaces.byteLength !== slice * COUNT || bare.byteLength !== slice)
     throw Error('Invalid Collioure ground materials');
+  const slices = new Uint8Array(slice * (COUNT + 1));
+  slices.set(new Uint8Array(surfaces));
+  slices.set(new Uint8Array(bare), slice * BARE);
   return {
     groundWeights: createDataTexture(new Uint8Array(weights), FIELD, FIELD, {filter: 'linear'}),
-    groundSurfaces: array(new Uint8Array(surfaces), SURFACE, {anisotropy: 2}),
+    groundSurfaces: array(slices, SURFACE, COUNT + 1, {anisotropy: 2}),
   };
 }
 export async function loadMaterials() {
-  const [weights, surfaces] = await Promise.all([
+  const [weights, surfaces, bare] = await Promise.all([
     loadPacked(new URL('./assets/materials.gz', import.meta.url)),
     loadPacked(new URL('./assets/ground-surface.gz', import.meta.url)),
+    loadPacked(new URL('./assets/bare-ground.gz', import.meta.url)),
   ]);
-  return decodeMaterials(weights, surfaces);
+  return decodeMaterials(weights, surfaces, bare);
 }
 
 // The offline flight bundles only its four colour maps. Read each image
@@ -45,13 +53,23 @@ export function colourArray(images, anisotropy) {
     pixels.set(ctx.getImageData(0, 0, size, size).data, i * size * size * 4);
   });
   canvas.width = 0;
-  return array(pixels, size, {anisotropy, colorSpace: T.SRGBColorSpace});
+  return array(pixels, size, COUNT, {anisotropy, colorSpace: T.SRGBColorSpace});
 }
+
+// scale undoes the alpha range of the bake, where a full patch is 127.
+const STRAY = {scale: (255 / 128).toFixed(4), strength: '.9'};
 
 export const materialsGLSL = `
 uniform sampler2D groundWeights;
 uniform highp sampler2DArray groundMaps,groundSurfaces;
-uniform bool materialMap,heightBlend,surfaceLight;
+uniform bool materialMap,heightBlend,surfaceLight,fadeStrays;
+// Green in the photo with no plant drawn on it, on clear ground. The bay
+// photo's alpha marks it. Keep a trace of the photo so no flat spot shows.
+vec3 fadeStray(vec3 photo,vec2 uv,float alpha){
+ if(!fadeStrays||alpha>=1.)return photo;
+ float stray=min(1.,(1.-alpha)*${STRAY.scale});
+ return mix(photo,textureLod(groundSurfaces,vec3(uv,${BARE}.),0.).rgb,stray*${STRAY.strength});
+}
 vec4 surfaceSample(int layer,vec2 uv,vec2 dx,vec2 dy){
  return textureGrad(groundSurfaces,vec3(uv,float(layer)),dx,dy);
 }

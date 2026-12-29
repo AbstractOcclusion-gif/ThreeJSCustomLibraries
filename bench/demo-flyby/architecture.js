@@ -1,7 +1,7 @@
 import {Vector3} from 'three';
 import {detailBatches} from './architecture-batch.js';
 import {roof, frontage} from './architecture-parts.js';
-import {STYLE_BYTES} from './true-colours.js';
+import {STYLE_BYTES, TYPES, typeOf} from './true-colours.js';
 
 const cell = 64;
 const key = (x, z) => 4096 * x + z;
@@ -44,9 +44,11 @@ function district(lots, length, indices, data, pads, entries) {
       seed: r - Math.floor(r),
       levels: Math.max(1, data[j + 7]),
       wood: (data[j + 8] << 16) | (data[j + 9] << 8) | data[j + 10],
+      wall: (data[j + 4] << 16) | (data[j + 5] << 8) | data[j + 6],
       clay: data[j + 3] === 1,
       shop: data[j + 11] === 2 || data[j + 11] === 6,
-      factory: data[j + 11] === 3 || data[j + 11] === 4,
+      type: typeOf(data[j + 11]),
+      factory: [3, 4, TYPES.shed.finish].includes(data[j + 11]),
       cover: data.subarray(j + 12, j + 16),
       distance: 0,
       fade: 0,

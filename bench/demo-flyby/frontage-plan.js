@@ -13,6 +13,16 @@ export const quay = new Map([
   ],
   [1999, [[-81.8, 469.5, 4]]],
   [2440, [[-30.6, 462, 1]]],
+  [2214, [[-219, 394.8, 3]]],
+  [2212, [[-227.5, 413.6, 3]]],
+]);
+// Wall colour, storeys and joinery colour read on the same photos.
+// 2012 has four full levels on the canal and a small attic under the gable.
+const painted = new Map([
+  [2012, [238, 206, 161, 4, 91, 123, 150]],
+  [1999, [236, 202, 144, 4, 51, 70, 113]],
+  [2214, [226, 204, 140, 2, 42, 50, 95]],
+  [2212, [215, 206, 186, 4, 160, 200, 186]],
 ]);
 const roles = {house: 1, apartments: 2, mixed: 3, shop: 3, retail: 4, hall: 5, annex: 6, chapel: 7};
 const spacing = [0, 3.55, 2.77, 3.18, 5.4, 7.6, 5.1, 3.9];
@@ -37,7 +47,7 @@ export function planFrontage(entry, paint, j, options) {
     e.bays = 0;
     e.door = 0;
     if (role) {
-      e.bays = Math.max(1, Math.round((2 * e.span) / spacing[role]));
+      e.bays = Math.max(1, Math.round((2 * e.span) / (entry.type?.bay ?? spacing[role])));
       if (e === front && e.span > 1.3) e.door = role === 1 || role === 3 ? 1 : Math.ceil(e.bays / 2);
     }
     const match = observed && observed.find(([x, z]) => Math.hypot(x - e.x, z - e.z) < 0.25);
@@ -49,10 +59,8 @@ export function planFrontage(entry, paint, j, options) {
       } else if (e.door) e.door = Math.min(e.door, e.bays);
     }
   }
-  if (observed && id === 2012) {
-    // Four full levels on the canal and a small recessed attic under the gable.
-    paint.set([238, 206, 161, options.storeys ? 4 : paint[j + 7], 91, 123, 150], j + 4);
-  } else if (observed && id === 1999) paint.set([236, 202, 144, options.storeys ? 4 : paint[j + 7], 51, 70, 113], j + 4);
+  const seen = observed && painted.get(id);
+  if (seen) paint.set(options.storeys ? seen : [...seen.slice(0, 3), paint[j + 7], ...seen.slice(4)], j + 4);
 }
 
 // Sills, door panels, shop transoms and arch heads use the existing wall

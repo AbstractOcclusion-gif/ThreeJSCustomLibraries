@@ -4,7 +4,7 @@ import {directLightGLSL} from './direct-light.js';
 import {makeSeabed, bedBounds, floorInspection} from './seabed.js';
 import {beachGLSL} from './beach.js';
 import {createOverhead} from './overhead.js';
-import {rootHeight} from './cover.js';
+import {admitLonePlants, rootHeight} from './cover.js';
 import {reliefBounds, stoneGLSL} from './relief.js';
 import {createUnderstory} from './understory.js';
 import {showerSurface} from './shower-shader.js';
@@ -138,7 +138,8 @@ void main(){
  float footprint=max(length(groundDx),length(groundDy));
  float bayWeight=detailWeight(uv);
  ${detail?.insets ? 'if(patchFeather)bayWeight=patchWeight(uv-.5,.394,.5);' : ''}
- vec3 color=mix(texture2D(regionPhoto,regionUV(site.xz),-1.42).rgb,texture2D(bayPhoto,uv,-1.47).rgb,bayWeight);
+ vec4 bay=texture2D(bayPhoto,uv,-1.47);
+ vec3 color=mix(texture2D(regionPhoto,regionUV(site.xz),-1.42).rgb,bay.rgb,bayWeight);
  ${
    colours
      ? `
@@ -164,6 +165,7 @@ void main(){
      : ''
  }
  ${detail?.insets ? 'color=localPhoto(color,site.xz);' : ''}
+ ${detail?.uniforms?.groundWeights ? 'color=fadeStray(color,uv,mix(1.,bay.a,bayWeight));' : ''}
  // Remap the aerial haze into warm rock, vine terraces and cooler forest.
  color=max(vec3(.0),(color-vec3(.027,.039,.061))*vec3(1.08,1.1,.98));
  vec3 albedo=color*color;
@@ -223,6 +225,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       return r.arrayBuffer();
     }),
   ]);
+  if (detail?.cover) admitLonePlants(world, detail.cover);
   // The original rasters, heights and UVs all start in the north.
   region.flipY = bay.flipY = false;
   Object.assign(water, seabed.uniforms);

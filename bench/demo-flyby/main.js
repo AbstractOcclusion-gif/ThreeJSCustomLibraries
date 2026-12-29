@@ -21,7 +21,7 @@ import {sunlight} from './light.js';
 import {makeWeather, setFront} from './weather.js';
 import {bindAudio} from './audio-panel.js';
 import {bindWavePanel} from './wave-panel.js';
-import {flightBudget, flightViewport} from './performance.js';
+import {CAPS, flightBudget, flightViewport} from './performance.js';
 import {createFlightPost} from './post.js';
 import {bindPostPanel} from './post-panel.js';
 import {Biplane, STEP} from './physics.mjs';
@@ -949,7 +949,10 @@ async function start() {
     resize();
   }
   for (const b of $('quality').children) b.onclick = () => quality(b.textContent.toLowerCase());
-  $('pace').onchange = () => budget.limit($('pace').checked);
+  $('fps').onclick = () => {
+    budget.limit(CAPS[(CAPS.indexOf(budget.limited) + 1) % CAPS.length]);
+    $('fpsCap').textContent = budget.limited ? 'CAP ' + budget.limited : 'NO CAP';
+  };
   quality('auto');
   // Only the pointer that started an orbit can move, finish or cancel it.
   canvas.onpointerdown = (e) => {
@@ -1408,7 +1411,7 @@ async function start() {
     if ((!measuring || lab.active) && budget.sample(banks, locked)) resize();
     if (hud) {
       const reading = budget.fps > 0 ? Math.round(budget.fps) + ' FPS' : '… FPS';
-      if ($('fps').textContent !== reading) $('fps').textContent = reading;
+      if ($('fpsNow').textContent !== reading) $('fpsNow').textContent = reading;
       if (!$('opts').hidden) {
         $('timing').textContent =
           'Frame time P90 · ' +

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {PerspectiveCamera, Scene} from 'three';
-import {decodeCover, growTile, rootHeight} from '../../bench/demo-flyby/cover.js';
+import {admitLonePlants, decodeCover, growTile, rootHeight} from '../../bench/demo-flyby/cover.js';
 import {createUnderstory} from '../../bench/demo-flyby/understory.js';
 import {createForest} from '../../bench/demo-flyby/forest.js';
 import {decodeCoast} from '../../bench/demo-flyby/coast.js';
@@ -109,4 +109,32 @@ test('stand switch removes pine impostors at rest and the canopy pass stays boun
   trees.update(camera);
   assert.equal(pine.instanceCount, 0);
   trees.dispose();
+});
+
+test('lone plants fill cells without a mapped treetop and stay off roads', () => {
+  const lone = {...decodeCover(asset('cover'), asset('crowns'), asset('lone-plants')), peaks: true, lonePlants: true};
+  const open = decodeCoast(asset('collioure'));
+  const bare = open.canopy;
+  admitLonePlants(open, lone);
+  gradeRoads(open, sample);
+  const road = {};
+  let plants = 0,
+    cleared = 0;
+  for (let x = -2004; x < 2004; x += 12)
+    for (let z = -996; z < 3000; z += 12) {
+      const plant = lone.crown(x, z),
+        mapped = field.crown(x, z);
+      if (mapped) assert.deepEqual([plant.x, plant.z, plant.h, plant.lone], [mapped.x, mapped.z, mapped.h, false]);
+      if (!plant?.lone) continue;
+      plants++;
+      assert.ok(plant.h >= 1.5 && plant.h <= 20);
+      if (sample(plant.x, plant.z, road) && road.distance < road.half) {
+        cleared++;
+        assert.equal(open.canopy(plant.x, plant.z), 0);
+      }
+    }
+  assert.ok(plants > 5000 && cleared > 0);
+  lone.lonePlants = false;
+  assert.equal(open.canopy(-1000, 2050), bare(-1000, 2050));
+  for (let x = -996; x < 0; x += 12) assert.ok(!lone.crown(x, 2052)?.lone);
 });

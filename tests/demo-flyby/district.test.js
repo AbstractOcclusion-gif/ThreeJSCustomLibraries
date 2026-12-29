@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {PerspectiveCamera, Vector3} from 'three';
-import {decodeDistrict, templateFor, buildingOptions} from '../../bench/demo-flyby/district.js';
+import {decodeDistrict, templateFor, typeFor, buildingOptions} from '../../bench/demo-flyby/district.js';
+import {TYPES} from '../../bench/demo-flyby/true-colours.js';
+import {decodeWalls, packSkin, skinFor} from '../../bench/demo-flyby/wall-skins.js';
 import {createBuildings} from '../../bench/demo-flyby/buildings.js';
 import {createVillage} from '../../bench/demo-flyby/village.js';
 import {decodeCoast} from '../../bench/demo-flyby/coast.js';
@@ -16,7 +18,8 @@ const asset = (name) => readFileSync(new URL('../../bench/demo-flyby/assets/' + 
 const packed = (name) => Uint8Array.from(gunzipSync(asset(name + '.gz'))).buffer;
 const world = decodeCoast(packed('collioure'));
 gradeRoads(world, createRoadSampler(packed('networks')));
-const options = decodeDistrict(packed('district'));
+const facts = Uint8Array.from(asset('facts.bin')).buffer;
+const options = decodeDistrict(packed('district'), facts);
 const data = Uint8Array.from(asset('colours.bin')),
   original = data.slice();
 const lots = new Int16Array(Uint8Array.from(asset('buildings.bin')).buffer);
@@ -60,6 +63,43 @@ test('district matches the N07 lots, distinguishes mixed use, and preserves hole
   assert.equal(templateFor(rec[2955]), 'hall');
   assert.equal(templateFor({use: 0, area: 25, height: 3}), 'annex');
   assert.equal(templateFor({use: 1, area: 200, height: 17, floors: 5}), 'apartments');
+});
+
+test('age, homes and light structures pick the building type', () => {
+  assert.throws(() => decodeDistrict(packed('district'), new ArrayBuffer(8)), /facts/);
+  const counts = {};
+  for (const r of options.records) {
+    const type = typeFor(r, templateFor(r));
+    counts[type] = (counts[type] ?? 0) + 1;
+  }
+  for (const type of Object.keys(TYPES)) assert.ok(counts[type] > 50, type + ' ' + counts[type]);
+  assert.equal(typeFor({age: 1, homes: 1}, 'house'), 'fisher');
+  assert.equal(typeFor({age: 3, homes: 12}, 'house'), 'block');
+  assert.equal(typeFor({age: 0, homes: 0}, 'house'), null);
+  assert.equal(typeFor({age: 1, homes: 0}, 'chapel'), null);
+});
+
+test('wall skins follow the tax file, old render shows its stone', () => {
+  const walls = decodeWalls(packed('walls'));
+  assert.equal(walls.image.depth, 6);
+  assert.throws(() => decodeWalls(new ArrayBuffer(4)), /wall skins/);
+  walls.dispose();
+  assert.deepEqual(skinFor({wall: 1, age: 1}, 'fisher', 0.1), {top: 'schist', under: 'schist', mode: 'bare'});
+  assert.deepEqual(skinFor({wall: 1, age: 1}, 'fisher', 0.9), {top: 'lime', under: 'schist', mode: 'worn'});
+  assert.equal(skinFor({wall: 5, age: 5}, 'villa', 0.1).mode, 'plain');
+  assert.equal(skinFor({wall: 0, age: 0}, 'shed', 0.1), null);
+  assert.equal(packSkin(null), 0);
+  // The skin rides on the roof covering byte without changing it.
+  view('oldTown');
+  change(allFlags(true));
+  const table = near.material.uniforms.lotTable.value.image.data;
+  let skins = new Set();
+  for (let i = 7; i < near.geometry.attributes.building.getX(near.geometry.attributes.building.count - 1) * 16; i += 16) {
+    skins.add(Math.floor(table[i]));
+    const roof = (table[i] % 1) * 255;
+    assert.ok(Math.abs(roof - Math.round(roof)) < 0.01 && roof < 8);
+  }
+  assert.ok(skins.size > 6);
 });
 
 test('open courtyard stays empty in collision, debris and the actual roof triangles', () => {
@@ -179,6 +219,8 @@ test('quay observations change only the matched bays and can be removed separate
       .map((e) => e.bays);
   assert.deepEqual(south(2012).sort(), [1, 3]);
   assert.ok(south(1999).includes(4));
+  for (const id of [2214, 2212]) assert.ok(lot(id).hull.edges.some((e) => e.bays === 3), 'lot ' + id);
+  assert.deepEqual(Array.from(data.slice(2214 * 16 + 4, 2214 * 16 + 11)), [226, 204, 140, 2, 42, 50, 95]);
   assert.ok(lot(2440).hull.edges.some((e) => e.role === 8 && e.door === 1));
   const outline = lot(2012).outline,
     y = lot(2012).top;

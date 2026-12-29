@@ -37,7 +37,8 @@
     </svg>
     <header class="hud">
       <div id="brand">
-        <svg><use href="#plane" /></svg><strong id="aircraftName">RUSTBORN</strong><span id="fps">– FPS</span
+        <svg><use href="#plane" /></svg><strong id="aircraftName">RUSTBORN</strong><button id="fps" aria-label="Frame rate cap" title="Frame rate cap"><span id="fpsNow">– FPS</span
+          ><span id="fpsCap">CAP 30</span></button
         ><time id="clock">17:33</time>
       </div>
       <nav>
@@ -366,6 +367,7 @@
           <a href="https://panoramax.openstreetmap.fr/#pic=cbf1b078-cbb0-42d0-af4f-191da1721185" target="_blank" rel="noopener">Market</a></p>
         </details>
         <label>Survey material map<input type="checkbox" id="materialMap" data-blend checked /></label>
+        <label>Fade unidentified green<input type="checkbox" id="fadeStrays" data-blend checked /></label>
         <label>Blend by surface height<input type="checkbox" id="heightBlend" data-blend checked /></label>
         <label>Ground normals &amp; roughness<input type="checkbox" id="surfaceLight" data-blend checked /></label>
         <label>Scale grain by distance<input type="checkbox" id="distanceScale" data-blend checked /></label>
@@ -380,6 +382,8 @@
         <label>Surveyed footprints<input type="checkbox" id="footprints" data-n08 checked /></label>
         <label>IGN roof elevations<input type="checkbox" id="roofLevels" data-n08 checked /></label>
         <label>Reported storeys<input type="checkbox" id="storeys" data-n08 checked /></label>
+        <label>Wall materials<input type="checkbox" id="wallMaterials" data-n08 checked /></label>
+        <label>Building types by age<input type="checkbox" id="buildingAge" data-n08 checked /></label>
         <label>Façades by use and size<input type="checkbox" id="templates" data-n08 checked /></label>
         <label>Roof profiles by use<input type="checkbox" id="roofTypes" data-n08 checked /></label>
         <label>District aerial photos<input type="checkbox" id="districtPhotos" data-n08 checked /></label>
@@ -401,6 +405,7 @@
         <label>Vine rows<input type="checkbox" id="vines" checked /></label>
         <label>Photo-guided vine rows<input type="checkbox" id="photoRows" checked /></label>
         <label>LiDAR treetop positions<input type="checkbox" id="peaks" checked /></label>
+        <label>Lone trees &amp; shrubs<input type="checkbox" id="lonePlants" data-blend checked /></label>
         <label>LiDAR canopy heights<input type="checkbox" id="lidar" checked /></label>
         <label>Distant oak views<input type="checkbox" id="impostors" checked /></label>
         <label>Mapped woodland types<input type="checkbox" id="species" checked /></label>
@@ -458,7 +463,6 @@
       <p>Choose a starting point. Climb after the low passes. The radar shows land in green.</p>
       <h3>Flight settings</h3>
       <div class="grid" id="quality"><button>Eco</button><button>Auto</button><button>Fine</button></div>
-      <label>30 FPS pacing<input type="checkbox" id="pace" checked /></label>
       <p id="timing"></p>
       <label>Flight audio<input type="checkbox" id="sound" checked /></label>
       <details id="audioPanel">

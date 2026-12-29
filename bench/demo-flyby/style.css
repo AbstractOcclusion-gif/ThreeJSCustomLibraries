@@ -114,6 +114,14 @@ button.on {
   font-size: 12px;
   color: #99e9d7;
   letter-spacing: 0.3px;
+  border-radius: 0;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.15;
+}
+#fpsCap {
+  font-size: 9px;
+  color: var(--gold);
 }
 footer {
   left: 50%;
@@ -1515,7 +1523,7 @@ body:has(#opts:not([hidden]), #sky:not([hidden]), #plot:not([hidden])) #liftBar 
 #roadMenu #driveStart,#roadFly,#go {background:var(--gold);color:#082338}
 body:not(.driving) #roadHUD,body:not(.driving) #roadStops,body:not(.driving) #debugLabel,
 body.driving :is(.touch-controls,footer,#brand svg,#aircraftName,#warning,#level,#power,#attitude,#instruments,#leftHint,#motor,#hover,#takeOver,#landAction,#driveStart,#surveyStop),
-body.driving #opts > :not(:first-child,#roadMenu,#timing,#res,#audioPanel,#quality,label:has(#sound),label:has(#pace)) {display:none!important}
+body.driving #opts > :not(:first-child,#roadMenu,#timing,#res,#audioPanel,#quality,label:has(#sound)) {display:none!important}
 body.driving #brand:before {content:'D05';color:var(--gold);font-weight:800}
 body.driving:not(.hidden) #roadHUD {display:block!important;inset:auto var(--gap) var(--gap);height:0;pointer-events:none}
 #roadHUD > *,#evidenceKey {background:var(--ink);border:var(--edge);border-radius:16px;pointer-events:auto}

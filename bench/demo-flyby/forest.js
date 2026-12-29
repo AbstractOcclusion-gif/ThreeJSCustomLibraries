@@ -12,7 +12,8 @@ import {hash2} from '../../src/core/hash.js';
 const TILE = 120,
   STEP = 12,
   REACH = 1160,
-  REFRESH = 32;
+  REFRESH = 32,
+  SINK = 0.8; // m, trunk foot below the ground
 // The authored oak shows far more wood than the generated tree, so its
 // trunk and boughs take the bark photo's own colour, at this brightness.
 const BARK = {light: 0.55};
@@ -36,10 +37,12 @@ function grow(world, tx, tz, field, buildings) {
       if (!density || (peak ? buildings?.surface(x, z) : density <= hash2(u, v, 3))) continue;
       const y = world.heightAt(x, z);
       if (y < 3) continue;
-      const h = 7 + hash2(u, v, 4) * 10;
-      const zone = field?.zone(x, z) ?? 0;
-      const measured = peak ? peak.h : (field?.height(x, z) ?? -1);
-      sites.push(x, y - 0.8, z, h, zone, measured, field?.stand(x, z) ?? 0);
+      // A lone shrub can be lower than a mapped tree. Keep its full height
+      // above ground, and its place among the vines.
+      const h = peak?.lone ? peak.h + SINK : 7 + hash2(u, v, 4) * 10;
+      const zone = peak?.lone ? 0 : (field?.zone(x, z) ?? 0);
+      const measured = peak ? (peak.lone ? h : peak.h) : (field?.height(x, z) ?? -1);
+      sites.push(x, y - SINK, z, h, zone, measured, field?.stand(x, z) ?? 0);
     }
   return new Float32Array(sites);
 }
@@ -245,7 +248,8 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
         (field?.vines ? 2 : 0) +
         (field?.impostors ? 4 : 0) +
         (field?.species ? 8 : 0) +
-        (field?.peaks ? 16 : 0);
+        (field?.peaks ? 16 : 0) +
+        (field?.lonePlants ? 32 : 0);
       if (
         flags === lastFlags &&
         lastBuildings===buildings?.version &&
@@ -256,7 +260,7 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
         forward.dot(look) > 0.993
       )
         return;
-      if ((flags ^ lastFlags) & 16 || lastBuildings!==buildings?.version) cache.clear();
+      if ((flags ^ lastFlags) & 48 || lastBuildings!==buildings?.version) cache.clear();
       lastBuildings=buildings?.version;
       lastFlags = flags;
       lastRelief = world.relief?.version;
@@ -312,7 +316,7 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
               // Keep far roots on the original datum as the fine rings fade.
               let y = a[i + 1];
               if (d < 175 ** 2 && world.relief?.active(a[i], a[i + 2])) {
-                const nearY = rootHeight(world, a[i], a[i + 2], 1.5) - 0.8;
+                const nearY = rootHeight(world, a[i], a[i + 2], 1.5) - SINK;
                 y = T.MathUtils.lerp(nearY, y, T.MathUtils.smoothstep(Math.sqrt(d), 58, 175));
               }
               if (field && d < (78 + REFRESH) ** 2) roots.push({x: a[i], y, z: a[i + 2], h});

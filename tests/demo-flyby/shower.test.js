@@ -51,5 +51,5 @@ test('Track endpoints fade completely even at the moving centre, independent of 
     assert.ok(Math.abs(f.cell.x - pad.x) < 1e-6);
     assert.ok(Math.abs(f.cell.y - pad.z) < 1e-6);
   }
-  assert.equal(flightBudget().limited, true);
+  assert.equal(flightBudget().limited, 30);
 });

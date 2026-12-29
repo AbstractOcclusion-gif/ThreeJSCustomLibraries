@@ -83,6 +83,7 @@ varying vec2 detail;
 ${lighting}
 ${paint ? paintFragment + evidenceGLSL : ''}
 uniform bool surveyOnly;
+${paint ? '' : 'const vec2 wallRelief=vec2(0.);'}
 void main(){
  float r=detail.x;
  float closeUp=1.-smoothstep(220.,690.,detail.y);
@@ -119,7 +120,7 @@ void main(){
    float on=step(.49,fract(r*61.+floor(facade.x)*.71+floor(level)*.37));
    glow=vec3(2.6,1.22,.39)*window*on;
  }
- gl_FragColor=vec4(illuminate(site,normalize(slope),base,glow),1.);
+ gl_FragColor=vec4(illuminate(site,normalize(normalize(slope)+vec3(slope.z*wallRelief.x,wallRelief.y,-slope.x*wallRelief.x)),base,glow),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`;

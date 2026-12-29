@@ -73,34 +73,34 @@ float groundNear(float footprint){
     *(1.-smoothstep(${DETAIL.pixel.map(float)},footprint));
  return groundDetailOn*(1.-smoothstep(${float(DETAIL.fade[0])},${float(DETAIL.fade[1])},footprint));
 }
+// Independent offsets on a triangular grid. Blend centred differences,
+// so equal weights preserve contrast without multiplying dark patches.
+vec3 scatterTaps(vec2 uv,out vec2 u,out vec2 v,out vec2 t){
+ OceanAperiodicTriangle tri=oceanAperiodicTriangleAt(uv,2.52);
+ u=oceanAperiodicSampleUv(uv,tri.vertex0);
+ v=oceanAperiodicSampleUv(uv,tri.vertex1);
+ t=oceanAperiodicSampleUv(uv,tri.vertex2);
+ // Ease at the edge shared by two triangles. Full variance compensation
+ // keeps one contrast from corner to centre, or the grid itself shows.
+ return oceanAperiodicVarianceWeights(softGrain?smoothstep(vec3(0.),vec3(1.),tri.weights):tri.weights);
+}
+vec3 scatterGround(int layer,vec2 u,vec2 v,vec2 t,vec3 w,vec2 dx,vec2 dy){
+ vec3 avg=groundMean[layer];
+ vec3 diff=((groundSample(layer,u,dx,dy).rgb-avg)*w.x+(groundSample(layer,v,dx,dy).rgb-avg)*w.y
+    +(groundSample(layer,t,dx,dy).rgb-avg)*w.z)/avg;
+ return clamp(1.+.82*diff,.32,2.05);
+}
 vec3 sampleGrain(int layer,vec2 p,float repeat,bool surface,out vec4 relief){
  relief=vec4(.5,.5,1.,.5);
  float scale=repeat/(fineGrain?fineTile[layer]:groundTile[layer]);
  if(scatterGrain){
-  // Independent offsets on a triangular grid. Blend centred differences,
-  // so equal weights preserve contrast without multiplying dark patches.
-  vec2 uv=p*scale,dx=groundDx*scale,dy=groundDy*scale;
-  OceanAperiodicTriangle tri=oceanAperiodicTriangleAt(uv,2.52);
-  vec3 w=oceanAperiodicVarianceWeights(tri.weights);
-  if(softGrain){
-    // Ease at the edge shared by two triangles. Partial variance
-    // compensation keeps the contrast in check where all taps overlap.
-    vec3 ease=smoothstep(vec3(0.),vec3(1.),tri.weights);
-    w=mix(ease/max(dot(ease,vec3(1.)),.001),oceanAperiodicVarianceWeights(ease),.45);
-  }
-  vec3 avg=groundMean[layer];
-  vec2 u=oceanAperiodicSampleUv(uv,tri.vertex0);
-  vec2 v=oceanAperiodicSampleUv(uv,tri.vertex1);
-  vec2 t=oceanAperiodicSampleUv(uv,tri.vertex2);
-  vec3 a=groundSample(layer,u,dx,dy).rgb;
-  vec3 b=groundSample(layer,v,dx,dy).rgb;
-  vec3 c=groundSample(layer,t,dx,dy).rgb;
+  vec2 uv=p*scale,dx=groundDx*scale,dy=groundDy*scale,u,v,t;
+  vec3 w=scatterTaps(uv,u,v,t);
   if(surface){
     vec3 n=w/dot(w,vec3(1.));
     relief=surfaceSample(layer,u,dx,dy)*n.x+surfaceSample(layer,v,dx,dy)*n.y+surfaceSample(layer,t,dx,dy)*n.z;
   }
-  vec3 diff=((a-avg)*w.x+(b-avg)*w.y+(c-avg)*w.z)/avg;
-  return clamp(1.+.82*diff,.32,2.05);
+  return scatterGround(layer,u,v,t,w,dx,dy);
  }
  if(surface)relief=surfaceSample(layer,p*scale,groundDx*scale,groundDy*scale);
  vec3 fine=groundTexture(layer,p*scale,groundDx*scale,groundDy*scale).rgb/groundMean[layer];
@@ -113,13 +113,19 @@ vec3 groundGrain(int layer,vec2 p,float repeat){
  return sampleGrain(layer,p,repeat,false,ignored);
 }
 // Two low-contrast broad layers. Give each material a different angle
-// and spacing. At most one extra tap per material in the close transition.
+// and spacing, scattered like the close grain so no repeat lines up at range.
 // Only weights vary in flight. Moving UVs with camera range would slide
 // detail past the plants. Explicit gradients keep mip selection continuous.
 vec3 broadGrain(int layer,vec2 p,float size,mat2 turn){
  float tile=fineGrain?fineTile[layer]:groundTile[layer];
  mat2 basis=turn/(size*tile);
- vec3 colour=groundSample(layer,basis*p,basis*groundDx,basis*groundDy).rgb;
+ vec2 uv=basis*p,dx=basis*groundDx,dy=basis*groundDy;
+ if(scatterGrain){
+   vec2 u,v,t;
+   vec3 w=scatterTaps(uv,u,v,t);
+   return scatterGround(layer,u,v,t,w,dx,dy);
+ }
+ vec3 colour=groundSample(layer,uv,dx,dy).rgb;
  return clamp(colour/groundMean[layer],.35,1.9);
 }
 vec3 broadSurface(int base,int other,vec2 p,float vegetation,float size,float strength,bool farBand){
@@ -219,6 +225,7 @@ export async function loadGroundDetail() {
       groundWeights: {value: materials.groundWeights},
       groundSurfaces: {value: materials.groundSurfaces},
       materialMap: {value: true},
+      fadeStrays: {value: true},
       heightBlend: {value: true},
       surfaceLight: {value: true},
       groundMean: {value: means},

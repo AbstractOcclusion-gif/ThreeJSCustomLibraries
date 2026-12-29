@@ -13,10 +13,12 @@ const asset = (name) =>
 
 test('ground map uses north-first survey coordinates and four registered surface slices', () => {
   const weights = asset('materials'),
-    surfaces = asset('ground-surface');
-  assert.throws(() => decodeMaterials(weights.slice(4), surfaces), /Invalid/);
-  assert.throws(() => decodeMaterials(weights, surfaces.slice(4)), /Invalid/);
-  const {groundWeights, groundSurfaces} = decodeMaterials(weights, surfaces);
+    surfaces = asset('ground-surface'),
+    bare = asset('bare-ground');
+  assert.throws(() => decodeMaterials(weights.slice(4), surfaces, bare), /Invalid/);
+  assert.throws(() => decodeMaterials(weights, surfaces.slice(4), bare), /Invalid/);
+  assert.throws(() => decodeMaterials(weights, surfaces, bare.slice(4)), /Invalid/);
+  const {groundWeights, groundSurfaces} = decodeMaterials(weights, surfaces, bare);
   assert.equal(groundWeights.flipY, false);
   assert.equal(groundWeights.magFilter, LinearFilter);
   const at = ([x, z]) => {
@@ -30,7 +32,8 @@ test('ground map uses north-first survey coordinates and four registered surface
   assert.ok(steep[1] > steep[0] && steep[3] > 160);
   assert.ok(shore[2] > shore[1] && shore[2] > shore[0]);
   assert.equal(at([2000, -1500])[3], 0);
-  assert.equal(groundSurfaces.image.depth, 4);
+  assert.equal(groundSurfaces.image.depth, 5);
+  assert.deepEqual(groundSurfaces.image.data.slice(-bare.byteLength), new Uint8Array(bare));
   assert.equal(groundSurfaces.wrapS, RepeatWrapping);
   assert.ok(groundSurfaces.generateMipmaps);
   for (let layer = 0; layer < 4; layer++) {
