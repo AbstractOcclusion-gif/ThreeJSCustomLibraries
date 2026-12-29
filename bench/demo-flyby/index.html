@@ -37,7 +37,8 @@
     </svg>
     <header class="hud">
       <div id="brand">
-        <svg><use href="#plane" /></svg><strong id="aircraftName">RUSTBORN</strong><span id="fps">– FPS</span
+        <svg><use href="#plane" /></svg><strong id="aircraftName">RUSTBORN</strong><button id="fps" aria-label="Frame rate cap" title="Frame rate cap"><span id="fpsNow">– FPS</span
+          ><span id="fpsCap">CAP 30</span></button
         ><time id="clock">17:33</time>
       </div>
       <nav>
@@ -460,7 +461,6 @@
       <p>Choose a starting point. Climb after the low passes. The radar shows land in green.</p>
       <h3>Flight settings</h3>
       <div class="grid" id="quality"><button>Eco</button><button>Auto</button><button>Fine</button></div>
-      <label>30 FPS pacing<input type="checkbox" id="pace" checked /></label>
       <p id="timing"></p>
       <label>Flight audio<input type="checkbox" id="sound" checked /></label>
       <details id="audioPanel">

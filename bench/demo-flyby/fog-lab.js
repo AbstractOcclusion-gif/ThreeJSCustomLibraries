@@ -147,7 +147,7 @@ export function createLab(fog, {renderer, budget, volume, resize, reset}) {
     fog.path = name;
     fog.detail = 2;
     budget.setMode('auto');
-    budget.limit(run.paced);
+    budget.limit(run.paced ? 30 : 0);
     resize();
     reset();
     progress.textContent = i + 1 + '/' + order.length + ' · ' + name + ' · View held';

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {flightBudget} from '../../bench/demo-flyby/performance.js';
+import {CAPS, flightBudget} from '../../bench/demo-flyby/performance.js';
+import {shaftShare} from '../../bench/demo-flyby/light.js';
 import {makeBands, tileSizes} from '../../bench/demo-flyby/spectrum.js';
 
 function drive(b, hz, seconds) {
@@ -34,11 +35,28 @@ test('Auto responds to sustained misses, preserves light shafts and honours manu
   drive(b, 20, 5);
   assert.equal(b.level, 6);
   b.setMode('auto');
-  b.limit(false);
+  b.limit(0);
   assert.equal(drive(b, 60, 12).frames, 721);
   assert.ok(b.level > 3);
   b.reset();
   assert.equal(b.tick(30000), 0);
+});
+test('a 60 cap paces a fast display and leaves quality aiming for 30', () => {
+  const b = flightBudget();
+  b.limit(60);
+  assert.equal(drive(b, 120, 5).frames, 301);
+  b.reset();
+  const level = b.level;
+  drive(b, 40, 5);
+  assert.ok(b.level >= level);
+  assert.deepEqual(CAPS, [30, 60, 0]);
+});
+test('daylight shafts need cloud gaps, dusk keeps them in a clear sky', () => {
+  assert.equal(shaftShare(0, 0), 0);
+  assert.equal(shaftShare(0, 0.13), 0);
+  assert.equal(shaftShare(0, 1), 1);
+  assert.equal(shaftShare(1, 0), 1);
+  assert.ok(shaftShare(0.17, 0) < 0.15);
 });
 test('wind and swell have independent unit significant height and dispersive phase speed', () => {
   const bands = makeBands();
