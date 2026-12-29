@@ -19,6 +19,7 @@ When adding a tweak, put its control in the module panel and pass scene settings
 | Grass and plants | `bench/vegetation/controls.js` | Vegetation (grass, planting, contact). The All tools demo shares Grass. |
 | Leaved Trees | `bench/trees/controls.js` | Vegetation trees and bushes, and Boundaries hedges |
 | Inland water | `bench/water/controls.js` | Channel, Pond and the All tools demo. Wind, freeze, and dive-height controls follow the capabilities supplied by the scene. |
+| River | `bench/river/controls.js` | River page. The settings come from `RIVER_FIELDS`. |
 | Water section | `bench/water-section/controls.js` | Water section page: what is poured and drained, and the simulation's readings. The water's look, splash and spray use the Inland water and Particles panels. |
 | Ocean | `bench/ocean/controls.js` | Ocean page and Ocean coast demo: sea state, look, reflections, underwater optics, presets |
 | Boat, block, coast | `bench/demo-ocean/controls.js`, `bench/demo-ocean/trail-controls.js` | Ocean coast demo, around the shared ocean panels |
@@ -152,6 +153,7 @@ For silent real-time clips, call `capture.frame()` immediately after each normal
 | particles (puffs, chips, prefabs, wind streaks; water spray: sheets, sprites, droplets, impact splash, depth binding, precipitation) | `three-kit/particles`, `/particles/water` | `bench/particles/` | ✓ |
 | fire (ignition, heat spread, fuel; flames from a small 2D fluid solver) | `three-kit/fire`, `/fire/visual` | `bench/fire/` | ✓ |
 | water (channel and pond surfaces, waves, ripples, flow bake, foam layer, freezing and ice; ocean surface) | `three-kit/water` | `bench/water/`, `bench/pond/`, `bench/ocean/` | ✓ |
+| river (a stream that only runs down, its computed current and foam, moving surface, rocks, falls) | `three-kit/water/river` | `bench/river/` | ✓ |
 | WorldKit (world documents, simulation and Three.js presentation) | `three-kit/worldkit`, `/worldkit/three` | `bench/world-creator/` | V6 fluid optional |
 | sound (streaming music, positional emitters and mixing) | `three-kit/sound`, `/sound/three` | `bench/sound/` | ✓ |
 | water section (water as volumes in a side-on section: basins, spills with their falling water, a volume ledger; pure simulation) | `three-kit/water-section` | `bench/water-section/` | batch 1 |
@@ -456,6 +458,27 @@ Run `npm run stage:webaquarium` to bring the sibling WebAquarium project into th
 `WEBAQUARIUM_ROOT` or pass its path after `--` if it is elsewhere. Aquarium and Fishing load the original browser
 scenes with their renderer, game data, and dev panels. Use `npm run dev` to view the staged scenes locally.
 The build omits the staged game and licensed assets.
+
+### River
+
+`createRiver` lays a river along a line of points. It was developed in Flyby on the Thoré at Lacabarède.
+
+```js
+import {createRiver, loadRiverTextures} from '@abstractocclusion/three-kit/water/river';
+
+const textures = await loadRiverTextures();          // shared by every river, disposed by the host
+const river = createRiver({points: [[0, 0], [30, 4], [60, -3]], heightAt, textures, lighting, sky, width: 6});
+const ground = river.carve(heightAt);                 // the ground with the river in it: call it last
+scene.add(river.group);
+river.update(dt, camera);                             // every frame
+```
+
+- **Descent** (`descent.js`). `runDownhill(heights)` gives levels that never rise. The river cuts through a rise and stands in a level basin before it. `cutFalls` turns a slope above `steep` into falls of about `step` metres with pools between.
+- **Current** (`current.js`). Shallow water runs over the bed and around the rocks until it settles, then particles carry the foam downstream. This happens once, on the CPU, when the river is made. The result is a texture of one texel per metre.
+- **Drawing.** The bed strip shows wet stones and, beyond 58 m, the painted water. Nearer, a moving surface lies above it. Rocks and falling sheets are placed around the camera. `river.surface`, `river.rocks` and `river.cascades` switch each part.
+- **Hooks.** `lighting` and `sky` are the library's own. `open(x, z)` darkens the mirrored sky under trees, `free(x, z, radius)` keeps rocks off roads.
+- Ripples and stones come from `assets/water/`, composed by `scripts/make-riverbed.py` from the CC0 sets Mossy Rock and Gravelly Sand.
+- A river is at most 20 m wide. The walker does not collide with the rocks, and nothing splashes yet.
 
 ### Flocking
 

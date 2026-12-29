@@ -20,7 +20,7 @@ const LIBRARY_ALLOWED = {
   boundaries: ['trees'],
   fire: ['particles/puffs.js'],                    // smoke and embers of the fire visual
   weather: ['particles/water/precipitation.js', 'particles/wind.js'],   // rain and snow; wind streaks and debris
-  water: ['particles/water/spray-pump.js'],        // the boat spray pump
+  water: ['particles/water/spray-pump.js', 'rocks/index.js'],   // the boat spray pump; the rocks of a river
   character: ['cable/index.js'],                   // the rope action hangs her from a cable
 };
 // Module pages (bench/<page>/): the modules each one shows. Every page may also use core, the stage and the UI tool the
@@ -32,7 +32,7 @@ const PAGES = {
   'particles-webgpu': ['particles'],   // the WebGPU puffs experiment next to today's sprites
   pond: ['water', 'particles'], terrain: ['terrain', 'surface'], ui: ['ui'], vegetation: ['vegetation', 'trees'],
   rocks: ['rocks'],
-  water: ['water'], weather: ['weather'], cumulus: ['weather'], sound: ['sound'],
+  water: ['water'], river: ['water'], weather: ['weather'], cumulus: ['weather'], sound: ['sound'],
   // drawn with the inland surface, splashing with the water particles; its goal is a puzzle
   'water-section': ['water-section', 'water', 'particles', 'puzzle', 'worldkit'],
   interaction: ['interaction', 'puzzle'],
