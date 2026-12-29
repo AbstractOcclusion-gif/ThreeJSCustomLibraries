@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {ORIGINAL, TONE_MAPS} from './looks.js';
+import {createLensFlare} from './lens-flare.js';
 import {gradeShader} from '../../src/camera/grade-shader.js';
 import {sunRayShader} from '../../src/weather/three/sun-ray-shader.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
@@ -47,6 +48,9 @@ export function createFlightPost(renderer, filter = null) {
     uSaturation: {value: 1},
     uVignette: {value: 0},
   };
+  // Drawn with the quad's last pass only, over the finished picture.
+  const flare = createLensFlare(u);
+  quad.add(flare.mesh);
   const shader = (fragmentShader) =>
     new T.ShaderMaterial({
       toneMapped: false,
@@ -233,6 +237,7 @@ export function createFlightPost(renderer, filter = null) {
     // the look's own. Two small passes more.
     softGlow: null,
     dispose() {
+      flare.dispose();
       flat.dispose();
       edges.dispose();
       target.dispose();
@@ -281,6 +286,7 @@ export function createFlightPost(renderer, filter = null) {
       u.uSaturation.value = look.film ? look.saturation : 1;
       u.uVignette.value = look.film ? look.vignette : 0;
       u.uExposure.value = renderer.toneMappingExposure * (look.film ? look.exposure : 1);
+      flare.mesh.visible = false;
       quad.material = gather;
       renderer.setRenderTarget(target);
       renderer.render(quad, camera);
@@ -304,6 +310,9 @@ export function createFlightPost(renderer, filter = null) {
         edges.uniforms.resolution.value.set(1 / size.x, 1 / size.y);
         quad.material = edges;
       }
+      // Without the scene's depth nothing says whether the sun is hidden.
+      const sees = !this.compare && input.depth && facing > 0.1;
+      flare.aim(point.x, point.y, sun.y, sees ? settings.flare * sunlight * fade * (1 - inside) : 0, size.x / size.y);
       renderer.setRenderTarget(null);
       renderer.render(quad, camera);
     },

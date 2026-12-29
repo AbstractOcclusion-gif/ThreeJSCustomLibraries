@@ -51,12 +51,10 @@ test('a 60 cap paces a fast display and leaves quality aiming for 30', () => {
   assert.ok(b.level >= level);
   assert.deepEqual(CAPS, [30, 60, 0]);
 });
-test('daylight shafts need cloud gaps, dusk keeps them in a clear sky', () => {
-  assert.equal(shaftShare(0, 0), 0);
-  assert.equal(shaftShare(0, 0.13), 0);
-  assert.equal(shaftShare(0, 1), 1);
-  assert.equal(shaftShare(1, 0), 1);
-  assert.ok(shaftShare(0.17, 0) < 0.15);
+test('light shafts need cloud gaps at any hour, a clear sky has none', () => {
+  assert.equal(shaftShare(0), 0);
+  assert.equal(shaftShare(1), 1);
+  assert.ok(shaftShare(0.17) < 0.15);
 });
 test('wind and swell have independent unit significant height and dispersive phase speed', () => {
   const bands = makeBands();

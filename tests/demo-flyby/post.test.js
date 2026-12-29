@@ -146,3 +146,32 @@ test('the haze layers are weighed by real distances from the eye', () => {
   }
   post.dispose();
 });
+
+test('the lens flare shows only when facing the sun, and never in Compare', () => {
+  let flare;
+  const post = createFlightPost({
+    toneMappingExposure: 1,
+    getDrawingBufferSize: (s) => s.set(1024, 640),
+    setRenderTarget() {},
+    render(quad) {
+      flare = quad.children[0].visible;
+    },
+  });
+  const eye = new PerspectiveCamera(60, 1.6, 0.65, 22000);
+  const shown = (sun, {input = {depth: {}}, inside = 0, sunlight = 1} = {}) => {
+    post.draw(input, eye, sun, inside, 0.3, sunlight, 0);
+    return flare;
+  };
+  const ahead = new Vector3(0, 0, -1);
+  assert.equal(shown(ahead), true);
+  assert.equal(shown(new Vector3(0, 0, 1)), false);
+  assert.equal(shown(ahead, {input: {}}), false);
+  assert.equal(shown(ahead, {inside: 1}), false);
+  assert.equal(shown(ahead, {sunlight: 0}), false);
+  post.compare = true;
+  assert.equal(shown(ahead), false);
+  post.compare = false;
+  post.settings.flare = 0;
+  assert.equal(shown(ahead), false);
+  post.dispose();
+});
