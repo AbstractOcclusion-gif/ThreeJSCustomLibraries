@@ -101,11 +101,12 @@ export function typeFor({age, homes, light}, model) {
   if (flats) return age === 3 ? 'block' : 'residence';
   return age > 3 && model === 'house' ? 'villa' : null;
 }
-// pitch and cap as below, bay: metres per opening, wall: usual render and
-// joinery colours, mixed into the lot's own.
+// pitch and cap as below, bay: metres per opening, wall and wood: usual render
+// and joinery colours, mixed into the lot's own. vivid: saturation of both on
+// the lot's own colours, from the street photos of Collioure.
 const typeProfiles = {
-  fisher: {pitch: 0.3, cap: 2.2, bay: 2.9},
-  townhouse: {pitch: 0.34, cap: 2.4, bay: 2.9},
+  fisher: {pitch: 0.3, cap: 2.2, bay: 2.9, vivid: [1.35, 1.9]},
+  townhouse: {pitch: 0.34, cap: 2.4, bay: 2.9, vivid: [1.25, 1.7]},
   villa: {pitch: 0.27, cap: 1.8, bay: 4.4, wall: [236, 222, 198], wood: [226, 222, 212]},
   block: {pitch: 0.23, cap: 1.9, bay: 3.3, wall: [228, 221, 207], wood: [214, 210, 200]},
   residence: {pitch: 0.25, cap: 2, bay: 4.1, wall: [232, 206, 168], wood: [222, 216, 204]},
@@ -124,6 +125,12 @@ const profiles = {
   annex: {finish: 4, pitch: 0.19, cap: 0.84},
   chapel: {finish: 1, pitch: 0.53, cap: 3.4},
 };
+
+// Pushes a colour away from its own grey.
+function saturate(paint, at, amount) {
+  const grey = 0.3 * paint[at] + 0.59 * paint[at + 1] + 0.11 * paint[at + 2];
+  for (let c = at; c < at + 3; c++) paint[c] = Math.min(255, Math.max(0, Math.round(grey + amount * (paint[c] - grey))));
+}
 
 function footprint(record, b) {
   const {sizes, coords, triangles} = record;
@@ -255,7 +262,11 @@ export function surveyVillage(
           if (model === 'retail' && !record.floors) paint[j + 7] = Math.max(1, Math.round(height / 4.3));
           paint.set([148, 155, 158, model === 'hall' ? 7 : 3, 200, 196, 180], j);
         } else if (entry.type) {
-          const {wall, wood} = entry.type;
+          const {wall, wood, vivid} = entry.type;
+          if (vivid) {
+            saturate(paint, j + 4, vivid[0]);
+            saturate(paint, j + 8, vivid[1]);
+          }
           for (let c = 0; c < 3 && wall; c++) {
             paint[j + 4 + c] += USUAL * (wall[c] - paint[j + 4 + c]);
             paint[j + 8 + c] += USUAL * (wood[c] - paint[j + 8 + c]);

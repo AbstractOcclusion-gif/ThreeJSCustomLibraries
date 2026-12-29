@@ -6,13 +6,13 @@ export const STYLE_BYTES = 16;
 
 // Building types by age, with their finish code. Half width of an opening as a
 // share of its bay, half height as a share of its storey, then switches:
-// louvred shutters, moulded surround, share of blind bays.
+// louvred shutters, moulded surround, share of blind bays, iron balconies.
 export const TYPES = {
-  fisher: {finish: 8, width: 0.13, height: 0.2, louvres: 1, surround: 0.25, blind: 0.2},
-  townhouse: {finish: 9, width: 0.15, height: 0.31, louvres: 1, surround: 1, blind: 0},
+  fisher: {finish: 8, width: 0.13, height: 0.2, louvres: 1, surround: 0.25, blind: 0.2, balconies: 1},
+  townhouse: {finish: 9, width: 0.15, height: 0.31, louvres: 1, surround: 1, blind: 0, balconies: 1},
   villa: {finish: 10, width: 0.24, height: 0.27, louvres: 0, surround: 0.15, blind: 0.12},
   block: {finish: 11, width: 0.33, height: 0.31, louvres: 0, surround: 0, blind: 0},
-  residence: {finish: 12, width: 0.3, height: 0.36, louvres: 0, surround: 0.2, blind: 0.08},
+  residence: {finish: 12, width: 0.3, height: 0.36, louvres: 0, surround: 0.2, blind: 0.08, balconies: 1},
   shed: {finish: 13, width: 0, height: 0, louvres: 0, surround: 0, blind: 1},
 };
 export const typeOf = (finish) => Object.values(TYPES).find((t) => t.finish === finish);

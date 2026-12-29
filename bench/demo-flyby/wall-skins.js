@@ -69,6 +69,10 @@ vec3 dressWall(vec3 base,vec2 metric,float height,float code,float seed,float ra
  if(mode==1){
    // Old lime falls off in patches, most of all above the damp foot.
    float fallen=smoothstep(.17,.23,blotch+.12*exp(-max(up,0.)*.85));
+   // Many old fronts stand on a plinth of bare stone, uneven along the top.
+   float plinth=step(.45,seed)*(.7+.55*fract(seed*7.))*(1.+1.6*blotch);
+   float stone=1.-smoothstep(plinth-.04,plinth,up);
+   if(stone>0.){under=${slice.schist};fallen=max(fallen,stone);}
    if(fallen>0.){
      vec4 b=skinTexel(under,p,dx,dy);
      wall=mix(wall,mix(mortar,bareWall[under],b.a),fallen);

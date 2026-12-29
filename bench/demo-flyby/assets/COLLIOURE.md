@@ -171,6 +171,8 @@ Observations from photographs by Đuro Jiří, 15 February 2026 on Panoramax, [C
 - Lot 2012, [corner](https://panoramax.openstreetmap.fr/#pic=352b46b5-67ac-44fc-a63e-0bf324ca6d20) and [reverse view](https://panoramax.openstreetmap.fr/#pic=cbf1b078-cbb0-42d0-af4f-191da1721185). Four columns across two canal-facing sections (one and three), two on the return. Four main levels interpreted below the attic.
 - Lot 1999, [canal](https://panoramax.openstreetmap.fr/#pic=283831e0-2398-4aad-820d-80050099de07). Four columns and dark blue shutters.
 - Lot 2440, [market gable](https://panoramax.openstreetmap.fr/#pic=cbf1b078-cbb0-42d0-af4f-191da1721185). One upper opening. The gate is inferred.
+- Lot 2214, [street front](https://panoramax.openstreetmap.fr/#pic=6636fbc6-dbc0-4c2b-b6dd-b4bc010e946f) and [closer view](https://panoramax.openstreetmap.fr/#pic=d11564ba-eb85-489a-81ce-808cac9df7ca). Three columns, two levels, yellow render, dark blue joinery. Added in N18.
+- Lot 2212, [garden front](https://panoramax.openstreetmap.fr/#pic=6636fbc6-dbc0-4c2b-b6dd-b4bc010e946f). Three columns, four levels, cream render, pale green shutters. One photo, matched by position and height. Added in N18.
 
 Counts refer to visible vertical groups of openings. The matches and colours are visual interpretations. Entrances, occluded floors, exact dimensions and other façades remain estimates. No automatic inventory or Google imagery is used.
 

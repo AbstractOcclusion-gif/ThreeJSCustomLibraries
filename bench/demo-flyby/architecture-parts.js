@@ -209,7 +209,7 @@ export function frontage(a, b, k, p, near, full, edge) {
       if (type && !shop && fract(rand * 7.3) < type.blind) continue;
       const deck =
         !shop &&
-        (!type || type === TYPES.townhouse || type === TYPES.residence) &&
+        (!type || type.balconies) &&
         f < levels - 1 &&
         b.cover[k] < 156 &&
         rand > 0.16 &&
@@ -228,15 +228,17 @@ export function frontage(a, b, k, p, near, full, edge) {
       } else if (near && !galleries)
         a.box(u, y - (type ? type.height + 0.02 : 0.27) * storey, 0.1, step * (type ? 2 * type.width + 0.12 : 0.46), 0.1, 0.28, limestone);
       if (!near || (type && !type.louvres)) continue;
-      const pane = type ? type.width : 0.161;
+      // Balcony doors keep the usual leaves, whatever the windows of the type.
+      const own = type && !deck,
+        pane = own ? type.width : 0.161;
       const open = rand >= 0.16,
         tilt = open ? 0.055 + 0.24 * fract(rand * 14) : 0;
       for (const sign of signs) {
         a.box(
-          u + sign * step * (open ? (type ? 1.5 * pane + 0.02 : 0.264) : pane / 2),
+          u + sign * step * (open ? (own ? 1.5 * pane + 0.02 : 0.264) : pane / 2),
           centre,
           0.087 + 0.08 * step * Math.sin(tilt),
-          step * (type ? pane : open ? 0.17 : 0.16),
+          step * (own ? pane : open ? 0.17 : 0.16),
           h,
           0.069,
           wood,

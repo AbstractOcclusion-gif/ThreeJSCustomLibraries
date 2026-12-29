@@ -219,6 +219,8 @@ test('quay observations change only the matched bays and can be removed separate
       .map((e) => e.bays);
   assert.deepEqual(south(2012).sort(), [1, 3]);
   assert.ok(south(1999).includes(4));
+  for (const id of [2214, 2212]) assert.ok(lot(id).hull.edges.some((e) => e.bays === 3), 'lot ' + id);
+  assert.deepEqual(Array.from(data.slice(2214 * 16 + 4, 2214 * 16 + 11)), [226, 204, 140, 2, 42, 50, 95]);
   assert.ok(lot(2440).hull.edges.some((e) => e.role === 8 && e.door === 1));
   const outline = lot(2012).outline,
     y = lot(2012).top;
