@@ -5,6 +5,7 @@ import {gunzipSync} from 'node:zlib';
 import {PerspectiveCamera, Vector3} from 'three';
 import {decodeDistrict, templateFor, typeFor, buildingOptions} from '../../bench/demo-flyby/district.js';
 import {TYPES} from '../../bench/demo-flyby/true-colours.js';
+import {decodeWalls, packSkin, skinFor} from '../../bench/demo-flyby/wall-skins.js';
 import {createBuildings} from '../../bench/demo-flyby/buildings.js';
 import {createVillage} from '../../bench/demo-flyby/village.js';
 import {decodeCoast} from '../../bench/demo-flyby/coast.js';
@@ -76,6 +77,29 @@ test('age, homes and light structures pick the building type', () => {
   assert.equal(typeFor({age: 3, homes: 12}, 'house'), 'block');
   assert.equal(typeFor({age: 0, homes: 0}, 'house'), null);
   assert.equal(typeFor({age: 1, homes: 0}, 'chapel'), null);
+});
+
+test('wall skins follow the tax file, old render shows its stone', () => {
+  const walls = decodeWalls(packed('walls'));
+  assert.equal(walls.image.depth, 6);
+  assert.throws(() => decodeWalls(new ArrayBuffer(4)), /wall skins/);
+  walls.dispose();
+  assert.deepEqual(skinFor({wall: 1, age: 1}, 'fisher', 0.1), {top: 'schist', under: 'schist', mode: 'bare'});
+  assert.deepEqual(skinFor({wall: 1, age: 1}, 'fisher', 0.9), {top: 'lime', under: 'schist', mode: 'worn'});
+  assert.equal(skinFor({wall: 5, age: 5}, 'villa', 0.1).mode, 'plain');
+  assert.equal(skinFor({wall: 0, age: 0}, 'shed', 0.1), null);
+  assert.equal(packSkin(null), 0);
+  // The skin rides on the roof covering byte without changing it.
+  view('oldTown');
+  change(allFlags(true));
+  const table = near.material.uniforms.lotTable.value.image.data;
+  let skins = new Set();
+  for (let i = 7; i < near.geometry.attributes.building.getX(near.geometry.attributes.building.count - 1) * 16; i += 16) {
+    skins.add(Math.floor(table[i]));
+    const roof = (table[i] % 1) * 255;
+    assert.ok(Math.abs(roof - Math.round(roof)) < 0.01 && roof < 8);
+  }
+  assert.ok(skins.size > 6);
 });
 
 test('open courtyard stays empty in collision, debris and the actual roof triangles', () => {

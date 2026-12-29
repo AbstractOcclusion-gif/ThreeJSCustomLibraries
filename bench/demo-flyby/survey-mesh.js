@@ -18,6 +18,9 @@ void main(){
  ivec2 at=ivec2((id%64)*4,id/64);
  vec4 lotInfo=texelFetch(lotTable,at,0);
  vec4 roofPaint=texelFetch(lotTable,at+ivec2(1,0),0);
+ // The roof covering is a byte. A whole number on top is the wall skin.
+ wallSkin=floor(roofPaint.w);
+ roofPaint.w-=wallSkin;
  vec4 wallPaint=texelFetch(lotTable,at+ivec2(2,0),0);
  vec4 woodPaint=texelFetch(lotTable,at+ivec2(3,0),0);
  float eave=lotInfo.x,h=lotInfo.y,rise=lotInfo.z,seed=fract(woodPaint.w);
@@ -139,7 +142,7 @@ export function createBlockMesh(entries, shared, fragmentShader) {
     source,
     refresh(data, lots, enabled) {
       if (!enabled) return;
-      entries.forEach(({id, b, hull}, i) => {
+      entries.forEach(({id, b, hull, skin}, i) => {
         for (const e of hull.edges)
           if (e.quads)
             for (const k of e.quads) for (let j = k; j < k + 4; j++) openings.setXYZ(j, e.role, e.door, e.bays);
@@ -150,6 +153,7 @@ export function createBlockMesh(entries, shared, fragmentShader) {
         table[k + 2] = b.rise;
         table[k + 3] = b.bottom;
         for (let p = 0; p < 12; p++) table[k + 4 + p] = data[id * STYLE_BYTES + p] / 255;
+        table[k + 7] += skin;
         // A small integer finish and a fractional house seed share one
         // float. RGB components are normalized exactly once.
         table[k + 15] = data[id * STYLE_BYTES + 11] + Math.min(0.99999, r - Math.floor(r));

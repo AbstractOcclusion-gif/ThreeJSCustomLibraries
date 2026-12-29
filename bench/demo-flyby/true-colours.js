@@ -1,3 +1,4 @@
+import {loadWalls, wallSkinGLSL} from './wall-skins.js';
 import {streetGLSL} from './frontage-plan.js';
 import * as T from 'three';
 
@@ -62,7 +63,11 @@ function weathering() {
 }
 
 export async function loadColours(records, photo) {
-  const [response, harbour] = await Promise.all([fetch(records), new T.TextureLoader().loadAsync(photo)]);
+  const [response, harbour, walls] = await Promise.all([
+    fetch(records),
+    new T.TextureLoader().loadAsync(photo),
+    loadWalls(),
+  ]);
   if (!response.ok) throw Error('Missing Collioure colours');
   harbour.flipY = false;
   const data = new Uint8Array(await response.arrayBuffer());
@@ -71,10 +76,11 @@ export async function loadColours(records, photo) {
   return {
     data,
     enabled,
-    uniforms: {trueColours: enabled, wearMap: {value: surface}, harbourPhoto: {value: harbour}},
+    uniforms: {trueColours: enabled, wearMap: {value: surface}, harbourPhoto: {value: harbour}, wallSkins: {value: walls}},
     dispose() {
       surface.dispose();
       harbour.dispose();
+      walls.dispose();
     },
   };
 }
@@ -109,11 +115,13 @@ varying vec4 coating,joinery,baysAndHeight;
 varying vec2 metric;
 varying vec3 streetPlan;
 varying vec2 evidence;
+varying float wallSkin;
 `;
 
 export const paintVertex = `
  streetPlan=vec3(0.);
  evidence=vec2(0.);
+ wallSkin=0.;
  // Coatings enter the lighting model as linear reflectance. The fourth
  // component is an integer material or architectural finish code.
  vec4 paint=roof>.5?roofPaint:wallPaint;
@@ -131,6 +139,7 @@ export const paintFragment = `
 uniform bool trueColours;
 uniform sampler2D wearMap;
 ${paintVaryings}
+${wallSkinGLSL}
 float band(float x,float edge,float aa){return 1.-smoothstep(edge-aa,edge+aa,x);}
 const float typeWidth[6]=float[6](${perType('width')});
 const float typeHeight[6]=float[6](${perType('height')});
@@ -178,6 +187,7 @@ void villagePaint(vec2 detail, vec3 facade,out vec3 base,out vec3 glow){
    return;
  }
  float floorId=floor(baysAndHeight.y);
+ vec3 plaster=dressWall(coating.rgb,metric,baysAndHeight.z,wallSkin,seed,detail.y,fine);
  float bay=floor(baysAndHeight.x);
  vec2 halfPane=abs(fract(baysAndHeight.xy)-.5);
  vec2 aa=clamp(fwidth(baysAndHeight.xy)*.54,vec2(.007),vec2(.23));
@@ -185,7 +195,9 @@ void villagePaint(vec2 detail, vec3 facade,out vec3 base,out vec3 glow){
  if(streetPlan.x>.5){
    vec3 facadePaint,facadeLight;
    if(streetFinish(streetPlan,baysAndHeight.xy,aa,floorId,metric.y,baysAndHeight.z,
-                   coating.rgb,joinery.rgb,fine,facadePaint,facadeLight)){
+                   plaster,joinery.rgb,fine,facadePaint,facadeLight)){
+     // Relief stays on the wall, off the doors and shop fronts.
+     wallRelief*=1.-smoothstep(.02,.08,distance(facadePaint,plaster));
      base=facadePaint;glow=facadeLight;return;
    }
  }
@@ -201,7 +213,7 @@ void villagePaint(vec2 detail, vec3 facade,out vec3 base,out vec3 glow){
    float ribs=.94+.055*cos(u*21.)*fine;
    float door=band(abs(fract(u/9.)-.5),.213,.014)*smoothstep(.38,.43,t)*step(t,1.);
    float glass=band(abs(t-.23),.064,.01)*band(halfPane.x,.405,.016);
-   base=coating.rgb*ribs;
+   base=wallSkin>.5?plaster:coating.rgb*ribs;
    base=mix(base,vec3(.11,.145,.16)*(.96+.09*cos(metric.y*26.)),door);
    if(shed)glass=0.;
    base=mix(base,vec3(.04,.087,.12),glass);
@@ -220,10 +232,10 @@ void villagePaint(vec2 detail, vec3 facade,out vec3 base,out vec3 glow){
    present=step(typeBlind[type],fract(rand*7.3));
  }
  float patina=texture2D(wearMap,metric*vec2(.19,.235)+seed).g-.5;
- base=coating.rgb*(1.+patina*.72*fine);
+ base=plaster*(1.+patina*.72*fine);
  // Mineral wash keeps a warm tint in the shade.
  base+=.14*(base-vec3(dot(base,vec3(.24,.62,.14))));
- if(kind>.5 && kind<1.5){
+ if(kind>.5 && kind<1.5 && wallSkin<.5){
    vec2 p=metric*vec2(1.8,4.);
    p.x+=.45*floor(p.y);
    vec2 q=abs(fract(p)-.5);
@@ -258,6 +270,10 @@ void villagePaint(vec2 detail, vec3 facade,out vec3 base,out vec3 glow){
  glass+=vec3(.20,.20,.185)*bars*fine;
  glass*=.65+.35*smoothstep(.22,.42,fract(baysAndHeight.y));
  vec3 pane=mix(wood,glass,max(opened,shop));
+ wallRelief*=1.-max(max(opening,shutter),max(trim,parapet));
+ // Dust washed off the sill streaks the wall under each opening.
+ base*=1.-fine*step(.5,wallSkin)*.3*present*band(halfPane.x,ledgeEnd,aa.x)*smoothstep(.79,.83,down)
+   *texture2D(wearMap,vec2(metric.x*.9,metric.y*.02)+seed).g;
  float fade=1.-smoothstep(155.,620.,detail.y);
  base=mix(base,pane,opening*(.32+.68*fade));
  base=mix(base,coating.rgb*1.08,parapet);

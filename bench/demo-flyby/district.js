@@ -1,4 +1,5 @@
 import {planFrontage, quay} from './frontage-plan.js';
+import {skinFor, bareColour, packSkin} from './wall-skins.js';
 import {loadPacked} from './coast.js';
 import {STYLE_BYTES, TYPES} from './true-colours.js';
 import {createBlockMesh} from './survey-mesh.js';
@@ -21,6 +22,7 @@ export const buildingOptions = [
   'frontageUse',
   'quayCounts',
   'buildingAge',
+  'wallMaterials',
 ];
 export const loadDistrict = async () =>
   decodeDistrict(
@@ -70,7 +72,7 @@ export function decodeDistrict(buffer, facts) {
   if (facts) {
     const f = new Uint8Array(facts);
     if (f.length !== 4 * records.length) throw Error('Mismatched building facts');
-    records.forEach((r, n) => Object.assign(r, {age: f[4 * n], homes: f[4 * n + 2], light: !!(f[4 * n + 3] & 1)}));
+    records.forEach((r, n) => Object.assign(r, {age: f[4 * n], wall: f[4 * n + 1], homes: f[4 * n + 2], light: !!(f[4 * n + 3] & 1)}));
   }
   return {records, version: 0, ...Object.fromEntries(buildingOptions.map((id) => [id, true]))};
 }
@@ -261,6 +263,15 @@ export function surveyVillage(
         } else if (model === 'annex') paint.set([182, 160, 132], j + 4);
         else if (model === 'apartments') paint.set([222, 204, 174], j + 4);
       }
+      const lotSeed = b.x * 0.03138 + b.z * 0.1627;
+      // Metal halls and the lots without facts keep their own finish.
+      const skin =
+        options.wallMaterials && record.age !== undefined && model !== 'hall' && model !== 'retail'
+          ? skinFor(record, type, lotSeed - Math.floor(lotSeed))
+          : null;
+      entry.skin = packSkin(skin);
+      const bare = bareColour(skin);
+      if (bare) paint.set(bare, j + 4);
       planFrontage(entry, paint, j, options);
       Object.assign(b, old, {top, rise, bottom: base - rise - 6, hull: null, outline: null});
       if (options.footprints)
