@@ -29,6 +29,7 @@ export function createFlightPost(renderer, filter = null) {
     hasAir: {value: false},
     tDiffuse: {value: null},
     sceneDepth: {value: null},
+    lens: {value: new T.Vector2()},
     sunScreen: {value: new T.Vector3()},
     texel: {value: new T.Vector2()},
     uBloom: {value: 0},
@@ -74,13 +75,37 @@ export function createFlightPost(renderer, filter = null) {
    }
    return col;
  }`;
+  // The clouds and the lit air are drawn small. Stretched as they are, the haze behind a pole spreads over the pole and
+  // the clear air in front of it spreads around it. As in the kit's own passes (cloudLayerAt in cloud-flight.js), only the
+  // small pixels that saw this pixel's distance count. A pole thinner than a small pixel may have none: it then takes the
+  // share of the haze that lies in front of it.
+  const layerSample = /* glsl */ `
+ uniform highp sampler2D sceneDepth;
+ uniform vec2 lens;
+ const float LAYER_EDGE=30.;     // how fast a small pixel that saw another distance loses its say (per relative difference)
+ const float LAYER_FLOOR=.0001;  // what every one keeps, so the four never all drop out
+ float metresAt(vec2 uv){return 1./(lens.x*(textureLod(sceneDepth,uv,0.).r*2.-1.)+lens.y);}
+ vec4 layerAt(sampler2D layer,vec2 uv){
+   vec2 size=vec2(textureSize(layer,0)),at=uv*size-.5,cell=floor(at),f=at-cell;
+   float here=metresAt(uv),total=0.;
+   vec4 sum=vec4(0.);
+   for(int k=0;k<4;k++){
+     vec2 corner=vec2(k&1,k>>1),centre=(clamp(cell+corner,vec2(0.),size-1.)+.5)/size;
+     float seen=metresAt(centre);
+     vec2 share=mix(1.-f,f,corner);
+     float weight=share.x*share.y*exp(-LAYER_EDGE*abs(seen-here)/here)+LAYER_FLOOR;
+     sum+=mix(vec4(0.,0.,0.,1.),textureLod(layer,centre,0.),min(1.,here/seen))*weight;
+     total+=weight;
+   }
+   return sum/total;
+ }`;
   const sky = (smooth = false) => `
  uniform sampler2D tClouds,tDiffuse;
  uniform bool hasClouds;
- ${smooth ? sceneSample : ''}
+ ${smooth ? sceneSample + layerSample : ''}
  vec3 skyAt(vec2 uv){
    vec3 col=${smooth ? 'sampleScene(uv)' : 'texture2D(tDiffuse,uv).rgb'};
-   if(hasClouds){vec4 cloud=texture2D(tClouds,uv);col=col*cloud.a+cloud.rgb;}
+   if(hasClouds){vec4 cloud=${smooth ? 'layerAt(tClouds,uv)' : 'texture2D(tClouds,uv)'};col=col*cloud.a+cloud.rgb;}
    return col;
  }`;
   const gather = shader(
@@ -130,7 +155,7 @@ export function createFlightPost(renderer, filter = null) {
  vec3 background(vec2 p){
    vec3 col=skyAt(p);
    ${filter ? 'col=sceneFilter(col,p);' : ''}
-   if(hasAir){vec4 air=texture2D(tAir,p);col=col*air.a+air.rgb;}
+   if(hasAir){vec4 air=layerAt(tAir,p);col=col*air.a+air.rgb;}
    return col;
  }
  vec3 diffuseBloom(vec2 p){
@@ -206,6 +231,8 @@ export function createFlightPost(renderer, filter = null) {
       u.hasClouds.value = !!input.clouds;
       u.tDiffuse.value = input.color;
       u.sceneDepth.value = input.depth;
+      // What turns a depth into metres from the eye.
+      u.lens.value.set(eye.projectionMatrixInverse.elements[11], eye.projectionMatrixInverse.elements[15]);
       const facing = eye.getWorldDirection(forward).dot(sun);
       point.copy(sun).multiplyScalar(9000).add(eye.position).project(eye);
       const fade = 1 - T.MathUtils.smoothstep(Math.max(Math.abs(point.x), Math.abs(point.y)), 0.92, 1.32);

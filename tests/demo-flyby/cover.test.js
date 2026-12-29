@@ -5,7 +5,7 @@ import {gunzipSync} from 'node:zlib';
 import {PerspectiveCamera, Scene} from 'three';
 import {admitLonePlants, decodeCover, growTile, rootHeight} from '../../bench/demo-flyby/cover.js';
 import {createUnderstory} from '../../bench/demo-flyby/understory.js';
-import {createForest} from '../../bench/demo-flyby/forest.js';
+import {createForest, clearRoad, crownRadius} from '../../bench/demo-flyby/forest.js';
 import {decodeCoast} from '../../bench/demo-flyby/coast.js';
 import {createRoadSampler} from '../../bench/demo-flyby/networks.js';
 import {gradeRoads} from '../../bench/demo-flyby/road-grade.js';
@@ -137,4 +137,19 @@ test('lone plants fill cells without a mapped treetop and stay off roads', () =>
   lone.lonePlants = false;
   assert.equal(open.canopy(-1000, 2050), bare(-1000, 2050));
   for (let x = -996; x < 0; x += 12) assert.ok(!lone.crown(x, 2052)?.lone);
+});
+
+test('trees slide back until the whole crown is clear of the carriageway', () => {
+  // A straight road along x, 3 m either side of z = 0.
+  const roadGap = (x, z, out) => (Object.assign(out, {x, z: 0, distance: Math.abs(z)}), Math.abs(z) - 3);
+  for (const [x, z, h, stand] of [[10, 4.5, 17, 3], [-37, -5, 12, 1], [250, 6, 9, 0]]) {
+    const spot = {x, z};
+    assert.ok(clearRoad({roadGap}, spot, h, stand));
+    assert.equal(Math.sign(spot.z), Math.sign(z));
+    assert.ok(roadGap(spot.x, spot.z, {}) >= crownRadius(spot.x, spot.z, h, stand));
+  }
+  const far = {x: 5, z: 40};
+  assert.ok(clearRoad({roadGap}, far, 17, 0));
+  assert.deepEqual(far, {x: 5, z: 40});
+  assert.equal(clearRoad({roadGap: (x, z, out) => (Object.assign(out, {x, z: z - 1, distance: 1}), -1)}, {x: 0, z: 0}, 17, 0), false);
 });

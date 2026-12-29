@@ -1,6 +1,6 @@
 import {Vector3} from 'three';
 import {detailBatches} from './architecture-batch.js';
-import {roof, frontage} from './architecture-parts.js';
+import {roof, frontage, OVERHANG} from './architecture-parts.js';
 import {STYLE_BYTES, TYPES, typeOf} from './true-colours.js';
 
 const cell = 64;
@@ -8,7 +8,19 @@ const key = (x, z) => 4096 * x + z;
 const nearest = (a, b) => a.distance - b.distance;
 const fade = (range, d) => Math.min(1, Math.max(0, (range - d) / 15));
 
-function district(lots, length, indices, data, pads, entries) {
+const PROBE = 2; // m, between two looks at the road along a wall
+// Whether anything standing out from a wall would hang over a carriageway. x, z: middle of the wall; span: half its
+// length; c, s: its direction, so that (s, c) points out of the house.
+function hangsOverRoad(roadGap, {x, z, c, s, span}) {
+  const steps = Math.max(1, Math.ceil(span / PROBE));
+  for (let i = 0; i <= steps; i++) {
+    const along = span * ((2 * i + 1) / (steps + 1) - 1);
+    if (roadGap(x + along * c + OVERHANG * s, z - along * s + OVERHANG * c) < 0) return true;
+  }
+  return false;
+}
+
+function district(lots, length, indices, data, pads, entries, roadGap) {
   // Some footprints sit inside a larger building. Don't let their antennas
   // or chimneys come through any part of a marked roof.
   function overlapsPad(x, z, w, d) {
@@ -30,6 +42,9 @@ function district(lots, length, indices, data, pads, entries) {
     const r = x * 0.03138 + z * 0.1627;
     const id = key(Math.floor(x / cell), Math.floor(z / cell));
     if (!grid.has(id)) grid.set(id, []);
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
+    if (roadGap) for (const edge of entry?.b.hull?.facades ?? []) edge.overRoad = hangsOverRoad(roadGap, edge);
     grid.get(id).push({
       x,
       top,
@@ -39,8 +54,18 @@ function district(lots, length, indices, data, pads, entries) {
       d,
       height,
       rise,
-      c: Math.cos(angle),
-      s: Math.sin(angle),
+      c,
+      s,
+      // The four walls of a plain box, in the order of frontage().
+      overRoad:
+        roadGap &&
+        !entry?.b.hull &&
+        [
+          {x: x + d * s, z: z + d * c, c, s, span: w},
+          {x: x + w * c, z: z - w * s, c: -s, s: c, span: d},
+          {x: x - d * s, z: z - d * c, c: -c, s: -s, span: w},
+          {x: x - w * c, z: z + w * s, c: s, s: -c, span: d},
+        ].map((wall) => hangsOverRoad(roadGap, wall)),
       seed: r - Math.floor(r),
       levels: Math.max(1, data[j + 7]),
       wood: (data[j + 8] << 16) | (data[j + 9] << 8) | data[j + 10],
@@ -57,8 +82,8 @@ function district(lots, length, indices, data, pads, entries) {
   return grid;
 }
 
-export function createArchitecture(lots, length, indices, colours, shared, lighting, pads = [], entries) {
-  const build = () => district(lots, length, indices, colours.data, pads, entries);
+export function createArchitecture(lots, length, indices, colours, shared, lighting, pads = [], entries, roadGap) {
+  const build = () => district(lots, length, indices, colours.data, pads, entries, roadGap);
   let grid = build();
   const options = colours.architecture;
   const a = detailBatches(shared, lighting);

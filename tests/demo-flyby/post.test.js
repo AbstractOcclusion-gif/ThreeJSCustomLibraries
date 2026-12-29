@@ -127,3 +127,22 @@ test('antialiasing draws the finished frame into a buffer of the size of the scr
     post.dispose();
   }
 });
+
+test('the haze layers are weighed by real distances from the eye', () => {
+  let u;
+  const post = createFlightPost({
+    toneMappingExposure: 1,
+    getDrawingBufferSize: (s) => s.set(1024, 640),
+    setRenderTarget() {},
+    render(quad) {
+      u = quad.material.uniforms;
+    },
+  });
+  const eye = new PerspectiveCamera(60, 1.6, 0.65, 22000);
+  post.draw({}, eye, new Vector3(0, 0, -1), 0, 0.3, 1, 0);
+  for (const metres of [1, 40, 5000]) {
+    const depth = new Vector3(0, 0, -metres).applyMatrix4(eye.projectionMatrix).z;
+    assert.ok(Math.abs(1 / (u.lens.value.x * depth + u.lens.value.y) / metres - 1) < 1e-6);
+  }
+  post.dispose();
+});

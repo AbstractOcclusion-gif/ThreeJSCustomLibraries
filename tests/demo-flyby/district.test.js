@@ -235,3 +235,13 @@ test('quay observations change only the matched bays and can be removed separate
   assert.equal(lot(2955).hull.edges.filter((e) => e.door > 0).length, 1);
   change(allFlags(true));
 });
+
+test('nothing stands out of a house over a carriageway, and most fronts keep their balconies', () => {
+  const fronts = new Set();
+  for (let x = -1000; x < 1000; x += 30)
+    for (let z = 0; z < 2000; z += 30)
+      for (const b of buildings.near(x, z)) for (const edge of b.hull?.facades ?? []) fronts.add(edge);
+  const plain = [...fronts].filter((edge) => edge.overRoad);
+  assert.ok(plain.length > 0 && plain.length < fronts.size * 0.1);
+  for (const e of fronts) if (world.roadGap(e.x + 1.3 * e.s, e.z + 1.3 * e.c) < -0.5) assert.ok(e.overRoad);
+});

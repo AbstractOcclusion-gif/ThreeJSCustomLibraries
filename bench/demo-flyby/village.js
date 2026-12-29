@@ -178,7 +178,17 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
   if (district) group.add(mesh, district.mesh);
   const architecture =
     colours?.architecture &&
-    createArchitecture(lots, length, styles.indices, colours, shared, lighting, buildings?.pads, district?.entries);
+    createArchitecture(
+      lots,
+      length,
+      styles.indices,
+      colours,
+      shared,
+      lighting,
+      buildings?.pads,
+      district?.entries,
+      world.roadGap,
+    );
   if (architecture) group.add(architecture.group);
   const previous = new T.Vector3(Infinity, 0, 0),
     look = new T.Vector3(),
