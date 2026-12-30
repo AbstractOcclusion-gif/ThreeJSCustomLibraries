@@ -15,8 +15,14 @@ export const SKIFF = Object.freeze({length: 4.6, floating: .6, drift: Object.fre
 export const ANCHOR = Object.freeze({position: Object.freeze([-8.5, 20.5]), length: 1.1, thickness: .05, lean: .45, scope: 5, stiffness: 1.2, damping: .8, seenFrom: 300,
   look: Object.freeze({color: 0x7a5c48, metalness: .35, roughness: .85}), rope: Object.freeze({segments: 14, slack: 1.05, gravity: 2.5, damping: .03, friction: .8})});
 // The reef fish. scale: the world they swim in is this many times smaller. size: of the fish in it. floor: m between two heights, and how many of them a rock is felt from.
-export const REEF = Object.freeze({counts: Object.freeze({blue_tang: 14, yellow_tang: 18, clownfish: 14}), size: 1, scale: 2.6, from: Object.freeze([-14.6, -11, 10.5]), to: Object.freeze([14.6, -1.3, 23]),
-  floor: Object.freeze({cell: .5, reach: 2})});
+export const REEF = Object.freeze({counts: Object.freeze({sardine: 56, mackerel: 12, barracuda: 2, blue_tang: 7, yellow_tang: 9, clownfish: 8}), size: 1, scale: 1.7, from: Object.freeze([-14.7, -11, 10.5]), to: Object.freeze([14.7, -1.3, 22.8]),
+  floor: Object.freeze({cell: .5, reach: 2}),
+  // The fish the kit has no profile for, each from the nearest it has. depth: -0 at the surface, -1 on the ground.
+  species: Object.freeze({
+    sardine: {like: 'roach', size: .85, speed: 1.5, depth: -.3, rough: .3, metal: 1},
+    mackerel: {like: 'roach', size: 1.35, speed: 1.7, depth: -.45, rough: .3, metal: .8},
+    barracuda: {like: 'pike', size: 2.8, speed: 1.1, depth: -.4, rough: .35, metal: .8},
+  })});
 export const DAY = Object.freeze({hour: 15.6, sunAzimuth: 38, weather: 'clear'});   // degrees from +X towards +Z
 export const LIGHT = Object.freeze({shadowDistance: 130, airDensity: .0004, scanSeconds: 2});
 export const VIEW = Object.freeze({fov: 38, near: .3, far: 9000, from: [46, 19, 50], to: [0, -4, 4], closest: 6, farthest: 260});

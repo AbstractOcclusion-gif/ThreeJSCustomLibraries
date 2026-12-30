@@ -472,7 +472,7 @@ The build omits the staged game and licensed assets.
 
 ### Flocking
 
-`createFishFlock({bounds, counts, surfaceHeight?, floorHeight?})` from `three-kit/flocking` loads
+`createFishFlock({bounds, counts, surfaceHeight?, floorHeight?, models?, species?})` from `three-kit/flocking` loads
 WebAquarium's fish meshes, instanced swim animation, and schooling behavior. Add the returned
 `group` to a scene and call `update(dt)`. Water and terrain heights are optional host callbacks.
 The Flocking page (`bench/flocking/`) shows a school in a swim volume; the two demos put fish in water.

@@ -81,6 +81,7 @@ export async function createFishFlock({
   modelsUrl = BUNDLED_FISH_MODELS_URL,
   models: givenModels = null,
   bounds,
+  species: known = FISH_SPECIES, // profiles by key, for a host that brings fish of its own with `models`
   counts = FLOCK_DEFAULTS.counts,
   size = FLOCK_DEFAULTS.size,
   random = Math.random,
@@ -92,7 +93,7 @@ export async function createFishFlock({
     throw new TypeError('Flock needs swim bounds and a positive size');
   const species = Object.entries(counts).filter(([, count]) => count > 0);
   for (const [key, count] of species) {
-    if (!Object.hasOwn(FISH_SPECIES, key) || !Number.isInteger(count) || count > MAX_PER_SPECIES)
+    if (!Object.hasOwn(known, key) || !Number.isInteger(count) || count > MAX_PER_SPECIES)
       throw new RangeError(`Invalid flock count for ${key}`);
   }
   let models = givenModels;
@@ -103,7 +104,7 @@ export async function createFishFlock({
   }
   const clock = {value: 0};
   const loaded = await Promise.allSettled(
-    species.map(([key, count]) => createFishMesh(models[key], FISH_SPECIES[key], count, clock)),
+    species.map(([key, count]) => createFishMesh(models[key], known[key], count, clock)),
   );
   const failure = loaded.find(result => result.status === 'rejected');
   if (failure || signal?.aborted) {
@@ -114,7 +115,7 @@ export async function createFishFlock({
   const draw = loaded.map(result => result.value);
   const group = new THREE.Group();
   for (const entry of draw) group.add(entry.mesh);
-  const profiles = species.map(([key]) => ({...FISH_SPECIES[key]}));
+  const profiles = species.map(([key]) => ({...known[key]}));
   const fish = [];
   for (let sp = 0; sp < species.length; sp++) {
     for (let slot = 0; slot < species[sp][1]; slot++) {
