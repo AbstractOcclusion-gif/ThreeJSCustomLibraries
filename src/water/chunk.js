@@ -1,0 +1,255 @@
+// Water chunks: finite blocks of water standing in dry air, a box or a ball with a fill level, topped by the ocean's own waves.
+// After WebGpuWater's chunk mode (WaterChunkWall.shader, WaterChunkPrimitive.hlsl). The package draws a surface and a wall that meet;
+// here each pixel follows its ray through one body: in (a wall or the top), up to three stretches of water, mirrored where the light
+// cannot leave, and out to what stands behind. So a ball turns the view upside down and a side shows the underside of the top.
+import * as THREE from 'three';
+import {FFT_SAMPLE_GLSL} from './ocean/fft.js';
+import {JERLOV} from './jerlov.js';
+import {WATER_IOR} from './water-optics.js';
+import {WIND_WAVE_GLSL} from './waves.js';
+
+export const CHUNK_SHAPES = Object.freeze(['box', 'sphere']);
+export const CHUNK_DEFAULTS = Object.freeze({
+  shape: 'box',
+  size: Object.freeze([4, 3, 4]),   // m along x, y, z
+  position: Object.freeze([0, 3, 0]),   // m, the centre
+  fill: .75,          // 0 empty .. 1 full
+  waves: 1,           // height of the waves on top, times what their scale gives
+  waveScale: 3,       // the sea is drawn this many times smaller, so that a few metres hold several waves
+  waterType: 'Open ocean II',
+  density: .6,        // times the water's own absorption
+  bodyLight: .28,     // light the water sends back
+  reflection: 1,
+});
+const BRIM = 1e6;   // m: where the top of a full chunk is put, out of the way
+
+export function createWaterChunks({renderer, ocean, sky}) {
+  if (!renderer || !ocean?.fft || !sky) throw Error('Water chunks need a renderer, an FFT ocean surface and its sky');
+  const scene = new THREE.Scene(), box = new THREE.BoxGeometry(2, 2, 2), chunks = new Set(), size = new THREE.Vector2();
+  const frame = {
+    tBehind: {value: null}, uEncoded: {value: true}, uViewProjection: {value: new THREE.Matrix4()}, uInverseViewProjection: {value: new THREE.Matrix4()},
+    tChunkDepth: {value: ocean.depthTexture}, tChunkSea: {value: ocean.waterDistanceTexture}, uChunkViewport: {value: new THREE.Vector2()},
+  };
+  let behind = null;
+  // The picture so far, for what is seen through the water.
+  function copyBehind() {
+    const target = renderer.getRenderTarget();
+    if (target) size.set(target.width, target.height); else renderer.getDrawingBufferSize(size);
+    const type = target ? target.texture.type : THREE.UnsignedByteType;
+    if (!behind || behind.image.width !== size.x || behind.image.height !== size.y || behind.type !== type) {
+      behind?.dispose();
+      behind = new THREE.FramebufferTexture(size.x, size.y);
+      behind.type = type;
+      behind.minFilter = behind.magFilter = THREE.LinearFilter;
+      frame.tBehind.value = behind;
+    }
+    renderer.copyFramebufferToTexture(behind);
+    frame.uEncoded.value = !target;   // the canvas holds display values, a target linear light
+    frame.uChunkViewport.value.copy(size);
+  }
+
+  function add(options = {}) {
+    const settings = {...CHUNK_DEFAULTS, ...options};
+    const uniforms = {
+      ...ocean.uniforms, ...frame,
+      uToLocal: {value: new THREE.Matrix4()}, uHalf: {value: new THREE.Vector3()}, uCentre: {value: new THREE.Vector3()}, uBall: {value: false},
+      uLevel: {value: 0}, uWaves: {value: 0}, uWaveScale: {value: 1},
+      uChunkExtinction: {value: new THREE.Vector3()}, uChunkBody: {value: new THREE.Color()}, uChunkReflection: {value: 1}, uChunkAmbient: ocean.uniforms.uScatterAmbient,
+    };
+    const material = new THREE.ShaderMaterial({uniforms, defines: {...sky.defines}, side: THREE.BackSide, depthTest: false, depthWrite: false, vertexShader: VERTEX, fragmentShader: fragment(sky)});
+    const mesh = new THREE.Mesh(box, material);
+    mesh.frustumCulled = true;
+    scene.add(mesh);
+    const chunk = {
+      mesh, settings,
+      apply(values = {}) {
+        const next = {...settings, ...values};
+        if (!CHUNK_SHAPES.includes(next.shape)) throw RangeError(`Water chunk shape is one of ${CHUNK_SHAPES.join(', ')}`);
+        if (next.size.length !== 3 || !next.size.every(value => value > 0)) throw RangeError('Water chunk size is three lengths above 0');
+        if (!(next.fill >= 0 && next.fill <= 1)) throw RangeError('Water chunk fill is 0..1');
+        if (!Object.hasOwn(JERLOV, next.waterType)) throw RangeError(`Unknown water type: ${next.waterType}`);
+        Object.assign(settings, next);
+        const water = JERLOV[settings.waterType];
+        mesh.position.fromArray(settings.position);
+        mesh.scale.fromArray(settings.size).multiplyScalar(.5);
+        uniforms.uHalf.value.copy(mesh.scale);
+        uniforms.uCentre.value.copy(mesh.position);
+        uniforms.uBall.value = settings.shape === 'sphere';
+        uniforms.uLevel.value = mesh.position.y + (settings.fill * 2 - 1) * mesh.scale.y;
+        // Full to the brim or empty, there is no free surface left to move.
+        uniforms.uWaves.value = settings.fill < 1 ? settings.waves : 0;
+        if (settings.fill === 1) uniforms.uLevel.value = BRIM;
+        uniforms.uWaveScale.value = settings.waveScale;
+        uniforms.uChunkExtinction.value.fromArray(water.extinction).multiplyScalar(settings.density);
+        uniforms.uChunkBody.value.setRGB(...water.body, THREE.SRGBColorSpace).multiplyScalar(settings.bodyLight);
+        uniforms.uChunkReflection.value = settings.reflection;
+        mesh.visible = settings.fill > 0;
+        return chunk;
+      },
+      dispose() { mesh.removeFromParent(); material.dispose(); chunks.delete(chunk); },
+    };
+    chunk.apply();
+    chunks.add(chunk);
+    return chunk;
+  }
+  return {
+    add,
+    get chunks() { return [...chunks]; },
+    // After the sea and its waterline are drawn, into the same target. The ocean's captures of this frame tell what stands in front.
+    render(camera) {
+      if (![...chunks].some(chunk => chunk.mesh.visible)) return;
+      copyBehind();
+      frame.uViewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      frame.uInverseViewProjection.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+      for (const {mesh} of chunks) mesh.renderOrder = -mesh.position.distanceTo(camera.position);   // the far ones first
+      const {autoClear} = renderer;
+      renderer.autoClear = false;
+      try { renderer.render(scene, camera); } finally { renderer.autoClear = autoClear; }
+    },
+    dispose() {
+      for (const chunk of [...chunks]) chunk.dispose();
+      behind?.dispose();
+      box.dispose();
+    },
+  };
+}
+
+const VERTEX = /* glsl */`varying vec3 vWorld; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const fragment = sky => /* glsl */`
+ ${sky.glsl}
+ ${FFT_SAMPLE_GLSL}
+ ${WIND_WAVE_GLSL}
+ #define IOR ${WATER_IOR}
+ #define TOP_STEPS 10          // looking for the top along a ray that comes in through the air above it
+ #define TOP_HALVINGS 5
+ #define TOP_REFINES 3         // from inside: the still level first, then the wave there
+ #define BOUNCES 3
+ #define GRAZING_CALM 1.6
+ #define NORMAL_REACH 0.12     // m over which the slope of the top is read
+ #define BIAS 0.002            // m off a side before the next stretch
+ #define FAR_VIEW 60.0         // m at which the view behind is looked up first
+ #define MENISCUS 0.02         // m the water climbs its edge
+ varying vec3 vWorld;
+ uniform sampler2D tBehind; uniform highp sampler2D tChunkDepth, tChunkSea;
+ uniform bool uEncoded, uBall; uniform mat4 uViewProjection, uInverseViewProjection; uniform vec2 uChunkViewport;
+ uniform vec3 uHalf, uCentre, uChunkExtinction, uChunkBody, uChunkAmbient;
+ uniform float uLevel, uWaves, uWaveScale, uChunkReflection;
+ // Height of the top at a world xz: the sea far from any shore, drawn smaller.
+ float topAt(vec2 xz) {
+  if (uWaves <= 0.0) return uLevel;
+  vec2 at = xz * uWaveScale, unused;
+  float sea = uOceanFftActive > .5 ? oceanFftDisplacementShore(at, at, shoreDataInert()).y : 0.0;
+  return uLevel + uWaves / uWaveScale * (sea + windWaveHeight(at, unused));
+ }
+ // Seen flat along it, ripples smaller than a pixel would break what it mirrors into scratches: they calm down there.
+ vec3 topNormal(vec2 xz, vec3 way) {
+  float here = topAt(xz), seen = clamp(abs(way.y) * GRAZING_CALM, .04, 1.0);
+  vec2 slope = vec2(here - topAt(xz + vec2(NORMAL_REACH, 0.0)), here - topAt(xz + vec2(0.0, NORMAL_REACH))) / NORMAL_REACH * seen;
+  return normalize(vec3(slope.x, 1.0, slope.y));
+ }
+ // Where a ray meets the block: x in, y out, in metres. x > y: it misses.
+ vec2 meet(vec3 from, vec3 way) {
+  vec3 o = (from - uCentre) / uHalf, d = way / uHalf;
+  if (uBall) {
+   float a = dot(d, d), b = dot(o, d), c = dot(o, o) - 1.0, k = b * b - a * c;
+   if (k < 0.0) return vec2(1.0, -1.0);
+   k = sqrt(k); return vec2(-b - k, -b + k) / a;
+  }
+  vec3 inverse = 1.0 / (abs(d) + vec3(1e-6)) * (step(vec3(0.0), d) * 2.0 - 1.0), a = (-1.0 - o) * inverse, b = (1.0 - o) * inverse, lo = min(a, b), hi = max(a, b);
+  return vec2(max(lo.x, max(lo.y, lo.z)), min(hi.x, min(hi.y, hi.z)));
+ }
+ vec3 sideNormal(vec3 at) {
+  vec3 p = (at - uCentre) / uHalf;
+  if (uBall) return normalize(p / uHalf);
+  vec3 a = abs(p);
+  return a.x > a.y && a.x > a.z ? vec3(sign(p.x), 0.0, 0.0) : a.y > a.z ? vec3(0.0, sign(p.y), 0.0) : vec3(0.0, 0.0, sign(p.z));
+ }
+ float distanceAt(vec2 uv) {
+  vec4 point = uInverseViewProjection * vec4(vec3(uv, texture2D(tChunkDepth, uv).r) * 2.0 - 1.0, 1.0);
+  float sea = texture2D(tChunkSea, uv).a, scene = distance(point.xyz / point.w, cameraPosition);
+  return sea > 0.0 ? min(sea, scene) : scene;
+ }
+ vec3 pictureAt(vec2 uv) { vec3 c = texture2D(tBehind, uv).rgb; return uEncoded ? sRGBTransferEOTF(vec4(c, 1.0)).rgb : c; }
+ vec2 screenOf(vec3 p, out bool ahead) { vec4 clip = uViewProjection * vec4(p, 1.0); ahead = clip.w > 0.0; return clip.xy / max(clip.w, 1e-4) * .5 + .5; }
+ // What a ray that leaves the block sees: the picture where it lands, w = how much that can be trusted (0 off the screen).
+ vec4 viewBehind(vec3 from, vec3 way, float leaves) {
+  bool ahead; vec2 uv = screenOf(from + way * FAR_VIEW, ahead);
+  if (!ahead) return vec4(0.0);
+  float reach = distanceAt(clamp(uv, .001, .999));
+  uv = screenOf(from + way * clamp(reach - leaves, .1, 4000.0), ahead);
+  if (!ahead) return vec4(0.0);
+  vec2 edge = smoothstep(vec2(-.02), vec2(.06), uv) * (1.0 - smoothstep(vec2(.94), vec2(1.02), uv));
+  uv = clamp(uv, .001, .999);
+  return vec4(pictureAt(uv), edge.x * edge.y * step(leaves * .5, distanceAt(uv)));
+ }
+ void main() {
+  vec3 way = normalize(vWorld - cameraPosition), from = cameraPosition;
+  vec2 uv = gl_FragCoord.xy / uChunkViewport, span = meet(from, way);
+  float solid = distanceAt(uv), start = max(span.x, 0.0), end = min(span.y, solid);
+  if (start >= end) discard;
+  // In: under water already, through a side, or down through the top.
+  vec3 at = from + way * start, n = -way;
+  bool inside = span.x <= 0.0 && at.y < topAt(at.xz), throughTop = false;
+  if (!inside) {
+   if (at.y < topAt(at.xz)) n = sideNormal(at);
+   else {
+    float before = start, after = -1.0;
+    for (int i = 1; i <= TOP_STEPS; i++) { float t = mix(start, end, float(i) / float(TOP_STEPS)); vec3 p = from + way * t;
+     if (p.y < topAt(p.xz)) { after = t; break; } before = t; }
+    if (after < 0.0) discard;
+    for (int i = 0; i < TOP_HALVINGS; i++) { float t = .5 * (before + after); vec3 p = from + way * t; if (p.y < topAt(p.xz)) after = t; else before = t; }
+    start = after; at = from + way * start; n = topNormal(at.xz, way); throughTop = true;
+   }
+  }
+  if (dot(n, way) > 0.0) n = -n;
+  vec3 ray = inside ? way : refract(way, n, 1.0 / IOR), light = uChunkAmbient + uSunCol * .35;
+  float fresnel = inside ? 0.0 : (.02 + .98 * pow(1.0 - clamp(-dot(way, n), 0.0, 1.0), 5.0)) * uChunkReflection;
+  float path = 0.0; vec3 passed = vec3(1.0), seen; bool found = false;
+  if (solid < span.y) {
+   // Something stands in the water: it is where the straight ray sees it, a little displaced by the way in.
+   path = solid - start; vec2 moved = clamp(uv + (inside ? vec2(0.0) : n.xz * .02 / max(1.0, start * .2)), .001, .999);
+   float there = distanceAt(moved); seen = pictureAt(there > start && there < span.y ? moved : uv); found = true;
+  }
+  if (!found) {
+   vec3 p = at; float travelled = start; bool out_ = false; vec3 leaving = ray;
+   for (int i = 0; i < BOUNCES && !out_; i++) {
+    vec3 begin = p + ray * BIAS;
+    float side = max(meet(begin, ray).y, 0.0), length_ = side; bool top = false;
+    if (ray.y > 1e-3 && uLevel < ${(BRIM / 2).toFixed(1)}) {
+     float t = (uLevel - begin.y) / ray.y;
+     for (int k = 0; k < TOP_REFINES; k++) t = (topAt(begin.xz + ray.xz * max(t, 0.0)) - begin.y) / ray.y;
+     if (t < side) { length_ = max(t, 0.0); top = true; }
+    }
+    p = begin + ray * length_; path += length_; travelled += length_;
+    vec3 outward = top ? topNormal(p.xz, ray) : sideNormal(p);
+    vec3 beyond = refract(ray, -outward, IOR);
+    if (dot(beyond, beyond) > 1e-4) { leaving = beyond; out_ = true; }
+    else {
+     ray = reflect(ray, -outward);
+     // Back under the top: it was found by nearing it, so the point may stand a little over the wave.
+     if (top) { ray.y = min(ray.y, -.01); p.y = min(p.y, topAt(p.xz)) - BIAS; }
+    }
+   }
+   if (!out_) { leaving = ray; out_ = true; }   // still inside after the last stretch: let it go on as it was
+   vec4 view = viewBehind(p, leaving, travelled);
+   // Off the screen the sky stands in, and the water's own colour below the horizon.
+   vec3 fallback = mix(uChunkBody * 2.0, vec3(.75, .82, .86) * uDaylight, smoothstep(-.1, .15, leaving.y));
+   seen = mix(fallback, view.rgb, view.a);
+  }
+  passed = exp(-uChunkExtinction * path);
+  float phase = .5 + .5 * pow(clamp(dot(way, uSkySun), 0.0, 1.0), 4.0);
+  vec3 glow = uChunkBody * (uChunkAmbient + uSunCol * phase) * (1.0 - passed) * (1.0 - fresnel);
+  if (!inside) {
+   vec3 mirrored = reflect(way, n);
+   glow += sky(mirrored, .18) * fresnel;
+   glow += uSunCol * pow(max(dot(mirrored, uSkySun), 0.0), 400.0) * (throughTop ? 3.0 : 1.0) * uChunkReflection;
+   // The rim where the water ends against the air: a thin bright line over a dark one.
+   if (!throughTop && uLevel < ${(BRIM / 2).toFixed(1)}) { float under = topAt(at.xz) - at.y;
+    float rim = 1.0 - smoothstep(0.0, MENISCUS, under);
+    glow += light * .25 * rim; passed *= 1.0 - .4 * (smoothstep(MENISCUS * .5, MENISCUS, under) - smoothstep(MENISCUS, MENISCUS * 2.5, under)); }
+  }
+  gl_FragColor = vec4(glow, 1.0);
+  #include <tonemapping_fragment>
+  gl_FragColor.rgb += seen * passed * (1.0 - fresnel);
+  #include <colorspace_fragment>
+ }`;

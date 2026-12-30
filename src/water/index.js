@@ -10,6 +10,7 @@ export {createChannel, DEFAULT_SECTIONS} from './channel.js';
 export {createChannelSurface, CHANNEL_OBSTACLE_COUNT, POND_REFLECTION_DEFAULTS, CHANNEL_RENDER_DEFAULTS} from './surface.js';
 export {createWaterFreeze, createIceLook, iceLookUniforms, ICE_PATTERN_GLSL} from './freeze.js';
 export {createWaterlineComposite} from './waterline.js';
+export {createWaterChunks, CHUNK_DEFAULTS, CHUNK_SHAPES} from './chunk.js';
 export {JERLOV, JERLOV_NAMES} from './jerlov.js';
 export {createOceanSurface, createOceanGeometry, OCEAN_DEFAULTS, OCEAN_PRESETS, OCEAN_REFLECTION_MODES} from './ocean-surface.js';
 export {OceanFft, SEA_STATE_DEFAULTS, FOAM_DEFAULTS as OCEAN_FOAM_DEFAULTS} from './ocean/fft.js';

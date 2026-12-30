@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {createWaterChunks, proceduralSky} from '../../src/water/index.js';
+
+const setup = () => createWaterChunks({renderer: {}, sky: proceduralSky(), ocean: {fft: {}, depthTexture: null, waterDistanceTexture: null, uniforms: {uScatterAmbient: {value: new THREE.Color(.3, .3, .3)}}}});
+
+test('a chunk puts its level where its fill says, and lies still when it is full', () => {
+  const chunks = setup(), chunk = chunks.add({position: [0, 10, 0], size: [4, 2, 4], fill: .5}), {uLevel, uWaves} = chunk.mesh.material.uniforms;
+  assert.equal(uLevel.value, 10);
+  chunk.apply({fill: .75});
+  assert.equal(uLevel.value, 10.5);
+  assert.ok(uWaves.value > 0);
+  chunk.apply({fill: 1});
+  assert.equal(uWaves.value, 0);
+  assert.ok(uLevel.value > 1000);
+  chunk.apply({fill: 0});
+  assert.equal(chunk.mesh.visible, false);
+  chunk.dispose();
+  assert.equal(chunks.chunks.length, 0);
+  chunks.dispose();
+});
+
+test('a wrong setting is refused and leaves the chunk as it was', () => {
+  const chunks = setup(), chunk = chunks.add();
+  for (const wrong of [{shape: 'cone'}, {size: [1, 0, 1]}, {fill: 2}, {waterType: 'Lava'}]) assert.throws(() => chunk.apply(wrong), RangeError);
+  assert.equal(chunk.settings.shape, 'box');
+  assert.throws(() => createWaterChunks({}), /need a renderer/);
+  chunks.dispose();
+});

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {createBenchPanel} from '../panel.js';
-import {BOAT_DEFAULTS, BUOYANCY_DEFAULTS, FoamTrail, createOceanSurface, createWaterlineComposite, createWaterQuality, SurfaceProbes, skyFromWeather} from '../../src/water/index.js';
+import {BOAT_DEFAULTS, BUOYANCY_DEFAULTS, FoamTrail, createOceanSurface, createWaterChunks, createWaterlineComposite, createWaterQuality, SurfaceProbes, skyFromWeather} from '../../src/water/index.js';
 import {OceanCoastTerrain} from '../../src/terrain/index.js';
 import {createLighting} from '../../src/core/lighting.js';
 import {createSunShadows, createVolumetricLight} from '../../src/lighting/index.js';
@@ -20,6 +20,7 @@ import {bindOceanRipples} from '../ocean/ripples.js';
 import {oceanDemoControls} from './controls.js';
 import {qualityControls} from './quality-controls.js';
 import {createShoreRocks} from './shore-rocks.js';
+import {chunkControls} from './chunk-controls.js';
 import {sprayControls} from '../particles/controls.js';
 import '../bench.css';
 
@@ -70,6 +71,7 @@ const probes = new SurfaceProbes(ocean.fft, 3, {wake: ocean.wake}), probeStep = 
 const waterline = createWaterlineComposite(renderer, {caustics: ocean.caustics, sky: weather.view.uniforms, wake: ocean.wake});
 const postColor = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false});
 const waterPlane = new THREE.Vector4();
+const waterChunks = createWaterChunks({renderer, ocean, sky: skyFromWeather(weather.view)});
 const fxScene = new THREE.Scene();
 const fxDepth = createParticleDepthBinding({THREE, camera, depthTexture: ocean.depthTexture,
   waterDistanceTexture: ocean.waterDistanceTexture, viewport: ocean.viewport, waterPlane});
@@ -160,6 +162,7 @@ const START_LEVEL = matchMedia('(pointer: coarse)').matches ? undefined : 7;   /
 const quality = createWaterQuality({ocean, startLevel: START_LEVEL});
 const fitPicture = () => renderer.setPixelRatio(quality.pixelRatio(innerWidth, innerHeight, Math.min(devicePixelRatio, BENCH_PIXEL_RATIO)));
 qualityControls(gui, quality, fitPicture);
+chunkControls(gui, waterChunks, {position: [-3, 4, -141]});   // over the south beach
 fitPicture();
 const unbindResize = bindResize(renderer, camera, fitPicture);
 let lastUI = 0, time = 0, receiverScan = OCEAN_LIGHT.receiverScanSeconds;
@@ -224,6 +227,7 @@ startFrameLoop(renderer, (dt, now) => {
   } finally {
     renderer.autoClear = autoClear;
   }
+  waterChunks.render(camera);
   if (now - lastUI > STATUS_REFRESH_MS) {
     lastUI = now; wf.sync();
     const {fft, clipmap} = ocean;
@@ -253,6 +257,7 @@ onLeave(() => {
   spray.dispose();
   surfSpray.dispose();
   motes.dispose();
+  waterChunks.dispose();
   waterline.dispose();
   postColor.dispose();
   shadowReceivers.dispose();
