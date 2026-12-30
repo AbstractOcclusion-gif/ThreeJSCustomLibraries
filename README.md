@@ -33,7 +33,7 @@ Neutral Three.js modules extracted from Abstract Occlusion's projects. Plain ESM
 authoring page per module on the basic stage plus two mixed demos (`demo-ocean`, `demo-all`) where every module shares one
 weather (Vite), `presets/` the JSON they save, `assets/` only free assets (in `assets/diorama/` the coast, the fish
 and the sea plants are by Abstract Occlusion; the boat is "Old Harbor Skiff" by Lucky_Duck, https://sketchfab.com/UnBaboon, CC BY 4.0, textures recompressed and an
-exclusion hull added). Anything licensed (Synty packs,
+exclusion hull added; the island in `assets/island/` is by Abstract Occlusion). Anything licensed (Synty packs,
 Enviro-derived sky textures, commercial FX sheets) is never in the repo: drop it in `private-assets/` and every module falls back
 to a free default without it. The weather module ships its own generated textures in `assets/weather/` (Perlin-Worley cloud
 volumes, cirrus, moon, stars, galaxy, weather map — `npm run assets:weather` regenerates them); pass
@@ -447,7 +447,7 @@ when its assets are staged; the Ocean page (`bench/ocean/`) shows the surface al
 `createWaterChunks({renderer, ocean, sky})` floats blocks of water in the air: `add({shape: 'box' | 'sphere', size, position, fill})`
 returns one to `apply()` changes to, and `render(camera)` draws them last, over the finished picture of the frame.
 For a diorama, `ocean.setBounds({centerX, centerZ, halfX, halfZ})` cuts the sea to a block and a chunk with `top: 'sea'` closes its
-sides, with sunbeams in it (`godRays`); `createMeshHeights(object, {cell})` from `three-kit/terrain` gives `setShore` the ground of an authored mesh (`bench/demo-diorama/`).
+sides, with sunbeams in it (`godRays`); `createMeshHeights(object, {cell})` from `three-kit/terrain` gives `setShore` the ground of an authored mesh (`bench/demo-diorama/`, and a whole island in `bench/demo-island/`).
 `ocean.setRocks(object)`, after `setShore`, makes every mesh under `object` a fixed rock of the shore: calmer water behind it, foam
 around it, ripples off it. Pass `ocean.rocks` to `createSurfSpray` for bursts on their seaward faces, and wet their material with
 `applyShoreWetness(material, ocean.shoreBinding)` from `three-kit/terrain`. `applyShoreGround` does it for a terrain
