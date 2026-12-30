@@ -58,6 +58,7 @@ export function createSeaFrame({renderer, scene, camera, ocean, weather, volumet
         const frame = {color: postColor.texture, depth: opaque.depthTexture, waterDistance: water.texture, waterPlane};
         weather.view.render(airLight ? volumetric.capture(scene, camera, weather.view.environment, frame) : frame);
       }
+      fxDepth.update();   // the particles test the depth of this very view
       const {autoClear} = renderer;
       try {
         renderer.autoClear = false;

@@ -20,7 +20,7 @@ import {BLOCK, DAY, LIGHT, MESH, SEA, SHORE, SHOTS, SURF, SURFACE, VIEW} from '.
 import '../bench.css';
 
 const $ = id => document.getElementById(id), vector = array => new THREE.Vector3(...array), {clamp} = THREE.MathUtils;
-const MESH_URL = globalThis.DIORAMA_URL ?? import.meta.env.BASE_URL + 'diorama/coast.glb';
+const MESH_URL = new URL('../../assets/diorama/coast.glb', import.meta.url).href;
 
 const renderer = benchRenderer();
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(VIEW.fov, innerWidth / innerHeight, VIEW.near, VIEW.far);
@@ -29,7 +29,7 @@ camera.position.copy(vector(VIEW.from)); controls.target.copy(vector(VIEW.to));
 controls.enableDamping = true; controls.minDistance = VIEW.closest; controls.maxDistance = VIEW.farthest; controls.update();
 
 const {scene: coast} = await new GLTFLoader().loadAsync(MESH_URL).catch(error => {
-  $('error').hidden = false; $('error').textContent = 'The mesh could not be loaded: put one at private-assets/diorama/coast.glb.';
+  $('error').hidden = false; $('error').textContent = 'The mesh could not be loaded.';
   throw error;
 });
 coast.scale.setScalar(MESH.scale);
