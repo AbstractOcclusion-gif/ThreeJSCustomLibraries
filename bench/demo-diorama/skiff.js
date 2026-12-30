@@ -78,7 +78,7 @@ export async function createSkiff({scene, ocean, ground, bounds}) {
   let time = 0;
 
   return {
-    group, body, rope, buoyancy,
+    group, hull, body, rope, buoyancy,
     // Before ocean.update: the boat answers to the last sea read back, and disturbs the next one.
     step(dt) {
       time += dt;

@@ -5,7 +5,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createBenchPanel} from '../panel.js';
 import {createLighting} from '../../src/core/lighting.js';
-import {createSunShadows, createVolumetricLight} from '../../src/lighting/index.js';
+import {createVolumetricLight} from '../../src/lighting/index.js';
 import {createSurfSpray} from '../../src/particles/water/index.js';
 import {applyShoreWetness, createMeshHeights} from '../../src/terrain/index.js';
 import {createOceanSurface, createWaterChunks, createWaterQuality, skyFromWeather} from '../../src/water/index.js';
@@ -17,6 +17,7 @@ import {createCameraShots} from '../kit/shots.js';
 import {createBenchWeather, mountWeatherControls} from '../kit/weather.js';
 import {qualityControls} from '../demo-ocean/quality-controls.js';
 import {surfControls} from '../demo-ocean/surf-controls.js';
+import {createCoastShadows} from './coast-shadows.js';
 import {createAlgae} from './algae.js';
 import {createReefFish} from './reef.js';
 import {createSkiff} from './skiff.js';
@@ -47,11 +48,11 @@ const weather = await createBenchWeather({scene, renderer, camera, lightTarget: 
 weather.system.day.configure({noonAzimuth: DAY.sunAzimuth - (DAY.hour - 12) * 15});   // the sun goes 15 degrees an hour
 weather.system.weather.windHeading = SEA.heading;
 const {environment} = weather.view, sky = skyFromWeather(weather.view);
-const shadows = createSunShadows({renderer, distance: LIGHT.shadowDistance}), sunCover = [shadows.sun, weather.view.sunCover];
+const shadows = createCoastShadows(renderer, bounds, LIGHT.shadowBlend), sunCover = [shadows.sun, weather.view.sunCover];
 const volumetric = createVolumetricLight({renderer, sun: sunCover, density: LIGHT.airDensity});
 const lighting = createLighting({sun: sunCover, environment}), shadowReceivers = createShadowReceivers(scene, shadows, weather.view);
 
-const ocean = createOceanSurface({renderer, sky, caustics: CAUSTICS, wake: {}, exclusion: true, sun: sunCover, ...SURFACE});
+const ocean = createOceanSurface({renderer, sky, caustics: CAUSTICS, exclusion: true, sun: sunCover, ...SURFACE});
 ocean.setEnvironment(environment);
 ocean.setShore(groundAt, {half: SHORE.half, shore: {resolution: SHORE.resolution}, surf: SURF, offFieldDepth: -groundAt(0, halfZ)});
 const front = BLOCK.front * halfZ, back = BLOCK.back * halfZ, floor = bounds.min.y * -BLOCK.floor;
@@ -61,6 +62,10 @@ const chunks = createWaterChunks({renderer, ocean, sky});
 // Twice as tall as the water is deep and half full, so that its level at rest is 0 and the waves have room.
 const water = chunks.add({top: 'sea', fill: .5, position: [0, 0, block.centerZ], size: [block.halfX * 2, -floor * 2, block.halfZ * 2], waterType: SEA.waterType, density: SEA.density, bodyLight: SEA.bodyLight});
 
+// Wet materials share the ocean's caustic map. Give only their binding a separate
+// strength so the underwater shafts and the beams through the glass keep their light.
+const objectCaustics = {value: LIGHT.objectCaustics};
+ocean.shoreBinding.uniforms.uCausticStrength = objectCaustics;
 coast.traverse(mesh => {
   if (!mesh.isMesh) return;
   mesh.castShadow = mesh.receiveShadow = true;
@@ -74,6 +79,9 @@ scene.add(fish.group);
 const algae = await createAlgae({scene, ocean, ground: groundAt, bounds: block});
 
 const sea = createSeaFrame({renderer, scene, camera, ocean, weather, volumetric, shadows, lighting}), skyLight = weather.view.uniforms;
+// The camera's local waterline can tilt metres above the distant beach. Clip the
+// spray against the captured coast and waves alone, even from outside the block.
+sea.fxDepth.uniforms.uFxPlaneOn.value = 0;
 const spray = createSurfSpray({THREE, scene: sea.fxScene, surface: ocean.shoreBinding, depth: sea.fxDepth, bounds: block,
   lighting: {uSunCol: skyLight.uSunCol, uFxAmbient: skyLight.uAmb}});
 
@@ -83,6 +91,7 @@ shots.addTo(gui);
 gui.add(weather.system.day.settings, 'hour', 5, 21, .05).name('Hour of the day').listen();
 gui.add(light, 'air').name('Light in the air');
 const waterFolder = gui.addFolder('Water');
+waterFolder.add(objectCaustics, 'value', 0, 1, .01).name('Caustics on objects');
 for (const [key, max, label] of [['density', 3, 'Density'], ['bodyLight', 1, 'Its own colour'], ['reflection', 2, 'Reflection on the sides'], ['godRays', .3, 'God rays'], ['godRaysAbove', 1, 'Rays seen from above'], ['shaftLength', 30, 'Length of the rays (m)']])
   waterFolder.add(water.settings, key, key === 'shaftLength' ? 1 : 0, max, .01).name(label).onChange(() => water.apply());
 surfControls(gui, ocean, spray, SURF);
@@ -107,12 +116,21 @@ renderer.domElement.addEventListener('pointerup', event => {
 const insideBlock = ({x, z}) => Math.abs(x - block.centerX) < block.halfX && Math.abs(z - block.centerZ) < block.halfZ;
 
 const still = new THREE.Vector3(0, 0, block.centerZ);   // the sea and its windows stay on the block, whatever the camera does
+const frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
 const draw = () => {
-  sea.draw({waterType: SEA.waterType, airLight: light.air, underwater: insideBlock(camera.position)});
-  chunks.render(camera);
+  // The hidden hull costs two depth passes and a full-frame filter. Test its current
+  // world bounds, including on photo captures with a different aspect ratio.
+  camera.updateMatrixWorld();
+  skiff.hull.updateWorldMatrix(true, false);
+  frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  sea.draw({waterType: SEA.waterType, airLight: light.air, excludeHulls: frustum.intersectsObject(skiff.hull), underwater: insideBlock(camera.position)});
+  water.mesh.updateMatrixWorld();
+  if (frustum.intersectsObject(water.mesh)) chunks.render(camera);
 };
 const capture = captureControls(gui, {name: 'diorama', renderer, camera, scene, draw, quality, resize: fitPicture, status: () => `${quality.fps.toFixed(0)} fps`});
-let lastScan = -Infinity, lastStatus = -Infinity;
+// All receiver materials are installed at startup, including both plant LODs.
+shadowReceivers.update();
+let lastStatus = -Infinity;
 startFrameLoop(renderer, (dt, now) => {
   if (quality.tick(now)) fitPicture();
   if (!shots.update(dt)) controls.update();
@@ -123,7 +141,6 @@ startFrameLoop(renderer, (dt, now) => {
   ocean.update(dt, undefined, still);
   skiff.sample(camera);
   sea.sample(dt);
-  if (now - lastScan > LIGHT.scanSeconds * 1000) { lastScan = now; shadowReceivers.update(); }
   draw();
   capture.frame();
   if (now - lastStatus > STATUS_REFRESH_MS) {
