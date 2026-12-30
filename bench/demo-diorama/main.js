@@ -16,6 +16,7 @@ import {createCameraShots} from '../kit/shots.js';
 import {createBenchWeather, mountWeatherControls} from '../kit/weather.js';
 import {qualityControls} from '../demo-ocean/quality-controls.js';
 import {surfControls} from '../demo-ocean/surf-controls.js';
+import {createSkiff} from './skiff.js';
 import {BLOCK, DAY, LIGHT, MESH, SEA, SHORE, SHOTS, SURF, SURFACE, VIEW} from './layout.js';
 import '../bench.css';
 
@@ -47,7 +48,7 @@ const shadows = createSunShadows({renderer, distance: LIGHT.shadowDistance}), su
 const volumetric = createVolumetricLight({renderer, sun: sunCover, density: LIGHT.airDensity});
 const lighting = createLighting({sun: sunCover, environment}), shadowReceivers = createShadowReceivers(scene, shadows, weather.view);
 
-const ocean = createOceanSurface({renderer, sky, caustics: {}, wake: {}, sun: sunCover, ...SURFACE});
+const ocean = createOceanSurface({renderer, sky, caustics: {}, wake: {}, exclusion: true, sun: sunCover, ...SURFACE});
 ocean.setEnvironment(environment);
 ocean.setShore(groundAt, {half: SHORE.half, shore: {resolution: SHORE.resolution}, surf: SURF, offFieldDepth: -groundAt(0, halfZ)});
 const front = BLOCK.front * halfZ, back = BLOCK.back * halfZ, floor = bounds.min.y * -BLOCK.floor;
@@ -64,6 +65,7 @@ coast.traverse(mesh => {
   applyShoreWetness(mesh.material, ocean.shoreBinding, {bounds: block});
 });
 scene.add(coast);
+const skiff = await createSkiff({scene, ocean, ground: groundAt, bounds: block});
 
 const sea = createSeaFrame({renderer, scene, camera, ocean, weather, volumetric, shadows, lighting}), skyLight = weather.view.uniforms;
 const spray = createSurfSpray({THREE, scene: sea.fxScene, surface: ocean.shoreBinding, depth: sea.fxDepth, bounds: block,
@@ -93,7 +95,9 @@ startFrameLoop(renderer, (dt, now) => {
   if (quality.tick(now)) fitPicture();
   if (!shots.update(dt)) controls.update();
   weather.system.update(dt); weather.view.update(dt);
+  skiff.step(dt);
   ocean.update(dt, undefined, still);
+  skiff.sample(camera);
   sea.sample(dt);
   if (now - lastScan > LIGHT.scanSeconds * 1000) { lastScan = now; shadowReceivers.update(); }
   sea.draw({waterType: SEA.waterType, airLight: light.air, underwater: insideBlock(camera.position)});
@@ -104,11 +108,11 @@ startFrameLoop(renderer, (dt, now) => {
   }
 });
 document.body.dataset.ready = 'true';
-window.dioramaDemo = {renderer, scene, camera, controls, ocean, weather, water, coast, shots, quality, block};
+window.dioramaDemo = {renderer, scene, camera, controls, ocean, weather, water, coast, skiff, shots, quality, block};
 onLeave(() => {
   renderer.setAnimationLoop(null);
   unbindResize();
-  for (const part of [weatherUI, spray, sea, chunks, ocean, shadowReceivers, volumetric, shadows]) part.dispose();
+  for (const part of [weatherUI, skiff, spray, sea, chunks, ocean, shadowReceivers, volumetric, shadows]) part.dispose();
   coast.traverse(mesh => { if (mesh.isMesh) { mesh.geometry.dispose(); for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) mesh.material[key]?.dispose(); mesh.material.dispose(); } });
   weather.view.dispose(); controls.dispose(); gui.destroy(); renderer.dispose();
 });

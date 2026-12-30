@@ -7,11 +7,19 @@ export const SURF = Object.freeze({amplitude: .55, bandDepth: 5, period: 7, cres
 // The surface is only drawn over the block: rings out to its corners, and three cascades of waves instead of four.
 export const SURFACE = Object.freeze({clipmap: {gridResolution: 64, finestCellMeters: .25, outerRadiusMeters: 40}, fft: {cascades: 3}});
 export const SEA = Object.freeze({waterType: 'Coastal 1C', heading: 270, density: .55, bodyLight: .35});
+// The skiff. floating: share of the hull's height in the buoyant box. drift: m/s2 the wind and the current push it with, x and z.
+// ring: where the rope is tied, shares of its height and length.
+export const SKIFF = Object.freeze({length: 4.6, floating: .6, drift: Object.freeze([.2, -.13]), ring: Object.freeze([.86, .49]),
+  buoyancy: Object.freeze({buoyancy: 2.5, waveDriftStrength: .5, waterAngularDamping: 10}), ripples: Object.freeze({rippleRadiusScale: 6, displaceScale: .6})});
+// Its anchor. scope: m in the plane before the rope pulls. lean: 0 lies flat, 1 half up.
+export const ANCHOR = Object.freeze({position: Object.freeze([-8.5, 20.5]), length: 1.1, thickness: .05, lean: .45, scope: 5, stiffness: 1.2, damping: .8, seenFrom: 300,
+  look: Object.freeze({color: 0x7a5c48, metalness: .35, roughness: .85}), rope: Object.freeze({segments: 14, slack: 1.05, gravity: 2.5, damping: .03, friction: .8})});
 export const DAY = Object.freeze({hour: 15.6, sunAzimuth: 38, weather: 'clear'});   // degrees from +X towards +Z
 export const LIGHT = Object.freeze({shadowDistance: 130, airDensity: .0004, scanSeconds: 2});
 export const VIEW = Object.freeze({fov: 38, near: .3, far: 9000, from: [46, 19, 50], to: [0, -4, 4], closest: 6, farthest: 260});
 export const SHOTS = Object.freeze({
   turn: {target: [0, -4, 3], radius: 66, height: 22, speed: .08},
   waves: {target: [0, 0, 9], radius: 30, height: 7, speed: .06},
+  boat: {target: [-3, -1, 15], radius: 17, height: 4, speed: .06},
   cut: {target: [0, -5, 14], radius: 38, height: -1, speed: .05},
 });

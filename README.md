@@ -31,8 +31,9 @@ Scene actions such as rolling a boulder, dropping an ice block, or starting the 
 
 Neutral Three.js modules extracted from Abstract Occlusion's projects. Plain ESM under `src/`, no build step; `bench/` holds one
 authoring page per module on the basic stage plus two mixed demos (`demo-ocean`, `demo-all`) where every module shares one
-weather (Vite), `presets/` the JSON they save, `assets/` only free assets (the coast mesh in
-`assets/diorama/` is by Abstract Occlusion). Anything licensed (Synty packs,
+weather (Vite), `presets/` the JSON they save, `assets/` only free assets (in `assets/diorama/` the coast is by
+Abstract Occlusion; the boat is "Old Harbor Skiff" by Lucky_Duck, https://sketchfab.com/UnBaboon, CC BY 4.0, textures recompressed and an
+exclusion hull added). Anything licensed (Synty packs,
 Enviro-derived sky textures, commercial FX sheets) is never in the repo: drop it in `private-assets/` and every module falls back
 to a free default without it. The weather module ships its own generated textures in `assets/weather/` (Perlin-Worley cloud
 volumes, cirrus, moon, stars, galaxy, weather map — `npm run assets:weather` regenerates them); pass
