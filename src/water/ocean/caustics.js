@@ -20,6 +20,7 @@ export const OCEAN_CAUSTIC_DEFAULTS = Object.freeze({
   gridSegments: 200,
   minDepth: 0.8, // m: the light is focused at the depth of the bed, from this to referenceDepth
   ripples: 2, // share of the small wind ripples, the light that dances in the shallows
+  rippleSpeed: 1, // of those ripples as the light sees them, 1: as drawn. WebGpuWater's largeCausticTimeScale: .5 is calmer
   every: 1, // frames between two maps: 2 halves the cost, the light then moves at half the frame rate
 });
 export const OCEAN_CAUSTIC_GLSL = `
@@ -76,6 +77,7 @@ export function createOceanCaustics(fft, sun, settings, wake, cover, ripples) {
   return ${covers.map(part => `(${part.air ?? part.read})`).join(' * ')};
  }`
       : '\n vec3 oceanSunVisibility(vec3 p) { return vec3(1.0); }');
+  const rippleTime = {value: 0};   // the light's own clock, slower than the ripples that are drawn
   const cells = s.gridSegments + 1;
   const thrown = new THREE.WebGLRenderTarget(cells, cells, {type: THREE.HalfFloatType, depthBuffer: false});
   const pass = createPass(renderer);
@@ -85,6 +87,7 @@ export function createOceanCaustics(fft, sun, settings, wake, cover, ripples) {
       ...fft.uniforms,
       ...wake?.uniforms,
       ...ripples?.uniforms,
+      uWindTime: rippleTime,
       ...uniforms,
       uLight: sun,
       uNormalStrength: {value: s.normalStrength},
@@ -172,6 +175,7 @@ export function createOceanCaustics(fft, sun, settings, wake, cover, ripples) {
       if (++skipped < s.every) return;   // the last map stays where it was drawn
       skipped = 0;
       uniforms.uCausticCenter.value.set(position.x, position.z);
+      if (ripples) rippleTime.value = ripples.uniforms.uWindTime.value * s.rippleSpeed;
       const eta = 1 / WATER_IOR;
       uniforms.uRefrLight.value.set(
         -direction.x * eta,

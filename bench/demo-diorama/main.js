@@ -20,7 +20,7 @@ import {surfControls} from '../demo-ocean/surf-controls.js';
 import {createAlgae} from './algae.js';
 import {createReefFish} from './reef.js';
 import {createSkiff} from './skiff.js';
-import {ALGAE, BLOCK, DAY, LIGHT, MESH, SEA, SHORE, SHOTS, SURF, SURFACE, VIEW} from './layout.js';
+import {CAUSTICS, ALGAE, BLOCK, DAY, LIGHT, MESH, SEA, SHORE, SHOTS, SURF, SURFACE, VIEW} from './layout.js';
 import '../bench.css';
 
 const $ = id => document.getElementById(id), vector = array => new THREE.Vector3(...array), {clamp} = THREE.MathUtils;
@@ -51,7 +51,7 @@ const shadows = createSunShadows({renderer, distance: LIGHT.shadowDistance}), su
 const volumetric = createVolumetricLight({renderer, sun: sunCover, density: LIGHT.airDensity});
 const lighting = createLighting({sun: sunCover, environment}), shadowReceivers = createShadowReceivers(scene, shadows, weather.view);
 
-const ocean = createOceanSurface({renderer, sky, caustics: {}, wake: {}, exclusion: true, sun: sunCover, ...SURFACE});
+const ocean = createOceanSurface({renderer, sky, caustics: CAUSTICS, wake: {}, exclusion: true, sun: sunCover, ...SURFACE});
 ocean.setEnvironment(environment);
 ocean.setShore(groundAt, {half: SHORE.half, shore: {resolution: SHORE.resolution}, surf: SURF, offFieldDepth: -groundAt(0, halfZ)});
 const front = BLOCK.front * halfZ, back = BLOCK.back * halfZ, floor = bounds.min.y * -BLOCK.floor;
@@ -83,8 +83,8 @@ shots.addTo(gui);
 gui.add(weather.system.day.settings, 'hour', 5, 21, .05).name('Hour of the day').listen();
 gui.add(light, 'air').name('Light in the air');
 const waterFolder = gui.addFolder('Water');
-for (const [key, max, label] of [['density', 3, 'Density'], ['bodyLight', 1, 'Its own colour'], ['reflection', 2, 'Reflection on the sides'], ['godRays', .3, 'God rays']])
-  waterFolder.add(water.settings, key, 0, max, .01).name(label).onChange(() => water.apply());
+for (const [key, max, label] of [['density', 3, 'Density'], ['bodyLight', 1, 'Its own colour'], ['reflection', 2, 'Reflection on the sides'], ['godRays', .3, 'God rays'], ['godRaysAbove', 1, 'Rays seen from above'], ['shaftLength', 30, 'Length of the rays (m)']])
+  waterFolder.add(water.settings, key, key === 'shaftLength' ? 1 : 0, max, .01).name(label).onChange(() => water.apply());
 surfControls(gui, ocean, spray, SURF);
 const touch = matchMedia('(pointer: coarse)').matches, COMPUTER_LEVEL = 6;
 const quality = createWaterQuality({ocean, startLevel: touch ? undefined : COMPUTER_LEVEL});

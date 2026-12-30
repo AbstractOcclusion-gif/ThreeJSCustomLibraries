@@ -23,7 +23,7 @@ test('a chunk puts its level where its fill says, and lies still when it is full
 
 test('a wrong setting is refused and leaves the chunk as it was', () => {
   const chunks = setup(), chunk = chunks.add();
-  for (const wrong of [{shape: 'cone'}, {size: [1, 0, 1]}, {fill: 2}, {top: 'lake'}, {waterType: 'Lava'}]) assert.throws(() => chunk.apply(wrong), RangeError);
+  for (const wrong of [{shape: 'cone'}, {size: [1, 0, 1]}, {fill: 2}, {top: 'lake'}, {waterType: 'Lava'}, {shaftLength: 0}, {godSteps: 0}]) assert.throws(() => chunk.apply(wrong), RangeError);
   assert.equal(chunk.settings.shape, 'box');
   assert.throws(() => createWaterChunks({}), /need a renderer/);
   chunks.dispose();

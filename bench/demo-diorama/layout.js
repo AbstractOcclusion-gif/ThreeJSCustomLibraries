@@ -6,6 +6,7 @@ export const SHORE = Object.freeze({half: 34, inset: .93, outside: -10, resoluti
 export const SURF = Object.freeze({amplitude: .55, bandDepth: 5, period: 7, crestLength: 60, swashAmplitude: 1});
 // The surface is only drawn over the block: rings out to its corners, and three cascades of waves instead of four.
 export const SURFACE = Object.freeze({clipmap: {gridResolution: 64, finestCellMeters: .25, outerRadiusMeters: 40}, fft: {cascades: 3}});
+export const CAUSTICS = Object.freeze({halfSize: 34, ripples: 3.5, rippleSpeed: .5});   // the light on the ground and in the beams: fine lines, calmer than the ripples
 export const SEA = Object.freeze({waterType: 'Coastal 1C', heading: 270, density: .55, bodyLight: .35});
 // The skiff. floating: share of the hull's height in the buoyant box. drift: m/s2 the wind and the current push it with, x and z.
 // ring: where the rope is tied, shares of its height and length.

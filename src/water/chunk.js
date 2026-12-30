@@ -25,7 +25,12 @@ export const CHUNK_DEFAULTS = Object.freeze({
   density: .6,        // times the water's own absorption
   bodyLight: .28,     // light the water sends back
   reflection: 1,
-  godRays: .045,      // sunbeams the waves throw into it; 0: none. Only with the ocean's own top ('sea') and its caustics
+  godRays: .03,       // sunbeams the waves throw into it; 0: none. Only with the ocean's own top ('sea') and its caustics
+  shaftLength: 6,     // m of water, from where the view enters it, the beams are looked for in: shorter is thinner and calmer
+  godFalloff: .15,    // and how fast they fade along it, per m
+  godSteps: 16,
+  godRaysAbove: .25,  // share of them seen from above, through the surface
+  godColor: '#fff7d9',
 });
 const TOP_TEXELS = 192;   // across the map of a top's heights
 const BRIM = 1e6;   // m: where the top of a full chunk is put, out of the way
@@ -59,7 +64,7 @@ export function createWaterChunks({renderer, ocean, sky}) {
   function add(options = {}) {
     const settings = {...CHUNK_DEFAULTS, ...options};
     const uniforms = {
-      ...ocean.uniforms, ...ocean.caustics?.uniforms, ...frame, uChunkGodRays: {value: 0},
+      ...ocean.uniforms, ...ocean.caustics?.uniforms, ...frame, uChunkGodRays: {value: 0}, uShaftLength: {value: 0}, uGodFalloff: {value: 0}, uGodSteps: {value: 0}, uGodRaysAbove: {value: 0}, uGodColor: {value: new THREE.Color()},
       uToLocal: {value: new THREE.Matrix4()}, uHalf: {value: new THREE.Vector3()}, uCentre: {value: new THREE.Vector3()}, uBall: {value: false},
       tTop: {value: null}, uLevel: {value: 0}, uWaves: {value: 0}, uWaveScale: {value: 1},
       uChunkExtinction: {value: new THREE.Vector3()}, uChunkBody: {value: new THREE.Color()}, uChunkReflection: {value: 1}, uChunkAmbient: ocean.uniforms.uScatterAmbient,
@@ -79,6 +84,7 @@ export function createWaterChunks({renderer, ocean, sky}) {
         if (!CHUNK_TOPS.includes(next.top)) throw RangeError(`Water chunk top is one of ${CHUNK_TOPS.join(', ')}`);
         if (next.size.length !== 3 || !next.size.every(value => value > 0)) throw RangeError('Water chunk size is three lengths above 0');
         if (!(next.fill >= 0 && next.fill <= 1)) throw RangeError('Water chunk fill is 0..1');
+        if (!(next.shaftLength > 0 && Number.isInteger(next.godSteps) && next.godSteps > 0)) throw RangeError('Water chunk beams need a length above 0 and whole steps');
         if (!Object.hasOwn(JERLOV, next.waterType)) throw RangeError(`Unknown water type: ${next.waterType}`);
         Object.assign(settings, next);
         const sea = settings.top === 'sea';
@@ -101,6 +107,11 @@ export function createWaterChunks({renderer, ocean, sky}) {
         uniforms.uChunkBody.value.setRGB(...water.body, THREE.SRGBColorSpace).multiplyScalar(settings.bodyLight);
         uniforms.uChunkReflection.value = settings.reflection;
         uniforms.uChunkGodRays.value = settings.godRays;
+        uniforms.uShaftLength.value = settings.shaftLength;
+        uniforms.uGodFalloff.value = settings.godFalloff;
+        uniforms.uGodRaysAbove.value = settings.godRaysAbove;
+        uniforms.uGodSteps.value = settings.godSteps;
+        uniforms.uGodColor.value.set(settings.godColor);
         mesh.visible = settings.fill > 0;
         return chunk;
       },
@@ -202,9 +213,9 @@ const fragment = (sky, caustics) => /* glsl */`
   vec3 a = abs(p);
   return a.x > a.y && a.x > a.z ? vec3(sign(p.x), 0.0, 0.0) : a.y > a.z ? vec3(0.0, sign(p.y), 0.0) : vec3(0.0, 0.0, sign(p.z));
  }
+ float sceneAt(vec2 uv) { vec4 point = uInverseViewProjection * vec4(vec3(uv, texture2D(tChunkDepth, uv).r) * 2.0 - 1.0, 1.0); return distance(point.xyz / point.w, cameraPosition); }
  float distanceAt(vec2 uv) {
-  vec4 point = uInverseViewProjection * vec4(vec3(uv, texture2D(tChunkDepth, uv).r) * 2.0 - 1.0, 1.0);
-  float sea = texture2D(tChunkSea, uv).a, scene = distance(point.xyz / point.w, cameraPosition);
+  float sea = texture2D(tChunkSea, uv).a, scene = sceneAt(uv);
   return sea > 0.0 ? min(sea, scene) : scene;
  }
  vec3 pictureAt(vec2 uv) { vec3 c = texture2D(tBehind, uv).rgb; return uEncoded ? sRGBTransferEOTF(vec4(c, 1.0)).rgb : c; }
@@ -224,26 +235,28 @@ const fragment = (sky, caustics) => /* glsl */`
  ${SHORE_GLSL}
  uniform sampler2D tOceanScene;   // the scene without its sea
  #ifdef CHUNK_GOD_RAYS
- // WebGpuWater's chunk god rays (WaterChunkWall.shader): along the water behind the side, the light its waves focus there, added in the
- // colour of the sun, shaded by what stands in its way and fading with depth. The blur and the threshold are the kit pond's
- // (channel-material.js), whose map holds 1 for even light as this one does.
- #define GOD_RAY_STEPS 12
- #define GOD_RAY_COLOR vec3(1.0, .97, .85)
- #define GOD_RAY_DEPTH_FADE .12   // per metre down: WebGpuWater's .5 is for a pool
- #define GOD_RAY_MIP 2.5
- #define GOD_RAY_FROM .95         // of the even light: what is brighter shows as a beam (the pond's .75 hazes over a long way)
+ // WebGpuWater's pool god rays (GodRays.shader), as the kit's pond marches them (channel-material.js): along the water right behind the
+ // surface, the light its waves focus there, shaded by what stands in its way. With the ocean's softening (LargeBodyGodRaysRaymarch.hlsl):
+ // sharp under the waves and broader further down, but for the first metre, blurred so that the beams do not blink where they start.
+ #define GOD_RAY_FROM 1.0         // the even light: only what the waves focus shows, the pond's .75 hazes over a long way
  #define GOD_RAY_PEAK 5.0
+ #define GOD_RAY_DEPTH_SOFTEN .1  // mips per metre down
+ #define GOD_RAY_CALM_DEPTH 1.0   // m
+ #define GOD_RAY_CALM_MIP 1.0
  ${caustics?.glsl ?? ''}
- uniform float uChunkGodRays;
+ uniform float uChunkGodRays, uGodRaysAbove, uShaftLength, uGodFalloff;
+ uniform vec3 uGodColor;
+ uniform int uGodSteps;
  vec3 godRaysAlong(vec3 begin, vec3 way, float reach) {
-  float stride = reach / float(GOD_RAY_STEPS), jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  float stride = min(reach, uShaftLength) / float(uGodSteps), jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
   vec3 gathered = vec3(0.0);
-  for (int i = 0; i < GOD_RAY_STEPS; i++) {
+  for (int i = 0; i < uGodSteps; i++) {
    float t = (float(i) + jitter) * stride; vec3 p = begin + way * t;
-   vec3 focus = clamp(causticRawLevel(p, GOD_RAY_MIP) * oceanSunVisibility(p) - GOD_RAY_FROM, 0.0, GOD_RAY_PEAK);
-   gathered += focus * exp(-GOD_RAY_DEPTH_FADE * max(0.0, uLevel - p.y) - uChunkExtinction * t);
+   float depth = max(0.0, uLevel - p.y), blur = depth * GOD_RAY_DEPTH_SOFTEN + GOD_RAY_CALM_MIP * (1.0 - min(1.0, depth / GOD_RAY_CALM_DEPTH));
+   vec3 focus = clamp(causticRawLevel(p, blur) * oceanSunVisibility(p) - GOD_RAY_FROM, 0.0, GOD_RAY_PEAK);
+   gathered += focus * exp(-uGodFalloff * t - uChunkExtinction * (t + depth));
   }
-  return GOD_RAY_COLOR * uSunCol * gathered * (stride * uChunkGodRays * uCausticOn);
+  return uGodColor * uSunCol * gathered * (stride * uChunkGodRays * uCausticOn);
  }
  #endif
  // How far along a stretch the sea's ground stands, in metres; under 0: nowhere.
@@ -282,13 +295,25 @@ const fragment = (sky, caustics) => /* glsl */`
   if (!inside) {
    if (at.y < topAt(at.xz)) n = sideNormal(at);
    else {
+    #ifdef CHUNK_SEA_TOP
+    // The ocean drew its own surface there, and what lies under it: only the beams are missing, along the bent view as in the pond.
+    #ifdef CHUNK_GOD_RAYS
+    float sea = texture2D(tChunkSea, uv).a, ground = min(span.y, sceneAt(uv));
+    if (uChunkGodRays * uGodRaysAbove <= 0.0 || sea <= 0.0 || sea >= ground) discard;
+    at = from + way * sea; n = topNormal(at.xz, way);
+    float clear = 1.0 - pow(1.0 - clamp(-dot(way, n), 0.0, 1.0), 5.0);
+    gl_FragColor = vec4(godRaysAlong(at, refract(way, n, 1.0 / IOR), ground - sea) * (clear * uGodRaysAbove), 1.0);
+    #include <tonemapping_fragment>
+    gl_FragColor.rgb += pictureAt(uv);
+    #include <colorspace_fragment>
+    return;
+    #endif
+    discard;
+    #endif
     float before = start, after = -1.0;
     for (int i = 1; i <= TOP_STEPS; i++) { float t = mix(start, end, float(i) / float(TOP_STEPS)); vec3 p = from + way * t;
      if (p.y < topAt(p.xz)) { after = t; break; } before = t; }
     if (after < 0.0) discard;
-    #ifdef CHUNK_SEA_TOP
-    discard;   // the ocean's own surface is there
-    #endif
     for (int i = 0; i < TOP_HALVINGS; i++) { float t = .5 * (before + after); vec3 p = from + way * t; if (p.y < topAt(p.xz)) after = t; else before = t; }
     start = after; at = from + way * start; n = topNormal(at.xz, way); throughTop = true;
    }
