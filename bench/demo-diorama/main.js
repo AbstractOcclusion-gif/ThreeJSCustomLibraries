@@ -16,6 +16,7 @@ import {createCameraShots} from '../kit/shots.js';
 import {createBenchWeather, mountWeatherControls} from '../kit/weather.js';
 import {qualityControls} from '../demo-ocean/quality-controls.js';
 import {surfControls} from '../demo-ocean/surf-controls.js';
+import {createReefFish} from './reef.js';
 import {createSkiff} from './skiff.js';
 import {BLOCK, DAY, LIGHT, MESH, SEA, SHORE, SHOTS, SURF, SURFACE, VIEW} from './layout.js';
 import '../bench.css';
@@ -66,6 +67,8 @@ coast.traverse(mesh => {
 });
 scene.add(coast);
 const skiff = await createSkiff({scene, ocean, ground: groundAt, bounds: block});
+const fish = await createReefFish({ocean, ground: groundAt, bounds: block});
+scene.add(fish.group);
 
 const sea = createSeaFrame({renderer, scene, camera, ocean, weather, volumetric, shadows, lighting}), skyLight = weather.view.uniforms;
 const spray = createSurfSpray({THREE, scene: sea.fxScene, surface: ocean.shoreBinding, depth: sea.fxDepth, bounds: block,
@@ -96,6 +99,7 @@ startFrameLoop(renderer, (dt, now) => {
   if (!shots.update(dt)) controls.update();
   weather.system.update(dt); weather.view.update(dt);
   skiff.step(dt);
+  fish.update(dt);
   ocean.update(dt, undefined, still);
   skiff.sample(camera);
   sea.sample(dt);
@@ -108,11 +112,11 @@ startFrameLoop(renderer, (dt, now) => {
   }
 });
 document.body.dataset.ready = 'true';
-window.dioramaDemo = {renderer, scene, camera, controls, ocean, weather, water, coast, skiff, shots, quality, block};
+window.dioramaDemo = {renderer, scene, camera, controls, ocean, weather, water, coast, skiff, fish, shots, quality, block};
 onLeave(() => {
   renderer.setAnimationLoop(null);
   unbindResize();
-  for (const part of [weatherUI, skiff, spray, sea, chunks, ocean, shadowReceivers, volumetric, shadows]) part.dispose();
+  for (const part of [weatherUI, skiff, fish, spray, sea, chunks, ocean, shadowReceivers, volumetric, shadows]) part.dispose();
   coast.traverse(mesh => { if (mesh.isMesh) { mesh.geometry.dispose(); for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) mesh.material[key]?.dispose(); mesh.material.dispose(); } });
   weather.view.dispose(); controls.dispose(); gui.destroy(); renderer.dispose();
 });

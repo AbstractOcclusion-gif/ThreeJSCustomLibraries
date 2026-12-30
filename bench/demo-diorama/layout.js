@@ -14,6 +14,9 @@ export const SKIFF = Object.freeze({length: 4.6, floating: .6, drift: Object.fre
 // Its anchor. scope: m in the plane before the rope pulls. lean: 0 lies flat, 1 half up.
 export const ANCHOR = Object.freeze({position: Object.freeze([-8.5, 20.5]), length: 1.1, thickness: .05, lean: .45, scope: 5, stiffness: 1.2, damping: .8, seenFrom: 300,
   look: Object.freeze({color: 0x7a5c48, metalness: .35, roughness: .85}), rope: Object.freeze({segments: 14, slack: 1.05, gravity: 2.5, damping: .03, friction: .8})});
+// The reef fish. scale: the world they swim in is this many times smaller. size: of the fish in it. floor: m between two heights, and how many of them a rock is felt from.
+export const REEF = Object.freeze({counts: Object.freeze({blue_tang: 14, yellow_tang: 18, clownfish: 14}), size: 1, scale: 2.6, from: Object.freeze([-14.6, -11, 10.5]), to: Object.freeze([14.6, -1.3, 23]),
+  floor: Object.freeze({cell: .5, reach: 2})});
 export const DAY = Object.freeze({hour: 15.6, sunAzimuth: 38, weather: 'clear'});   // degrees from +X towards +Z
 export const LIGHT = Object.freeze({shadowDistance: 130, airDensity: .0004, scanSeconds: 2});
 export const VIEW = Object.freeze({fov: 38, near: .3, far: 9000, from: [46, 19, 50], to: [0, -4, 4], closest: 6, farthest: 260});
@@ -21,5 +24,6 @@ export const SHOTS = Object.freeze({
   turn: {target: [0, -4, 3], radius: 66, height: 22, speed: .08},
   waves: {target: [0, 0, 9], radius: 30, height: 7, speed: .06},
   boat: {target: [-3, -1, 15], radius: 17, height: 4, speed: .06},
+  reef: {target: [-2, -4.5, 17], radius: 15, height: -.5, speed: .05},
   cut: {target: [0, -5, 14], radius: 38, height: -1, speed: .05},
 });
