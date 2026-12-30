@@ -28,7 +28,7 @@ export const WET_ROCK_DEFAULTS = Object.freeze({
   bounds: null,      // as ocean.setBounds: only what stands inside that block of sea is wetted and lit by it
   scatter: .8,       // share of the sky's light the water sends to every side of a rock 1 m down
 });
-const SPLASH_RISE_SECONDS = .35;
+const SPLASH_RISE_SECONDS = .35, OPEN_SEA_REACH = 1;   // m the swell adds to the shore waves
 
 // Wets a lit Three material (standard or physical) where the sea reaches it: the water now, and the splash of the last crest.
 // Under water the sun on it takes the ocean's caustics, when it has them.
@@ -47,6 +47,9 @@ export function applyShoreWetness(material, water, settings = {}) {
       ${WETNESS_GLSL}
       bool inSea(vec3 p){ return uRockBounds[2] <= 0.0 || (abs(p.x - uRockBounds[0]) < uRockBounds[2] && abs(p.z - uRockBounds[1]) < uRockBounds[3]); }
       float shoreWetness(vec3 p){ if (!inSea(p)) return 0.0;
+        float reach = surfReachLimit() * max(uRockSplash[0], 1.0) + uRockWet[1] + ${OPEN_SEA_REACH.toFixed(1)};   // past it nothing needs working out
+        if (p.y > reach) return 0.0;
+        if (p.y < -reach) return uRockWet[0];
         ShoreData shore = shoreSample(p.xz); if (shore.influence <= 0.0) return 0.0;
         SurfCrest crest = surfLastCrestAt(p.xz, shore);
         float splash = crest.height * uRockSplash[0] * smoothstep(0.0, ${SPLASH_RISE_SECONDS}, crest.age) * max(0.0, 1.0 - crest.age / uRockSplash[1]);

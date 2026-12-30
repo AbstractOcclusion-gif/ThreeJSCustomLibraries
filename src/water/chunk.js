@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import {FFT_SAMPLE_GLSL} from './ocean/fft.js';
 import {JERLOV} from './jerlov.js';
+import {createPass, createTargetScope, QV} from './ocean/passes.js';
 import {WATER_IOR} from './water-optics.js';
 import {WIND_WAVE_GLSL} from './waves.js';
 
@@ -24,11 +25,13 @@ export const CHUNK_DEFAULTS = Object.freeze({
   bodyLight: .28,     // light the water sends back
   reflection: 1,
 });
+const TOP_TEXELS = 192;   // across the map of a top's heights
 const BRIM = 1e6;   // m: where the top of a full chunk is put, out of the way
 
 export function createWaterChunks({renderer, ocean, sky}) {
   if (!renderer || !ocean?.fft || !sky) throw Error('Water chunks need a renderer, an FFT ocean surface and its sky');
   const scene = new THREE.Scene(), box = new THREE.BoxGeometry(2, 2, 2), chunks = new Set(), size = new THREE.Vector2();
+  const pass = createPass(renderer), scope = createTargetScope(renderer), eye = {value: new THREE.Vector2()};
   const frame = {
     tBehind: {value: null}, uEncoded: {value: true}, uViewProjection: {value: new THREE.Matrix4()}, uInverseViewProjection: {value: new THREE.Matrix4()},
     tChunkDepth: {value: ocean.depthTexture}, tChunkSea: {value: ocean.waterDistanceTexture}, uChunkViewport: {value: new THREE.Vector2()},
@@ -56,10 +59,13 @@ export function createWaterChunks({renderer, ocean, sky}) {
     const uniforms = {
       ...ocean.uniforms, ...frame,
       uToLocal: {value: new THREE.Matrix4()}, uHalf: {value: new THREE.Vector3()}, uCentre: {value: new THREE.Vector3()}, uBall: {value: false},
-      uLevel: {value: 0}, uWaves: {value: 0}, uWaveScale: {value: 1},
+      tTop: {value: null}, uLevel: {value: 0}, uWaves: {value: 0}, uWaveScale: {value: 1},
       uChunkExtinction: {value: new THREE.Vector3()}, uChunkBody: {value: new THREE.Color()}, uChunkReflection: {value: 1}, uChunkAmbient: ocean.uniforms.uScatterAmbient,
     };
     const material = new THREE.ShaderMaterial({uniforms, defines: {...sky.defines}, side: THREE.BackSide, depthTest: false, depthWrite: false, vertexShader: VERTEX, fragmentShader: fragment(sky)});
+    const top = new THREE.WebGLRenderTarget(TOP_TEXELS, TOP_TEXELS, {type: THREE.HalfFloatType, depthBuffer: false});
+    uniforms.tTop.value = top.texture;
+    const topMaterial = new THREE.ShaderMaterial({uniforms: {...uniforms, uEye: eye}, depthTest: false, depthWrite: false, vertexShader: QV, fragmentShader: TOP});
     const mesh = new THREE.Mesh(box, material);
     mesh.frustumCulled = true;
     scene.add(mesh);
@@ -74,7 +80,10 @@ export function createWaterChunks({renderer, ocean, sky}) {
         if (!Object.hasOwn(JERLOV, next.waterType)) throw RangeError(`Unknown water type: ${next.waterType}`);
         Object.assign(settings, next);
         const sea = settings.top === 'sea';
-        if (sea !== Boolean(material.defines.CHUNK_SEA_TOP)) { if (sea) material.defines.CHUNK_SEA_TOP = 1; else delete material.defines.CHUNK_SEA_TOP; material.needsUpdate = true; }
+        for (const part of [material, topMaterial]) if (sea !== Boolean(part.defines.CHUNK_SEA_TOP)) {
+          if (sea) part.defines.CHUNK_SEA_TOP = 1; else delete part.defines.CHUNK_SEA_TOP;
+          part.needsUpdate = true;
+        }
         const water = JERLOV[settings.waterType];
         mesh.position.fromArray(settings.position);
         mesh.scale.fromArray(settings.size).multiplyScalar(.5);
@@ -92,7 +101,8 @@ export function createWaterChunks({renderer, ocean, sky}) {
         mesh.visible = settings.fill > 0;
         return chunk;
       },
-      dispose() { mesh.removeFromParent(); material.dispose(); chunks.delete(chunk); },
+      drawTop() { if (mesh.visible && uniforms.uWaves.value > 0) pass.render(topMaterial, top); },
+      dispose() { mesh.removeFromParent(); material.dispose(); topMaterial.dispose(); top.dispose(); chunks.delete(chunk); },
     };
     chunk.apply();
     chunks.add(chunk);
@@ -105,6 +115,8 @@ export function createWaterChunks({renderer, ocean, sky}) {
     render(camera) {
       if (![...chunks].some(chunk => chunk.mesh.visible)) return;
       copyBehind();
+      eye.value.set(camera.position.x, camera.position.z);
+      scope(() => { for (const chunk of chunks) chunk.drawTop(); });
       frame.uViewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frame.uInverseViewProjection.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
       for (const {mesh} of chunks) mesh.renderOrder = -mesh.position.distanceTo(camera.position);   // the far ones first
@@ -115,16 +127,34 @@ export function createWaterChunks({renderer, ocean, sky}) {
     dispose() {
       for (const chunk of [...chunks]) chunk.dispose();
       behind?.dispose();
+      pass.dispose();
       box.dispose();
     },
   };
 }
 
 const VERTEX = /* glsl */`varying vec3 vWorld; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const fragment = sky => /* glsl */`
- ${sky.glsl}
+// Heights of the top over the still level, once a frame: the block asks for them many times per pixel.
+const TOP = /* glsl */`
  ${FFT_SAMPLE_GLSL}
  ${WIND_WAVE_GLSL}
+ varying vec2 vUv; uniform vec3 uHalf, uCentre; uniform vec2 uEye; uniform float uWaves, uWaveScale;
+ void main() {
+  vec2 xz = uCentre.xz + (vUv * 2.0 - 1.0) * uHalf.xz;
+  #ifdef CHUNK_SEA_TOP
+  // The surface moves sideways too: look for the point of the still sea that now stands at xz.
+  vec2 still = xz - oceanDisplacementFrom(xz, uEye, 1.0).xz;
+  still = xz - oceanDisplacementFrom(still, uEye, 1.0).xz;
+  float height = oceanDisplacementFrom(still, uEye, 1.0).y;
+  #else
+  // The sea far from any shore, drawn smaller.
+  vec2 at = xz * uWaveScale, unused;
+  float height = uWaves / uWaveScale * ((uOceanFftActive > .5 ? oceanFftDisplacementShore(at, at, shoreDataInert()).y : 0.0) + windWaveHeight(at, unused));
+  #endif
+  gl_FragColor = vec4(height, 0.0, 0.0, 1.0);
+ }`;
+const fragment = sky => /* glsl */`
+ ${sky.glsl}
  #define IOR ${WATER_IOR}
  #define TOP_STEPS 10          // looking for the top along a ray that comes in through the air above it
  #define TOP_HALVINGS 5
@@ -136,24 +166,12 @@ const fragment = sky => /* glsl */`
  #define FAR_VIEW 60.0         // m at which the view behind is looked up first
  #define MENISCUS 0.02         // m the water climbs its edge
  varying vec3 vWorld;
- uniform sampler2D tBehind; uniform highp sampler2D tChunkDepth, tChunkSea;
+ uniform sampler2D tBehind, tTop; uniform highp sampler2D tChunkDepth, tChunkSea;
  uniform bool uEncoded, uBall; uniform mat4 uViewProjection, uInverseViewProjection; uniform vec2 uChunkViewport;
  uniform vec3 uHalf, uCentre, uChunkExtinction, uChunkBody, uChunkAmbient;
  uniform float uLevel, uWaves, uWaveScale, uChunkReflection;
- // Height of the top at a world xz: the sea far from any shore, drawn smaller.
- float topAt(vec2 xz) {
-  #ifdef CHUNK_SEA_TOP
-  // The surface moves sideways too: look for the point of the still sea that now stands at xz.
-  vec2 still = xz - oceanDisplacement(xz, 1.0).xz;
-  vec3 moved = oceanDisplacement(still, 1.0);
-  still += xz - still - moved.xz;
-  return uLevel + oceanDisplacement(still, 1.0).y;
-  #endif
-  if (uWaves <= 0.0) return uLevel;
-  vec2 at = xz * uWaveScale, unused;
-  float sea = uOceanFftActive > .5 ? oceanFftDisplacementShore(at, at, shoreDataInert()).y : 0.0;
-  return uLevel + uWaves / uWaveScale * (sea + windWaveHeight(at, unused));
- }
+ // Height of the top at a world xz, from the map of this frame.
+ float topAt(vec2 xz) { return uLevel + (uWaves > 0.0 ? texture2D(tTop, (xz - uCentre.xz) / uHalf.xz * .5 + .5).r : 0.0); }
  // Seen flat along it, ripples smaller than a pixel would break what it mirrors into scratches: they calm down there.
  vec3 topNormal(vec2 xz, vec3 way) {
   float here = topAt(xz), seen = clamp(abs(way.y) * GRAZING_CALM, .04, 1.0);

@@ -16,7 +16,7 @@ import {createCameraShots} from '../kit/shots.js';
 import {createBenchWeather, mountWeatherControls} from '../kit/weather.js';
 import {qualityControls} from '../demo-ocean/quality-controls.js';
 import {surfControls} from '../demo-ocean/surf-controls.js';
-import {BLOCK, DAY, LIGHT, MESH, SEA, SHORE, SHOTS, SURF, VIEW} from './layout.js';
+import {BLOCK, DAY, LIGHT, MESH, SEA, SHORE, SHOTS, SURF, SURFACE, VIEW} from './layout.js';
 import '../bench.css';
 
 const $ = id => document.getElementById(id), vector = array => new THREE.Vector3(...array), {clamp} = THREE.MathUtils;
@@ -47,7 +47,7 @@ const shadows = createSunShadows({renderer, distance: LIGHT.shadowDistance}), su
 const volumetric = createVolumetricLight({renderer, sun: sunCover, density: LIGHT.airDensity});
 const lighting = createLighting({sun: sunCover, environment}), shadowReceivers = createShadowReceivers(scene, shadows, weather.view);
 
-const ocean = createOceanSurface({renderer, sky, caustics: {}, wake: {}, sun: sunCover});
+const ocean = createOceanSurface({renderer, sky, caustics: {}, wake: {}, sun: sunCover, ...SURFACE});
 ocean.setEnvironment(environment);
 ocean.setShore(groundAt, {half: SHORE.half, shore: {resolution: SHORE.resolution}, surf: SURF, offFieldDepth: -groundAt(0, halfZ)});
 const front = BLOCK.front * halfZ, back = BLOCK.back * halfZ, floor = bounds.min.y * -BLOCK.floor;
@@ -69,10 +69,11 @@ const sea = createSeaFrame({renderer, scene, camera, ocean, weather, volumetric,
 const spray = createSurfSpray({THREE, scene: sea.fxScene, surface: ocean.shoreBinding, depth: sea.fxDepth, bounds: block,
   lighting: {uSunCol: skyLight.uSunCol, uFxAmbient: skyLight.uAmb}});
 
-const gui = createBenchPanel('Diorama demo');
+const gui = createBenchPanel('Diorama demo'), light = {air: false};   // little air around a block, and it costs as much as the sea
 const shots = createCameraShots({camera, controls, shots: Object.fromEntries(Object.entries(SHOTS).map(([id, {target, ...shot}]) => [id, {...shot, target: vector(target)}]))});
 shots.addTo(gui);
 gui.add(weather.system.day.settings, 'hour', 5, 21, .05).name('Hour of the day').listen();
+gui.add(light, 'air').name('Light in the air');
 const waterFolder = gui.addFolder('Water');
 for (const [key, max, label] of [['density', 3, 'Density'], ['bodyLight', 1, 'Its own colour'], ['reflection', 2, 'Reflection on the sides']])
   waterFolder.add(water.settings, key, 0, max, .01).name(label).onChange(() => water.apply());
@@ -95,7 +96,7 @@ startFrameLoop(renderer, (dt, now) => {
   ocean.update(dt, undefined, still);
   sea.sample(dt);
   if (now - lastScan > LIGHT.scanSeconds * 1000) { lastScan = now; shadowReceivers.update(); }
-  sea.draw({waterType: SEA.waterType, underwater: insideBlock(camera.position)});
+  sea.draw({waterType: SEA.waterType, airLight: light.air, underwater: insideBlock(camera.position)});
   chunks.render(camera);
   if (now - lastStatus > STATUS_REFRESH_MS) {
     lastStatus = now; weatherUI.sync();

@@ -4,6 +4,8 @@ export const MESH = Object.freeze({scale: 26, level: -.115, metalness: 0, height
 export const BLOCK = Object.freeze({halfX: .965, front: .915, back: -.35, floor: -.985});
 export const SHORE = Object.freeze({half: 34, inset: .93, resolution: 512});   // inset: share of the mesh the ground is trusted to; beyond, its edge goes on
 export const SURF = Object.freeze({amplitude: .55, bandDepth: 5, period: 7, crestLength: 60, swashAmplitude: 1});
+// The surface is only drawn over the block: rings out to its corners, and three cascades of waves instead of four.
+export const SURFACE = Object.freeze({clipmap: {gridResolution: 64, finestCellMeters: .25, outerRadiusMeters: 40}, fft: {cascades: 3}});
 export const SEA = Object.freeze({waterType: 'Coastal 1C', heading: 270, density: .55, bodyLight: .35});
 export const DAY = Object.freeze({hour: 15.6, sunAzimuth: 38, weather: 'clear'});   // degrees from +X towards +Z
 export const LIGHT = Object.freeze({shadowDistance: 130, airDensity: .0004, scanSeconds: 2});
