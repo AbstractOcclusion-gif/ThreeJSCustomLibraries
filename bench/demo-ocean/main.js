@@ -7,7 +7,7 @@ import {createLighting} from '../../src/core/lighting.js';
 import {createSunShadows, createVolumetricLight} from '../../src/lighting/index.js';
 import {createShadowReceivers} from '../kit/shadow-receivers.js';
 import {createSceneFogScope} from '../kit/scene-fog.js';
-import {createParticleDepthBinding, createWaterSpray, Motes} from '../../src/particles/water/index.js';
+import {createParticleDepthBinding, createSurfSpray, createWaterSpray, Motes} from '../../src/particles/water/index.js';
 import {createOceanFloat} from './float.js';
 import {createDemoLife} from '../kit/life.js';
 import {createDemoStructures} from '../kit/structures.js';
@@ -79,6 +79,8 @@ const spray = createWaterSpray({
     direction: skyLight.uSkySun.value, ambient: skyLight.uAmb.value},
   assets: {assetBaseUrl: sheetBase},
 });
+const surfSpray = createSurfSpray({THREE, scene: fxScene, surface: ocean.shoreBinding, depth: fxDepth,
+  lighting: {uSunCol: skyLight.uSunCol, uFxAmbient: skyLight.uAmb}});
 const trail = new FoamTrail({renderer, scene: fxScene, surface: ocean.shoreBinding, depth: fxDepth, sheets: spray.sheets,
   skyUniforms: {uSunCol: skyLight.uSunCol, uFxAmbient: skyLight.uAmb}, sunDir: skyLight.uSkySun.value,
   foamTexture: ocean.uniforms.tWhitecap.value});
@@ -147,7 +149,7 @@ gui.addFolder('Light').add(lightSettings, 'volumetric').name('Volumetric light')
 sprayControls(gui, {spray, depth: fxDepth}).close();
 const wf = mountWeatherControls(weather);
 const {settings: s, view, orbitPosition, disposeTrailTextures} = oceanDemoControls(gui, {
-  boatSettings, launchBoat, applyBoatSettings, trail, ocean, sheetBase, float, camera, controls, rippleGesture, motes, coast, weather,
+  boatSettings, launchBoat, applyBoatSettings, trail, ocean, sheetBase, float, camera, controls, rippleGesture, motes, coast, surfSpray, weather,
   bundled: import.meta.glob('../../presets/ocean/*.json'),
 });
 
@@ -239,6 +241,7 @@ onLeave(() => {
   trail.dispose();
   disposeTrailTextures();
   spray.dispose();
+  surfSpray.dispose();
   motes.dispose();
   waterline.dispose();
   postColor.dispose();

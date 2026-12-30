@@ -265,14 +265,15 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
    body = mix(body, behindColor, exp(-uOceanExtinction * thickness / max(uOceanClarity, .001)));
   }
   #endif
-  vec3 reflectionColor = sky(reflected,.18);
+  vec3 reflectionColor;
   #ifdef OCEAN_SCENE_OPTICS
   if (uOceanSceneReady) {
    float roughness = mix(0.0, .2, smoothstep(150.0, 1500.0, range));
    vec3 ray = normalize(vec3(reflected.x, max(reflected.y, .02), reflected.z));
    reflectionColor = reflectedScene(vWorld, n, ray, range, roughness, roughSky(ray, roughness));
-  }
+  } else
   #endif
+  reflectionColor = sky(reflected,.18);
   // foam is matte: it breaks the mirror under it
   vec3 color = mix(body, reflectionColor, clamp(F * reflection,0.0,1.0) * (1.0 - surfFoam));
   vec3 H = normalize(V + uSkySun + vec3(0,.001,0));

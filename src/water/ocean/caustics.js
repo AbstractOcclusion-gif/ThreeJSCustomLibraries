@@ -87,6 +87,7 @@ export function createOceanCaustics(fft, sun, settings, wake, cover) {
    varying vec3 vOld, vNew;
    ${FFT_SAMPLE_GLSL}
    ${wake ? SIM_SAMPLE_GLSL : ''}
+   #define SURF_CAUSTIC_SHARE 0.25   // a breaking face scatters its light: at full slope it burns a ribbon into the bed
    vec3 projectRay(vec3 p, vec3 r) { return p + r * ((-uCausticDepth - p.y) / min(-.05, r.y)); }
    void main() {
     vec2 xz = uCausticCenter + position.xz * uCausticHalf;
@@ -94,7 +95,7 @@ export function createOceanCaustics(fft, sun, settings, wake, cover) {
     SurfWaveSample surf = surfSampleAt(xz, shore);
     float h = oceanDisplacementShore(xz, uCausticCenter, 1.0, shore, surf).y;
     OceanFftSum wave = oceanFftNormalSumShore(xz, shore);
-    vec2 tilt = wave.tilt * surfAmbientWeight(surf.mask) - surf.slopeXZ;
+    vec2 tilt = wave.tilt * surfAmbientWeight(surf.mask) - surf.slopeXZ * SURF_CAUSTIC_SHARE;
     vec3 n = normalize(vec3(tilt.x * uNormalStrength, 1.0, tilt.y * uNormalStrength));
     ${wake ? 'float fade; vec4 ripple = sampleRipple(xz, fade); h += ripple.r; n = normalize(n + vec3(ripple.b, 0.0, ripple.a));' : ''}
     vec3 flatRay = refract(-uLight, vec3(0, 1, 0), 1.0 / ${WATER_IOR});

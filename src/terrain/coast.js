@@ -215,7 +215,7 @@ function terrainMaterial(water, wet, lighting) {
       #define WET_SMOOTHNESS_CEILING 0.92
       #define WET_BAND_MIN_HEIGHT 1e-3
       #define WET_SWASH_EDGE_FRACTION 0.25
-      #define WET_QUERY_RISE_MAX 8.0      // m above the level past which no swash reaches: the surface query is skipped there
+      #define WET_QUERY_DEPTH_MAX 6.0     // m below the level: always under water, the surface query is skipped there
       #define WET_SHEEN_STRENGTH 0.5      // this Lambert terrain has no dry specular, so the wet sheen is the only one
       uniform float uWetStrength, uWetBandHeight, uWetSwashStrength, uWetDarken, uWetSmoothness;
       float waterWetBand(float worldY, float surfaceY, float wetFloorY, float bandHeight){ float wetLine = max(surfaceY, wetFloorY);
@@ -226,7 +226,8 @@ function terrainMaterial(water, wet, lighting) {
       float wetnessAt(vec3 p){
         #ifdef COAST_WATER
         if (uWetStrength <= 0.0 || uShoreOn < 0.5) return 0.0; ShoreData shore = shoreSample(p.xz);
-        if (shore.influence <= 0.0 || shore.depth < -WET_QUERY_RISE_MAX) return 0.0;
+        if (shore.influence <= 0.0 || shore.depth < -(surfReachLimit() + uWetBandHeight)) return 0.0;
+        if (shore.depth > WET_QUERY_DEPTH_MAX) return uWetStrength;
         float bandWet = waterWetBand(p.y, surfaceHeightAt(p.xz), 0.0, uWetBandHeight);
         vec2 swash = evaluateSurfSwash(p.xz, shore.toShore, shore.slopeTan, shore.influence, uSurfBeatTime);
         return uWetStrength * clamp(max(bandWet, waterWetSwash(-shore.depth, swash.y) * uWetSwashStrength), 0.0, 1.0);

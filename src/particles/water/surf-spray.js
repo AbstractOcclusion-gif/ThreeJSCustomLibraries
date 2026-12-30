@@ -1,0 +1,98 @@
+// Spray off breaking shore waves. Stateless: each instance is a fixed emitter in the surf zone, and its vertex shader asks the
+// surface which crest passed last. A breaking one throws a puff forward and up, slowed by drag, so the spray follows the drawn
+// crests with no simulation. After the breaker spray of Ultra-Water (https://github.com/Humpalumps/Ultra-Water, MIT).
+import {glslFloat, BILLOW_GLSL} from '../billow-glsl.js';
+import {seededRandom} from '../../core/hash.js';
+
+export const SURF_SPRAY_DEFAULTS = Object.freeze({amount: 1, size: 1, distance: 120});
+const RENDER_ORDER = 11, SEED = 11;
+const EMIT_DEPTH = Object.freeze({min: 0.3, max: 3.2});   // m of still water where shore waves break
+// Seconds, metres and m/s; [base, random gain] pairs.
+const PUFF = Object.freeze({
+  stagger: 0.3, life: [0.6, 1.1], drag: 1.7, gravity: 9.81, scatter: 1.6, forward: [0.25, 0.45], up: [1.5, 3.2],
+  size: [0.16, 0.8], sizeSpread: [0.6, 0.8], fullHeight: 0.6, minHeight: [0.2, 0.5], nearFade: [2.5, 8],
+});
+const f = glslFloat;
+
+// surface: {uniforms, glsl} of an ocean with a shore (ocean.shoreBinding after setShore). depth: createParticleDepthBinding.
+// lighting: {uSunCol, uFxAmbient} uniforms.
+export function createSurfSpray({THREE, scene, surface, depth, lighting, count = 20000, settings = {}}) {
+  const shore = surface?.uniforms.tShore?.value?.image;
+  if (!THREE || !scene || !depth || !lighting) throw Error('Surf spray needs Three.js, a target scene, depth and lighting uniforms');
+  if (!shore) throw Error('Surf spray needs a baked shore: call setShore on the ocean first');
+  const s = {...SURF_SPRAY_DEFAULTS, ...settings};
+  const emitters = placeEmitters(shore, surface.uniforms.uShoreCenter.value, surface.uniforms.uShoreHalf.value, count);
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  geometry.setAttribute('aEmit', new THREE.InstancedBufferAttribute(emitters, 4));
+  geometry.instanceCount = emitters.length / 4;
+  const uniforms = {...surface.uniforms, ...depth.uniforms, uSunCol: lighting.uSunCol, uFxAmbient: lighting.uFxAmbient,
+    uSpray: {value: new THREE.Vector3()}};
+  const material = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, depthTest: false,
+    vertexShader: /* glsl */ `attribute vec4 aEmit; uniform vec3 uSpray; varying vec2 vUv; varying float vAlpha, vPhase; varying vec3 vWorldFx;
+    ${surface.glsl}
+    void main() {
+      vUv = position.xy * .5 + .5; vAlpha = 0.0; vPhase = 0.0; vWorldFx = vec3(0.0);
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // idle emitters fall outside the clip volume
+      float range = distance(aEmit.xy, cameraPosition.xz);
+      if (range > uSpray.z) return;
+      ShoreData shore = shoreSample(aEmit.xy);
+      SurfCrest crest = surfLastCrestAt(aEmit.xy, shore);
+      float r1 = aEmit.z, r2 = aEmit.w;
+      float strength = crest.strength * smoothstep(${f(PUFF.minHeight[0])}, ${f(PUFF.minHeight[1])}, crest.height);
+      float life = ${f(PUFF.life[0])} + ${f(PUFF.life[1])} * r2, age = crest.age - r1 * ${f(PUFF.stagger)};
+      if (strength <= .01 || age < 0.0 || age > life) return;
+      float vigour = sqrt(crest.height / ${f(PUFF.fullHeight)}), carried = (1.0 - exp(-${f(PUFF.drag)} * age)) / ${f(PUFF.drag)};
+      vec2 along = vec2(-shore.toShore.y, shore.toShore.x) * (fract(r1 * 31.7) - .5) * ${f(PUFF.scatter)};
+      vec2 xz = aEmit.xy + along + shore.toShore * crest.speed * (${f(PUFF.forward[0])} + ${f(PUFF.forward[1])} * fract(r2 * 17.3)) * carried;
+      float up = (${f(PUFF.up[0])} + ${f(PUFF.up[1])} * fract(r1 * 7.9)) * vigour, fall = ${f(PUFF.gravity / PUFF.drag)};
+      float y = crest.height + (up + fall) * carried - fall * age;
+      if (y < 0.0) return;
+      float t = age / life, size = (${f(PUFF.size[0])} + ${f(PUFF.size[1])} * t) * (${f(PUFF.sizeSpread[0])} + ${f(PUFF.sizeSpread[1])} * fract(r2 * 5.3)) * uSpray.y * vigour;
+      vec3 centre = vec3(xz.x, y, xz.y);
+      vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), top = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+      vWorldFx = centre + (right * position.x + top * position.y) * size;
+      vPhase = r1 * 24.0 + t;
+      vAlpha = strength * uSpray.x * smoothstep(0.0, .12, t) * (1.0 - t) * (1.0 - smoothstep(.7 * uSpray.z, uSpray.z, range))
+        * smoothstep(${f(PUFF.nearFade[0])}, ${f(PUFF.nearFade[1])}, distance(centre, cameraPosition));
+      gl_Position = projectionMatrix * viewMatrix * vec4(vWorldFx, 1.0);
+    }`,
+    fragmentShader: /* glsl */ `uniform vec3 uSunCol, uFxAmbient; varying vec2 vUv; varying float vAlpha, vPhase; varying vec3 vWorldFx;
+    ${depth.glsl}
+    ${BILLOW_GLSL}
+    void main() {
+      vec2 uv = vUv; float r = length(uv * 2.0 - 1.0);
+      if (vAlpha <= .002 || r >= 1.0 || fxHidden(vWorldFx)) discard;
+      float density = particleBillow(uv, vPhase), alpha = vAlpha * (1.0 - r * r) * smoothstep(.75, 1.15, density) * fxNearFade(vWorldFx);
+      if (alpha < .004) discard;
+      gl_FragColor = vec4(fxFog(uFxAmbient + uSunCol * .5, vWorldFx), min(alpha, 1.0));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false; mesh.renderOrder = RENDER_ORDER;
+  scene.add(mesh);
+  function apply(values = {}) {
+    Object.assign(s, values);
+    uniforms.uSpray.value.set(s.amount, s.size, s.distance);
+    mesh.visible = s.amount > 0 && geometry.instanceCount > 0;
+  }
+  apply();
+  return {mesh, settings: s, apply, get count() { return geometry.instanceCount; },
+    dispose() { mesh.removeFromParent(); geometry.dispose(); material.dispose(); }};
+}
+
+// Random points of the baked shore map (r = water depth) where waves break: [x, z, random, random] each.
+export function placeEmitters({data, width}, centre, half, count) {
+  const out = new Float32Array(count * 4), random = seededRandom(SEED), texel = 2 * half / width, wet = [];
+  for (let k = 0; k < width * width; k++) if (data[k * 4] > EMIT_DEPTH.min && data[k * 4] < EMIT_DEPTH.max) wet.push(k);
+  if (!wet.length) return out.subarray(0, 0);
+  for (let i = 0; i < count; i++) {
+    const k = wet[Math.floor(random() * wet.length)];
+    out.set([centre.x - half + (k % width + random()) * texel, centre.y - half + (Math.floor(k / width) + random()) * texel, random(), random()], i * 4);
+  }
+  return out;
+}

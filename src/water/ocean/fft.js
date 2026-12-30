@@ -309,11 +309,12 @@ vec3 oceanFftDisplacementShore(vec2 worldXZ, vec2 fadeOriginXZ, ShoreData shore)
     sum += fade * ((uOceanAperiodic.x > 0.5) ? oceanAperiodicDisplacement(uv, float(c)) : oceanTapDisp(uv, float(c))); }
   return sum; }
 // The surf fronts at a rest xz from its shore sample (master beat clock).
+SurfCrest surfLastCrestAt(vec2 worldXZ, ShoreData shore){ return surfLastCrest(worldXZ, shore.depth, shore.sdfDist, shore.toShore, shore.slopeTan, shore.influence, uSurfBeatTime); }
 SurfWaveSample surfSampleAt(vec2 worldXZ, ShoreData shore){ return evaluateSurfWaves(worldXZ, shore.depth, shore.sdfDist, shore.toShore, shore.slopeTan, shore.influence, uSurfBeatTime); }
 // THE drawn displacement (LargeBodyWaveHeightDispShore, FFT branch): shoaled cascades x the amplitude knob, faded where the surf
 // owns the surface, plus the surf front height (physical metres, never amplitude-scaled). Every consumer composes through this.
 vec3 oceanDisplacementShore(vec2 worldXZ, vec2 fadeOriginXZ, float amplitude, ShoreData shore, SurfWaveSample surf){
-  vec3 d = oceanFftDisplacementShore(worldXZ, fadeOriginXZ, shore) * (amplitude * surfAmbientWeight(surf.mask)); d.y += surf.height; return d; }
+  vec3 d = oceanFftDisplacementShore(worldXZ, fadeOriginXZ, shore) * (amplitude * surfAmbientWeight(surf.mask)); d.y += surf.height; d.xz += shore.toShore * surf.crestThrow; return d; }
 vec3 oceanDisplacementFrom(vec2 worldXZ, vec2 fadeOriginXZ, float amplitude){ ShoreData shore = shoreSample(worldXZ); return oceanDisplacementShore(worldXZ, fadeOriginXZ, amplitude, shore, surfSampleAt(worldXZ, shore)); }
 vec3 oceanDisplacement(vec2 worldXZ, float amplitude){ return oceanDisplacementFrom(worldXZ, cameraPosition.xz, amplitude); }
 OceanFftSum oceanFftNormalSumShore(vec2 worldXZ, ShoreData shore){

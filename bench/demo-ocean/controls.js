@@ -4,7 +4,7 @@ import {trailControls} from './trail-controls.js';
 import {surfControls} from './surf-controls.js';
 
 // Demo panels around the shared ocean ones: boat, floating block, motes and coast.
-export function oceanDemoControls(gui, {boatSettings, launchBoat, applyBoatSettings, trail, ocean, sheetBase, float, camera, controls, rippleGesture, motes, coast, weather, bundled}) {
+export function oceanDemoControls(gui, {boatSettings, launchBoat, applyBoatSettings, trail, ocean, sheetBase, float, camera, controls, rippleGesture, motes, coast, surfSpray, weather, bundled}) {
   const boatFolder = gui.addFolder('Boat');
   boatFolder.add({launchBoat}, 'launchBoat').name('Launch motorboat');
   boatFolder.add(boatSettings, 'drive').name('Cruise forward');
@@ -30,6 +30,6 @@ export function oceanDemoControls(gui, {boatSettings, launchBoat, applyBoatSetti
   sea.add({mode: 'sphere'}, 'mode', ['sphere', 'footprint']).name('Block wake mode').onChange(mode => float.setMode(mode));
   optics.add(motes.s, 'on').name('Suspended particles');
   coastControls(gui, coast, ocean.caustics);
-  surfControls(gui, ocean);
+  surfControls(gui, ocean, surfSpray);
   return {settings: s, view, orbitPosition, disposeTrailTextures};
 }
