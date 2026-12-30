@@ -127,6 +127,8 @@ export function createOceanShore(renderer) {
       worldZ[i] = centerZ + ((i + 0.5) / n - 0.5) * 2 * half;
     }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) depth[j * n + i] = -heightAt(worldX[i], worldZ[j]);
+    // One infinite depth turns the waves around it into NaN: holes in the water, some of the time.
+    if (!depth.every(Number.isFinite)) throw new RangeError('Ocean shore needs a finite height everywhere: give the ground a depth where it has none');
     const packed = new Float32Array(n * n * 4),
       hasSdf = buildSdf(depth, n, worldX, worldZ, (2 * half) / n, packed);
     for (let i = 0; i < n * n; i++) packed[i * 4] = depth[i];

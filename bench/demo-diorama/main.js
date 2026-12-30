@@ -34,7 +34,7 @@ const {scene: coast} = await new GLTFLoader().loadAsync(MESH_URL).catch(error =>
 });
 coast.scale.setScalar(MESH.scale);
 coast.position.y = -MESH.level * MESH.scale;   // still water stands at 0
-const heights = createMeshHeights(coast, {cell: MESH.heightCell}), {bounds} = heights;
+const heights = createMeshHeights(coast, {cell: MESH.heightCell, outside: SHORE.outside}), {bounds} = heights;
 const halfX = (bounds.max.x - bounds.min.x) / 2, halfZ = (bounds.max.z - bounds.min.z) / 2;
 // Past the ragged edge of the mesh its last ground goes on, or its cut sides would be shores of their own.
 const groundAt = (x, z) => heights.heightAt(clamp(x, -SHORE.inset * halfX, SHORE.inset * halfX), clamp(z, -SHORE.inset * halfZ, SHORE.inset * halfZ));

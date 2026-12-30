@@ -2,7 +2,7 @@
 export const MESH = Object.freeze({scale: 26, level: -.115, metalness: 0, heightCell: .12});   // level: of the sea, in the mesh's own units
 // The water, as shares of the mesh's half size: a little inside its cut sides, so the rock frames it.
 export const BLOCK = Object.freeze({halfX: .965, front: .915, back: -.35, floor: -.985});
-export const SHORE = Object.freeze({half: 34, inset: .93, resolution: 512});   // inset: share of the mesh the ground is trusted to; beyond, its edge goes on
+export const SHORE = Object.freeze({half: 34, inset: .93, outside: -10, resolution: 512});   // inset: share of the mesh the ground is trusted to; beyond, its edge goes on. outside: m, ground where its ragged edge has none
 export const SURF = Object.freeze({amplitude: .55, bandDepth: 5, period: 7, crestLength: 60, swashAmplitude: 1});
 // The surface is only drawn over the block: rings out to its corners, and three cascades of waves instead of four.
 export const SURFACE = Object.freeze({clipmap: {gridResolution: 64, finestCellMeters: .25, outerRadiusMeters: 40}, fft: {cascades: 3}});

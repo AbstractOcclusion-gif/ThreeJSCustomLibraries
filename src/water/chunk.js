@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import {FFT_SAMPLE_GLSL} from './ocean/fft.js';
 import {JERLOV} from './jerlov.js';
+import {SHORE_GLSL} from './ocean/bed.js';
 import {createPass, createTargetScope, QV} from './ocean/passes.js';
 import {WATER_IOR} from './water-optics.js';
 import {WIND_WAVE_GLSL} from './waves.js';
@@ -165,6 +166,10 @@ const fragment = sky => /* glsl */`
  #define BIAS 0.002            // m off a side before the next stretch
  #define FAR_VIEW 60.0         // m at which the view behind is looked up first
  #define MENISCUS 0.02         // m the water climbs its edge
+ #define GROUND_STEPS 24       // looking for the ground along a stretch inside
+ #define GROUND_HALVINGS 4
+ #define GROUND_TINT vec3(.42, .36, .27)   // of ground no pixel of the picture shows
+ #define GROUND_MATCH vec2(.6, 2.0)        // m between the ground hit and the one in the picture: the same, another
  varying vec3 vWorld;
  uniform sampler2D tBehind, tTop; uniform highp sampler2D tChunkDepth, tChunkSea;
  uniform bool uEncoded, uBall; uniform mat4 uViewProjection, uInverseViewProjection; uniform vec2 uChunkViewport;
@@ -213,6 +218,34 @@ const fragment = sky => /* glsl */`
   uv = clamp(uv, .001, .999);
   return vec4(pictureAt(uv), edge.x * edge.y * step(leaves * .5, distanceAt(uv)));
  }
+ #ifdef CHUNK_SEA_TOP
+ ${SHORE_GLSL}
+ uniform sampler2D tOceanScene;   // the scene without its sea
+ // How far along a stretch the sea's ground stands, in metres; under 0: nowhere.
+ float groundAlong(vec3 begin, vec3 way, float reach) {
+  float before = 0.0;
+  for (int i = 1; i <= GROUND_STEPS; i++) {
+   float after = reach * float(i) / float(GROUND_STEPS); vec3 p = begin + way * after;
+   if (p.y < -bedDepthAt(p.xz)) {
+    for (int k = 0; k < GROUND_HALVINGS; k++) { float t = .5 * (before + after); p = begin + way * t; if (p.y < -bedDepthAt(p.xz)) after = t; else before = t; }
+    return after;
+   }
+   before = after;
+  }
+  return -1.0;
+ }
+ // The ground as the picture shows it where it does, plain where something hides it.
+ vec3 groundSeen(vec3 at, vec3 light) {
+  bool ahead; vec2 uv = screenOf(at, ahead), inUv = clamp(uv, .001, .999);
+  vec4 point = uInverseViewProjection * vec4(vec3(inUv, texture2D(tChunkDepth, inUv).r) * 2.0 - 1.0, 1.0);
+  float shown = ahead && uv == inUv ? 1.0 - smoothstep(GROUND_MATCH.x, GROUND_MATCH.y, distance(point.xyz / point.w, at)) : 0.0;
+  vec3 c = mix(GROUND_TINT * light, texture2D(tOceanScene, inUv).rgb, shown);
+  #ifdef TONE_MAPPING
+  c = toneMapping(c);
+  #endif
+  return c;
+ }
+ #endif
  void main() {
   vec3 way = normalize(vWorld - cameraPosition), from = cameraPosition;
   vec2 uv = gl_FragCoord.xy / uChunkViewport, span = meet(from, way);
@@ -254,6 +287,10 @@ const fragment = sky => /* glsl */`
      for (int k = 0; k < TOP_REFINES; k++) t = (topAt(begin.xz + ray.xz * max(t, 0.0)) - begin.y) / ray.y;
      if (t < side) { length_ = max(t, 0.0); top = true; }
     }
+    #ifdef CHUNK_SEA_TOP
+    float ground = groundAlong(begin, ray, length_);
+    if (ground >= 0.0) { path += ground; seen = groundSeen(begin + ray * ground, light); found = true; break; }
+    #endif
     p = begin + ray * length_; path += length_; travelled += length_;
     vec3 outward = top ? topNormal(p.xz, ray) : sideNormal(p);
     vec3 beyond = refract(ray, -outward, IOR);
@@ -264,11 +301,13 @@ const fragment = sky => /* glsl */`
      if (top) { ray.y = min(ray.y, -.01); p.y = min(p.y, topAt(p.xz)) - BIAS; }
     }
    }
-   if (!out_) { leaving = ray; out_ = true; }   // still inside after the last stretch: let it go on as it was
-   vec4 view = viewBehind(p, leaving, travelled);
-   // Off the screen the sky stands in, and the water's own colour below the horizon.
-   vec3 fallback = mix(uChunkBody * 2.0, vec3(.75, .82, .86) * uDaylight, smoothstep(-.1, .15, leaving.y));
-   seen = mix(fallback, view.rgb, view.a);
+   if (!found) {
+    if (!out_) leaving = ray;   // still inside after the last stretch: let it go on as it was
+    vec4 view = viewBehind(p, leaving, travelled);
+    // Off the screen the sky stands in, and the water's own colour below the horizon.
+    vec3 fallback = mix(uChunkBody * 2.0, vec3(.75, .82, .86) * uDaylight, smoothstep(-.1, .15, leaving.y));
+    seen = mix(fallback, view.rgb, view.a);
+   }
   }
   passed = exp(-uChunkExtinction * path);
   float phase = .5 + .5 * pow(clamp(dot(way, uSkySun), 0.0, 1.0), 4.0);
