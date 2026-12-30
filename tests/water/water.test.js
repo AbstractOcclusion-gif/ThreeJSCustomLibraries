@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {SURF_GLSL} from '../../src/water/ocean/surf-waves.js';
 import {createWaveBank, waveCount, createRipples, createFlowBake, createChannel, createFoamTexture, createLaceTexture, createOceanSurface, createChannelSurface, CHANNEL_OBSTACLE_COUNT, proceduralSky, customSky} from '../../src/water/index.js';
 
 test('wave bank normalises to the requested significant height and caches by parameters', () => {
@@ -158,4 +159,21 @@ test('ocean surface builds on the procedural sky, applies presets and rejects an
  assert.equal(sky.uniforms.uSkySunDir, sky.uniforms.uSkySun);
  assert.equal(sky.uniforms.uSunDir, sky.uniforms.uSkySun);
  assert.throws(() => customSky({glsl: '', uniforms: {}}), /uSkySun/);
+});
+
+test('two shore waves meet without a step or a crease between their cells', () => {
+ const define = name => Number(SURF_GLSL.match(new RegExp(`#define ${name} ([\\d.]+)`))[1]);
+ const join = define('SURF_CELL_JOIN'), back = define('SURF_BACK_FRACTION'), face = define('SURF_FACE_FRACTION'), bore = define('SURF_BORE_WIDTH_FACTOR');
+ // The eased distance and the fade of surfComputeFrontTerms, over one spacing.
+ const at = f => {
+  const across = f - .5, toEdge = Math.max(0, (Math.abs(across) - .5 + join) / join), fade = 1 - toEdge * toEdge * (3 - 2 * toEdge);
+  const d = across - Math.sign(across) * .5 * join * toEdge * toEdge;
+  return [Math.cosh(d / (d < 0 ? face : back)) ** -2 * fade, 1 / Math.cosh(d / (back * bore))];
+ };
+ const step = 1e-4;
+ for (const shape of [0, 1]) {
+  const before = at(1 - step)[shape], after = at(step)[shape];
+  assert.ok(Math.abs(before - after) < 1e-3, 'no step');
+  assert.ok(Math.abs((before - at(1 - 2 * step)[shape]) / step) < .02 && Math.abs((at(2 * step)[shape] - after) / step) < .02, 'no crease');
+ }
 });

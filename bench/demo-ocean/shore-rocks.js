@@ -4,10 +4,11 @@ import {createRocks} from '../../src/rocks/index.js';
 import {applyShoreWetness} from '../../src/terrain/index.js';
 
 const TEXTURES = import.meta.glob('../../assets/terrain/rock_wall_02/{color,normal}.jpg', {eager: true, query: '?url', import: 'default'});
+const BURIAL = .42;   // share of each rock in the sand: past its widest ring, so no undercut shows
 const LOOK = {roughness: .92, repeat: .35, tint: [2.5, 2.3, 2]};   // texture repeats per metre; the texture is dark, the beach is pale
 // [x, z, size, seed]: metres in the world, times the kit's boulder.
 const LAYOUT = [
-  [7, -127, 2.6, 3], [11.8, -124.8, 2.4, 8], [3.4, -125, 1.9, 21], [20, -121, 3.1, 5],   // in the surf
+  [7, -127, 3.4, 3], [13, -124.8, 3.7, 8], [2, -125.4, 2.9, 21], [21, -120.5, 4.6, 5],   // in the surf
   [-4, -136.5, .8, 13], [-9.5, -133, 1.3, 34], [-6.8, -135, .45, 2], [-2.6, -137.6, .3, 55],   // in the swash
   [-13, -145, 1.1, 7], [2.5, -143.5, .5, 11], [-11, -143.4, .35, 19],   // on the sand
 ];
@@ -29,7 +30,7 @@ export function createShoreRocks({scene, ocean, coast, layout = LAYOUT}) {
   function build() {
     clear();
     for (const [x, z, size, seed] of layout) {
-      const rock = createRocks({mode: 'boulder', environment: 'coast', size, seed, material, heightAt: () => coast.collisionHeightAt(x, z) ?? 0});
+      const rock = createRocks({mode: 'boulder', environment: 'coast', burial: BURIAL, size, seed, material, heightAt: () => coast.collisionHeightAt(x, z) ?? 0});
       rock.group.position.set(x, 0, z);
       group.add(rock.group);
       parts.push(rock);

@@ -74,7 +74,7 @@ void shoreFetch(vec2 uv, out vec3 depthDistSlope, out vec2 toShore, out float sh
   vec4 t00 = texelFetch(tShore, clamp(i0, ivec2(0), maxI), 0), t10 = texelFetch(tShore, clamp(i0 + ivec2(1, 0), ivec2(0), maxI), 0);
   vec4 t01 = texelFetch(tShore, clamp(i0 + ivec2(0, 1), ivec2(0), maxI), 0), t11 = texelFetch(tShore, clamp(i0 + ivec2(1, 1), ivec2(0), maxI), 0);
   vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
-  vec4 lin = t00 * w.x + t10 * w.y + t01 * w.z + t11 * w.w; 
+  vec4 lin = t00 * w.x + t10 * w.y + t01 * w.z + t11 * w.w;
   vec2 slopeShelter = shoreSlopeShelter(t00.a) * w.x + shoreSlopeShelter(t10.a) * w.y + shoreSlopeShelter(t01.a) * w.z + shoreSlopeShelter(t11.a) * w.w;
   depthDistSlope = vec3(lin.rg, slopeShelter.x); shelter = slopeShelter.y;
   vec2 d = shoreDirFromAngle(t00.b) * w.x + shoreDirFromAngle(t10.b) * w.y + shoreDirFromAngle(t01.b) * w.z + shoreDirFromAngle(t11.b) * w.w;

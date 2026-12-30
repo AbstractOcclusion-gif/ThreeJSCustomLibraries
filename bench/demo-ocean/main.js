@@ -67,7 +67,7 @@ const shots = createCameraShots({camera, controls, shots: {
   bridge: {radius: 62, height: 14, speed: .15, target: structures.bridgeCentre},
 }});
 const probes = new SurfaceProbes(ocean.fft, 3, {wake: ocean.wake}), probeStep = 2;
-const waterline = createWaterlineComposite(renderer, {caustics: ocean.caustics, sky: weather.view.uniforms});
+const waterline = createWaterlineComposite(renderer, {caustics: ocean.caustics, sky: weather.view.uniforms, wake: ocean.wake});
 const postColor = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false});
 const waterPlane = new THREE.Vector4();
 const fxScene = new THREE.Scene();

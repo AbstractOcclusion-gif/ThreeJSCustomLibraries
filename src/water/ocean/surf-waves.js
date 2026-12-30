@@ -139,6 +139,7 @@ export const SURF_GLSL = /* glsl */ `
 #define SURF_EDGE_BLEND_START 0.35
 #define SURF_NEAR_FADE 0.55
 #define SURF_SECH_ARG_MAX 20.0
+#define SURF_CELL_JOIN 0.1             // share of the spacing, at each end of a wave's cell, over which it eases into its neighbour
 #define SURF_SLOPE_EPSILON 0.5
 #define SURF_MIN_INFLUENCE 0.001
 #define SURF_MIN_BAND_DEPTH 0.25
@@ -226,7 +227,7 @@ vec3 surfBreakerWeights(float xi){ float pastSpill = smoothstep(SURF_XI_SPILL_EN
   return vec3(1.0 - pastSpill, pastSpill * (1.0 - surge), surge); }
 // Slope-dependent breaker index gamma = Hb / db (Weggel-simplified).
 float surfGamma(float tanBeta){ return clamp(SURF_GAMMA_BASE + SURF_GAMMA_SLOPE_GAIN * tanBeta, SURF_GAMMA_BASE, SURF_GAMMA_MAX); }
-struct SurfFrontTerms { float dAcross; float height; float profile; float boreSech; float boreAmp; float overCap; float cresting; float broken; float setAmp; vec3 breakType; float faceLen; float backLen; };
+struct SurfFrontTerms { float dAcross; float fromCrest; float join; float height; float profile; float boreSech; float boreAmp; float overCap; float cresting; float broken; float setAmp; vec3 breakType; float faceLen; float backLen; };
 // Everything the front lifecycle knows at one point (SurfComputeFrontTerms): height-affecting, so mirrored byte-for-byte.
 float surfFrontPhase(float sWarp, float time){ return sWarp / max(uSurfWavelength, SURF_MIN_WAVELENGTH) + time / max(uSurfPeriod, SURF_MIN_PERIOD); }   // crest at fract 0.5
 float surfFrontAmp(vec2 worldXZ, float frontIndex){ return surfSetAmp(frontIndex) * surfCrestFactor(worldXZ, frontIndex); }
@@ -246,13 +247,19 @@ SurfFrontTerms surfComputeFrontTerms(float setAmp, float phase, float depth, flo
   t.cresting = smoothstep(SURF_CRESTING_START, SURF_CRESTING_END, t.overCap);
   t.broken = smoothstep(SURF_BROKEN_START, SURF_BROKEN_END, t.overCap) * (1.0 - t.breakType.z);
   t.height = min(H, capH);
-  t.dAcross = (f - 0.5) * L;                                            // metres from the crest, + = offshore side
-  float lean = uSurfLean * t.height * t.cresting;
+  // A cell runs from half a spacing ahead of its crest to half a spacing behind. The tail there is not 0 yet, and it is another wave's
+  // on the far side: the distance levels off towards the edge (no crease) and what is one-sided fades out (no step). The package
+  // lets them meet as they are, which draws a stepped line behind each wave.
+  float across = f - 0.5, toEdge = max(0.0, (abs(across) - 0.5 + SURF_CELL_JOIN) / SURF_CELL_JOIN);
+  t.join = 1.0 - toEdge * toEdge * (3.0 - 2.0 * toEdge);
+  t.fromCrest = across * L;                                             // metres from the crest, + = offshore side
+  t.dAcross = t.fromCrest - sign(across) * 0.5 * SURF_CELL_JOIN * toEdge * toEdge * L;
+  float lean = uSurfLean * t.height * t.cresting * t.join;
   t.dAcross += lean * exp(-abs(t.dAcross) / (SURF_LEAN_REACH_FRACTION * L));
   t.faceLen = SURF_FACE_FRACTION * L; t.backLen = SURF_BACK_FRACTION * L;
   float faceSharpen = mix(1.0, SURF_PLUNGE_FACE_SHARPEN, t.breakType.y * t.cresting);
   float profLen = (t.dAcross < 0.0) ? t.faceLen * faceSharpen : t.backLen;
-  float sechTerm = 1.0 / cosh(min(abs(t.dAcross) / profLen, SURF_SECH_ARG_MAX)); t.profile = sechTerm * sechTerm;
+  float sechTerm = 1.0 / cosh(min(abs(t.dAcross) / profLen, SURF_SECH_ARG_MAX)); t.profile = sechTerm * sechTerm * t.join;
   t.boreSech = 1.0 / cosh(min(abs(t.dAcross) / (t.backLen * SURF_BORE_WIDTH_FACTOR), SURF_SECH_ARG_MAX));
   t.boreAmp = mix(t.height, SURF_BORE_STABLE_GAMMA * d, t.broken);
   return t; }
@@ -265,11 +272,11 @@ struct SurfFrontFoam { float whitewash; float breaker; float lipShape; float tra
 // Foam-side signals of one front (render-only): broken bore + trailing deposit + plunge splash-down, the cresting lip, small-wave foam.
 SurfFrontFoam surfFrontFoamFromTerms(SurfFrontTerms t){ SurfFrontFoam foam;
   float trailLen = t.backLen * mix(1.0, SURF_PLUNGE_TRAIL_NARROW, t.breakType.y) * max(uSurfFoamTrailLength, 0.05);
-  float trail = (t.dAcross > 0.0) ? exp(-t.dAcross / trailLen) : 0.0;
+  float trail = (t.dAcross > 0.0) ? exp(-t.dAcross / trailLen) * t.join : 0.0;
   float whitewash = t.broken * max(t.boreSech * uSurfFoamBoreGain, SURF_TRAIL_BASE_WEIGHT * trail * uSurfFoamTrailGain) * clamp(t.setAmp, 0.0, 1.0) * (1.0 + SURF_PLUNGE_WHITEWASH_GAIN * t.breakType.y);
   float landing = t.breakType.y * t.cresting * (1.0 - t.broken) * clamp(t.setAmp, 0.0, 1.0) * exp(-abs(t.dAcross + SURF_PLUNGE_LANDING_AHEAD * t.faceLen) / max(SURF_PLUNGE_LANDING_WIDTH * t.faceLen, 1e-3));
   foam.whitewash = clamp(whitewash + landing * SURF_PLUNGE_LANDING_FOAM, 0.0, 1.0);
-  float smallTail = (t.dAcross > 0.0) ? exp(-t.dAcross / max(t.backLen, 1e-3)) : 0.0;
+  float smallTail = (t.dAcross > 0.0) ? exp(-t.dAcross / max(t.backLen, 1e-3)) * t.join : 0.0;
   float smallWaveFoam = clamp(t.setAmp, 0.0, 1.0) * max(t.profile, smallTail) * (1.0 - t.broken) * uSurfSmallWaveFoam;
   foam.whitewash = clamp(foam.whitewash + smallWaveFoam, 0.0, 1.0);
   float lipProfile = pow(t.profile, mix(1.0, SURF_PLUNGE_BREAKER_WIDEN, t.breakType.y));
@@ -278,12 +285,12 @@ SurfFrontFoam surfFrontFoamFromTerms(SurfFrontTerms t){ SurfFrontFoam foam;
   // Seconds since the last crest passed. Ahead of a crest that is the previous one, so the age runs on across the cell edge and
   // resets only on the face, under fresh foam (the package resets it at the cell edge, a hard line once foamTrailDissolve is on).
   float spacing = max(uSurfWavelength, SURF_MIN_WAVELENGTH);
-  float behindCrest = (t.dAcross > 0.0) ? t.dAcross : (t.dAcross + spacing) * (1.0 - smoothstep(-SURF_AGE_RESET_FACES * t.faceLen, 0.0, t.dAcross));
+  float behindCrest = (t.dAcross > 0.0) ? t.fromCrest : (t.fromCrest + spacing) * (1.0 - smoothstep(-SURF_AGE_RESET_FACES * t.faceLen, 0.0, t.dAcross));
   foam.trailAge = t.broken * behindCrest * (max(uSurfPeriod, SURF_MIN_PERIOD) / spacing);
   // Shoreward drag of the floating foam: it rises with the face, peaks at the crest and relaxes over the back, back to 0 before the
   // next front, so the pattern rides each wave with no phase reset.
   float dragSpan = t.dAcross / ((t.dAcross < 0.0) ? t.faceLen : t.backLen);
-  foam.carry = uSurfFoamCarry * exp(-dragSpan * dragSpan) * max(t.cresting, t.broken) * clamp(t.setAmp, 0.0, 1.0);
+  foam.carry = uSurfFoamCarry * exp(-dragSpan * dragSpan) * t.join * max(t.cresting, t.broken) * clamp(t.setAmp, 0.0, 1.0);
   return foam; }
 struct SurfWaveSample { float height; float crestThrow; vec2 slopeXZ; float whitewash; float front; float breaker; float mask; float overCap; float lipShape; float trailAge; float carry; };
 SurfWaveSample surfWaveSampleInert(){ SurfWaveSample o; o.height = 0.0; o.crestThrow = 0.0; o.slopeXZ = vec2(0.0); o.whitewash = 0.0; o.front = 0.0; o.breaker = 0.0; o.mask = 0.0; o.overCap = 0.0; o.lipShape = 0.0; o.trailAge = 0.0; o.carry = 0.0; return o; }

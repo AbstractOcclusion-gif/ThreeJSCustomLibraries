@@ -430,7 +430,7 @@ takes a callback. `createFoamLayer` keeps the foam that impacts and falls leave 
 
 For level water, set `settings.planarReflection = {...POND_REFLECTION_DEFAULTS}` on the channel surface to
 capture mirrored scene geometry. `createWaterlineComposite(renderer, {caustics: surface.lighting})` can render a perspective view across the
-waterline. Pass the water height at the eye's horizontal position and optional surface slopes to
+waterline. Add `wake: ocean.wake` for the bubble clouds under an ocean's whitewash. Pass the water height at the eye's horizontal position and optional surface slopes to
 `composite.render(scene, camera, {height, slopeX, slopeZ, waterType})`. The optical presets come from WebAquarium.
 
 With a WebGL2 renderer, the ocean runs WebAquarium's FFT cascades and camera-following clipmap.

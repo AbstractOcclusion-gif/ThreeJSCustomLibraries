@@ -25,20 +25,22 @@ export const WET_ROCK_DEFAULTS = Object.freeze({
   strength: 1, bandHeight: .3, darken: .5, smoothness: .7,
   splash: 1.7,       // height the rock is wetted to by a wave, in heights of its crest
   dryingSeconds: 9,  // s for that to run back down to the water
+  scatter: .8,       // share of the sky's light the water sends to every side of a rock 1 m down
 });
 const SPLASH_RISE_SECONDS = .35;
 
 // Wets a lit Three material (standard or physical) where the sea reaches it: the water now, and the splash of the last crest.
+// Under water the sun on it takes the ocean's caustics, when it has them.
 export function applyShoreWetness(material, water, settings = {}) {
   if (!water?.uniforms?.tShore?.value) throw Error('Shore wetness needs an ocean with a shore: call setShore first');
   const s = {...WET_ROCK_DEFAULTS, ...settings};
-  const uniforms = {uRockWet: {value: [s.strength, s.bandHeight, s.darken, s.smoothness]}, uRockSplash: {value: [s.splash, s.dryingSeconds]}};
+  const uniforms = {uRockWet: {value: [s.strength, s.bandHeight, s.darken, s.smoothness]}, uRockSplash: {value: [s.splash, s.dryingSeconds, s.scatter]}};
   const before = material.onBeforeCompile, key = material.customProgramCacheKey;
   material.onBeforeCompile = function (shader, renderer) {
     before.call(this, shader, renderer);
     Object.assign(shader.uniforms, water.uniforms, uniforms);
     shader.vertexShader = injectWorldPosition(shader.vertexShader, 'vWetWorld');
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec3 vWetWorld; uniform float uRockWet[4], uRockSplash[2];
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec3 vWetWorld; uniform float uRockWet[4], uRockSplash[3];
       ${water.glsl}
       ${WETNESS_GLSL}
       float shoreWetness(vec3 p){
@@ -50,7 +52,13 @@ export function applyShoreWetness(material, water, settings = {}) {
       void main() {`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       { float wet = shoreWetness(vWetWorld);
         diffuseColor.rgb = waterWetAlbedo(diffuseColor.rgb, wet, uRockWet[2]);
-        roughnessFactor = mix(roughnessFactor, 1.0 - uRockWet[3], wet); }`);
+        roughnessFactor = mix(roughnessFactor, 1.0 - uRockWet[3], wet); }`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #ifdef COAST_CAUSTICS
+      reflectedLight.directDiffuse *= causticLight(vWetWorld);
+      #endif
+      #if NUM_HEMI_LIGHTS > 0   // water scatters the daylight round to the faces turned away from it
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * RECIPROCAL_PI * hemisphereLights[0].skyColor * (uRockSplash[2] * smoothstep(0.0, 1.0, -vWetWorld.y));
+      #endif`);
   };
   material.customProgramCacheKey = function () { return key.call(this) + '|shore-wetness'; };
   material.needsUpdate = true;

@@ -120,6 +120,9 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
  uniform float clock, heading, chop, whitecaps;
  uniform float reflection, fresnelPower, glint, fineRipples, foamOpacity, foamFeather, foamScale;
  uniform vec3 waterTint, foamTint;
+ #define FOAM_BELOW_THIN vec3(.8, .9, .92)
+ #define FOAM_BELOW_THICK vec3(.3, .42, .46)
+ #define FOAM_BELOW_COVER .85
  uniform sampler2D lace;
  varying vec3 vWorld, vNormal;
  varying vec4 vClip;
@@ -264,7 +267,10 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
    vec3 reflectedBody = waterInscatterColor(reflect(-V, n)) * waterTint;
    vec3 mirror = uOceanSceneReady ? mirrorBelow(vWorld, n, V, reflectedBody) : reflectedBody;
    vec3 under = mix(through * exp(-uOceanExtinction), mirror, clamp(fUnder * uOceanTir, 0.0, 1.0));
-   under = mix(under, foamTint * (.13 + .87 * uDaylight), max(foam, surfFoam) * .8);
+   // Foam from below stands against the light: thin lace glows, a thick raft is a shade.
+   float raft = max(foam, surfFoam);
+   vec3 foamBelow = foamTint * (.13 + .87 * uDaylight) * mix(FOAM_BELOW_THIN, FOAM_BELOW_THICK, raft * raft);
+   under = mix(under, foamBelow, raft * FOAM_BELOW_COVER);
    gl_FragColor = vec4(under, uOceanWaterLayer ? range : 1.0);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>

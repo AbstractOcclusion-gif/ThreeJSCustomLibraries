@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import {FFT_SAMPLE_GLSL} from './fft.js';
 import {SIM_SAMPLE_GLSL} from './sim-window.js';
-import {createTargetScope} from './passes.js';
+import {createPass, createTargetScope, QV} from './passes.js';
+import {WIND_WAVE_GLSL} from '../waves.js';
 import {WATER_IOR} from '../water-optics.js';
 import {sunCovers} from '../../core/lighting.js';
 
-// WebAquarium ocean/caustics.js. Each ocean owns the projected grid and map.
+// WebAquarium ocean/caustics.js. Each ocean owns the projected grid and map. Two passes: how far the surface throws the light at each
+// grid point, then the grid drawn where it lands. The brightness is worked out per pixel from that first map, so a line of light is
+// as smooth as the waves and not as the triangles.
 export const OCEAN_CAUSTIC_DEFAULTS = Object.freeze({
   on: true,
   resolution: 512,
@@ -15,6 +18,8 @@ export const OCEAN_CAUSTIC_DEFAULTS = Object.freeze({
   depthFade: 0.06,
   normalStrength: 1,
   gridSegments: 200,
+  minDepth: 0.8, // m: the light is focused at the depth of the bed, from this to referenceDepth
+  ripples: 2, // share of the small wind ripples, the light that dances in the shallows
   every: 1, // frames between two maps: 2 halves the cost, the light then moves at half the frame rate
 });
 export const OCEAN_CAUSTIC_GLSL = `
@@ -34,7 +39,7 @@ export const OCEAN_CAUSTIC_GLSL = `
   return 1.0 + (causticRaw(p) - 1.0) * uCausticStrength * exp(-uCausticDepthFade * max(0.0, -p.y)) * smoothstep(0.0, .3, -p.y);
  }`;
 
-export function createOceanCaustics(fft, sun, settings, wake, cover) {
+export function createOceanCaustics(fft, sun, settings, wake, cover, ripples) {
   const renderer = fft.renderer;
   const scope = createTargetScope(renderer);
   const s = {...OCEAN_CAUSTIC_DEFAULTS, ...settings};
@@ -68,50 +73,79 @@ export function createOceanCaustics(fft, sun, settings, wake, cover) {
   return ${covers.map(part => `(${part.air ?? part.read})`).join(' * ')};
  }`
       : '\n vec3 oceanSunVisibility(vec3 p) { return vec3(1.0); }');
-  const material = new THREE.ShaderMaterial({
+  const cells = s.gridSegments + 1;
+  const thrown = new THREE.WebGLRenderTarget(cells, cells, {type: THREE.HalfFloatType, depthBuffer: false});
+  const pass = createPass(renderer);
+  // xy: m the light lands from where it would through flat water, at the depth of the bed below. One texel per grid point.
+  const throwMaterial = new THREE.ShaderMaterial({
     uniforms: {
       ...fft.uniforms,
       ...wake?.uniforms,
+      ...ripples?.uniforms,
       ...uniforms,
       uLight: sun,
       uNormalStrength: {value: s.normalStrength},
+      uMinDepth: {value: s.minDepth},
+      uRippleShare: {value: s.ripples},
     },
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: QV,
+    fragmentShader: `
+   uniform vec2 uCausticCenter;
+   uniform float uCausticHalf, uCausticDepth, uNormalStrength, uMinDepth, uRippleShare;
+   uniform vec3 uLight;
+   ${FFT_SAMPLE_GLSL}
+   ${wake ? SIM_SAMPLE_GLSL : ''}
+   ${ripples ? WIND_WAVE_GLSL : ''}
+   #define SURF_CAUSTIC_SHARE 0.25   // a breaking face scatters its light: at full slope it burns a ribbon into the bed
+   #define DRY_ABOVE 0.5             // m up the beach: no light through water there
+   #define RIPPLE_CALM 1.2           // m of water from which the ripples are at their full height
+   vec2 landing(vec3 r, float fall) { return r.xz * (fall / max(.05, -r.y)); }
+   void main() {
+    vec2 grid = (gl_FragCoord.xy - .5) / ${(cells - 1).toFixed(1)} * 2.0 - 1.0;
+    vec2 xz = uCausticCenter + grid * uCausticHalf;
+    ShoreData shore = shoreSample(xz);
+    if (shore.influence > 0.0 && shore.depth < -DRY_ABOVE) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+    SurfWaveSample surf = surfSampleAt(xz, shore);
+    float h = oceanDisplacementShore(xz, uCausticCenter, 1.0, shore, surf).y;
+    OceanFftSum wave = oceanFftNormalSumShore(xz, shore);
+    vec2 tilt = wave.tilt * surfAmbientWeight(surf.mask) - surf.slopeXZ * SURF_CAUSTIC_SHARE;
+    float depth = mix(uCausticDepth, clamp(shore.depth, uMinDepth, uCausticDepth), shore.influence);
+    ${ripples ? 'vec2 small; windWaveHeight(xz, small); tilt -= small * uRippleShare * mix(1.0, smoothstep(0.0, RIPPLE_CALM, shore.depth), shore.influence);' : ''}
+    vec3 n = normalize(vec3(tilt.x * uNormalStrength, 1.0, tilt.y * uNormalStrength));
+    ${wake ? 'float fade; vec4 ripple = sampleRipple(xz, fade); h += ripple.r; n = normalize(n + vec3(ripple.b, 0.0, ripple.a));' : ''}
+    vec2 offset = landing(refract(-uLight, n, 1.0 / ${WATER_IOR}), depth + h) - landing(refract(-uLight, vec3(0, 1, 0), 1.0 / ${WATER_IOR}), depth);
+    gl_FragColor = vec4(offset, 0.0, 1.0);
+   }`,
+  });
+  const material = new THREE.ShaderMaterial({
+    uniforms: {tThrown: {value: thrown.texture}, uCausticHalf: uniforms.uCausticHalf},
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     depthTest: false,
     depthWrite: false,
     transparent: true,
     vertexShader: `
-   uniform vec2 uCausticCenter;
-   uniform float uCausticHalf, uCausticDepth, uNormalStrength;
-   uniform vec3 uLight;
-   varying vec3 vOld, vNew;
-   ${FFT_SAMPLE_GLSL}
-   ${wake ? SIM_SAMPLE_GLSL : ''}
-   #define SURF_CAUSTIC_SHARE 0.25   // a breaking face scatters its light: at full slope it burns a ribbon into the bed
-   vec3 projectRay(vec3 p, vec3 r) { return p + r * ((-uCausticDepth - p.y) / min(-.05, r.y)); }
+   uniform sampler2D tThrown;
+   uniform float uCausticHalf;
+   varying vec2 vCell;
    void main() {
-    vec2 xz = uCausticCenter + position.xz * uCausticHalf;
-    ShoreData shore = shoreSample(xz);
-    SurfWaveSample surf = surfSampleAt(xz, shore);
-    float h = oceanDisplacementShore(xz, uCausticCenter, 1.0, shore, surf).y;
-    OceanFftSum wave = oceanFftNormalSumShore(xz, shore);
-    vec2 tilt = wave.tilt * surfAmbientWeight(surf.mask) - surf.slopeXZ * SURF_CAUSTIC_SHARE;
-    vec3 n = normalize(vec3(tilt.x * uNormalStrength, 1.0, tilt.y * uNormalStrength));
-    ${wake ? 'float fade; vec4 ripple = sampleRipple(xz, fade); h += ripple.r; n = normalize(n + vec3(ripple.b, 0.0, ripple.a));' : ''}
-    vec3 flatRay = refract(-uLight, vec3(0, 1, 0), 1.0 / ${WATER_IOR});
-    vec3 ray = refract(-uLight, n, 1.0 / ${WATER_IOR});
-    vOld = projectRay(vec3(xz.x, 0.0, xz.y), flatRay);
-    vNew = projectRay(vec3(xz.x, h, xz.y), ray);
-    vec2 mapXZ = vNew.xz + flatRay.xz * (uCausticDepth / flatRay.y);
-    gl_Position = vec4((mapXZ - uCausticCenter) / uCausticHalf, 0.0, 1.0);
+    vCell = (position.xz * .5 + .5) * ${(cells - 1).toFixed(1)} + .5;
+    gl_Position = vec4(position.xz + texelFetch(tThrown, ivec2(vCell), 0).xy / uCausticHalf, 0.0, 1.0);
    }`,
     fragmentShader: `
-   varying vec3 vOld, vNew;
+   uniform sampler2D tThrown;
+   uniform float uCausticHalf;
+   varying vec2 vCell;
+   #define CAUSTIC_PEAK 8.0   // where the light folds over it would be endless
+   vec2 thrownAt(vec2 cell) { return textureLod(tThrown, cell / ${cells.toFixed(1)}, 0.0).xy; }
    void main() {
-    float oa = length(dFdx(vOld)) * length(dFdy(vOld));
-    float na = length(dFdx(vNew)) * length(dFdy(vNew));
-    gl_FragColor = vec4(min(oa / max(na, 1e-7), 8.0), 0.0, 0.0, 1.0);
+    float metre = ${(cells - 1).toFixed(1)} / (2.0 * uCausticHalf) * .5;   // over two cells
+    vec2 dx = (thrownAt(vCell + vec2(1.0, 0.0)) - thrownAt(vCell - vec2(1.0, 0.0))) * metre;
+    vec2 dz = (thrownAt(vCell + vec2(0.0, 1.0)) - thrownAt(vCell - vec2(0.0, 1.0))) * metre;
+    float spread = abs((1.0 + dx.x) * (1.0 + dz.y) - dx.y * dz.x);
+    gl_FragColor = vec4(1.0 / max(spread, 1.0 / CAUSTIC_PEAK), 0.0, 0.0, 1.0);
    }`,
   });
   const scene = new THREE.Scene(),
@@ -123,6 +157,7 @@ export function createOceanCaustics(fft, sun, settings, wake, cover) {
   let skipped = Infinity;   // frames since the last map: the first is always drawn
   return {
     settings: s,
+    map: target,
     uniforms: {...uniforms, ...coverUniforms},
     glsl,
     update(position) {
@@ -141,6 +176,7 @@ export function createOceanCaustics(fft, sun, settings, wake, cover) {
         -direction.z * eta,
       );
       scope(() => {
+        pass.render(throwMaterial, thrown);
         renderer.setRenderTarget(target);
         renderer.clear();
         renderer.render(scene, camera);
@@ -148,6 +184,9 @@ export function createOceanCaustics(fft, sun, settings, wake, cover) {
     },
     dispose() {
       target.dispose();
+      thrown.dispose();
+      pass.dispose();
+      throwMaterial.dispose();
       geometry.dispose();
       material.dispose();
     },

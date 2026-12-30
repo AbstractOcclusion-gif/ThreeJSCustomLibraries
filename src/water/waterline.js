@@ -2,11 +2,47 @@ import * as THREE from 'three';
 import {JERLOV} from './jerlov.js';
 import {OCEAN_CAUSTIC_GLSL} from './ocean/caustics.js';
 import {POND_OPTICS_GLSL} from './pond-optics.js';
+import {SIM_SAMPLE_GLSL} from './ocean/sim-window.js';
 import {createRenderScope} from '../core/render-state.js';
 
+// Bubble clouds that whitewash drives under the surface, read from the lasting foam of an ocean's wake window.
+const BUBBLES_GLSL = /* glsl */`
+   ${SIM_SAMPLE_GLSL}
+   #define BUBBLE_STEPS 10
+   #define BUBBLE_SPAN 7.0        // m of cloud a ray goes through at most
+   #define BUBBLE_REACH 1.5       // m below the surface
+   #define BUBBLE_ABOVE 0.6       // m above the still level: under a crest
+   #define BUBBLE_DENSITY 2.4     // per metre in the thick of it
+   #define BUBBLE_FROM 0.12       // lasting foam that starts to carry bubbles, and that is full of them
+   #define BUBBLE_FULL 0.48
+   #define BUBBLE_SUN 0.7        // share of the sun a bubble sends to the eye
+   uniform float uBubbles;
+   // rgb: the light the bubbles send back, a: what they let through.
+   vec4 bubbleMarch(vec3 origin, vec3 dir, float L) {
+    dir.y = abs(dir.y) < 1e-4 ? 1e-4 : dir.y;   // a level ray stays in its layer
+    float top = (uSurfaceY + BUBBLE_ABOVE - origin.y) / dir.y, bottom = (uSurfaceY - BUBBLE_REACH - origin.y) / dir.y;
+    float from = max(0.0, min(top, bottom)), to = min(L, max(top, bottom));
+    vec4 result = vec4(0.0, 0.0, 0.0, 1.0);
+    if (to <= from) return result;
+    to = min(to, from + BUBBLE_SPAN);
+    float stepLength = (to - from) / float(BUBBLE_STEPS), jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));   // interleaved gradient noise: even grain
+    for (int i = 0; i < BUBBLE_STEPS; i++) {
+     float t = from + (float(i) + jitter) * stepLength;
+     vec3 p = origin + dir * t;
+     float below = max(0.0, uSurfaceY - p.y);
+     // The cloud wavers as it goes down: plumes, not a slab.
+     float known, foam = sampleLastingFoam(p.xz + sin(p.zx * 2.3 + p.y * 3.1) * .4 * below, known);
+     float density = uBubbles * BUBBLE_DENSITY * known * smoothstep(BUBBLE_FROM + .2 * below, BUBBLE_FULL + .2 * below, foam) * (1.0 - smoothstep(0.0, BUBBLE_REACH, below)) * (1.0 - smoothstep(.7, 1.0, (t - from) / BUBBLE_SPAN));
+     float passed = exp(-density * stepLength);
+     result.rgb += result.a * (1.0 - passed) * (uAmbCol + uSunCol * BUBBLE_SUN) * downwelling(p.y) * exp(-uExtinction * uFogDensity * t);
+     result.a *= passed;
+    }
+    return result;
+   }`;
+
 // WebAquarium ocean/composite.js: split the camera near plane at the local water
-// plane and integrate only the submerged part of each view ray.
-export function createWaterlineComposite(renderer, {caustics, sky} = {}) {
+// plane and integrate only the submerged part of each view ray. wake: an ocean's (ocean.wake), for the bubbles under its surf.
+export function createWaterlineComposite(renderer, {caustics, sky, wake} = {}) {
  const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
  const target = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthTexture: depth});
  const uniforms = {
@@ -20,6 +56,7 @@ export function createWaterlineComposite(renderer, {caustics, sky} = {}) {
   uMeniscus: {value: .03}, uSunDir: sky?.uSkySun ?? {value: new THREE.Vector3(0, 1, 0)},
   uSunCol: sky?.uSunCol ?? {value: new THREE.Color(1, .95, .85)}, uAmbCol: sky?.uAmb ?? {value: new THREE.Color(.4, .5, .6)},
   ...(caustics ? {...caustics.uniforms, uGodStrength: {value: 1}} : {}),
+  ...(wake ? {...wake.uniforms, uBubbles: {value: 1}} : {}),
  };
  const material = new THREE.ShaderMaterial({
   uniforms, depthTest: false, depthWrite: false,
@@ -82,6 +119,7 @@ export function createWaterlineComposite(renderer, {caustics, sky} = {}) {
     return accum;
    }
    #endif
+   ${wake ? '#define OCEAN_BUBBLES' + BUBBLES_GLSL : ''}
    void main() {
     vec3 color = texture2D(tScene, vUv).rgb;
     float z = texture2D(tDepth, vUv).r;
@@ -142,6 +180,9 @@ export function createWaterlineComposite(renderer, {caustics, sky} = {}) {
      #else
      if (marchWeight > 0.0) submerged += uBodyColor * uScatterIntensity * lightSun * godMarch(nearPoint, dir, L) * uGodStrength;
      #endif
+     #endif
+     #ifdef OCEAN_BUBBLES
+     if (uBubbles > 0.0) { vec4 bubbles = bubbleMarch(nearPoint, dir, L); submerged = submerged * bubbles.a + bubbles.rgb; }
      #endif
      color = mix(color, submerged, 1.0 - smoothstep(-max(.003, sideWidth), 0.0, side));
     }

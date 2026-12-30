@@ -64,7 +64,7 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
   const obstacles = fft && wakeSettings ? new ObstacleFootprint(renderer, wakeSettings.resolution ?? WAKE_RESOLUTION) : null;
   const wake = obstacles ? new SimWindow(renderer, wakeSettings, obstacles.uniforms) : null;
   const surfDeposit = wake ? createSurfDeposit(fft, wake) : null;
-  const caustics = fft && causticSettings ? createOceanCaustics(fft, sky.uniforms.uSkySun, causticSettings, wake, sun) : null;
+  const caustics = fft && causticSettings ? createOceanCaustics(fft, sky.uniforms.uSkySun, causticSettings, wake, sun, windDetail) : null;
   const capture = renderer ? new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
   }) : null;
