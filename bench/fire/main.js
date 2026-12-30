@@ -123,7 +123,7 @@ startFrameLoop(renderer, (dt, now) => {
   controls.update();
   renderer.render(scene, camera);
   capture.frame();
-});
+}, {pace: capture.pace});
 document.body.dataset.ready = 'true';
 window.fireBench = {system, crates, flameLook, environment, scene, camera, renderer};
 

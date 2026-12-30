@@ -110,7 +110,7 @@ startFrameLoop(renderer, dt => {
   controls.update();
   renderer.render(scene, camera);
   capture.frame();
-});
+}, {pace: capture.pace});
 onLeave(() => {
   capture.dispose();
   unbindResize();

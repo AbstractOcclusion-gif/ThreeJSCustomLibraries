@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PerspectiveCamera, Vector2, Vector4} from 'three';
 import {createCapture} from '@abstractocclusion/three-kit/capture';
+import {startFrameLoop} from '../../bench/kit/page-lifecycle.js';
 
 function fixture() {
   const calls = [];
@@ -134,4 +135,28 @@ test('clips read rendered frames only while active and close media tracks on dis
   capture.frame();
   assert.equal((await clip).type, 'video/webm');
   assert.deepEqual(calls, [24, [0, 0, 1200, 750], 'hud', [225, 0, 750, 750], 'hud', 'release']);
+});
+
+test('a smooth clip refuses what it cannot film, and leaves the loop its own time while idle', async t => {
+  const f = fixture(), capture = createCapture(f);
+  assert.equal(capture.clipSupported, false);
+  await assert.rejects(capture.clip(), /https/);
+  const prior = globalThis.VideoEncoder;
+  t.after(() => { if (prior === undefined) delete globalThis.VideoEncoder; else globalThis.VideoEncoder = prior; });
+  globalThis.VideoEncoder = function () {};
+  for (const wrong of [{width: 1281}, {width: 9000}, {fps: 0}, {fps: 240}, {seconds: 0}, {seconds: NaN}]) await assert.rejects(capture.clip(wrong), RangeError);
+  await assert.rejects(capture.clip({ui: true}), /UI/);
+  assert.deepEqual({...capture.pace(.02, 1234)}, {dt: .02, now: 1234});
+  f.restored();
+});
+
+test('the page loop follows a capture: its time for the frame, or no frame', () => {
+  let tick;
+  const seen = [], beats = [{dt: 1 / 60, now: 10}, null], prior = globalThis.document;
+  globalThis.document = {hidden: false};
+  try {
+    startFrameLoop({setAnimationLoop(loop) { tick = loop; }}, (dt, now) => seen.push([dt, now]), {pace: () => beats.shift()});
+    tick(0); tick(500);
+    assert.deepEqual(seen, [[1 / 60, 10]]);
+  } finally { if (prior === undefined) delete globalThis.document; else globalThis.document = prior; }
 });

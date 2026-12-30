@@ -1,5 +1,8 @@
 import {Vector2, Vector4} from 'three';
+import {CLIP_DEFAULTS, CLIP_LIMITS, createClip} from './clip.js';
 import {createRecorder} from './recorder.js';
+
+export {CLIP_DEFAULTS, CLIP_LIMITS};
 
 export const PHOTO_SIZES = Object.freeze({
   'Live size': null, 'HD · 16:9': [1280, 720], 'Full HD · 16:9': [1920, 1080],
@@ -32,11 +35,11 @@ function encode(canvas, type, quality) {
 export function createCapture({renderer, camera, scene, draw = () => renderer.render(scene, camera), drawUI}) {
   const canvas = renderer.domElement;
   let busy = false, disposed = false;
-  const recorder = createRecorder(canvas, drawUI);
+  const recorder = createRecorder(canvas, drawUI), smooth = createClip({renderer, camera, drawUI});
 
   function available(ui) {
     if (disposed) throw new Error('Capture disposed');
-    if (busy || recorder.active) throw new Error('Capture in progress');
+    if (busy || recorder.active || smooth.active) throw new Error('Capture in progress');
     if (ui && !drawUI) throw new Error('No UI painter supplied');
   }
 
@@ -101,8 +104,22 @@ export function createCapture({renderer, camera, scene, draw = () => renderer.re
       available(ui);
       return recorder.start(ui, fps);
     },
-    frame: recorder.frame,
-    stop: recorder.stop,
-    dispose() { disposed = true; recorder.stop(); },
+    // A smooth MP4 (H.264) whatever the device's speed: see clip.js. The loop must take its time from pace().
+    get clipSupported() { return smooth.supported; },
+    async clip(options = {}) {
+      const s = {...CLIP_DEFAULTS, ...options};
+      available(s.ui);
+      if (!smooth.supported) throw new Error('MP4 needs a recent browser and a page opened over https');
+      if (!camera.isPerspectiveCamera) throw new Error('Custom sizes require a perspective camera');
+      checkSize(renderer.getContext(), s.width, s.height);
+      if (s.width % 2 || s.height % 2) throw new RangeError('A clip needs even sizes');
+      for (const [key, [min, max]] of Object.entries(CLIP_LIMITS)) if (!(s[key] >= min && s[key] <= max)) throw new RangeError(`Clip ${key} is ${min}..${max}`);
+      busy = true;
+      try { return await smooth.start(s); } finally { busy = false; }
+    },
+    pace: smooth.pace,
+    frame() { recorder.frame(); smooth.frame(); },
+    stop() { recorder.stop(); smooth.stop(); },
+    dispose() { disposed = true; recorder.stop(); smooth.stop(); },
   };
 }

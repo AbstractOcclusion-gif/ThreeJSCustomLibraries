@@ -10,7 +10,7 @@ import {fileURLToPath} from 'node:url';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SRC = path.join(ROOT, 'src'), BENCH = path.join(ROOT, 'bench');
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g;   // static, side-effect and dynamic imports, re-exports
-const PEERS = /^(?:three(?:\/.*)?|cannon-es)$/;                           // the package's peer dependencies
+const PEERS = /^(?:three(?:\/.*)?|cannon-es|mediabunny)$/;                           // the package's peer dependencies
 
 // Declared lower-module imports, as paths under src/. File-precise where a module may use only one file of the other.
 const LIBRARY_ALLOWED = {

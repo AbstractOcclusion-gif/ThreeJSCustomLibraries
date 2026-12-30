@@ -111,7 +111,7 @@ const draw = () => {
   sea.draw({waterType: SEA.waterType, airLight: light.air, underwater: insideBlock(camera.position)});
   chunks.render(camera);
 };
-const capture = captureControls(gui, {name: 'diorama', renderer, camera, scene, draw, status: () => `${quality.fps.toFixed(0)} fps`});
+const capture = captureControls(gui, {name: 'diorama', renderer, camera, scene, draw, quality, resize: fitPicture, status: () => `${quality.fps.toFixed(0)} fps`});
 let lastScan = -Infinity, lastStatus = -Infinity;
 startFrameLoop(renderer, (dt, now) => {
   if (quality.tick(now)) fitPicture();
@@ -130,7 +130,7 @@ startFrameLoop(renderer, (dt, now) => {
     lastStatus = now; weatherUI.sync();
     $('status').textContent = `${quality.fps.toFixed(0)} fps · ${renderer.domElement.width}×${renderer.domElement.height} · quality ${quality.level + 1}`;
   }
-});
+}, {pace: capture.pace});
 document.body.dataset.ready = 'true';
 window.dioramaDemo = {renderer, scene, camera, controls, ocean, weather, water, coast, skiff, fish, algae, shots, quality, block};
 onLeave(() => {

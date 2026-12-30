@@ -2,13 +2,16 @@ const MAX_FRAME_SECONDS = .05;   // a slow or resumed frame advances the scene a
 
 // The bench frame loop: frame(dt, now) runs on every visible frame. dt is in seconds, 0 on the first frame and on the first
 // frame after the tab was hidden, and clamped to maxDt. onHidden() runs on frames skipped while the tab is hidden.
+// pace(dt, now): a capture that films at its own pace (three-kit/capture) gives the time of this frame, or null to wait.
 // Stop it with renderer.setAnimationLoop(null), as before.
-export function startFrameLoop(renderer, frame, {maxDt = MAX_FRAME_SECONDS, onHidden} = {}) {
+export function startFrameLoop(renderer, frame, {maxDt = MAX_FRAME_SECONDS, onHidden, pace} = {}) {
   let last = null;
   renderer.setAnimationLoop(now => {
     if (document.hidden) { last = null; onHidden?.(); return; }
     const dt = last === null ? 0 : Math.min(maxDt, Math.max(0, (now - last) / 1000)); last = now;
-    frame(dt, now);
+    const beat = pace?.(dt, now);
+    if (beat === null) return;
+    if (beat) frame(beat.dt, beat.now); else frame(dt, now);
   });
 }
 

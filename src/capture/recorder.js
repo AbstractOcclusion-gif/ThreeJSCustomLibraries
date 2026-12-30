@@ -1,6 +1,8 @@
 // Fixed output size for the duration of a clip, including across orientation changes.
 // Copy only while recording and immediately after render, before WebGL discards the frame.
-const codecs = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+// MP4 first: Instagram and the editors refuse WebM.
+const codecs = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E028', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+const BITS_PER_PIXEL = .16;   // of each frame; the browser's own choice is far lower
 export function createRecorder(canvas, drawUI) {
   let current;
   const mimeType = globalThis.MediaRecorder && codecs.find(type => MediaRecorder.isTypeSupported(type));
@@ -10,7 +12,7 @@ export function createRecorder(canvas, drawUI) {
   }
 
   function start(ui, fps) {
-    if (!mimeType || !canvas.captureStream) throw new Error('WebM recording unavailable');
+    if (!mimeType || !canvas.captureStream) throw new Error('Video recording unavailable');
     if (!Number.isInteger(fps) || fps < 1 || fps > 60) throw new RangeError('Choose 1–60 fps');
     const output = canvas.ownerDocument.createElement('canvas');
     output.width = canvas.width;
@@ -24,14 +26,14 @@ export function createRecorder(canvas, drawUI) {
         current = null;
       }
       try {
-        const recorder = new MediaRecorder(stream, {mimeType});
+        const recorder = new MediaRecorder(stream, {mimeType, videoBitsPerSecond: Math.round(output.width * output.height * fps * BITS_PER_PIXEL)});
         const clip = current = {recorder, ctx, ui};
         recorder.ondataavailable = ({data}) => { if (data.size) chunks.push(data); };
         recorder.onerror = event => { clip.error = event.error ?? new Error('Recording failed'); };
         recorder.onstop = () => {
           release();
           if (clip.error || !chunks.length) reject(clip.error ?? new Error('Empty clip'));
-          else resolve(new Blob(chunks, {type: 'video/webm'}));
+          else resolve(new Blob(chunks, {type: mimeType.split(';')[0]}));
         };
         recorder.start();
       } catch (error) {
