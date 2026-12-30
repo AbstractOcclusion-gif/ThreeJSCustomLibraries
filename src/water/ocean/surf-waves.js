@@ -26,6 +26,9 @@ export const SURF_DEFAULTS = Object.freeze({
   crestThrow: 0.8, // how far a breaking crest pitches ahead of its base, x its height; 0 = the package's upright wave
   ambientFade: 0.8,
   waterlineFoam: 0.3,
+  lastingFoam: 0.55, // foam a breaking wave leaves on the water, kept in the wake window; 0 = off (also without a wake)
+  lastingSeconds: 7, // s for that foam to thin out to a third
+  beachFoam: 0.6, // foam the backwash leaves on the sand
   smallWaveFoam: 0,
   foamStrength: 1,
   foamFeather: 0.2,
@@ -74,6 +77,9 @@ export const createSurfUniforms = () => ({
   uSurfGreens: {value: SURF_SHAPE.greens},
   uSurfAmbientFade: {value: D.ambientFade},
   uSurfWaterlineFoam: {value: D.waterlineFoam},
+  uSurfLastingFoam: {value: D.lastingFoam},
+  uSurfLastingSeconds: {value: D.lastingSeconds},
+  uSurfBeachFoam: {value: D.beachFoam},
   uSurfSmallWaveFoam: {value: D.smallWaveFoam},
   uSurfCrestLength: {value: D.crestLength},
   uSurfCrestVariation: {value: D.crestVariation},
@@ -179,12 +185,13 @@ export const SURF_GLSL = /* glsl */ `
 #define SURF_DEFAULT_DRY_SECONDS 3.0
 #define SURF_FILM_THICKNESS 0.03
 #define SURF_FILM_BLEND 0.05
+#define SURF_HOLD_FULL 0.15           // lasting foam that keeps the film on the sand after the water has drained
 #define SURF_SWASH_DEPOSIT_PEAK 0.45
 #define SURF_SWASH_ERODE_MAX 0.7
 #define SURF_HASH_SINE_FREQ 12.9898
 #define SURF_HASH_SINE_SCALE 43758.5453
 uniform float uSurfActive, uSurfBeatTime, uSurfAmplitude, uSurfWavelength, uSurfPeriod, uSurfBandDepth, uSurfSetStrength, uSurfLean, uSurfCrestThrow, uSurfCompression, uSurfGreens;
-uniform float uSurfAmbientFade, uSurfWaterlineFoam, uSurfSmallWaveFoam, uSurfCrestLength, uSurfCrestVariation, uSurfCrestPersistence, uSurfDirectionality; uniform vec2 uSurfWindDirXZ;
+uniform float uSurfAmbientFade, uSurfWaterlineFoam, uSurfLastingFoam, uSurfLastingSeconds, uSurfBeachFoam, uSurfSmallWaveFoam, uSurfCrestLength, uSurfCrestVariation, uSurfCrestPersistence, uSurfDirectionality; uniform vec2 uSurfWindDirXZ;
 uniform float uSurfFoamStrength, uSurfFoamFeather, uSurfFoamTileSize, uSurfFoamOpacity, uSurfFoamCrestCap, uSurfFoamBoreGain, uSurfFoamTrailGain, uSurfFoamTrailLength, uSurfFoamCarry; uniform vec3 uSurfFoamColor;
 uniform float uSurfSwashAmplitude, uSurfSwashMaxSlopeTan, uWetDryTimeSeconds, uSurfSwashFoam, uSurfSwashFoamWidth, uSurfSwashFoamDissolve;
 // WaterShared.hlsl SmoothMin / SmoothMax: C1 joins for the film geometry (a hard min/max prints a crease along the wet line).
@@ -276,8 +283,8 @@ SurfFrontFoam surfFrontFoamFromTerms(SurfFrontTerms t){ SurfFrontFoam foam;
   float dragSpan = t.dAcross / ((t.dAcross < 0.0) ? t.faceLen : t.backLen);
   foam.carry = uSurfFoamCarry * exp(-dragSpan * dragSpan) * max(t.cresting, t.broken) * clamp(t.setAmp, 0.0, 1.0);
   return foam; }
-struct SurfWaveSample { float height; float crestThrow; vec2 slopeXZ; float whitewash; float breaker; float mask; float overCap; float lipShape; float trailAge; float carry; };
-SurfWaveSample surfWaveSampleInert(){ SurfWaveSample o; o.height = 0.0; o.crestThrow = 0.0; o.slopeXZ = vec2(0.0); o.whitewash = 0.0; o.breaker = 0.0; o.mask = 0.0; o.overCap = 0.0; o.lipShape = 0.0; o.trailAge = 0.0; o.carry = 0.0; return o; }
+struct SurfWaveSample { float height; float crestThrow; vec2 slopeXZ; float whitewash; float front; float breaker; float mask; float overCap; float lipShape; float trailAge; float carry; };
+SurfWaveSample surfWaveSampleInert(){ SurfWaveSample o; o.height = 0.0; o.crestThrow = 0.0; o.slopeXZ = vec2(0.0); o.whitewash = 0.0; o.front = 0.0; o.breaker = 0.0; o.mask = 0.0; o.overCap = 0.0; o.lipShape = 0.0; o.trailAge = 0.0; o.carry = 0.0; return o; }
 // Where the front layer owns the surface: fronts develop over the band depth, inside the field, on exposed coasts; the field
 // mask adds the waterline wet fade so fronts run nearly onto the sand.
 // The ownership mask has no waterline fade: it tells the open-sea foam where to stand down, right up to the sand.
@@ -303,7 +310,7 @@ SurfWaveSample evaluateSurfWaves(vec2 worldXZ, float depth, float sdfDist, vec2 
   float crestThrow = surfFrontThrow(terms), stretch = 1.0 - mask * (surfFrontThrow(next) - crestThrow) / SURF_SLOPE_EPSILON;
   float dhds = (surfFrontHeightFromTerms(next) - frontHeight) / (SURF_SLOPE_EPSILON * max(stretch, SURF_THROW_MIN_STRETCH));
   o.height = frontHeight * mask; o.crestThrow = crestThrow * mask; o.slopeXZ = -toShore * (dhds * mask);
-  o.whitewash = clamp(frontFoam.whitewash * mask + lace, 0.0, 1.0); o.breaker = clamp(frontFoam.breaker * mask, 0.0, 1.0);
+  o.front = frontFoam.whitewash * mask; o.whitewash = clamp(o.front + lace, 0.0, 1.0); o.breaker = clamp(frontFoam.breaker * mask, 0.0, 1.0);
   o.mask = mask; o.overCap = terms.overCap; o.lipShape = frontFoam.lipShape * mask; o.trailAge = frontFoam.trailAge; o.carry = frontFoam.carry * mask;
   return o; }
 // The last crest to pass a point, for effects thrown off it: age in seconds, height in metres, strength of the break (0..1), speed (m/s).
@@ -372,6 +379,9 @@ export function applySurf(u, s, swellHeight, windHeadingRad, shore) {
   u.uSurfGreens.value = shore.greens;
   u.uSurfAmbientFade.value = s.ambientFade;
   u.uSurfWaterlineFoam.value = s.waterlineFoam;
+  u.uSurfLastingFoam.value = s.lastingFoam;
+  u.uSurfLastingSeconds.value = s.lastingSeconds;
+  u.uSurfBeachFoam.value = s.beachFoam;
   u.uSurfSmallWaveFoam.value = s.smallWaveFoam;
   u.uSurfCrestLength.value = s.crestLength;
   u.uSurfCrestVariation.value = s.crestVariation;

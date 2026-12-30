@@ -9,6 +9,7 @@ import {JERLOV} from './jerlov.js';
 import {createOceanCaustics, OCEAN_CAUSTIC_GLSL} from './ocean/caustics.js';
 import {SIM_SAMPLE_GLSL, SimWindow} from './ocean/sim-window.js';
 import {ObstacleFootprint} from './ocean/obstacle.js';
+import {createSurfDeposit} from './ocean/surf-deposit.js';
 import {createPlanarCapture} from './planar-capture.js';
 import {createWaveBank} from './waves.js';
 import {ExclusionVolumes} from './ocean/exclusion.js';
@@ -61,6 +62,7 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
   const windDetail = fft ? createWaveBank() : null;
   const obstacles = fft && wakeSettings ? new ObstacleFootprint(renderer, wakeSettings.resolution ?? WAKE_RESOLUTION) : null;
   const wake = obstacles ? new SimWindow(renderer, wakeSettings, obstacles.uniforms) : null;
+  const surfDeposit = wake ? createSurfDeposit(fft, wake) : null;
   const caustics = fft && causticSettings ? createOceanCaustics(fft, sky.uniforms.uSkySun, causticSettings, wake, sun) : null;
   const capture = renderer ? new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
@@ -277,6 +279,7 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
             obstacles.render(wake.center.x, wake.center.y, wake.halfSize);
           }
           wake.update(dt);
+          if (surfSettings?.on && surfSettings.lastingFoam > 0) surfDeposit.step(dt);
         }
         if (cameraPosition) caustics?.update(cameraPosition);
       }
@@ -284,6 +287,7 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
     dispose() {
       clipmap?.dispose();
       caustics?.dispose();
+      surfDeposit?.dispose();
       wake?.dispose();
       obstacles?.dispose();
       fft?.dispose();

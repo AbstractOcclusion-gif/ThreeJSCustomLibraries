@@ -2,7 +2,7 @@
 // WebGpuWater's WaterSimWindow (texel-snapped centre, Scroll on move, edge fade) around the pond solver copied from WebAquarium
 // src/rendering/passes.js (updateMat = WaterSim.compute Update: explicit wave equation + viscosity; normalMat; foamMat) plus a port
 // of the SphereInteract kernel (Crest-style velocity dipole: a moving sphere pushes ahead / pulls behind -> V-wake, + wake foam).
-// Field layout (aquarium convention): sim .r height (m), .g velocity, .ba normal xz; foam .r foam coverage.
+// Field layout (aquarium convention): sim .r height (m), .g velocity, .ba normal xz; foam .r foam coverage, .gb surf-deposit.js.
 // Sim height units are METRES (Unity normalises by the body's vertical extent); strength knobs are tuned here accordingly.
 import * as THREE from 'three';
 import {QV, createPass, createTargetScope, pingPong} from './passes.js';
@@ -91,6 +91,9 @@ float simWindowFade(vec2 uv){ if (uSimOn < 0.5 || any(lessThan(uv, vec2(0.0))) |
   vec2 d = min(uv, 1.0 - uv); return clamp(min(d.x, d.y) / max(uSimEdgeFadeTexels * uSimTexel, 1e-5), 0.0, 1.0); }
 vec4 sampleRipple(vec2 worldXZ, out float fade){ vec2 uv = simWindowUv(worldXZ); fade = simWindowFade(uv);
   if (fade <= 0.0) return vec4(0.0); vec4 info = textureLod(tSim, uv, 0.0); info.r *= fade; info.ba *= fade; return info; }
+// Lasting surf foam (surf-deposit.js) at a world xz; known = how far the window can vouch for it, 0 outside.
+float sampleLastingFoam(vec2 worldXZ, out float known){ vec2 uv = simWindowUv(worldXZ); known = simWindowFade(uv); if (known <= 0.0) return 0.0;
+  vec2 field = textureLod(tSimFoam, uv, 0.0).gb; known *= field.y; return field.x; }
 float sampleWakeFoam(vec2 worldXZ){ vec2 uv = simWindowUv(worldXZ); float fade = simWindowFade(uv); return fade > 0.0 ? textureLod(tSimFoam, uv, 0.0).r * fade : 0.0; }`;
 
 const glf = x => Number(x).toPrecision(9);
@@ -224,7 +227,7 @@ export class SimWindow {
         foam = max(foam, clamp(gen * uDeposit, 0.0, 1.0));
         float survival = clamp(mix(uDecayResidual, uDecayFresh, clamp(foam / ${glf(FOAM_FRESH_THRESHOLD)}, 0.0, 1.0)), 0.0, 1.0);
         foam *= pow(survival, uDtSteps * uDecayRate);
-        gl_FragColor = vec4(foam, 0.0, 0.0, 1.0); }`,
+        gl_FragColor = vec4(foam, texture2D(tFoam, vUv).gb, 1.0); }`,
     });
     // ---- Scroll (WaterSim.compute Scroll / ScrollFoam): Dst[p] = Src[p - offset], rest state where the source falls outside
     this.scrollMat = new THREE.ShaderMaterial({
