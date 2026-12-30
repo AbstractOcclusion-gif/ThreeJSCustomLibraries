@@ -447,7 +447,7 @@ when its assets are staged; the Ocean page (`bench/ocean/`) shows the surface al
 `createWaterChunks({renderer, ocean, sky})` floats blocks of water in the air: `add({shape: 'box' | 'sphere', size, position, fill})`
 returns one to `apply()` changes to, and `render(camera)` draws them last, over the finished picture of the frame.
 For a diorama, `ocean.setBounds({centerX, centerZ, halfX, halfZ})` cuts the sea to a block and a chunk with `top: 'sea'` closes its
-sides; `createMeshHeights(object, {cell})` from `three-kit/terrain` gives `setShore` the ground of an authored mesh (`bench/demo-diorama/`).
+sides, with sunbeams in it (`godRays`); `createMeshHeights(object, {cell})` from `three-kit/terrain` gives `setShore` the ground of an authored mesh (`bench/demo-diorama/`).
 `ocean.setRocks(object)`, after `setShore`, makes every mesh under `object` a fixed rock of the shore: calmer water behind it, foam
 around it, ripples off it. Pass `ocean.rocks` to `createSurfSpray` for bursts on their seaward faces, and wet their material with
 `applyShoreWetness(material, ocean.shoreBinding)` from `three-kit/terrain`. `applyShoreGround` does it for a terrain

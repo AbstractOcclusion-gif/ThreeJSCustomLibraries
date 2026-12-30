@@ -25,6 +25,7 @@ export const CHUNK_DEFAULTS = Object.freeze({
   density: .6,        // times the water's own absorption
   bodyLight: .28,     // light the water sends back
   reflection: 1,
+  godRays: .045,      // sunbeams the waves throw into it; 0: none. Only with the ocean's own top ('sea') and its caustics
 });
 const TOP_TEXELS = 192;   // across the map of a top's heights
 const BRIM = 1e6;   // m: where the top of a full chunk is put, out of the way
@@ -58,12 +59,12 @@ export function createWaterChunks({renderer, ocean, sky}) {
   function add(options = {}) {
     const settings = {...CHUNK_DEFAULTS, ...options};
     const uniforms = {
-      ...ocean.uniforms, ...frame,
+      ...ocean.uniforms, ...ocean.caustics?.uniforms, ...frame, uChunkGodRays: {value: 0},
       uToLocal: {value: new THREE.Matrix4()}, uHalf: {value: new THREE.Vector3()}, uCentre: {value: new THREE.Vector3()}, uBall: {value: false},
       tTop: {value: null}, uLevel: {value: 0}, uWaves: {value: 0}, uWaveScale: {value: 1},
       uChunkExtinction: {value: new THREE.Vector3()}, uChunkBody: {value: new THREE.Color()}, uChunkReflection: {value: 1}, uChunkAmbient: ocean.uniforms.uScatterAmbient,
     };
-    const material = new THREE.ShaderMaterial({uniforms, defines: {...sky.defines}, side: THREE.BackSide, depthTest: false, depthWrite: false, vertexShader: VERTEX, fragmentShader: fragment(sky)});
+    const material = new THREE.ShaderMaterial({uniforms, defines: {...sky.defines, ...(ocean.caustics ? {CHUNK_GOD_RAYS: 1} : {})}, side: THREE.BackSide, depthTest: false, depthWrite: false, vertexShader: VERTEX, fragmentShader: fragment(sky, ocean.caustics)});
     const top = new THREE.WebGLRenderTarget(TOP_TEXELS, TOP_TEXELS, {type: THREE.HalfFloatType, depthBuffer: false});
     uniforms.tTop.value = top.texture;
     const topMaterial = new THREE.ShaderMaterial({uniforms: {...uniforms, uEye: eye}, depthTest: false, depthWrite: false, vertexShader: QV, fragmentShader: TOP});
@@ -99,6 +100,7 @@ export function createWaterChunks({renderer, ocean, sky}) {
         uniforms.uChunkExtinction.value.fromArray(water.extinction).multiplyScalar(settings.density);
         uniforms.uChunkBody.value.setRGB(...water.body, THREE.SRGBColorSpace).multiplyScalar(settings.bodyLight);
         uniforms.uChunkReflection.value = settings.reflection;
+        uniforms.uChunkGodRays.value = settings.godRays;
         mesh.visible = settings.fill > 0;
         return chunk;
       },
@@ -154,7 +156,7 @@ const TOP = /* glsl */`
   #endif
   gl_FragColor = vec4(height, 0.0, 0.0, 1.0);
  }`;
-const fragment = sky => /* glsl */`
+const fragment = (sky, caustics) => /* glsl */`
  ${sky.glsl}
  #define IOR ${WATER_IOR}
  #define TOP_STEPS 10          // looking for the top along a ray that comes in through the air above it
@@ -221,6 +223,29 @@ const fragment = sky => /* glsl */`
  #ifdef CHUNK_SEA_TOP
  ${SHORE_GLSL}
  uniform sampler2D tOceanScene;   // the scene without its sea
+ #ifdef CHUNK_GOD_RAYS
+ // WebGpuWater's chunk god rays (WaterChunkWall.shader): along the water behind the side, the light its waves focus there, added in the
+ // colour of the sun, shaded by what stands in its way and fading with depth. The blur and the threshold are the kit pond's
+ // (channel-material.js), whose map holds 1 for even light as this one does.
+ #define GOD_RAY_STEPS 12
+ #define GOD_RAY_COLOR vec3(1.0, .97, .85)
+ #define GOD_RAY_DEPTH_FADE .12   // per metre down: WebGpuWater's .5 is for a pool
+ #define GOD_RAY_MIP 2.5
+ #define GOD_RAY_FROM .95         // of the even light: what is brighter shows as a beam (the pond's .75 hazes over a long way)
+ #define GOD_RAY_PEAK 5.0
+ ${caustics?.glsl ?? ''}
+ uniform float uChunkGodRays;
+ vec3 godRaysAlong(vec3 begin, vec3 way, float reach) {
+  float stride = reach / float(GOD_RAY_STEPS), jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  vec3 gathered = vec3(0.0);
+  for (int i = 0; i < GOD_RAY_STEPS; i++) {
+   float t = (float(i) + jitter) * stride; vec3 p = begin + way * t;
+   vec3 focus = clamp(causticRawLevel(p, GOD_RAY_MIP) * oceanSunVisibility(p) - GOD_RAY_FROM, 0.0, GOD_RAY_PEAK);
+   gathered += focus * exp(-GOD_RAY_DEPTH_FADE * max(0.0, uLevel - p.y) - uChunkExtinction * t);
+  }
+  return GOD_RAY_COLOR * uSunCol * gathered * (stride * uChunkGodRays * uCausticOn);
+ }
+ #endif
  // How far along a stretch the sea's ground stands, in metres; under 0: nowhere.
  float groundAlong(vec3 begin, vec3 way, float reach) {
   float before = 0.0;
@@ -277,7 +302,9 @@ const fragment = sky => /* glsl */`
    path = solid - start; vec2 moved = clamp(uv + (inside ? vec2(0.0) : n.xz * .02 / max(1.0, start * .2)), .001, .999);
    float there = distanceAt(moved); seen = pictureAt(there > start && there < span.y ? moved : uv); found = true;
   }
+  float stretch = path; vec3 beamWay = found ? way : ray;   // the water right behind the side, up to what stands or ends there
   if (!found) {
+   stretch = max(meet(at + ray * BIAS, ray).y, 0.0);
    vec3 p = at; float travelled = start; bool out_ = false; vec3 leaving = ray;
    for (int i = 0; i < BOUNCES && !out_; i++) {
     vec3 begin = p + ray * BIAS;
@@ -312,6 +339,9 @@ const fragment = sky => /* glsl */`
   passed = exp(-uChunkExtinction * path);
   float phase = .5 + .5 * pow(clamp(dot(way, uSkySun), 0.0, 1.0), 4.0);
   vec3 glow = uChunkBody * (uChunkAmbient + uSunCol * phase) * (1.0 - passed) * (1.0 - fresnel);
+  #if defined(CHUNK_SEA_TOP) && defined(CHUNK_GOD_RAYS)
+  if (!inside && uChunkGodRays > 0.0) glow += godRaysAlong(at, beamWay, min(stretch, path)) * (1.0 - fresnel);
+  #endif
   if (!inside) {
    vec3 mirrored = reflect(way, n);
    glow += sky(mirrored, .18) * fresnel;

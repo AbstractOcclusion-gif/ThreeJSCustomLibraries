@@ -28,13 +28,14 @@ export const OCEAN_CAUSTIC_GLSL = `
  uniform vec2 uCausticCenter;
  uniform vec3 uRefrLight;
  uniform float uCausticHalf, uCausticStrength, uCausticOn, uCausticDepthFade;
- float causticRaw(vec3 p) {
+ float causticRawLevel(vec3 p, float lod) {
   if (uCausticOn < .5) return 1.0;
   vec2 mapXZ = p.xz - uRefrLight.xz * p.y / uRefrLight.y;
   vec2 uv = (mapXZ - uCausticCenter) / (2.0 * uCausticHalf) + .5;
   vec2 e = smoothstep(0.0, .1, uv) * (1.0 - smoothstep(.9, 1.0, uv));
-  return mix(1.0, texture2D(tCaustics, uv).r, e.x * e.y);
+  return mix(1.0, textureLod(tCaustics, uv, lod).r, e.x * e.y);
  }
+ float causticRaw(vec3 p) { return causticRawLevel(p, 0.0); }
  float causticLight(vec3 p) {
   return 1.0 + (causticRaw(p) - 1.0) * uCausticStrength * exp(-uCausticDepthFade * max(0.0, -p.y)) * smoothstep(0.0, .3, -p.y);
  }`;
@@ -46,6 +47,8 @@ export function createOceanCaustics(fft, sun, settings, wake, cover, ripples) {
   const target = new THREE.WebGLRenderTarget(s.resolution, s.resolution, {
     type: THREE.HalfFloatType,
     depthBuffer: false,
+    generateMipmaps: true,   // the sunbeams of a water chunk read it blurred
+    minFilter: THREE.LinearMipmapLinearFilter,
   });
   const geometry = new THREE.PlaneGeometry(2, 2, s.gridSegments, s.gridSegments).rotateX(-Math.PI / 2);
   const uniforms = {

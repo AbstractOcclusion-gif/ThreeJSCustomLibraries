@@ -83,7 +83,7 @@ shots.addTo(gui);
 gui.add(weather.system.day.settings, 'hour', 5, 21, .05).name('Hour of the day').listen();
 gui.add(light, 'air').name('Light in the air');
 const waterFolder = gui.addFolder('Water');
-for (const [key, max, label] of [['density', 3, 'Density'], ['bodyLight', 1, 'Its own colour'], ['reflection', 2, 'Reflection on the sides']])
+for (const [key, max, label] of [['density', 3, 'Density'], ['bodyLight', 1, 'Its own colour'], ['reflection', 2, 'Reflection on the sides'], ['godRays', .3, 'God rays']])
   waterFolder.add(water.settings, key, 0, max, .01).name(label).onChange(() => water.apply());
 surfControls(gui, ocean, spray, SURF);
 const touch = matchMedia('(pointer: coarse)').matches, COMPUTER_LEVEL = 6;
