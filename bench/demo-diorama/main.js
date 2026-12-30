@@ -1,0 +1,113 @@
+// Diorama demo: a block of coast from an authored mesh, with the ocean's surf running up it. The mesh gives the shore its ground
+// (createMeshHeights), the ocean is cut to the block (setBounds) and a water chunk closes its sides.
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {createBenchPanel} from '../panel.js';
+import {createLighting} from '../../src/core/lighting.js';
+import {createSunShadows, createVolumetricLight} from '../../src/lighting/index.js';
+import {createSurfSpray} from '../../src/particles/water/index.js';
+import {applyShoreWetness, createMeshHeights} from '../../src/terrain/index.js';
+import {createOceanSurface, createWaterChunks, createWaterQuality, skyFromWeather} from '../../src/water/index.js';
+import {BENCH_PIXEL_RATIO, benchRenderer, bindResize, onLeave, startFrameLoop, STATUS_REFRESH_MS} from '../kit/page.js';
+import {createSeaFrame} from '../kit/sea-frame.js';
+import {createShadowReceivers} from '../kit/shadow-receivers.js';
+import {createCameraShots} from '../kit/shots.js';
+import {createBenchWeather, mountWeatherControls} from '../kit/weather.js';
+import {qualityControls} from '../demo-ocean/quality-controls.js';
+import {surfControls} from '../demo-ocean/surf-controls.js';
+import {BLOCK, DAY, LIGHT, MESH, SEA, SHORE, SHOTS, SURF, VIEW} from './layout.js';
+import '../bench.css';
+
+const $ = id => document.getElementById(id), vector = array => new THREE.Vector3(...array), {clamp} = THREE.MathUtils;
+const MESH_URL = globalThis.DIORAMA_URL ?? import.meta.env.BASE_URL + 'diorama/coast.glb';
+
+const renderer = benchRenderer();
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(VIEW.fov, innerWidth / innerHeight, VIEW.near, VIEW.far);
+const controls = new OrbitControls(camera, renderer.domElement);
+camera.position.copy(vector(VIEW.from)); controls.target.copy(vector(VIEW.to));
+controls.enableDamping = true; controls.minDistance = VIEW.closest; controls.maxDistance = VIEW.farthest; controls.update();
+
+const {scene: coast} = await new GLTFLoader().loadAsync(MESH_URL).catch(error => {
+  $('error').hidden = false; $('error').textContent = 'The mesh could not be loaded: put one at private-assets/diorama/coast.glb.';
+  throw error;
+});
+coast.scale.setScalar(MESH.scale);
+coast.position.y = -MESH.level * MESH.scale;   // still water stands at 0
+const heights = createMeshHeights(coast, {cell: MESH.heightCell}), {bounds} = heights;
+const halfX = (bounds.max.x - bounds.min.x) / 2, halfZ = (bounds.max.z - bounds.min.z) / 2;
+// Past the ragged edge of the mesh its last ground goes on, or its cut sides would be shores of their own.
+const groundAt = (x, z) => heights.heightAt(clamp(x, -SHORE.inset * halfX, SHORE.inset * halfX), clamp(z, -SHORE.inset * halfZ, SHORE.inset * halfZ));
+
+const weather = await createBenchWeather({scene, renderer, camera, lightTarget: controls.target, initial: DAY.weather, hour: DAY.hour, precipitation: false});
+weather.system.day.configure({noonAzimuth: DAY.sunAzimuth - (DAY.hour - 12) * 15});   // the sun goes 15 degrees an hour
+weather.system.weather.windHeading = SEA.heading;
+const {environment} = weather.view, sky = skyFromWeather(weather.view);
+const shadows = createSunShadows({renderer, distance: LIGHT.shadowDistance}), sunCover = [shadows.sun, weather.view.sunCover];
+const volumetric = createVolumetricLight({renderer, sun: sunCover, density: LIGHT.airDensity});
+const lighting = createLighting({sun: sunCover, environment}), shadowReceivers = createShadowReceivers(scene, shadows, weather.view);
+
+const ocean = createOceanSurface({renderer, sky, caustics: {}, wake: {}, sun: sunCover});
+ocean.setEnvironment(environment);
+ocean.setShore(groundAt, {half: SHORE.half, shore: {resolution: SHORE.resolution}, surf: SURF, offFieldDepth: -groundAt(0, halfZ)});
+const front = BLOCK.front * halfZ, back = BLOCK.back * halfZ, floor = bounds.min.y * -BLOCK.floor;
+const block = {centerX: 0, centerZ: (front + back) / 2, halfX: BLOCK.halfX * halfX, halfZ: (front - back) / 2};
+ocean.setBounds(block);
+const chunks = createWaterChunks({renderer, ocean, sky});
+// Twice as tall as the water is deep and half full, so that its level at rest is 0 and the waves have room.
+const water = chunks.add({top: 'sea', fill: .5, position: [0, 0, block.centerZ], size: [block.halfX * 2, -floor * 2, block.halfZ * 2], waterType: SEA.waterType, density: SEA.density, bodyLight: SEA.bodyLight});
+
+coast.traverse(mesh => {
+  if (!mesh.isMesh) return;
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.material.metalness = MESH.metalness;
+  applyShoreWetness(mesh.material, ocean.shoreBinding, {bounds: block});
+});
+scene.add(coast);
+
+const sea = createSeaFrame({renderer, scene, camera, ocean, weather, volumetric, shadows, lighting}), skyLight = weather.view.uniforms;
+const spray = createSurfSpray({THREE, scene: sea.fxScene, surface: ocean.shoreBinding, depth: sea.fxDepth, bounds: block,
+  lighting: {uSunCol: skyLight.uSunCol, uFxAmbient: skyLight.uAmb}});
+
+const gui = createBenchPanel('Diorama demo');
+const shots = createCameraShots({camera, controls, shots: Object.fromEntries(Object.entries(SHOTS).map(([id, {target, ...shot}]) => [id, {...shot, target: vector(target)}]))});
+shots.addTo(gui);
+gui.add(weather.system.day.settings, 'hour', 5, 21, .05).name('Hour of the day').listen();
+const waterFolder = gui.addFolder('Water');
+for (const [key, max, label] of [['density', 3, 'Density'], ['bodyLight', 1, 'Its own colour'], ['reflection', 2, 'Reflection on the sides']])
+  waterFolder.add(water.settings, key, 0, max, .01).name(label).onChange(() => water.apply());
+surfControls(gui, ocean, spray, SURF);
+const touch = matchMedia('(pointer: coarse)').matches, COMPUTER_LEVEL = 6;
+const quality = createWaterQuality({ocean, startLevel: touch ? undefined : COMPUTER_LEVEL});
+const fitPicture = () => renderer.setPixelRatio(quality.pixelRatio(innerWidth, innerHeight, Math.min(devicePixelRatio, BENCH_PIXEL_RATIO)));
+qualityControls(gui, quality, fitPicture);
+fitPicture();
+if (touch) gui.close();
+const weatherUI = mountWeatherControls(weather), unbindResize = bindResize(renderer, camera, fitPicture);
+const insideBlock = ({x, z}) => Math.abs(x - block.centerX) < block.halfX && Math.abs(z - block.centerZ) < block.halfZ;
+
+const still = new THREE.Vector3(0, 0, block.centerZ);   // the sea and its windows stay on the block, whatever the camera does
+let lastScan = -Infinity, lastStatus = -Infinity;
+startFrameLoop(renderer, (dt, now) => {
+  if (quality.tick(now)) fitPicture();
+  if (!shots.update(dt)) controls.update();
+  weather.system.update(dt); weather.view.update(dt);
+  ocean.update(dt, undefined, still);
+  sea.sample(dt);
+  if (now - lastScan > LIGHT.scanSeconds * 1000) { lastScan = now; shadowReceivers.update(); }
+  sea.draw({waterType: SEA.waterType, underwater: insideBlock(camera.position)});
+  chunks.render(camera);
+  if (now - lastStatus > STATUS_REFRESH_MS) {
+    lastStatus = now; weatherUI.sync();
+    $('status').textContent = `${quality.fps.toFixed(0)} fps · ${renderer.domElement.width}×${renderer.domElement.height} · quality ${quality.level + 1}`;
+  }
+});
+document.body.dataset.ready = 'true';
+window.dioramaDemo = {renderer, scene, camera, controls, ocean, weather, water, coast, shots, quality, block};
+onLeave(() => {
+  renderer.setAnimationLoop(null);
+  unbindResize();
+  for (const part of [weatherUI, spray, sea, chunks, ocean, shadowReceivers, volumetric, shadows]) part.dispose();
+  coast.traverse(mesh => { if (mesh.isMesh) { mesh.geometry.dispose(); for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) mesh.material[key]?.dispose(); mesh.material.dispose(); } });
+  weather.view.dispose(); controls.dispose(); gui.destroy(); renderer.dispose();
+});

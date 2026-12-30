@@ -13,7 +13,7 @@ const LAYOUT = [
   [-13, -145, 1.1, 7], [2.5, -143.5, .5, 11], [-11, -143.4, .35, 19],   // on the sand
 ];
 
-// Returns {group, dispose}. The rocks follow the coast when it is built again.
+// Returns {group, dispose}. coast: {collisionHeightAt(x, z), subscribe?(listener)}; the rocks follow it when it is built again.
 export function createShoreRocks({scene, ocean, coast, layout = LAYOUT}) {
   const loader = new THREE.TextureLoader(), material = new THREE.MeshStandardMaterial({color: new THREE.Color(...LOOK.tint), roughness: LOOK.roughness});
   for (const [slot, role] of [['map', 'color'], ['normalMap', 'normal']]) {
@@ -38,9 +38,9 @@ export function createShoreRocks({scene, ocean, coast, layout = LAYOUT}) {
     ocean.setRocks(group);
   }
   build();
-  const unsubscribe = coast.subscribe(build);
+  const unsubscribe = coast.subscribe?.(build);
   return {group, dispose() {
-    unsubscribe();
+    unsubscribe?.();
     ocean.setRocks(null);
     clear();
     group.removeFromParent();

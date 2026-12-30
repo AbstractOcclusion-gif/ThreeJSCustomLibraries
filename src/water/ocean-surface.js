@@ -91,6 +91,7 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
     ...wake?.uniforms,
     ...(useClipmap ? {uMorphStart: {value: 0}, uMorphScale: {value: 1}} : {}),
     // Starting values; apply() below sets every OCEAN_DEFAULTS-driven one from the settings.
+    uOceanBounds: {value: new THREE.Vector4()},
     clock: {value: 0}, heading: {value: 0}, swell: {value: D.swell},
     swellLength: {value: D.swellLength}, chop: {value: D.chop}, choppiness: {value: D.choppiness},
     whitecaps: {value: D.whitecaps}, lace: {value: lace},
@@ -249,6 +250,12 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
       Object.assign(surfSettings, values);
       shoreHeading = undefined;
       syncSurf(state.heading);
+    },
+    // Draws only a block of the sea, for a diorama: {centerX, centerZ, halfX, halfZ} in metres, or null for all of it. A water chunk
+    // with top 'sea' closes its sides.
+    setBounds(bounds) {
+      if (bounds && !(bounds.halfX > 0 && bounds.halfZ > 0)) throw new RangeError('Ocean bounds need two half sizes above 0');
+      if (bounds) uniforms.uOceanBounds.value.set(bounds.centerX, bounds.centerZ, bounds.halfX, bounds.halfZ); else uniforms.uOceanBounds.value.set(0, 0, 0, 0);
     },
     // Fixed rocks standing in the shore: every mesh under `object`, where it is now. Waves are calmer behind them, foam gathers around
     // them and ripples bounce off them (these two inside the wake window). Call it again after they moved, with null to take them away.

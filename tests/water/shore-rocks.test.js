@@ -47,3 +47,9 @@ test('footprints follow the meshes in the world, and only rocks standing in wate
     assert.ok(all[i + 3] >= 1 && all[i + 3] < 2);
   }
 });
+
+test('only a block of the sea throws spray when only a block is drawn', () => {
+  const image = shore(), bounds = {centerX: 10, centerZ: -10, halfX: 4, halfZ: 5}, points = placeEmitters(image, CENTRE, HALF, 50, [], bounds);
+  assert.equal(points.length, 200);
+  for (let i = 0; i < points.length; i += 4) assert.ok(Math.abs(points[i] - 10) <= 4.5 && Math.abs(points[i + 1] + 10) <= 5.5);
+});

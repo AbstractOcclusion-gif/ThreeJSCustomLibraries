@@ -23,6 +23,7 @@ export {
   craterEvent,
 } from './craters.js';
 export {createTerrainDrainage} from './drainage.js';
+export {createMeshHeights} from './mesh-heights.js';
 export {
   TERRAIN_LAYERS,
   TERRAIN_PALETTE_ROLES,
@@ -39,7 +40,7 @@ export {
   OceanCoastTerrain,
   TERRAIN_DEFAULTS as OCEAN_COAST_DEFAULTS,
 } from './coast.js';
-export {WET_DEFAULTS as OCEAN_COAST_WET_DEFAULTS, WET_ROCK_DEFAULTS, applyShoreWetness} from './wetness.js';
+export {WET_DEFAULTS as OCEAN_COAST_WET_DEFAULTS, WET_ROCK_DEFAULTS, applyShoreGround, applyShoreWetness} from './wetness.js';
 
 // Snow shading, shared by every snow-covered terrain material that receives the same look.
 export function createSnowLook() {

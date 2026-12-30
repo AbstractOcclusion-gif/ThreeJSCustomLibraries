@@ -1,8 +1,9 @@
 import {SURF_DEFAULTS} from '../../src/water/index.js';
 
 // Breaking waves and shoreline foam. Ranges follow the Unity package's Bed Depth settings.
-export function surfControls(gui, ocean, spray) {
-  const folder = gui.addFolder('Surf & shore foam'), surf = {...SURF_DEFAULTS};
+// values: the settings the page gave setShore over the defaults.
+export function surfControls(gui, ocean, spray, values) {
+  const folder = gui.addFolder('Surf & shore foam'), surf = {...SURF_DEFAULTS, ...values};
   const change = () => ocean.setSurf(surf);
   for (const [name, ranges] of Object.entries({
     Waves: {amplitude: [0, 3, .05, 'Wave height · m'], period: [2, 30, .5, 'Period · s'], bandDepth: [.5, 20, .5, 'Starts at depth · m'],

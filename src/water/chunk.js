@@ -9,10 +9,13 @@ import {WATER_IOR} from './water-optics.js';
 import {WIND_WAVE_GLSL} from './waves.js';
 
 export const CHUNK_SHAPES = Object.freeze(['box', 'sphere']);
+export const CHUNK_TOPS = Object.freeze(['own', 'sea']);
 export const CHUNK_DEFAULTS = Object.freeze({
   shape: 'box',
   size: Object.freeze([4, 3, 4]),   // m along x, y, z
   position: Object.freeze([0, 3, 0]),   // m, the centre
+  top: 'own',         // or 'sea': the ocean's surface where the block stands, surf and all, which the ocean draws itself
+                      // (ocean.setBounds): the block then adds the water under it. fill is the level at rest.
   fill: .75,          // 0 empty .. 1 full
   waves: 1,           // height of the waves on top, times what their scale gives
   waveScale: 3,       // the sea is drawn this many times smaller, so that a few metres hold several waves
@@ -65,10 +68,13 @@ export function createWaterChunks({renderer, ocean, sky}) {
       apply(values = {}) {
         const next = {...settings, ...values};
         if (!CHUNK_SHAPES.includes(next.shape)) throw RangeError(`Water chunk shape is one of ${CHUNK_SHAPES.join(', ')}`);
+        if (!CHUNK_TOPS.includes(next.top)) throw RangeError(`Water chunk top is one of ${CHUNK_TOPS.join(', ')}`);
         if (next.size.length !== 3 || !next.size.every(value => value > 0)) throw RangeError('Water chunk size is three lengths above 0');
         if (!(next.fill >= 0 && next.fill <= 1)) throw RangeError('Water chunk fill is 0..1');
         if (!Object.hasOwn(JERLOV, next.waterType)) throw RangeError(`Unknown water type: ${next.waterType}`);
         Object.assign(settings, next);
+        const sea = settings.top === 'sea';
+        if (sea !== Boolean(material.defines.CHUNK_SEA_TOP)) { if (sea) material.defines.CHUNK_SEA_TOP = 1; else delete material.defines.CHUNK_SEA_TOP; material.needsUpdate = true; }
         const water = JERLOV[settings.waterType];
         mesh.position.fromArray(settings.position);
         mesh.scale.fromArray(settings.size).multiplyScalar(.5);
@@ -136,6 +142,13 @@ const fragment = sky => /* glsl */`
  uniform float uLevel, uWaves, uWaveScale, uChunkReflection;
  // Height of the top at a world xz: the sea far from any shore, drawn smaller.
  float topAt(vec2 xz) {
+  #ifdef CHUNK_SEA_TOP
+  // The surface moves sideways too: look for the point of the still sea that now stands at xz.
+  vec2 still = xz - oceanDisplacement(xz, 1.0).xz;
+  vec3 moved = oceanDisplacement(still, 1.0);
+  still += xz - still - moved.xz;
+  return uLevel + oceanDisplacement(still, 1.0).y;
+  #endif
   if (uWaves <= 0.0) return uLevel;
   vec2 at = xz * uWaveScale, unused;
   float sea = uOceanFftActive > .5 ? oceanFftDisplacementShore(at, at, shoreDataInert()).y : 0.0;
@@ -197,6 +210,9 @@ const fragment = sky => /* glsl */`
     for (int i = 1; i <= TOP_STEPS; i++) { float t = mix(start, end, float(i) / float(TOP_STEPS)); vec3 p = from + way * t;
      if (p.y < topAt(p.xz)) { after = t; break; } before = t; }
     if (after < 0.0) discard;
+    #ifdef CHUNK_SEA_TOP
+    discard;   // the ocean's own surface is there
+    #endif
     for (int i = 0; i < TOP_HALVINGS; i++) { float t = .5 * (before + after); vec3 p = from + way * t; if (p.y < topAt(p.xz)) after = t; else before = t; }
     start = after; at = from + way * start; n = topNormal(at.xz, way); throughTop = true;
    }

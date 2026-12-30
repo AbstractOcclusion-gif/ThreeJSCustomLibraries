@@ -25,6 +25,7 @@ export const WET_ROCK_DEFAULTS = Object.freeze({
   strength: 1, bandHeight: .3, darken: .5, smoothness: .7,
   splash: 1.7,       // height the rock is wetted to by a wave, in heights of its crest
   dryingSeconds: 9,  // s for that to run back down to the water
+  bounds: null,      // as ocean.setBounds: only what stands inside that block of sea is wetted and lit by it
   scatter: .8,       // share of the sky's light the water sends to every side of a rock 1 m down
 });
 const SPLASH_RISE_SECONDS = .35;
@@ -34,16 +35,18 @@ const SPLASH_RISE_SECONDS = .35;
 export function applyShoreWetness(material, water, settings = {}) {
   if (!water?.uniforms?.tShore?.value) throw Error('Shore wetness needs an ocean with a shore: call setShore first');
   const s = {...WET_ROCK_DEFAULTS, ...settings};
-  const uniforms = {uRockWet: {value: [s.strength, s.bandHeight, s.darken, s.smoothness]}, uRockSplash: {value: [s.splash, s.dryingSeconds, s.scatter]}};
+  const uniforms = {uRockWet: {value: [s.strength, s.bandHeight, s.darken, s.smoothness]}, uRockSplash: {value: [s.splash, s.dryingSeconds, s.scatter]},
+    uRockBounds: {value: s.bounds ? [s.bounds.centerX, s.bounds.centerZ, s.bounds.halfX, s.bounds.halfZ] : [0, 0, 0, 0]}};
   const before = material.onBeforeCompile, key = material.customProgramCacheKey;
   material.onBeforeCompile = function (shader, renderer) {
     before.call(this, shader, renderer);
     Object.assign(shader.uniforms, water.uniforms, uniforms);
     shader.vertexShader = injectWorldPosition(shader.vertexShader, 'vWetWorld');
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec3 vWetWorld; uniform float uRockWet[4], uRockSplash[3];
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec3 vWetWorld; uniform float uRockWet[4], uRockSplash[3], uRockBounds[4];
       ${water.glsl}
       ${WETNESS_GLSL}
-      float shoreWetness(vec3 p){
+      bool inSea(vec3 p){ return uRockBounds[2] <= 0.0 || (abs(p.x - uRockBounds[0]) < uRockBounds[2] && abs(p.z - uRockBounds[1]) < uRockBounds[3]); }
+      float shoreWetness(vec3 p){ if (!inSea(p)) return 0.0;
         ShoreData shore = shoreSample(p.xz); if (shore.influence <= 0.0) return 0.0;
         SurfCrest crest = surfLastCrestAt(p.xz, shore);
         float splash = crest.height * uRockSplash[0] * smoothstep(0.0, ${SPLASH_RISE_SECONDS}, crest.age) * max(0.0, 1.0 - crest.age / uRockSplash[1]);
@@ -54,13 +57,43 @@ export function applyShoreWetness(material, water, settings = {}) {
         diffuseColor.rgb = waterWetAlbedo(diffuseColor.rgb, wet, uRockWet[2]);
         roughnessFactor = mix(roughnessFactor, 1.0 - uRockWet[3], wet); }`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       #ifdef COAST_CAUSTICS
-      reflectedLight.directDiffuse *= causticLight(vWetWorld);
+      if (inSea(vWetWorld)) reflectedLight.directDiffuse *= causticLight(vWetWorld);
       #endif
       #if NUM_HEMI_LIGHTS > 0   // water scatters the daylight round to the faces turned away from it
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * RECIPROCAL_PI * hemisphereLights[0].skyColor * (uRockSplash[2] * smoothstep(0.0, 1.0, -vWetWorld.y));
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * RECIPROCAL_PI * hemisphereLights[0].skyColor * (float(inSea(vWetWorld)) * uRockSplash[2] * smoothstep(0.0, 1.0, -vWetWorld.y));
       #endif`);
   };
   material.customProgramCacheKey = function () { return key.call(this) + '|shore-wetness'; };
+  material.needsUpdate = true;
+  return material;
+}
+
+// Wets a terrain material (createTerrainMaterial) where the sea reaches it, through its own shore wetness: the ground darkens,
+// shines and holds its puddles as after rain. Under water its sun takes the ocean's caustics, when it has them. It reads the shore
+// and the caustic map only, two of the 16 textures a GPU gives a material that is nearly full.
+const GROUND_WET_BAND = .08;   // m the sand draws water up past the film
+export function applyShoreGround(material, water) {
+  if (!water?.uniforms?.tShore?.value) throw Error('Shore ground needs an ocean with a shore: call setShore first');
+  const before = material.onBeforeCompile, key = material.customProgramCacheKey;
+  material.onBeforeCompile = function (shader, renderer) {
+    before.call(this, shader, renderer);
+    Object.assign(shader.uniforms, water.uniforms);
+    const wetness = 'float wet = max(surfaceWeather.x, shoreWet)';
+    if (!shader.fragmentShader.includes(wetness)) throw Error('Shore ground needs a terrain material (createTerrainMaterial)');
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${water.glsl}
+      ${WETNESS_GLSL}
+      float seaWetness(vec3 p) {
+        ShoreData shore = shoreSample(p.xz);
+        if (shore.influence <= 0.0 || p.y > surfReachLimit() + ${GROUND_WET_BAND}) return 0.0;
+        return shore.influence * waterWetBand(p.y, 0.0, evaluateSurfSwash(p.xz, shore.toShore, shore.slopeTan, shore.surf, uSurfBeatTime).y, ${GROUND_WET_BAND}); }
+      void main() {`)
+      .replace(wetness, 'float wet = max(max(surfaceWeather.x, shoreWet), seaWetness(vSurfaceWorld))')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #ifdef COAST_CAUSTICS
+      reflectedLight.directDiffuse *= causticLight(vSurfaceWorld);
+      #endif`);
+  };
+  material.customProgramCacheKey = function () { return key.call(this) + '|shore-ground'; };
   material.needsUpdate = true;
   return material;
 }

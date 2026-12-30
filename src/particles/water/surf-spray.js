@@ -17,13 +17,14 @@ const BURST = Object.freeze({perMetre: 110, height: [0.1, 0.45], up: 1.7, back: 
 const f = glslFloat;
 
 // surface: {uniforms, glsl} of an ocean with a shore (ocean.shoreBinding after setShore). depth: createParticleDepthBinding.
-// lighting: {uSunCol, uFxAmbient} uniforms. rocks: ocean.rocks after setRocks, for the bursts off them.
-export function createSurfSpray({THREE, scene, surface, depth, lighting, count = 20000, rocks = [], settings = {}}) {
+// lighting: {uSunCol, uFxAmbient} uniforms. rocks: ocean.rocks after setRocks, for the bursts off them. bounds: as
+// ocean.setBounds, when only a block of the sea is drawn.
+export function createSurfSpray({THREE, scene, surface, depth, lighting, count = 20000, rocks = [], bounds, settings = {}}) {
   const shore = surface?.uniforms.tShore?.value?.image;
   if (!THREE || !scene || !depth || !lighting) throw Error('Surf spray needs Three.js, a target scene, depth and lighting uniforms');
   if (!shore) throw Error('Surf spray needs a baked shore: call setShore on the ocean first');
   const s = {...SURF_SPRAY_DEFAULTS, ...settings};
-  const emitters = placeEmitters(shore, surface.uniforms.uShoreCenter.value, surface.uniforms.uShoreHalf.value, count, rocks);
+  const emitters = placeEmitters(shore, surface.uniforms.uShoreCenter.value, surface.uniforms.uShoreHalf.value, count, rocks, bounds);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
@@ -90,9 +91,10 @@ export function createSurfSpray({THREE, scene, surface, depth, lighting, count =
 
 // Random points of the baked shore map (r = water depth) where waves break: [x, z, random, random] each, then those on the
 // seaward faces of the rocks standing in water, with 1 added to the last.
-export function placeEmitters({data, width}, centre, half, count, rocks = []) {
+export function placeEmitters({data, width}, centre, half, count, rocks = [], bounds) {
   const random = seededRandom(SEED), texel = 2 * half / width, wet = [];
-  for (let k = 0; k < width * width; k++) if (data[k * 4] > EMIT_DEPTH.min && data[k * 4] < EMIT_DEPTH.max) wet.push(k);
+  const drawn = k => !bounds || (Math.abs(centre.x - half + (k % width + .5) * texel - bounds.centerX) < bounds.halfX && Math.abs(centre.y - half + (Math.floor(k / width) + .5) * texel - bounds.centerZ) < bounds.halfZ);
+  for (let k = 0; k < width * width; k++) if (data[k * 4] > EMIT_DEPTH.min && data[k * 4] < EMIT_DEPTH.max && drawn(k)) wet.push(k);
   const row = z => Math.floor((z - centre.y + half) / texel), column = x => Math.floor((x - centre.x + half) / texel);
   const struck = rocks.filter(({x, z, top, toBeach}) => (toBeach[0] || toBeach[1]) && top > 0 && data[(row(z) * width + column(x)) * 4] > BURST.depth);
   const bursts = struck.map(rock => Math.round(rock.radius * 2 * BURST.perMetre)), open = wet.length ? count : 0;

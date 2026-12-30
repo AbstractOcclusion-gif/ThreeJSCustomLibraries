@@ -128,6 +128,7 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
  varying vec4 vClip;
  varying float vCrest;
  varying vec2 vSource;
+ uniform vec4 uOceanBounds;   // centre xz, half size xz; half 0 = the open sea
  #ifdef OCEAN_SCENE_OPTICS
  uniform sampler2D tOceanScene;
  uniform highp sampler2D tOceanSceneDepth;
@@ -170,6 +171,7 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
  }
  #endif
  void main() {
+  if (uOceanBounds.z > 0.0 && any(greaterThan(abs(vWorld.xz - uOceanBounds.xy), uOceanBounds.zw))) discard;
   vec3 V = normalize(cameraPosition - vWorld);
   float range = distance(cameraPosition, vWorld);
   vec2 wind = vec2(cos(heading), sin(heading));

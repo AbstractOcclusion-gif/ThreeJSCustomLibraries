@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {createBenchPanel} from '../panel.js';
-import {BOAT_DEFAULTS, BUOYANCY_DEFAULTS, FoamTrail, createOceanSurface, createWaterChunks, createWaterlineComposite, createWaterQuality, SurfaceProbes, skyFromWeather} from '../../src/water/index.js';
+import {BOAT_DEFAULTS, BUOYANCY_DEFAULTS, FoamTrail, createOceanSurface, createWaterChunks, createWaterQuality, skyFromWeather} from '../../src/water/index.js';
 import {OceanCoastTerrain} from '../../src/terrain/index.js';
 import {createLighting} from '../../src/core/lighting.js';
 import {createSunShadows, createVolumetricLight} from '../../src/lighting/index.js';
 import {createShadowReceivers} from '../kit/shadow-receivers.js';
-import {createSceneFogScope} from '../kit/scene-fog.js';
-import {createParticleDepthBinding, createSurfSpray, createWaterSpray, Motes} from '../../src/particles/water/index.js';
+import {createSeaFrame} from '../kit/sea-frame.js';
+import {createSurfSpray, createWaterSpray, Motes} from '../../src/particles/water/index.js';
 import {createOceanFloat} from './float.js';
 import {createDemoLife} from '../kit/life.js';
 import {createDemoStructures} from '../kit/structures.js';
@@ -42,10 +42,9 @@ const shadowReceivers = createShadowReceivers(scene, shadows, weather.view);
 const lightSettings = {volumetric: true};
 const {aquariumAssets, sheetBase, laceTexture} = await loadOceanLace();
 const ocean = createOceanSurface({renderer, sky: skyFromWeather(weather.view), caustics: {}, wake: {}, exclusion: true, laceTexture, sun: sunCover});
-const waterScene = new THREE.Scene();
-waterScene.add(ocean.mesh);
 const terrainLighting = createLighting({sun: sunCover, environment});
-const withSceneFog = createSceneFogScope(scene, camera, terrainLighting);
+const sea = createSeaFrame({renderer, scene, camera, ocean, weather, volumetric, shadows, lighting: terrainLighting});
+const {fxScene, fxDepth} = sea;
 const ISLAND_CENTRE = [0, -220], PLANT_GUST = .4;
 const coast = new OceanCoastTerrain({scene, settings: {centerX: ISLAND_CENTRE[0], centerZ: ISLAND_CENTRE[1]}, water: ocean.shoreBinding, onHeightField: ocean.setShore, lighting: terrainLighting});
 // One environment for everything: the weather fills it, the ocean, plants, fire, smoke and spray read it.
@@ -67,17 +66,10 @@ const shots = createCameraShots({camera, controls, shots: {
   camp: {radius: 19, height: 7, speed: .22, target: new THREE.Vector3(island.camp.x + 2, groundAt(island.camp.x, island.camp.z) + 1, island.camp.z)},
   bridge: {radius: 62, height: 14, speed: .15, target: structures.bridgeCentre},
 }});
-const probes = new SurfaceProbes(ocean.fft, 3, {wake: ocean.wake}), probeStep = 2;
-const waterline = createWaterlineComposite(renderer, {caustics: ocean.caustics, sky: weather.view.uniforms, wake: ocean.wake});
-const postColor = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false});
-const waterPlane = new THREE.Vector4();
 const waterChunks = createWaterChunks({renderer, ocean, sky: skyFromWeather(weather.view)});
-const fxScene = new THREE.Scene();
-const fxDepth = createParticleDepthBinding({THREE, camera, depthTexture: ocean.depthTexture,
-  waterDistanceTexture: ocean.waterDistanceTexture, viewport: ocean.viewport, waterPlane});
 const skyLight = weather.view.uniforms;
 const motes = new Motes({scene, sun: skyLight.uSunCol, ambient: skyLight.uAmb,
-  optics: waterline.uniforms, caustics: ocean.caustics});
+  optics: sea.waterline.uniforms, caustics: ocean.caustics});
 const spray = createWaterSpray({
   THREE, scene: fxScene, renderer, depth: fxDepth, surface: ocean.shoreBinding,
   lighting: {uniforms: {uSunCol: skyLight.uSunCol, uFxAmbient: skyLight.uAmb},
@@ -168,7 +160,6 @@ const unbindResize = bindResize(renderer, camera, fitPicture);
 let lastUI = 0, time = 0, receiverScan = OCEAN_LIGHT.receiverScanSeconds;
 startFrameLoop(renderer, (dt, now) => {
   if (quality.tick(now)) fitPicture();
-  probes.collect();
   if (view.waterline) {
     camera.position.set(orbitPosition.x, view.eyeHeight, orbitPosition.z);
     camera.lookAt(controls.target.x, view.eyeHeight, controls.target.z);
@@ -184,49 +175,13 @@ startFrameLoop(renderer, (dt, now) => {
   trail.update(dt, boat);
   trail.inject(ocean.wake);
   time += dt;
-  const {x, z} = camera.position;
-  probes.points[0].set(x, 0, z);
-  probes.points[1].set(x + probeStep, 0, z);
-  probes.points[2].set(x, 0, z + probeStep);
-  probes.issue(time, camera.position);
+  const {height} = sea.sample(dt);
   float.issue(time, camera.position);
   boat?.issueSamples(time, camera.position);
-  const [a, b, c] = probes.samples;
-  const valid = a.valid && b.valid && c.valid;
-  const slopeX = valid ? (b.height - a.height) / probeStep : 0;
-  const slopeZ = valid ? (c.height - a.height) / probeStep : 0;
-  const height = valid ? a.height + slopeX * (x - a.x) + slopeZ * (z - a.z) : 0;
-  const submerged = camera.position.y < height;
   motes.update(dt, {cameraPosition: camera.position, height, viewportHeight: Math.max(1, ocean.viewport.y)});
   receiverScan += dt;
   if (receiverScan >= OCEAN_LIGHT.receiverScanSeconds) { receiverScan = 0; shadowReceivers.update(); }
-  camera.updateMatrixWorld();
-  shadows.render(scene, camera, environment.sun.direction);
-  const opaque = withSceneFog(submerged, () => ocean.captureScene(scene, camera, {waterType: view.waterType, excludeHulls: boatSettings.excludeHulls}));
-  const water = ocean.captureWater(waterScene, camera);
-  const useWeatherPost = !submerged && (lightSettings.volumetric || weather.view.postEnabled);
-  if (useWeatherPost) {
-    postColor.setSize(opaque.width, opaque.height);
-    renderer.setRenderTarget(postColor);
-  }
-  try {
-    waterline.renderLayers(opaque, water, camera, {height, slopeX, slopeZ, waterType: view.waterType, clarity: s.clarity, godRays: view.godRays});
-  } finally {
-    if (useWeatherPost) renderer.setRenderTarget(null);
-  }
-  const n = waterline.uniforms.uPlaneN.value;
-  waterPlane.set(n.x, n.y, n.z, waterline.uniforms.uPlaneD.value);
-  if (useWeatherPost) {
-    const frame = {color: postColor.texture, depth: opaque.depthTexture, waterDistance: water.texture, waterPlane};
-    weather.view.render(lightSettings.volumetric ? volumetric.capture(scene, camera, environment, frame) : frame);
-  }
-  const autoClear = renderer.autoClear;
-  try {
-    renderer.autoClear = false;
-    renderer.render(fxScene, camera);
-  } finally {
-    renderer.autoClear = autoClear;
-  }
+  sea.draw({waterType: view.waterType, clarity: s.clarity, godRays: view.godRays, excludeHulls: boatSettings.excludeHulls, airLight: lightSettings.volumetric});
   waterChunks.render(camera);
   if (now - lastUI > STATUS_REFRESH_MS) {
     lastUI = now; wf.sync();
@@ -236,17 +191,16 @@ ${weather.system.weather.dominant} · ${weather.hourLabel(weather.system.day.hou
 wind ${weather.system.weather.wind.toFixed(1)} m/s · waves ${fft.effective.significantHeight.toFixed(2)} m
 FFT ${fft.resolution}² × ${fft.cascades} · clipmap ${clipmap.levelCount} levels
 Wake window ${ocean.wake.resolution}² · ${ocean.wake.halfSize * 2} m
-Surface at camera ${a.valid ? a.height.toFixed(2) + ' m' : 'sampling…'}${float.active ? '\nBlock submerged ' + Math.round(float.submergedFraction * 100) + '% · droplets ' + spray.active.droplets : ''}${boat?.ready ? '\nBoat ' + boat.speed.toFixed(1) + ' m/s · WASD or arrow keys' : ''}`;
+Surface at camera ${sea.level.valid ? height.toFixed(2) + ' m' : 'sampling…'}${float.active ? '\nBlock submerged ' + Math.round(float.submergedFraction * 100) + '% · droplets ' + spray.active.droplets : ''}${boat?.ready ? '\nBoat ' + boat.speed.toFixed(1) + ' m/s · WASD or arrow keys' : ''}`;
   }
 });
 document.body.dataset.ready = 'true';
-window.oceanBench = {ocean, weather, scene, camera, renderer, probes, island, structures, controls, shots};
+window.oceanBench = {ocean, weather, scene, camera, renderer, probes: sea.probes, island, structures, controls, shots};
 onLeave(() => {
   disposed = true;
   renderer.setAnimationLoop(null);
   unbindResize();
   rippleGesture.dispose();
-  probes.dispose();
   float.dispose();
   island.dispose();
   structures.dispose();
@@ -258,8 +212,7 @@ onLeave(() => {
   surfSpray.dispose();
   motes.dispose();
   waterChunks.dispose();
-  waterline.dispose();
-  postColor.dispose();
+  sea.dispose();
   shadowReceivers.dispose();
   volumetric.dispose();
   shadows.dispose();
