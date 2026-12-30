@@ -145,16 +145,19 @@ export function createCameraDirector(camera, {timeTransition = CAMERA_DIRECTOR_D
     },
   };
 }
+// arc: [middle, half] in radians, from +X towards +Z: swings over that part of the circle, at `speed` radians of the swing a second. Without it, all round.
 export function createOrbitRig({
   radius = ORBIT_RIG_DEFAULTS.radius,
   height = ORBIT_RIG_DEFAULTS.height,
   speed = ORBIT_RIG_DEFAULTS.speed,
+  arc = null,
 } = {}) {
   const pose = new PerspectiveCamera(),
     target = new Vector3();
-  let angle = 0;
+  let turned = 0;
   const rig = ({dt, data}) => {
-    angle += dt * speed;
+    turned += dt * speed;
+    const angle = arc ? arc[0] + arc[1] * Math.sin(turned) : turned;
     target.copy(data.target);
     const d = data.distance ?? 1;
     pose.position.set(
@@ -166,7 +169,7 @@ export function createOrbitRig({
     pose.fov = RIG_FOV;
     return pose;
   };
-  rig.reset = () => (angle = 0);
+  rig.reset = () => (turned = 0);
   return rig;
 }
 export function createFollowRig({

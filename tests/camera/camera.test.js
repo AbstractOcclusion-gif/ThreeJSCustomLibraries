@@ -61,3 +61,9 @@ test('collision probes that would start inside a wall beside the target are draw
  const resolve=createCameraCollision({raycast,radius:.35,skin:.15}),target=new Vector3(-.8,1,0),desired=new Vector3(-.8,1,-4);
  const result=resolve(target,desired);near(result.z,-4);near(result.x,-.8);
 });
+
+test('an orbit with an arc swings over it and comes back', async () => {
+  const {createOrbitRig} = await import('../../src/camera/director.js'), {Vector3} = await import('three');
+  const rig = createOrbitRig({radius: 10, height: 0, speed: 1, arc: [Math.PI / 2, .5]}), data = {target: new Vector3()};
+  for (let i = 0; i < 200; i++) assert.ok(rig({dt: .1, data}).position.z >= 10 * Math.cos(.5) - 1e-6);
+});

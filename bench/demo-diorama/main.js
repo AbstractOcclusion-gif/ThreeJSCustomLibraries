@@ -9,6 +9,7 @@ import {createSunShadows, createVolumetricLight} from '../../src/lighting/index.
 import {createSurfSpray} from '../../src/particles/water/index.js';
 import {applyShoreWetness, createMeshHeights} from '../../src/terrain/index.js';
 import {createOceanSurface, createWaterChunks, createWaterQuality, skyFromWeather} from '../../src/water/index.js';
+import {captureControls} from '../kit/capture.js';
 import {BENCH_PIXEL_RATIO, benchRenderer, bindResize, onLeave, startFrameLoop, STATUS_REFRESH_MS} from '../kit/page.js';
 import {createSeaFrame} from '../kit/sea-frame.js';
 import {createShadowReceivers} from '../kit/shadow-receivers.js';
@@ -106,6 +107,11 @@ renderer.domElement.addEventListener('pointerup', event => {
 const insideBlock = ({x, z}) => Math.abs(x - block.centerX) < block.halfX && Math.abs(z - block.centerZ) < block.halfZ;
 
 const still = new THREE.Vector3(0, 0, block.centerZ);   // the sea and its windows stay on the block, whatever the camera does
+const draw = () => {
+  sea.draw({waterType: SEA.waterType, airLight: light.air, underwater: insideBlock(camera.position)});
+  chunks.render(camera);
+};
+const capture = captureControls(gui, {name: 'diorama', renderer, camera, scene, draw, status: () => `${quality.fps.toFixed(0)} fps`});
 let lastScan = -Infinity, lastStatus = -Infinity;
 startFrameLoop(renderer, (dt, now) => {
   if (quality.tick(now)) fitPicture();
@@ -118,8 +124,8 @@ startFrameLoop(renderer, (dt, now) => {
   skiff.sample(camera);
   sea.sample(dt);
   if (now - lastScan > LIGHT.scanSeconds * 1000) { lastScan = now; shadowReceivers.update(); }
-  sea.draw({waterType: SEA.waterType, airLight: light.air, underwater: insideBlock(camera.position)});
-  chunks.render(camera);
+  draw();
+  capture.frame();
   if (now - lastStatus > STATUS_REFRESH_MS) {
     lastStatus = now; weatherUI.sync();
     $('status').textContent = `${quality.fps.toFixed(0)} fps · ${renderer.domElement.width}×${renderer.domElement.height} · quality ${quality.level + 1}`;
@@ -130,7 +136,7 @@ window.dioramaDemo = {renderer, scene, camera, controls, ocean, weather, water, 
 onLeave(() => {
   renderer.setAnimationLoop(null);
   unbindResize();
-  for (const part of [weatherUI, skiff, fish, algae, spray, sea, chunks, ocean, shadowReceivers, volumetric, shadows]) part.dispose();
+  for (const part of [capture, weatherUI, skiff, fish, algae, spray, sea, chunks, ocean, shadowReceivers, volumetric, shadows]) part.dispose();
   coast.traverse(mesh => { if (mesh.isMesh) { mesh.geometry.dispose(); for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) mesh.material[key]?.dispose(); mesh.material.dispose(); } });
   weather.view.dispose(); controls.dispose(); gui.destroy(); renderer.dispose();
 });

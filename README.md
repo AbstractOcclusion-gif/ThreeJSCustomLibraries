@@ -11,7 +11,7 @@ When adding a tweak, put its control in the module panel and pass scene settings
 
 | Panel | Definition | Where it is used |
 | --- | --- | --- |
-| Capture | `bench/kit/capture.js` | Destruction and Fire |
+| Capture | `bench/kit/capture.js` | Destruction, Fire and Diorama |
 | UI Tool | `src/ui/index.js` | UI Tool demo and the library's other bench demos |
 | Stage | `bench/kit/controls.js` (`stageControls`) | Every module page on the basic stage: sun, light and wind |
 | Weather | `src/weather/three/dev-panel.js` | Weather page; the two demos through `bench/kit/weather.js` |
@@ -147,7 +147,7 @@ For silent real-time clips, call `capture.frame()` immediately after each normal
 
 | Module | Entry | Bench | Status |
 | --- | --- | --- | --- |
-| Capture (high-resolution stills, optional HUD, live WebM) | `three-kit/capture` | Destruction, Fire | ✓ |
+| Capture (high-resolution stills, optional HUD, live WebM) | `three-kit/capture` | Destruction, Fire, Diorama | ✓ |
 | core (environment contract, lighting hook, sky, hash, value noise, triplanar GLSL, fixed step, presets, validation) | `three-kit/core` | — | ✓ |
 | stage (basic sky, sun, ambient, ground and environment for standalone use) | `three-kit/stage` | every module page | ✓ |
 | weather & sky (sim + Three adapter + dev panel; height fog banks, cloud shadows, sun rays through cloud, rainbow, wind streaks and debris, fly-through clouds, rain curtains, rain on the lens) | `three-kit/weather`, `/weather/three`, `/weather/dev-panel`, `/weather/cumulus` | `bench/weather/`, `bench/cumulus/` | ✓ |

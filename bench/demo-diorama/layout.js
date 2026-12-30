@@ -44,6 +44,6 @@ export const SHOTS = Object.freeze({
   turn: {target: [0, -4, 3], radius: 66, height: 22, speed: .08},
   waves: {target: [0, 0, 9], radius: 30, height: 7, speed: .06},
   boat: {target: [-3, -1, 15], radius: 17, height: 4, speed: .06},
-  reef: {target: [-2, -4.5, 17], radius: 15, height: -.5, speed: .05},
+  reef: {target: [-2, -4.5, 17], radius: 15, height: -.5, speed: .16, arc: [Math.PI / 2, .55]},
   cut: {target: [0, -5, 14], radius: 38, height: -1, speed: .05},
 });

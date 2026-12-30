@@ -4,10 +4,10 @@ import {createCameraDirector, createOrbitRig} from '../../src/camera/director.js
 
 const FREE = 'free', TRANSITION_SECONDS = 1.5;
 
-// shots: {id: {target: Vector3, radius, height, speed}}. canFree(): false while the page itself holds the camera (e.g. a dive view).
+// shots: {id: {target: Vector3, radius, height, speed, arc?}}. canFree(): false while the page itself holds the camera (e.g. a dive view).
 export function createCameraShots({camera, controls, shots, canFree = () => true}) {
   const director = createCameraDirector(camera), state = {id: FREE};
-  for (const [id, {radius, height, speed}] of Object.entries(shots)) director.register(id, createOrbitRig({radius, height, speed}));
+  for (const [id, {radius, height, speed, arc}] of Object.entries(shots)) director.register(id, createOrbitRig({radius, height, speed, arc}));
   function select(id) {
     const directed = id !== FREE;
     if (directed) director.select(id, {duration: TRANSITION_SECONDS});
