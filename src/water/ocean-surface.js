@@ -239,6 +239,13 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
       shoreHeading = undefined;
       syncSurf(state.heading);
     },
+    // Change surf settings (SURF_DEFAULTS keys) without baking the shore again.
+    setSurf(values) {
+      if (!surfSettings) throw new Error('Ocean surf needs a shore: call setShore first');
+      Object.assign(surfSettings, values);
+      shoreHeading = undefined;
+      syncSurf(state.heading);
+    },
     // windSpeed (m/s) optionally sharpens chop like the weather-driven demo did.
     setEnvironment(next) { environment = next ?? null; },
     update(dt, windSpeed, cameraPosition, windHeading, wakeFocus = cameraPosition) {

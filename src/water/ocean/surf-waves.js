@@ -24,17 +24,20 @@ export const SURF_DEFAULTS = Object.freeze({
   directionality: 0.7,
   lean: 0.35,
   ambientFade: 0.8,
-  waterlineFoam: 0.5,
+  waterlineFoam: 0.3,
   smallWaveFoam: 0,
   foamStrength: 1,
   foamFeather: 0.2,
   foamTileSize: 8,
-  foamColor: '#ffffff',
+  foamColor: '#dbe5e8', // below white, so the relief still shows in full sun
   foamOpacity: 1,
-  foamCrestCap: 0,
+  foamCrestCap: 0.5, // bright cap on the breaking crest; 0 leaves the foam on the back of the wave
   foamBoreGain: 1,
   foamTrailGain: 1,
   foamTrailLength: 1,
+  foamTrailDissolve: 4, // s for the foam left behind to rot into holes; 0 = plain fade
+  foamRelief: 1, // sun shading of the foam's own bumps; 0 = flat
+  foamCarry: 1.2, // m a passing wave drags the foam pattern shoreward; 0 = pattern fixed to the ground
   swashAmplitude: 1,
   swashMaxSlopeDeg: 35,
   dryTimeSeconds: 3,
@@ -84,6 +87,9 @@ export const createSurfUniforms = () => ({
   uSurfFoamBoreGain: {value: D.foamBoreGain},
   uSurfFoamTrailGain: {value: D.foamTrailGain},
   uSurfFoamTrailLength: {value: D.foamTrailLength},
+  uSurfFoamTrailDissolve: {value: D.foamTrailDissolve},
+  uSurfFoamRelief: {value: D.foamRelief},
+  uSurfFoamCarry: {value: D.foamCarry},
   uSurfSwashAmplitude: {value: D.swashAmplitude},
   uSurfSwashMaxSlopeTan: {value: Math.tan((D.swashMaxSlopeDeg * Math.PI) / 180)},
   uWetDryTimeSeconds: {value: D.dryTimeSeconds},
@@ -131,6 +137,7 @@ export const SURF_GLSL = /* glsl */ `
 #define SURF_EXPOSURE_FACING_LO -0.25
 #define SURF_EXPOSURE_FACING_HI 0.5
 #define SURF_TRAIL_BASE_WEIGHT 0.4
+#define SURF_AGE_RESET_FACES 2.0   // face lengths ahead of the crest over which old foam becomes fresh
 #define SURF_XI_SPILL_END_LO 0.45
 #define SURF_XI_SPILL_END_HI 0.60
 #define SURF_XI_SURGE_START_LO 2.8
@@ -172,7 +179,7 @@ export const SURF_GLSL = /* glsl */ `
 #define SURF_HASH_SINE_SCALE 43758.5453
 uniform float uSurfActive, uSurfBeatTime, uSurfAmplitude, uSurfWavelength, uSurfPeriod, uSurfBandDepth, uSurfSetStrength, uSurfLean, uSurfCompression, uSurfGreens;
 uniform float uSurfAmbientFade, uSurfWaterlineFoam, uSurfSmallWaveFoam, uSurfCrestLength, uSurfCrestVariation, uSurfCrestPersistence, uSurfDirectionality; uniform vec2 uSurfWindDirXZ;
-uniform float uSurfFoamStrength, uSurfFoamFeather, uSurfFoamTileSize, uSurfFoamOpacity, uSurfFoamCrestCap, uSurfFoamBoreGain, uSurfFoamTrailGain, uSurfFoamTrailLength; uniform vec3 uSurfFoamColor;
+uniform float uSurfFoamStrength, uSurfFoamFeather, uSurfFoamTileSize, uSurfFoamOpacity, uSurfFoamCrestCap, uSurfFoamBoreGain, uSurfFoamTrailGain, uSurfFoamTrailLength, uSurfFoamCarry; uniform vec3 uSurfFoamColor;
 uniform float uSurfSwashAmplitude, uSurfSwashMaxSlopeTan, uWetDryTimeSeconds, uSurfSwashFoam, uSurfSwashFoamWidth, uSurfSwashFoamDissolve;
 // WaterShared.hlsl SmoothMin / SmoothMax: C1 joins for the film geometry (a hard min/max prints a crease along the wet line).
 float smoothMin(float a, float b, float blend){ if (blend <= 0.0) return min(a, b); float h = clamp(0.5 + 0.5 * (b - a) / blend, 0.0, 1.0); return mix(b, a, h) - blend * h * (1.0 - h); }
@@ -233,7 +240,7 @@ SurfFrontTerms surfComputeFrontTerms(vec2 worldXZ, float sWarp, float depth, flo
   t.boreAmp = mix(t.height, SURF_BORE_STABLE_GAMMA * d, t.broken);
   return t; }
 float surfFrontHeightFromTerms(SurfFrontTerms t){ return mix(t.height * t.profile, t.boreAmp * t.boreSech, t.broken); }
-struct SurfFrontFoam { float whitewash; float breaker; float lipShape; float trailAge; };
+struct SurfFrontFoam { float whitewash; float breaker; float lipShape; float trailAge; float carry; };
 // Foam-side signals of one front (render-only): broken bore + trailing deposit + plunge splash-down, the cresting lip, small-wave foam.
 SurfFrontFoam surfFrontFoamFromTerms(SurfFrontTerms t){ SurfFrontFoam foam;
   float trailLen = t.backLen * mix(1.0, SURF_PLUNGE_TRAIL_NARROW, t.breakType.y) * max(uSurfFoamTrailLength, 0.05);
@@ -247,16 +254,26 @@ SurfFrontFoam surfFrontFoamFromTerms(SurfFrontTerms t){ SurfFrontFoam foam;
   float lipProfile = pow(t.profile, mix(1.0, SURF_PLUNGE_BREAKER_WIDEN, t.breakType.y));
   foam.lipShape = lipProfile * (1.0 + SURF_PLUNGE_BREAKER_GAIN * t.breakType.y) * (1.0 - t.breakType.z);
   foam.breaker = t.cresting * (1.0 - t.broken) * foam.lipShape;
-  foam.trailAge = t.broken * max(t.dAcross, 0.0) * (max(uSurfPeriod, SURF_MIN_PERIOD) / max(uSurfWavelength, SURF_MIN_WAVELENGTH));
+  // Seconds since the last crest passed. Ahead of a crest that is the previous one, so the age runs on across the cell edge and
+  // resets only on the face, under fresh foam (the package resets it at the cell edge, a hard line once foamTrailDissolve is on).
+  float spacing = max(uSurfWavelength, SURF_MIN_WAVELENGTH);
+  float behindCrest = (t.dAcross > 0.0) ? t.dAcross : (t.dAcross + spacing) * (1.0 - smoothstep(-SURF_AGE_RESET_FACES * t.faceLen, 0.0, t.dAcross));
+  foam.trailAge = t.broken * behindCrest * (max(uSurfPeriod, SURF_MIN_PERIOD) / spacing);
+  // Shoreward drag of the floating foam: it rises with the face, peaks at the crest and relaxes over the back, back to 0 before the
+  // next front, so the pattern rides each wave with no phase reset.
+  float dragSpan = t.dAcross / ((t.dAcross < 0.0) ? t.faceLen : t.backLen);
+  foam.carry = uSurfFoamCarry * exp(-dragSpan * dragSpan) * max(t.cresting, t.broken) * clamp(t.setAmp, 0.0, 1.0);
   return foam; }
 float surfFrontHeightAt(vec2 worldXZ, float sWarp, float depth, float tanBeta, float time){ return surfFrontHeightFromTerms(surfComputeFrontTerms(worldXZ, sWarp, depth, tanBeta, time)); }
-struct SurfWaveSample { float height; vec2 slopeXZ; float whitewash; float breaker; float mask; float overCap; float lipShape; float trailAge; };
-SurfWaveSample surfWaveSampleInert(){ SurfWaveSample o; o.height = 0.0; o.slopeXZ = vec2(0.0); o.whitewash = 0.0; o.breaker = 0.0; o.mask = 0.0; o.overCap = 0.0; o.lipShape = 0.0; o.trailAge = 0.0; return o; }
+struct SurfWaveSample { float height; vec2 slopeXZ; float whitewash; float breaker; float mask; float overCap; float lipShape; float trailAge; float carry; };
+SurfWaveSample surfWaveSampleInert(){ SurfWaveSample o; o.height = 0.0; o.slopeXZ = vec2(0.0); o.whitewash = 0.0; o.breaker = 0.0; o.mask = 0.0; o.overCap = 0.0; o.lipShape = 0.0; o.trailAge = 0.0; o.carry = 0.0; return o; }
 // Where the front layer owns the surface: fronts develop over the band depth, inside the field, on exposed coasts; the field
 // mask adds the waterline wet fade so fronts run nearly onto the sand.
-float surfFieldMask(float depth, vec2 toShore, float influence){ float band = max(uSurfBandDepth, SURF_MIN_BAND_DEPTH);
-  float develop = 1.0 - smoothstep(SURF_NEAR_FADE * band, band, max(depth, 0.0)), wet = smoothstep(SURF_WET_FADE_LO, SURF_WET_FADE_HI, depth);
-  return develop * wet * influence * surfExposure(toShore); }
+// The ownership mask has no waterline fade: it tells the open-sea foam where to stand down, right up to the sand.
+float surfOwnershipMask(float depth, vec2 toShore, float influence){ float band = max(uSurfBandDepth, SURF_MIN_BAND_DEPTH);
+  return uSurfActive * (1.0 - smoothstep(SURF_NEAR_FADE * band, band, max(depth, 0.0))) * influence * surfExposure(toShore); }
+float surfFieldMask(float depth, vec2 toShore, float influence){
+  return surfOwnershipMask(depth, toShore, influence) * smoothstep(SURF_WET_FADE_LO, SURF_WET_FADE_HI, depth); }
 // Evaluate the breaker-front layer at one world xz from the substrate samples (EvaluateSurfWaves).
 SurfWaveSample evaluateSurfWaves(vec2 worldXZ, float depth, float sdfDist, vec2 toShore, float tanBeta, float influence, float time){
   SurfWaveSample o = surfWaveSampleInert(); if (uSurfActive < 0.5 || influence <= SURF_MIN_INFLUENCE) return o;
@@ -274,7 +291,7 @@ SurfWaveSample evaluateSurfWaves(vec2 worldXZ, float depth, float sdfDist, vec2 
   float dhds = (h1 - frontHeight) / SURF_SLOPE_EPSILON;
   o.height = frontHeight * mask; o.slopeXZ = -toShore * (dhds * mask);
   o.whitewash = clamp(frontFoam.whitewash * mask + lace, 0.0, 1.0); o.breaker = clamp(frontFoam.breaker * mask, 0.0, 1.0);
-  o.mask = mask; o.overCap = terms.overCap; o.lipShape = frontFoam.lipShape * mask; o.trailAge = frontFoam.trailAge;
+  o.mask = mask; o.overCap = terms.overCap; o.lipShape = frontFoam.lipShape * mask; o.trailAge = frontFoam.trailAge; o.carry = frontFoam.carry * mask;
   return o; }
 // Ambient swell / FFT fade where the fronts own the surface (the anti-double-crest "replace" rule).
 float surfAmbientWeight(float surfMask){ return 1.0 - surfMask * clamp(uSurfAmbientFade, 0.0, 1.0); }
@@ -343,6 +360,9 @@ export function applySurf(u, s, swellHeight, windHeadingRad, shore) {
   u.uSurfFoamBoreGain.value = s.foamBoreGain;
   u.uSurfFoamTrailGain.value = s.foamTrailGain;
   u.uSurfFoamTrailLength.value = s.foamTrailLength;
+  u.uSurfFoamTrailDissolve.value = s.foamTrailDissolve;
+  u.uSurfFoamRelief.value = s.foamRelief;
+  u.uSurfFoamCarry.value = s.foamCarry;
   u.uSurfSwashAmplitude.value = s.swashAmplitude;
   u.uSurfSwashMaxSlopeTan.value = Math.min(
     Math.tan(THREE.MathUtils.degToRad(s.swashMaxSlopeDeg)),

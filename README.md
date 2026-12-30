@@ -21,7 +21,7 @@ When adding a tweak, put its control in the module panel and pass scene settings
 | Inland water | `bench/water/controls.js` | Channel, Pond and the All tools demo. Wind, freeze, and dive-height controls follow the capabilities supplied by the scene. |
 | Water section | `bench/water-section/controls.js` | Water section page: what is poured and drained, and the simulation's readings. The water's look, splash and spray use the Inland water and Particles panels. |
 | Ocean | `bench/ocean/controls.js` | Ocean page and Ocean coast demo: sea state, look, reflections, underwater optics, presets |
-| Boat, block, coast | `bench/demo-ocean/controls.js`, `bench/demo-ocean/trail-controls.js` | Ocean coast demo, around the shared ocean panels |
+| Boat, block, coast, surf | `bench/demo-ocean/controls.js`, `bench/demo-ocean/trail-controls.js`, `bench/demo-ocean/surf-controls.js` | Ocean coast demo, around the shared ocean panels |
 | Particles and spray | `bench/particles/controls.js` | Particles. Pond and the two demos share the spray controls. |
 | Boundaries, Cable, Destruction, Fire | Each module's `bench/<module>/controls.js` | The respective pages |
 | Liquid metal, Plasma | Each module's `bench/<module>/controls.js` | The respective pages and the core demo |

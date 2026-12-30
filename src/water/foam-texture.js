@@ -11,6 +11,10 @@ const FOAM_FILM = Object.freeze({cells: [6, 11], fleckOctaves: 3, coverage: {fro
   red: [.35, .9], green: .5, alpha: [.55, .45]});
 // Whitecap lace: thin bright rims where the noise crosses its middle. contrast scales |noise - .5|; gamma thins the rims.
 const LACE = Object.freeze({cells: 5, octaves: 5, contrast: 2.6, gamma: .7});
+// Surf foam, layers of [cells across the tile, weight, border width in cells]. mean and deviation match
+// OCEAN_FOAM_PATTERN_MEAN and OCEAN_FOAM_PATTERN_STDDEV in ocean/foam-glsl.js.
+const SURF_LACE = Object.freeze({threads: [[9, .6, .45], [23, .4, .5]], patchCells: 4, patchOctaves: 3, patchWeight: 1.1,
+  billows: [[7, .5, .45], [17, .32, .45], [41, .18, .45]], mean: .501, deviation: .189});
 const FREEZE_CELLS = 5;
 
 function noise2(size, scale, seed, octaves = 4) {
@@ -42,10 +46,51 @@ export function createFoamTexture(size = 256, seed = 3) {
   }
   return toTexture(data, size);
 }
-// Ocean whitecap lace: a single pattern channel (r), thresholded against crest coverage in the ocean shader.
+// Distance to the nearest cell border in a tiling Voronoi diagram: 0 on the walls between bubbles, larger inside them.
+function cellBorder(size, cells, seed) {
+  const out = new Float32Array(size * size), sites = new Float32Array(cells * cells * 2);
+  for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
+    sites[(j * cells + i) * 2] = hash2(i, j, seed); sites[(j * cells + i) * 2 + 1] = hash2(j, i, seed + 1);
+  }
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size * cells, v = y / size * cells, i = Math.floor(u), j = Math.floor(v);
+    let first = Infinity, second = Infinity;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const k = ((j + dj + cells) % cells * cells + (i + di + cells) % cells) * 2;
+      const d = Math.hypot(i + di + sites[k] - u, j + dj + sites[k + 1] - v);
+      if (d < first) { second = first; first = d; } else if (d < second) second = d;
+    }
+    out[y * size + x] = second - first;
+  }
+  return out;
+}
+// Sum of Voronoi layers [cells, weight, border width]; `shape` turns 0..1 across the border into the layer's value.
+function cellLayers(size, seed, layers, shape) {
+  const out = new Float32Array(size * size);
+  layers.forEach(([cells, weight, width], index) => {
+    const border = cellBorder(size, cells, seed + index * 2);
+    for (let i = 0; i < out.length; i++) out[i] += weight * shape(Math.min(1, border[i] / width));
+  });
+  return out;
+}
+// Shift and scale a field to the given mean and deviation: the dissolve law's far field assumes both.
+function matchHistogram(values, mean, deviation) {
+  const average = values.reduce((sum, v) => sum + v, 0) / values.length;
+  const spread = Math.sqrt(values.reduce((sum, v) => sum + (v - average) ** 2, 0) / values.length);
+  return values.map(v => Math.min(1, Math.max(0, mean + (v - average) * deviation / spread)));
+}
+// Ocean foam tile. rg: whitecap lace, thresholded against crest coverage (g too: a material's alphaMap reads it).
+// b: surf lace, bubble walls at two scales. a: billow height of dense whitewater, domes creased where they meet (idea from
+// Ultra-Water's baked foam, https://github.com/Humpalumps/Ultra-Water, MIT).
 export function createLaceTexture(size = 256, seed = 7) {
-  const n = noise2(size, LACE.cells, seed, LACE.octaves), data = new Uint8Array(size * size * 4);
-  for (let i = 0; i < size * size; i++) { const v = Math.round(BYTE * Math.pow(Math.min(1, Math.abs(n[i] - .5) * LACE.contrast), LACE.gamma)); data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = v; data[i * 4 + 3] = BYTE; }
+  const S = SURF_LACE, n = noise2(size, LACE.cells, seed, LACE.octaves), data = new Uint8Array(size * size * 4);
+  const patches = noise2(size, S.patchCells, seed + 1, S.patchOctaves);
+  const threads = cellLayers(size, seed, S.threads, t => (1 - t) ** 2).map((v, i) => v + S.patchWeight * patches[i]);
+  const lace = matchHistogram(threads, S.mean, S.deviation), billow = cellLayers(size, seed, S.billows, Math.sqrt);
+  for (let i = 0; i < size * size; i++) {
+    data[i * 4] = data[i * 4 + 1] = Math.round(BYTE * Math.pow(Math.min(1, Math.abs(n[i] - .5) * LACE.contrast), LACE.gamma));
+    data[i * 4 + 2] = Math.round(BYTE * lace[i]); data[i * 4 + 3] = Math.round(BYTE * billow[i]);
+  }
   return toTexture(data, size);
 }
 

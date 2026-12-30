@@ -68,6 +68,25 @@ test('generated foam and lace tiles are valid repeat textures', () => {
  }
 });
 
+test('the ocean foam tile keeps the whitecap lace in rg and matches the surf lace to the dissolve law', () => {
+ const texture = createLaceTexture(64), {data} = texture.image, count = data.length / 4;
+ let sum = 0, squares = 0;
+ for (let i = 0; i < count; i++) {
+  assert.equal(data[i * 4], data[i * 4 + 1]);
+  const surf = data[i * 4 + 2] / 255;
+  sum += surf; squares += surf * surf;
+ }
+ const mean = sum / count, deviation = Math.sqrt(squares / count - mean * mean);
+ assert.ok(Math.abs(mean - .501) < .02 && Math.abs(deviation - .189) < .02, `mean ${mean}, deviation ${deviation}`);
+ texture.dispose();
+});
+
+test('surf settings need a shore first', () => {
+ const ocean = createOceanSurface();
+ assert.throws(() => ocean.setSurf({foamStrength: 1}), /setShore/);
+ ocean.dispose();
+});
+
 test('pond offscreen passes share material inputs and restore the host state after drawing or throwing', () => {
  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
  const hostTarget = new THREE.WebGLRenderTarget();

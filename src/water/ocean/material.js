@@ -3,6 +3,7 @@ import {FFT_SAMPLE_GLSL} from './fft.js';
 import {SIM_SAMPLE_GLSL} from './sim-window.js';
 import {WIND_WAVE_GLSL} from '../waves.js';
 import {FOAM_GLSL} from './foam-glsl.js';
+import {SURF_FOAM_GLSL} from './surf-foam-glsl.js';
 import {SCATTER_GLSL} from './scatter-glsl.js';
 import {REFLECTION_GLSL} from './reflection-glsl.js';
 import {WATER_IOR} from '../water-optics.js';
@@ -106,6 +107,7 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
  #define OCEAN_SCREEN_FILTER
  ${FFT_SAMPLE_GLSL}
  ${FOAM_GLSL}
+ ${SURF_FOAM_GLSL}
  ${WIND_WAVE_GLSL}
  #endif
  #ifdef OCEAN_WAKE
@@ -177,18 +179,16 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
    OceanFftSum fftSample = oceanFftNormalSumShore(vSource, shore);
    vec2 tilt = fftSample.tilt * surfAmbientWeight(surf.mask) - surf.slopeXZ;
    n = normalize(vec3(tilt.x, 1.0, tilt.y));
-   crest = fftSample.foam;
+   crest = fftSample.foam * (1.0 - surfOwnershipMask(shore.depth, shore.toShore, shore.influence));
    fold = clamp(fftSample.pinch * surfAmbientWeight(surf.mask), 0.0, 1.0);
    breaker = surf.breaker;
    float geometryFoam = clamp(max(fold * 2.0, smoothstep(.28, .65, length(tilt))), 0.0, 1.0) * surf.mask;
    float lip = surf.lipShape * smoothstep(SURF_CRESTING_START, SURF_CRESTING_END, surf.overCap) * uSurfFoamCrestCap;
    float surfCoverage = clamp((surf.whitewash + lip + geometryFoam) * uSurfFoamStrength, 0.0, 1.0);
-   if (surfCoverage > FOAM_MASK_EPSILON) {
-    vec2 foamPoint = vSource + V.xz * (OCEAN_FOAM_PARALLAX_HEIGHT / max(V.y, OCEAN_FOAM_PARALLAX_MIN_VIEW_Y));
-    vec3 pattern = sampleFoamTiled(tWhitecap, foamPoint, max(uSurfFoamTileSize, .001));
-    surfFoam = foamDissolve(pattern.r, surfCoverage, uSurfFoamFeather) * uSurfFoamOpacity;
-    surfFoamTint = uSurfFoamColor * mix(pattern, vec3(1.0), surfFoam);
-   }
+   vec2 foamPoint = vSource + V.xz * (OCEAN_FOAM_PARALLAX_HEIGHT / max(V.y, OCEAN_FOAM_PARALLAX_MIN_VIEW_Y));
+   SurfFoamLayer whitewash = surfFoamLayer(foamPoint - shore.toShore * surf.carry, surfCoverage, surfTrailErosion(surf.trailAge), n, uSkySun);
+   surfFoam = whitewash.alpha;
+   surfFoamTint = whitewash.albedo;
   }
   #endif
   #ifdef OCEAN_FFT
@@ -231,7 +231,12 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
   vec2 screenUV = vClip.xy / vClip.w * .5 + .5;
   if (uOceanWaterLayer) {
    float separation = sceneDistance(screenUV) - range;
-   if (separation < -max(.02, min(.15, fwidth(separation)))) discard;
+   float tolerance = max(.02, min(.15, fwidth(separation)));
+   #ifdef OCEAN_FFT
+   // The swash film lies on the sand, but the baked bed is coarser than the terrain mesh: without this the mesh cuts the film.
+   if (uOceanFftActive > .5 && shore.influence > 0.0 && shore.depth < 0.0) tolerance = max(tolerance, SWASH_BED_MISMATCH / max(V.y, SWASH_BED_MIN_VIEW));
+   #endif
+   if (separation < -tolerance) discard;
   }
   float behind;
   if (!gl_FrontFacing) {
@@ -268,12 +273,12 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
    reflectionColor = reflectedScene(vWorld, n, ray, range, roughness, roughSky(ray, roughness));
   }
   #endif
-  vec3 color = mix(body, reflectionColor, clamp(F * reflection,0.0,1.0));
+  // foam is matte: it breaks the mirror under it
+  vec3 color = mix(body, reflectionColor, clamp(F * reflection,0.0,1.0) * (1.0 - surfFoam));
   vec3 H = normalize(V + uSkySun + vec3(0,.001,0));
   color += uSunCol * pow(max(0.0,dot(n,H)), mix(180.0,50.0,clamp(chop,0.0,1.0))) * .64 * glint;
   vec3 foamLight = vec3(.13 + .87 * uDaylight);
   color = mix(color, vec3(.74,.83,.84) * foamTint * foamLight, foam);
-  color = mix(color, surfFoamTint * foamLight, surfFoam);
   #ifdef OCEAN_SCENE_OPTICS
   float lipGlow = breaker * pow(clamp(dot(V, uSkySun), 0.0, 1.0), uSssSunFalloff) * uSssIntensity;
   color += uScatterColor * uSunCol * (crestGlow(fold, V) + lipGlow) * (1.0 - max(foam, surfFoam));
@@ -283,6 +288,8 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
   if (uOceanSceneReady && uSurfActive > .5 && shore.influence > 0.0 && beachRise > -.15) {
    vec2 swash = evaluateSurfSwash(vSource, shore.toShore, shore.slopeTan, shore.influence, uSurfBeatTime);
    if (swash.y > 0.0) {
+    vec2 filmTravel = shore.toShore * (SWASH_CARRY_SHARE * swash.x / max(shore.slopeTan, SWASH_CARRY_MIN_SLOPE));
+    swash *= surfRaggedEdge(vSource);
     float film = clamp(beachRise / max(swash.y, .001), 0.0, 1.0);
     color = mix(color, behindColor, (.6 + .3 * film) * smoothstep(-.15, .15, beachRise));
     if (beachRise > 0.0) {
@@ -298,17 +305,19 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
      float depositEnv = smoothstep(SURF_SWASH_UPRUSH, SURF_SWASH_DEPOSIT_PEAK, phase) *
       (1.0 - smoothstep(SURF_SWASH_DEPOSIT_PEAK, 1.0, phase));
      float deposit = clamp(1.0 - abs(beachRise - swash.y) / band, 0.0, 1.0) * depositEnv;
-     float raw = max(edge, deposit), coverage = clamp(raw * uSurfSwashFoam, 0.0, 1.0);
-     if (coverage > FOAM_MASK_EPSILON) {
-      float erode = reflux * deposit / max(raw, FOAM_MASK_EPSILON) * uSurfSwashFoamDissolve * SURF_SWASH_ERODE_MAX;
-      vec3 pattern = sampleFoamTiled(tWhitecap, vSource, max(uSurfFoamTileSize, .001));
-      float foam = foamDissolveEroded(pattern.r, coverage, uSurfFoamFeather, erode) * uSurfFoamOpacity;
-      color = mix(color, uSurfFoamColor * mix(pattern, vec3(1.0), foam) * foamLight, foam);
-     }
+     // The edge foam travels with the film up and down the sand; the line it strands at the top stays where it was left.
+     SurfFoamLayer stranded = surfFoamLayer(vSource, clamp(deposit * uSurfSwashFoam, 0.0, 1.0), reflux * uSurfSwashFoamDissolve * SURF_SWASH_ERODE_MAX, n, uSkySun);
+     SurfFoamLayer front = surfFoamLayer(vSource - filmTravel, clamp(edge * uSurfSwashFoam, 0.0, 1.0), 0.0, n, uSkySun);
+     color = mix(color, stranded.albedo * foamLight, stranded.alpha);
+     color = mix(color, front.albedo * foamLight, front.alpha);
     }
+    float bareSand = smoothstep(0.0, SURF_FILM_THICKNESS, beachRise - swash.y);   // past the ragged edge
+    color = mix(color, behindColor, bareSand);
+    surfFoam *= 1.0 - bareSand;
    }
   }
   #endif
+  color = mix(color, surfFoamTint * foamLight, surfFoam);   // over the wet film, so the whitewash runs onto the sand
   vec3 horizon = sky(normalize(vec3(-V.x,.016,-V.z)),0.0);
   color = mix(color, horizon, smoothstep(900.0,6800.0,range));
   #ifdef OCEAN_SCENE_OPTICS
