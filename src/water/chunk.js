@@ -25,11 +25,11 @@ export const CHUNK_DEFAULTS = Object.freeze({
   density: .6,        // times the water's own absorption
   bodyLight: .28,     // light the water sends back
   reflection: 1,
-  godRays: .03,       // sunbeams the waves throw into it; 0: none. Only with the ocean's own top ('sea') and its caustics
-  shaftLength: 6,     // m of water, from where the view enters it, the beams are looked for in: shorter is thinner and calmer
-  godFalloff: .15,    // and how fast they fade along it, per m
-  godSteps: 16,
-  godRaysAbove: .25,  // share of them seen from above, through the surface
+  godRays: .04,       // sunbeams the waves throw into it; 0: none. Only with the ocean's own top ('sea') and its caustics
+  shaftLength: 4,     // m of water, from where the view enters it, the beams are looked for in: longer, they swing as the view turns
+  godFalloff: .5,     // and how fast they fade along it, per m
+  godSteps: 8,
+  godRaysAbove: .3,   // share of them seen from above, through the surface
   godColor: '#fff7d9',
 });
 const TOP_TEXELS = 192;   // across the map of a top's heights
@@ -43,7 +43,18 @@ export function createWaterChunks({renderer, ocean, sky}) {
     tBehind: {value: null}, uEncoded: {value: true}, uViewProjection: {value: new THREE.Matrix4()}, uInverseViewProjection: {value: new THREE.Matrix4()},
     tChunkDepth: {value: ocean.depthTexture}, tChunkSea: {value: ocean.waterDistanceTexture}, uChunkViewport: {value: new THREE.Vector2()},
   };
+  // WebAquarium's half-size beams, as in the pond (channel-passes.js): a quarter of the pixels to march.
+  const beamScene = new THREE.Scene(), beamTarget = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false});
+  beamScene.background = new THREE.Color(0);
+  frame.tChunkBeams = {value: beamTarget.texture};
   let behind = null;
+  function drawBeams(camera) {
+    if (![...chunks].some(chunk => chunk.beams.visible)) return;
+    beamTarget.setSize(Math.max(1, size.x >> 1), Math.max(1, size.y >> 1));
+    frame.uChunkViewport.value.set(beamTarget.width, beamTarget.height);
+    scope(() => { renderer.setRenderTarget(beamTarget); renderer.render(beamScene, camera); });
+    frame.uChunkViewport.value.copy(size);
+  }
   // The picture so far, for what is seen through the water.
   function copyBehind() {
     const target = renderer.getRenderTarget();
@@ -76,8 +87,13 @@ export function createWaterChunks({renderer, ocean, sky}) {
     const mesh = new THREE.Mesh(box, material);
     mesh.frustumCulled = true;
     scene.add(mesh);
+    const beamMaterial = material.clone();
+    beamMaterial.uniforms = uniforms;
+    Object.assign(beamMaterial.defines, {CHUNK_SEA_TOP: 1, CHUNK_BEAM_PASS: 1});
+    const beams = new THREE.Mesh(box, beamMaterial);
+    beamScene.add(beams);
     const chunk = {
-      mesh, settings,
+      mesh, beams, settings,
       apply(values = {}) {
         const next = {...settings, ...values};
         if (!CHUNK_SHAPES.includes(next.shape)) throw RangeError(`Water chunk shape is one of ${CHUNK_SHAPES.join(', ')}`);
@@ -113,10 +129,13 @@ export function createWaterChunks({renderer, ocean, sky}) {
         uniforms.uGodSteps.value = settings.godSteps;
         uniforms.uGodColor.value.set(settings.godColor);
         mesh.visible = settings.fill > 0;
+        beams.position.copy(mesh.position);
+        beams.scale.copy(mesh.scale);
+        beams.visible = mesh.visible && sea && Boolean(ocean.caustics) && settings.godRays > 0;
         return chunk;
       },
       drawTop() { if (mesh.visible && uniforms.uWaves.value > 0) pass.render(topMaterial, top); },
-      dispose() { mesh.removeFromParent(); material.dispose(); topMaterial.dispose(); top.dispose(); chunks.delete(chunk); },
+      dispose() { mesh.removeFromParent(); beams.removeFromParent(); material.dispose(); beamMaterial.dispose(); topMaterial.dispose(); top.dispose(); chunks.delete(chunk); },
     };
     chunk.apply();
     chunks.add(chunk);
@@ -133,7 +152,8 @@ export function createWaterChunks({renderer, ocean, sky}) {
       scope(() => { for (const chunk of chunks) chunk.drawTop(); });
       frame.uViewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frame.uInverseViewProjection.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
-      for (const {mesh} of chunks) mesh.renderOrder = -mesh.position.distanceTo(camera.position);   // the far ones first
+      for (const {mesh, beams} of chunks) mesh.renderOrder = beams.renderOrder = -mesh.position.distanceTo(camera.position);   // the far ones first
+      drawBeams(camera);
       const {autoClear} = renderer;
       renderer.autoClear = false;
       try { renderer.render(scene, camera); } finally { renderer.autoClear = autoClear; }
@@ -141,6 +161,7 @@ export function createWaterChunks({renderer, ocean, sky}) {
     dispose() {
       for (const chunk of [...chunks]) chunk.dispose();
       behind?.dispose();
+      beamTarget.dispose();
       pass.dispose();
       box.dispose();
     },
@@ -243,20 +264,29 @@ const fragment = (sky, caustics) => /* glsl */`
  #define GOD_RAY_DEPTH_SOFTEN .1  // mips per metre down
  #define GOD_RAY_CALM_DEPTH 1.0   // m
  #define GOD_RAY_CALM_MIP 1.0
+ #ifndef CHUNK_BEAM_PASS
+ uniform sampler2D tChunkBeams;
+ // Four reads over 4 x 4 of its texels: together they take away the grain of the jitter.
+ vec3 beamsAt(vec2 uv) {
+  vec2 texel = 1.0 / vec2(textureSize(tChunkBeams, 0)), across = vec2(texel.x, -texel.y);
+  return .25 * (texture2D(tChunkBeams, uv + texel).rgb + texture2D(tChunkBeams, uv - texel).rgb + texture2D(tChunkBeams, uv + across).rgb + texture2D(tChunkBeams, uv - across).rgb);
+ }
+ #endif
  ${caustics?.glsl ?? ''}
  uniform float uChunkGodRays, uGodRaysAbove, uShaftLength, uGodFalloff;
  uniform vec3 uGodColor;
  uniform int uGodSteps;
  vec3 godRaysAlong(vec3 begin, vec3 way, float reach) {
   float stride = min(reach, uShaftLength) / float(uGodSteps), jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
-  vec3 gathered = vec3(0.0);
+  // What stands in the sun's way is asked once, halfway: over so short a stretch it hardly changes, and it costs more than all the steps.
+  vec3 gathered = vec3(0.0), sunlit = oceanSunVisibility(begin + way * (stride * float(uGodSteps) * .5));
   for (int i = 0; i < uGodSteps; i++) {
    float t = (float(i) + jitter) * stride; vec3 p = begin + way * t;
    float depth = max(0.0, uLevel - p.y), blur = depth * GOD_RAY_DEPTH_SOFTEN + GOD_RAY_CALM_MIP * (1.0 - min(1.0, depth / GOD_RAY_CALM_DEPTH));
-   vec3 focus = clamp(causticRawLevel(p, blur) * oceanSunVisibility(p) - GOD_RAY_FROM, 0.0, GOD_RAY_PEAK);
+   float focus = clamp(causticRawLevel(p, blur) - GOD_RAY_FROM, 0.0, GOD_RAY_PEAK);
    gathered += focus * exp(-uGodFalloff * t - uChunkExtinction * (t + depth));
   }
-  return uGodColor * uSunCol * gathered * (stride * uChunkGodRays * uCausticOn);
+  return uGodColor * uSunCol * sunlit * gathered * (stride * uChunkGodRays * uCausticOn);
  }
  #endif
  // How far along a stretch the sea's ground stands, in metres; under 0: nowhere.
@@ -300,13 +330,18 @@ const fragment = (sky, caustics) => /* glsl */`
     #ifdef CHUNK_GOD_RAYS
     float sea = texture2D(tChunkSea, uv).a, ground = min(span.y, sceneAt(uv));
     if (uChunkGodRays * uGodRaysAbove <= 0.0 || sea <= 0.0 || sea >= ground) discard;
+    #ifdef CHUNK_BEAM_PASS
     at = from + way * sea; n = topNormal(at.xz, way);
     float clear = 1.0 - pow(1.0 - clamp(-dot(way, n), 0.0, 1.0), 5.0);
     gl_FragColor = vec4(godRaysAlong(at, refract(way, n, 1.0 / IOR), ground - sea) * (clear * uGodRaysAbove), 1.0);
+    return;
+    #else
+    gl_FragColor = vec4(beamsAt(uv), 1.0);
     #include <tonemapping_fragment>
     gl_FragColor.rgb += pictureAt(uv);
     #include <colorspace_fragment>
     return;
+    #endif
     #endif
     discard;
     #endif
@@ -321,15 +356,20 @@ const fragment = (sky, caustics) => /* glsl */`
   if (dot(n, way) > 0.0) n = -n;
   vec3 ray = inside ? way : refract(way, n, 1.0 / IOR), light = uChunkAmbient + uSunCol * .35;
   float fresnel = inside ? 0.0 : (.02 + .98 * pow(1.0 - clamp(-dot(way, n), 0.0, 1.0), 5.0)) * uChunkReflection;
+  #ifdef CHUNK_BEAM_PASS
+  // Seen from inside, the ocean's own underwater look has the beams.
+  if (inside) discard;
+  bool stands = solid < span.y;   // it shows where the straight view sees it, so its beams run that way too
+  gl_FragColor = vec4(godRaysAlong(at, stands ? way : ray, stands ? solid - start : max(meet(at + ray * BIAS, ray).y, 0.0)) * (1.0 - fresnel), 1.0);
+  return;
+  #endif
   float path = 0.0; vec3 passed = vec3(1.0), seen; bool found = false;
   if (solid < span.y) {
    // Something stands in the water: it is where the straight ray sees it, a little displaced by the way in.
    path = solid - start; vec2 moved = clamp(uv + (inside ? vec2(0.0) : n.xz * .02 / max(1.0, start * .2)), .001, .999);
    float there = distanceAt(moved); seen = pictureAt(there > start && there < span.y ? moved : uv); found = true;
   }
-  float stretch = path; vec3 beamWay = found ? way : ray;   // the water right behind the side, up to what stands or ends there
   if (!found) {
-   stretch = max(meet(at + ray * BIAS, ray).y, 0.0);
    vec3 p = at; float travelled = start; bool out_ = false; vec3 leaving = ray;
    for (int i = 0; i < BOUNCES && !out_; i++) {
     vec3 begin = p + ray * BIAS;
@@ -364,8 +404,8 @@ const fragment = (sky, caustics) => /* glsl */`
   passed = exp(-uChunkExtinction * path);
   float phase = .5 + .5 * pow(clamp(dot(way, uSkySun), 0.0, 1.0), 4.0);
   vec3 glow = uChunkBody * (uChunkAmbient + uSunCol * phase) * (1.0 - passed) * (1.0 - fresnel);
-  #if defined(CHUNK_SEA_TOP) && defined(CHUNK_GOD_RAYS)
-  if (!inside && uChunkGodRays > 0.0) glow += godRaysAlong(at, beamWay, min(stretch, path)) * (1.0 - fresnel);
+  #if defined(CHUNK_SEA_TOP) && defined(CHUNK_GOD_RAYS) && !defined(CHUNK_BEAM_PASS)
+  if (!inside && uChunkGodRays > 0.0) glow += beamsAt(uv);
   #endif
   if (!inside) {
    vec3 mirrored = reflect(way, n);
