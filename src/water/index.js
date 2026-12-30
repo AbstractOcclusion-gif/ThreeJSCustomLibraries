@@ -30,4 +30,5 @@ export {createOceanShore, SHORE_DEFAULTS, SHORE_DEBUG_MODES} from './ocean/bed.j
 export {skyFromWeather, proceduralSky, customSky} from './sky-binding.js';
 export {createFoamTexture, createLaceTexture, createFreezeTexture} from './foam-texture.js';
 export {SURF_DEFAULTS} from './ocean/surf-waves.js';
+export {createWaterQuality, WATER_QUALITY_LEVELS, WATER_QUALITY_DEFAULTS, WATER_QUALITY_MODES} from './ocean/quality.js';
 export {BANK_GLSL} from './ocean/bank.js';

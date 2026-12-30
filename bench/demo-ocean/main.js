@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {createBenchPanel} from '../panel.js';
-import {BOAT_DEFAULTS, BUOYANCY_DEFAULTS, FoamTrail, createOceanSurface, createWaterlineComposite, SurfaceProbes, skyFromWeather} from '../../src/water/index.js';
+import {BOAT_DEFAULTS, BUOYANCY_DEFAULTS, FoamTrail, createOceanSurface, createWaterlineComposite, createWaterQuality, SurfaceProbes, skyFromWeather} from '../../src/water/index.js';
 import {OceanCoastTerrain} from '../../src/terrain/index.js';
 import {createLighting} from '../../src/core/lighting.js';
 import {createSunShadows, createVolumetricLight} from '../../src/lighting/index.js';
@@ -13,11 +13,12 @@ import {createDemoLife} from '../kit/life.js';
 import {createDemoStructures} from '../kit/structures.js';
 import {createCameraShots} from '../kit/shots.js';
 import {createFixedStep} from '../../src/core/fixed-step.js';
-import {benchRenderer, bindResize, startFrameLoop, STATUS_REFRESH_MS, onLeave} from '../kit/page.js';
+import {BENCH_PIXEL_RATIO, benchRenderer, bindResize, startFrameLoop, STATUS_REFRESH_MS, onLeave} from '../kit/page.js';
 import {createBenchWeather, mountWeatherControls} from '../kit/weather.js';
 import {loadOceanLace} from '../kit/assets.js';
 import {bindOceanRipples} from '../ocean/ripples.js';
 import {oceanDemoControls} from './controls.js';
+import {qualityControls} from './quality-controls.js';
 import {sprayControls} from '../particles/controls.js';
 import '../bench.css';
 
@@ -153,9 +154,15 @@ const {settings: s, view, orbitPosition, disposeTrailTextures} = oceanDemoContro
   bundled: import.meta.glob('../../presets/ocean/*.json'),
 });
 
-const unbindResize = bindResize(renderer, camera);
+const START_LEVEL = matchMedia('(pointer: coarse)').matches ? undefined : 7;   // a computer starts on a sharper picture
+const quality = createWaterQuality({ocean, startLevel: START_LEVEL});
+const fitPicture = () => renderer.setPixelRatio(quality.pixelRatio(innerWidth, innerHeight, Math.min(devicePixelRatio, BENCH_PIXEL_RATIO)));
+qualityControls(gui, quality, fitPicture);
+fitPicture();
+const unbindResize = bindResize(renderer, camera, fitPicture);
 let lastUI = 0, time = 0, receiverScan = OCEAN_LIGHT.receiverScanSeconds;
 startFrameLoop(renderer, (dt, now) => {
+  if (quality.tick(now)) fitPicture();
   probes.collect();
   if (view.waterline) {
     camera.position.set(orbitPosition.x, view.eyeHeight, orbitPosition.z);
@@ -218,7 +225,8 @@ startFrameLoop(renderer, (dt, now) => {
   if (now - lastUI > STATUS_REFRESH_MS) {
     lastUI = now; wf.sync();
     const {fft, clipmap} = ocean;
-    $('status').textContent = `${weather.system.weather.dominant} · ${weather.hourLabel(weather.system.day.hour)}
+    $('status').textContent = `${quality.fps.toFixed(0)} fps · ${renderer.domElement.width}×${renderer.domElement.height}
+${weather.system.weather.dominant} · ${weather.hourLabel(weather.system.day.hour)}
 wind ${weather.system.weather.wind.toFixed(1)} m/s · waves ${fft.effective.significantHeight.toFixed(2)} m
 FFT ${fft.resolution}² × ${fft.cascades} · clipmap ${clipmap.levelCount} levels
 Wake window ${ocean.wake.resolution}² · ${ocean.wake.halfSize * 2} m

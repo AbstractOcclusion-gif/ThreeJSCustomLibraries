@@ -1,6 +1,7 @@
 // Optional flight volume. One instance per view, owned and disposed by its caller.
 // The grid is X/Z/height. RGB stores distance, sky access and daylight. A is sunset light.
 import * as THREE from 'three';
+import {createQualityBudget} from '../../core/quality-budget.js';
 import {CUMULUS_MARCH, MARCH_RANGE} from './cumulus-march.js';
 export const CUMULUS_LIGHTS = Object.freeze({
   daylight: Object.freeze({auto: false, maxElevation: 65, hour: 15.7, noonAzimuth: 100}),
@@ -22,40 +23,7 @@ const FPS = {urgent: 19, low: 27, high: 39, slowWindows: 2, fastWindows: 3};
 
 // Call sample once per second with measured FPS. Ignore the first window after resizing.
 export function createFlightBudget(initial = 'auto') {
-  let level, mode, slow, fast, warming;
-  function select(index) {
-    level = index;
-    slow = fast = 0;
-    warming = true;
-  }
-  function setMode(name) {
-    if (!Object.hasOwn(MODES, name)) throw Error('Unknown flight mode: ' + name);
-    mode = name;
-    select(MODES[name]);
-  }
-  setMode(initial);
-  return {
-    setMode,
-    get mode() {
-      return mode;
-    },
-    get tier() {
-      return TIERS[level];
-    },
-    sample(fps) {
-      if (mode !== 'auto' || !Number.isFinite(fps) || fps <= 0) return false;
-      if (warming) {
-        warming = false;
-        return false;
-      }
-      slow = fps < FPS.low ? slow + 1 : 0;
-      fast = fps > FPS.high ? fast + 1 : 0;
-      if ((slow >= FPS.slowWindows || fps < FPS.urgent) && level > 0) select(level - 1);
-      else if (fast >= FPS.fastWindows && level < TIERS.length - 1) select(level + 1);
-      else return false;
-      return true;
-    },
-  };
+  return createQualityBudget({levels: TIERS, modes: MODES, fps: FPS, mode: initial, name: 'flight'});
 }
 async function readGrid(url, dims, fetch, signal) {
   const res = await fetch(url, {signal});

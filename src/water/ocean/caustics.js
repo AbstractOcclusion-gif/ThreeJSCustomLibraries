@@ -15,6 +15,7 @@ export const OCEAN_CAUSTIC_DEFAULTS = Object.freeze({
   depthFade: 0.06,
   normalStrength: 1,
   gridSegments: 200,
+  every: 1, // frames between two maps: 2 halves the cost, the light then moves at half the frame rate
 });
 export const OCEAN_CAUSTIC_GLSL = `
  #define COAST_CAUSTICS
@@ -119,6 +120,7 @@ export function createOceanCaustics(fft, sun, settings, wake, cover) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   scene.add(mesh);
+  let skipped = Infinity;   // frames since the last map: the first is always drawn
   return {
     settings: s,
     uniforms: {...uniforms, ...coverUniforms},
@@ -127,8 +129,10 @@ export function createOceanCaustics(fft, sun, settings, wake, cover) {
       const direction = sun.value;
       const active = s.on && s.strength > 0 && direction.y > 0.025;
       uniforms.uCausticOn.value = active ? 1 : 0;
-      if (!active) return;
+      if (!active) { skipped = Infinity; return; }
       uniforms.uCausticStrength.value = s.strength;
+      if (++skipped < s.every) return;   // the last map stays where it was drawn
+      skipped = 0;
       uniforms.uCausticCenter.value.set(position.x, position.z);
       const eta = 1 / WATER_IOR;
       uniforms.uRefrLight.value.set(

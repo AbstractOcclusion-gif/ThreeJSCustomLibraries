@@ -442,6 +442,9 @@ projected sunlight map. With `exclusion: true`, register a hull's lid and shell 
 `captureScene` takes `excludeHulls` to toggle the depth mask. `FoamTrail` renders a stern ribbon or paints foam into the
 wake field after `ocean.update`. The Ocean coast demo (`bench/demo-ocean/`) exercises both with WebAquarium's original motorboat
 when its assets are staged; the Ocean page (`bench/ocean/`) shows the surface alone on the basic stage.
+`createWaterQuality({ocean, targetFps: 40})` holds a frame rate: call `quality.tick(now)` at the start of each frame and set
+`renderer.setPixelRatio(quality.pixelRatio(width, height))` when it returns true. `quality.mode` is `auto`, `eco` or `fine`.
+Its rule, `createQualityBudget({levels, modes, fps})`, is in `three-kit/core` for any other module's levels.
 `ocean.setShore(heightAt, bounds)` accepts a terrain height callback, while
 `ocean.shoreBinding` lets a terrain material sample the wave and wet-sand inputs. Weather can run its
 existing fog and sunlight pass over host-provided color, scene depth, and water distance textures.
