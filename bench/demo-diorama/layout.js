@@ -23,6 +23,20 @@ export const REEF = Object.freeze({counts: Object.freeze({sardine: 56, mackerel:
     mackerel: {like: 'roach', size: 1.35, speed: 1.7, depth: -.45, rough: .3, metal: .8},
     barracuda: {like: 'pike', size: 2.8, speed: 1.1, depth: -.4, rough: .35, metal: .8},
   })});
+// Sea plants, each kind a field of the kit's grass. on: 'sand' (smooth ground) or 'rock'. depth: m of water, from and to. patch: m across,
+// and how much stays bare (-1..1). scale: smallest, and what is added at most. column: of the atlas.
+export const ALGAE = Object.freeze({
+  seed: 7, tileSize: 11,
+  ground: Object.freeze({reach: .6, sand: .3, cliff: 1.5, sunk: .06, inset: .5}),   // m: how far round a plant the ground is felt, and what it may rise there
+  kinds: Object.freeze({
+    posidonia: {count: 420, on: 'sand', depth: [1.6, 11], patch: {size: 4.5, bare: -.12}, scale: [.75, .6], column: 0, ribbons: {blades: 9, rows: 4, height: .95, halfWidth: .022, lean: .34, root: .12}},
+    wrack: {count: 260, on: 'rock', depth: [.9, 7], patch: {size: 3, bare: 0}, scale: [.7, .6], column: 1, cards: {height: .75, width: .5, cards: 3}},
+    red: {count: 100, on: 'rock', depth: [2.5, 11], patch: {size: 2.5, bare: .1}, scale: [.6, .6], column: 2, cards: {height: .7, width: .42, cards: 3}},
+    lettuce: {count: 170, on: 'rock', depth: [.7, 4], patch: {size: 2, bare: .1}, scale: [.6, .5], column: 3, cards: {height: .5, width: .42, cards: 3}},
+  }),
+  sway: Object.freeze({pace: .4, push: 9, across: .35, gust: 1.2, view: Object.freeze({transmission: .5, lodDistance: 38, farDensity: .8, shadowDistance: 0, recoverySeconds: 2.6})}),
+  touch: Object.freeze({radius: 1.3, length: 1.2, slip: 8}),   // m; px a finger may slip and still tap
+});
 export const DAY = Object.freeze({hour: 15.6, sunAzimuth: 38, weather: 'clear'});   // degrees from +X towards +Z
 export const LIGHT = Object.freeze({shadowDistance: 130, airDensity: .0004, scanSeconds: 2});
 export const VIEW = Object.freeze({fov: 38, near: .3, far: 9000, from: [46, 19, 50], to: [0, -4, 4], closest: 6, farthest: 260});

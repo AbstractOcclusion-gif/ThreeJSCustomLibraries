@@ -16,9 +16,10 @@ import {createCameraShots} from '../kit/shots.js';
 import {createBenchWeather, mountWeatherControls} from '../kit/weather.js';
 import {qualityControls} from '../demo-ocean/quality-controls.js';
 import {surfControls} from '../demo-ocean/surf-controls.js';
+import {createAlgae} from './algae.js';
 import {createReefFish} from './reef.js';
 import {createSkiff} from './skiff.js';
-import {BLOCK, DAY, LIGHT, MESH, SEA, SHORE, SHOTS, SURF, SURFACE, VIEW} from './layout.js';
+import {ALGAE, BLOCK, DAY, LIGHT, MESH, SEA, SHORE, SHOTS, SURF, SURFACE, VIEW} from './layout.js';
 import '../bench.css';
 
 const $ = id => document.getElementById(id), vector = array => new THREE.Vector3(...array), {clamp} = THREE.MathUtils;
@@ -69,6 +70,7 @@ scene.add(coast);
 const skiff = await createSkiff({scene, ocean, ground: groundAt, bounds: block});
 const fish = await createReefFish({ocean, ground: groundAt, bounds: block});
 scene.add(fish.group);
+const algae = await createAlgae({scene, ocean, ground: groundAt, bounds: block});
 
 const sea = createSeaFrame({renderer, scene, camera, ocean, weather, volumetric, shadows, lighting}), skyLight = weather.view.uniforms;
 const spray = createSurfSpray({THREE, scene: sea.fxScene, surface: ocean.shoreBinding, depth: sea.fxDepth, bounds: block,
@@ -90,6 +92,17 @@ qualityControls(gui, quality, fitPicture);
 fitPicture();
 if (touch) gui.close();
 const weatherUI = mountWeatherControls(weather), unbindResize = bindResize(renderer, camera, fitPicture);
+// A tap on the plants bends them away; a drag turns the camera.
+const finger = new THREE.Raycaster(), pressed = new THREE.Vector2(), aside = new THREE.Vector3();
+renderer.domElement.addEventListener('pointerdown', event => pressed.set(event.clientX, event.clientY));
+renderer.domElement.addEventListener('pointerup', event => {
+  if (pressed.distanceTo({x: event.clientX, y: event.clientY}) > ALGAE.touch.slip) return;
+  finger.setFromCamera(new THREE.Vector2(event.clientX / innerWidth * 2 - 1, 1 - event.clientY / innerHeight * 2), camera);
+  const hit = finger.intersectObject(coast, true)[0]?.point;
+  if (!hit) return;
+  aside.setFromMatrixColumn(camera.matrixWorld, 0).setY(0).setLength(ALGAE.touch.length / 2);
+  algae.touch({fromX: hit.x - aside.x, fromZ: hit.z - aside.z, toX: hit.x + aside.x, toZ: hit.z + aside.z, radius: ALGAE.touch.radius});
+});
 const insideBlock = ({x, z}) => Math.abs(x - block.centerX) < block.halfX && Math.abs(z - block.centerZ) < block.halfZ;
 
 const still = new THREE.Vector3(0, 0, block.centerZ);   // the sea and its windows stay on the block, whatever the camera does
@@ -100,6 +113,7 @@ startFrameLoop(renderer, (dt, now) => {
   weather.system.update(dt); weather.view.update(dt);
   skiff.step(dt);
   fish.update(dt);
+  algae.update(dt, camera);
   ocean.update(dt, undefined, still);
   skiff.sample(camera);
   sea.sample(dt);
@@ -112,11 +126,11 @@ startFrameLoop(renderer, (dt, now) => {
   }
 });
 document.body.dataset.ready = 'true';
-window.dioramaDemo = {renderer, scene, camera, controls, ocean, weather, water, coast, skiff, fish, shots, quality, block};
+window.dioramaDemo = {renderer, scene, camera, controls, ocean, weather, water, coast, skiff, fish, algae, shots, quality, block};
 onLeave(() => {
   renderer.setAnimationLoop(null);
   unbindResize();
-  for (const part of [weatherUI, skiff, fish, spray, sea, chunks, ocean, shadowReceivers, volumetric, shadows]) part.dispose();
+  for (const part of [weatherUI, skiff, fish, algae, spray, sea, chunks, ocean, shadowReceivers, volumetric, shadows]) part.dispose();
   coast.traverse(mesh => { if (mesh.isMesh) { mesh.geometry.dispose(); for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) mesh.material[key]?.dispose(); mesh.material.dispose(); } });
   weather.view.dispose(); controls.dispose(); gui.destroy(); renderer.dispose();
 });
