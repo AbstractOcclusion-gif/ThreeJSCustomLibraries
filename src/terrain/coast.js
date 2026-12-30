@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import {createLighting} from '../core/lighting.js';
 import {valueNoise, fbm} from '../core/value-noise.js';
+import {WETNESS_GLSL} from './wetness.js';
 
 export const TERRAIN_DEFAULTS = Object.freeze({
   on: true,
@@ -23,15 +24,6 @@ export const TERRAIN_DEFAULTS = Object.freeze({
 const ISLAND_EXTENT = 400,
   CELL = 2,
   ABYSS_EXTENT = 20000; // island mesh half-size (m), grid cell (m), abyss plane half-size (m)
-// WaterTerrain.shader wetness defaults: _WetStrength 1, _WetBandHeight .25, _WetSwashStrength 1, _BeachWetDarken .85, _BeachWetSmoothness .85.
-export const WET_DEFAULTS = Object.freeze({
-  strength: 1,
-  bandHeight: 0.25,
-  swashStrength: 1,
-  darken: 0.85,
-  smoothness: 0.85,
-});
-
 // 5-octave fbm over the shared terrain value noise (core/value-noise.js), deterministic per seed
 const COAST_FBM = Object.freeze({octaves: 5, amplitude: 0.5, gain: 0.5, lacunarity: 2.1});
 function makeNoise(seed) {
@@ -211,25 +203,17 @@ function terrainMaterial(water, wet, lighting) {
       varying vec3 vWorld, vNormal;
       ${water?.glsl ?? ''}
       // ---- wetness model (WaterWetness.hlsl): HOW wet looks; where it is wet is decided in main() from the band + the swash
-      #define WET_POROUS_SQUARE_GAIN 1.0
-      #define WET_SMOOTHNESS_CEILING 0.92
-      #define WET_BAND_MIN_HEIGHT 1e-3
-      #define WET_SWASH_EDGE_FRACTION 0.25
       #define WET_QUERY_DEPTH_MAX 6.0     // m below the level: always under water, the surface query is skipped there
       #define WET_SHEEN_STRENGTH 0.5      // this Lambert terrain has no dry specular, so the wet sheen is the only one
       uniform float uWetStrength, uWetBandHeight, uWetSwashStrength, uWetDarken, uWetSmoothness;
-      float waterWetBand(float worldY, float surfaceY, float wetFloorY, float bandHeight){ float wetLine = max(surfaceY, wetFloorY);
-        if (bandHeight <= WET_BAND_MIN_HEIGHT) return worldY <= wetLine ? 1.0 : 0.0; return 1.0 - smoothstep(wetLine, wetLine + bandHeight, worldY); }
-      float waterWetSwash(float riseAboveStill, float wetLevel){ if (wetLevel <= 0.0) return 0.0; return 1.0 - smoothstep(wetLevel * (1.0 - WET_SWASH_EDGE_FRACTION), wetLevel, riseAboveStill); }
-      vec3 waterWetAlbedo(vec3 albedo, float wet, float darken){ vec3 porous = albedo * mix(vec3(1.0), albedo, WET_POROUS_SQUARE_GAIN); return mix(albedo, porous, clamp(wet * darken, 0.0, 1.0)); }   // multiplicative: wet sand stays coloured
-      float waterSpecularExponent(float smoothness){ return exp2(smoothness * 10.0 + 1.0); }
+      ${WETNESS_GLSL}
       float wetnessAt(vec3 p){
         #ifdef COAST_WATER
         if (uWetStrength <= 0.0 || uShoreOn < 0.5) return 0.0; ShoreData shore = shoreSample(p.xz);
         if (shore.influence <= 0.0 || shore.depth < -(surfReachLimit() + uWetBandHeight)) return 0.0;
         if (shore.depth > WET_QUERY_DEPTH_MAX) return uWetStrength;
         float bandWet = waterWetBand(p.y, surfaceHeightAt(p.xz), 0.0, uWetBandHeight);
-        vec2 swash = evaluateSurfSwash(p.xz, shore.toShore, shore.slopeTan, shore.influence, uSurfBeatTime);
+        vec2 swash = evaluateSurfSwash(p.xz, shore.toShore, shore.slopeTan, shore.surf, uSurfBeatTime);
         return uWetStrength * clamp(max(bandWet, waterWetSwash(-shore.depth, swash.y) * uWetSwashStrength), 0.0, 1.0);
         #else
         return 0.0;

@@ -156,7 +156,7 @@ export class SimWindow {
         uRestDip: {value: 0},
       },
       fragmentShader: `uniform sampler2D tWater, tSolid; uniform float uSpeed, uDamp, uVisc, uSolidOn, uSolidThreshold, uRestDip; uniform vec2 uTexel; varying vec2 vUv;
-      bool solid(vec2 uv){ return uSolidOn > 0.5 && texture2D(tSolid, vec2(uv.x, 1.0 - uv.y)).r > uSolidThreshold; }
+      bool solid(vec2 uv){ if (uSolidOn < 0.5) return false; vec2 mask = texture2D(tSolid, vec2(uv.x, 1.0 - uv.y)).rg; return max(mask.r, mask.g) > uSolidThreshold; }
       vec2 nN(vec2 uv, vec2 self){ return solid(uv) ? self : texture2D(tWater, uv).rg; }
       void main(){ vec4 info = texture2D(tWater, vUv); vec2 ex = vec2(uTexel.x, 0.0), ey = vec2(0.0, uTexel.y);
         if (solid(vUv)) { gl_FragColor = vec4(-uRestDip, 0.0, info.ba); return; }

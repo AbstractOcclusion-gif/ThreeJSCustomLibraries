@@ -38,8 +38,8 @@ export {valueNoise} from '../core/value-noise.js';
 export {
   OceanCoastTerrain,
   TERRAIN_DEFAULTS as OCEAN_COAST_DEFAULTS,
-  WET_DEFAULTS as OCEAN_COAST_WET_DEFAULTS,
 } from './coast.js';
+export {WET_DEFAULTS as OCEAN_COAST_WET_DEFAULTS, WET_ROCK_DEFAULTS, applyShoreWetness} from './wetness.js';
 
 // Snow shading, shared by every snow-covered terrain material that receives the same look.
 export function createSnowLook() {

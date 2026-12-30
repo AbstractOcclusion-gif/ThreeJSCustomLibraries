@@ -29,6 +29,7 @@ export const SURF_DEFAULTS = Object.freeze({
   lastingFoam: 0.55, // foam a breaking wave leaves on the water, kept in the wake window; 0 = off (also without a wake)
   lastingSeconds: 7, // s for that foam to thin out to a third
   beachFoam: 0.6, // foam the backwash leaves on the sand
+  rockFoam: 0.95, // foam around fixed rocks (ocean.setRocks) and in the streaks behind them
   smallWaveFoam: 0,
   foamStrength: 1,
   foamFeather: 0.2,
@@ -80,6 +81,7 @@ export const createSurfUniforms = () => ({
   uSurfLastingFoam: {value: D.lastingFoam},
   uSurfLastingSeconds: {value: D.lastingSeconds},
   uSurfBeachFoam: {value: D.beachFoam},
+  uSurfRockFoam: {value: D.rockFoam},
   uSurfSmallWaveFoam: {value: D.smallWaveFoam},
   uSurfCrestLength: {value: D.crestLength},
   uSurfCrestVariation: {value: D.crestVariation},
@@ -191,7 +193,7 @@ export const SURF_GLSL = /* glsl */ `
 #define SURF_HASH_SINE_FREQ 12.9898
 #define SURF_HASH_SINE_SCALE 43758.5453
 uniform float uSurfActive, uSurfBeatTime, uSurfAmplitude, uSurfWavelength, uSurfPeriod, uSurfBandDepth, uSurfSetStrength, uSurfLean, uSurfCrestThrow, uSurfCompression, uSurfGreens;
-uniform float uSurfAmbientFade, uSurfWaterlineFoam, uSurfLastingFoam, uSurfLastingSeconds, uSurfBeachFoam, uSurfSmallWaveFoam, uSurfCrestLength, uSurfCrestVariation, uSurfCrestPersistence, uSurfDirectionality; uniform vec2 uSurfWindDirXZ;
+uniform float uSurfAmbientFade, uSurfWaterlineFoam, uSurfLastingFoam, uSurfLastingSeconds, uSurfBeachFoam, uSurfRockFoam, uSurfSmallWaveFoam, uSurfCrestLength, uSurfCrestVariation, uSurfCrestPersistence, uSurfDirectionality; uniform vec2 uSurfWindDirXZ;
 uniform float uSurfFoamStrength, uSurfFoamFeather, uSurfFoamTileSize, uSurfFoamOpacity, uSurfFoamCrestCap, uSurfFoamBoreGain, uSurfFoamTrailGain, uSurfFoamTrailLength, uSurfFoamCarry; uniform vec3 uSurfFoamColor;
 uniform float uSurfSwashAmplitude, uSurfSwashMaxSlopeTan, uWetDryTimeSeconds, uSurfSwashFoam, uSurfSwashFoamWidth, uSurfSwashFoamDissolve;
 // WaterShared.hlsl SmoothMin / SmoothMax: C1 joins for the film geometry (a hard min/max prints a crease along the wet line).
@@ -382,6 +384,7 @@ export function applySurf(u, s, swellHeight, windHeadingRad, shore) {
   u.uSurfLastingFoam.value = s.lastingFoam;
   u.uSurfLastingSeconds.value = s.lastingSeconds;
   u.uSurfBeachFoam.value = s.beachFoam;
+  u.uSurfRockFoam.value = s.rockFoam;
   u.uSurfSmallWaveFoam.value = s.smallWaveFoam;
   u.uSurfCrestLength.value = s.crestLength;
   u.uSurfCrestVariation.value = s.crestVariation;

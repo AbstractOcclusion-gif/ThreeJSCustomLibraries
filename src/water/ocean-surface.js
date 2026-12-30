@@ -10,6 +10,7 @@ import {createOceanCaustics, OCEAN_CAUSTIC_GLSL} from './ocean/caustics.js';
 import {SIM_SAMPLE_GLSL, SimWindow} from './ocean/sim-window.js';
 import {ObstacleFootprint} from './ocean/obstacle.js';
 import {createSurfDeposit} from './ocean/surf-deposit.js';
+import {rockFootprints} from './ocean/shore-rocks.js';
 import {createPlanarCapture} from './planar-capture.js';
 import {createWaveBank} from './waves.js';
 import {ExclusionVolumes} from './ocean/exclusion.js';
@@ -124,7 +125,7 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
   const clipmap = useClipmap ? new OceanClipmap(mesh, material, clipmapSettings === true ? {} : clipmapSettings) : null;
   if (!clipmap) mesh.frustumCulled = false;
   const state = {...OCEAN_DEFAULTS, ...settings};
-  let shoreSettings, surfSettings, shoreHeading, fftTime = 0;
+  let shoreSettings, surfSettings, shoreHeading, fftTime = 0, rocks = [], removeRocks;
   let environment = null;   // optional core/environment.js contract: supplies the wind update() was not given
   function syncSurf(heading) {
     if (!surfSettings || heading === shoreHeading) return;
@@ -238,6 +239,7 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
       shoreSettings = {...SHORE_DEFAULTS, ...shore};
       surfSettings = {...SURF_DEFAULTS, ...surf};
       fft.shore.bake(heightAt, centerX, centerZ, half, shoreSettings, offFieldDepth);
+      if (rocks.length) fft.shore.shelter(rocks);
       shoreHeading = undefined;
       syncSurf(state.heading);
     },
@@ -248,6 +250,17 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
       shoreHeading = undefined;
       syncSurf(state.heading);
     },
+    // Fixed rocks standing in the shore: every mesh under `object`, where it is now. Waves are calmer behind them, foam gathers around
+    // them and ripples bounce off them (these two inside the wake window). Call it again after they moved, with null to take them away.
+    setRocks(object) {
+      if (!surfSettings) throw new Error('Ocean rocks need a shore: call setShore first');
+      removeRocks?.();
+      rocks = object ? rockFootprints(object) : [];
+      fft.shore.shelter(rocks);
+      removeRocks = object ? obstacles?.addStill(object) : undefined;
+    },
+    // [{x, z, radius, top, toBeach}] of setRocks, in metres.
+    get rocks() { return rocks; },
     // windSpeed (m/s) optionally sharpens chop like the weather-driven demo did.
     setEnvironment(next) { environment = next ?? null; },
     update(dt, windSpeed, cameraPosition, windHeading, wakeFocus = cameraPosition) {
@@ -275,7 +288,7 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
         fft.update(fftTime, dt);
         if (wake && wakeFocus) {
           wake.track(wakeFocus.x, wakeFocus.z);
-          if (obstacles.objects.length || obstacles.uniforms.uObstacleOn.value > 0) {
+          if (obstacles.needsRender) {
             obstacles.render(wake.center.x, wake.center.y, wake.halfSize);
           }
           wake.update(dt);

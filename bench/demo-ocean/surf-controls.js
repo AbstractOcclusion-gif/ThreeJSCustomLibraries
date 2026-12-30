@@ -11,7 +11,7 @@ export function surfControls(gui, ocean, spray) {
       foamTrailDissolve: [0, 20, .5, 'Breaks into holes · s'], foamRelief: [0, 3, .05, 'Relief'], foamCarry: [0, 4, .1, 'Carried by waves · m'],
       waterlineFoam: [0, 2, .05, 'Along the waterline'], lastingFoam: [0, 1, .05, 'Left behind'], lastingSeconds: [1, 40, 1, 'Lasts · s'], foamTileSize: [.5, 30, .5, 'Pattern size · m'], foamFeather: [.01, 1, .01, 'Softness']},
     Swash: {swashAmplitude: [0, 3, .05, 'Run-up'], swashFoam: [0, 2, .05, 'Foam amount'], swashFoamWidth: [.02, 1, .01, 'Foam width · m'],
-      swashFoamDissolve: [0, 1, .05, 'Dissolve'], beachFoam: [0, 1, .05, 'Left on the sand'], dryTimeSeconds: [1, 20, .5, 'Sand dries in · s']},
+      swashFoamDissolve: [0, 1, .05, 'Dissolve'], beachFoam: [0, 1, .05, 'Left on the sand'], rockFoam: [0, 1, .05, 'Around rocks'], dryTimeSeconds: [1, 20, .5, 'Sand dries in · s']},
   })) {
     const group = folder.addFolder(name);
     for (const [key, [min, max, step, label]] of Object.entries(ranges)) group.add(surf, key, min, max, step).name(label).onChange(change);

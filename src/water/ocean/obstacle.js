@@ -30,6 +30,7 @@ export const createObstacleUniforms = () => ({
   tObstacleSolid: {value: null},
   uObstacleOn: {value: 0},
   uSolidOn: {value: 0},
+  uStillOn: {value: 0},
 });
 
 const footprintMaterial = () =>
@@ -45,6 +46,21 @@ const footprintMaterial = () =>
     vertexShader: `varying float vWorldY; void main(){ vWorldY = (modelMatrix * vec4(position, 1.0)).y; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }`,
     fragmentShader: `uniform float uWaterline, uDisplaceScale; varying float vWorldY; void main(){ gl_FragColor = vec4(max(0.0, uWaterline - vWorldY) * uDisplaceScale, 0.0, 0.0, 0.0); }`,
   });
+// Fixed rocks: g = 1 where they stand out of the water. The moving footprints keep r.
+const stillMaterial = () =>
+  new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: `varying float vWorldY; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorldY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `varying float vWorldY; void main(){ if (vWorldY < STILL_EMERGENCE) discard; gl_FragColor = vec4(0.0, 1.0, 0.0, 0.0); }`,
+    defines: {STILL_EMERGENCE: '-0.15'},   // m from still water: a rock just awash still counts
+    transparent: true,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.MaxEquation,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneFactor,
+  });
 const floatRT = n =>
   new THREE.WebGLRenderTarget(n, n, {type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false});
 
@@ -57,6 +73,8 @@ export class ObstacleFootprint {
     this.resolution = resolution;
     this.scene = new THREE.Scene();
     this.objects = [];
+    this.stillScene = new THREE.Scene(); // fixed rocks, for the solid map only
+    this.solidFrame = ''; // what the solid map was last drawn for
     this.camera = new THREE.OrthographicCamera(
       -1,
       1,
@@ -105,6 +123,29 @@ export class ObstacleFootprint {
       mesh.material.dispose();
     };
   }
+  // Everything drawn under `object`, for as long as it does not move: it stops ripples and holds foam, and makes no wake of its own
+  // (a wake comes from the change between two frames, which a window sliding over a fixed rock would fake). Returns its removal.
+  addStill(object) {
+    object.updateWorldMatrix(true, true);
+    const group = new THREE.Group(), material = stillMaterial();
+    object.traverse(part => {
+      if (!part.isMesh) return;
+      const mesh = new THREE.Mesh(part.geometry, material);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(part.matrixWorld);
+      group.add(mesh);
+    });
+    this.stillScene.add(group);
+    this.solidFrame = '';
+    return () => {
+      group.removeFromParent();
+      material.dispose();
+      this.solidFrame = '';
+    };
+  }
+  get needsRender() {
+    return this.objects.length > 0 || this.uniforms.uObstacleOn.value > 0 || this.stillScene.children.length > 0 || this.uniforms.uStillOn.value > 0;
+  }
   setFrame(centerX, centerZ, halfSize) {
     const c = this.camera;
     c.left = -halfSize;
@@ -122,7 +163,6 @@ export class ObstacleFootprint {
   }
   renderFootprints(centerX, centerZ, halfSize) {
     const renderer = this.renderer,
-      pass = this.pass.render,
       OBSTACLE_U = this.uniforms;
     this.setFrame(centerX, centerZ, halfSize);
     let any = false;
@@ -137,6 +177,33 @@ export class ObstacleFootprint {
       o.mesh.material.uniforms.uDisplaceScale.value = o.displaceScale;
     }
     renderer.setClearColor(0x000000, 0);
+    // One more pass after the last mover left, so its footprint goes too.
+    if (any || OBSTACLE_U.uObstacleOn.value > 0) this.renderMovers(any);
+    // solid mask: the same footprint plus the fixed rocks (all gated by reflectsWaves). Rocks alone only need it when the frame moves.
+    const still = this.stillScene.children.length > 0,
+      frame = any ? '' : `${centerX},${centerZ},${halfSize}`;
+    if (this.s.reflectsWaves && (any || frame !== this.solidFrame)) {
+      renderer.setRenderTarget(this.solid);
+      renderer.clear();
+      if (any) renderer.render(this.scene, this.camera);
+      if (still) {
+        const autoClear = renderer.autoClear;
+        renderer.autoClear = false;
+        renderer.render(this.stillScene, this.camera);
+        renderer.autoClear = autoClear;
+      }
+      this.solidFrame = frame;
+    }
+    OBSTACLE_U.tObstaclePrev.value = this.prev.texture;
+    OBSTACLE_U.tObstacleCurr.value = this.curr.texture;
+    OBSTACLE_U.tObstacleSolid.value = this.solid.texture;
+    OBSTACLE_U.uObstacleOn.value = any ? 1 : 0;
+    OBSTACLE_U.uSolidOn.value = (any || still) && this.s.reflectsWaves ? 1 : 0;
+    OBSTACLE_U.uStillOn.value = still && this.s.reflectsWaves ? 1 : 0;
+  }
+  renderMovers(any) {
+    const renderer = this.renderer,
+      pass = this.pass.render;
     renderer.setRenderTarget(this.hi);
     renderer.clear();
     if (any) renderer.render(this.scene, this.camera);
@@ -154,20 +221,9 @@ export class ObstacleFootprint {
       this.smoothMat.uniforms.uBlend.value = 1 - this.s.obstacleSmoothing;
       pass(this.smoothMat, this.curr);
     }
-    // solid mask: the same footprint, flagged objects only (here: all of them, gated by reflectsWaves)
-    if (this.s.reflectsWaves) {
-      renderer.setRenderTarget(this.solid);
-      renderer.clear();
-      if (any) renderer.render(this.scene, this.camera);
-    }
-    OBSTACLE_U.tObstaclePrev.value = this.prev.texture;
-    OBSTACLE_U.tObstacleCurr.value = this.curr.texture;
-    OBSTACLE_U.tObstacleSolid.value = this.solid.texture;
-    OBSTACLE_U.uObstacleOn.value = any ? 1 : 0;
-    OBSTACLE_U.uSolidOn.value = any && this.s.reflectsWaves ? 1 : 0;
   }
   dispose() {
-    this.uniforms.uObstacleOn.value = this.uniforms.uSolidOn.value = 0;
+    this.uniforms.uObstacleOn.value = this.uniforms.uSolidOn.value = this.uniforms.uStillOn.value = 0;
     for (const t of [this.hi, this.raw, this.prev, this.curr, this.solid]) t.dispose();
     this.downMat.dispose();
     this.smoothMat.dispose();
@@ -175,5 +231,7 @@ export class ObstacleFootprint {
     for (const o of this.objects) o.mesh.material.dispose();
     this.objects.length = 0;
     this.scene.clear();
+    for (const group of this.stillScene.children) group.children[0]?.material.dispose();
+    this.stillScene.clear();
   }
 }

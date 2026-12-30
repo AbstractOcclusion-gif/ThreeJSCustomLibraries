@@ -442,6 +442,9 @@ projected sunlight map. With `exclusion: true`, register a hull's lid and shell 
 `captureScene` takes `excludeHulls` to toggle the depth mask. `FoamTrail` renders a stern ribbon or paints foam into the
 wake field after `ocean.update`. The Ocean coast demo (`bench/demo-ocean/`) exercises both with WebAquarium's original motorboat
 when its assets are staged; the Ocean page (`bench/ocean/`) shows the surface alone on the basic stage.
+`ocean.setRocks(object)`, after `setShore`, makes every mesh under `object` a fixed rock of the shore: calmer water behind it, foam
+around it, ripples off it. Pass `ocean.rocks` to `createSurfSpray` for bursts on their seaward faces, and wet their material with
+`applyShoreWetness(material, ocean.shoreBinding)` from `three-kit/terrain`. Call `setRocks` again after they move.
 `createWaterQuality({ocean, targetFps: 40})` holds a frame rate: call `quality.tick(now)` at the start of each frame and set
 `renderer.setPixelRatio(quality.pixelRatio(width, height))` when it returns true. `quality.mode` is `auto`, `eco` or `fine`.
 Its rule, `createQualityBudget({levels, modes, fps})`, is in `three-kit/core` for any other module's levels.

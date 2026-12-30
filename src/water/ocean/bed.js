@@ -2,12 +2,13 @@
 // package's coastline plan). One bake from the terrain gives every surface consumer (clipmap, probes, caustics, trail, sprites) ONE
 // RGBA float texture (the surface material sits at the GPU's 16-sampler limit, so the package's two maps are packed into one here):
 //   R = still-water column depth (m, + water / - dry land) at mean level y = 0, G = signed distance to the waterline (m, + in water),
-//   B = toward-shore direction as an angle (0..1 = 0..2pi; < 0 = degenerate, no direction), A = beach slope tan(beta),
+//   B = toward-shore direction as an angle (0..1 = 0..2pi; < 0 = degenerate, no direction), A = beach slope tan(beta) + the shelter behind rocks (shore-rocks.js),
 // over [center +- half] with an 8% feathered border (`influence`), deep sentinel off-field. The shoal transform (ShoalWeight,
 // Green's-law gain, phase compression; refraction is applied by the analytic bands) reads them through ShoreData. Constants keep
 // the package names (SHORE_*) so the two implementations diff cleanly. CPU buoyancy mirror NOT ported: our probes sample the GPU.
 import * as THREE from 'three';
 import {createDataTexture} from '../../core/data-texture.js';
+import {bakeShelter, SHELTER_GLSL} from './shore-rocks.js';
 
 // Unity BedDepthSettings defaults: shoreShoalDepth 4, shoreRefraction .7, shoreCompression .6, shoreGreens 1.35. The compression
 // reach is 2 x the surf front wavelength (SURF_WARP_REACH_SPACINGS, published by applySurf) -- one curve for swell and fronts.
@@ -59,26 +60,29 @@ export const SHORE_GLSL = /* glsl */ `
 #define SHORE_MIN_GREENS 1.0
 uniform highp sampler2D tShore; uniform vec2 uShoreCenter; uniform float uShoreHalf, uShoreOn, uShoreSdfOn, uShoreOffFieldDepth, uShoreDebug;
 uniform float uShoreShoalDepth, uShoreGreenBandDepth, uShoreCompression, uShoreGreens, uShoreWarpReach, uShoreRefraction;
-struct ShoreData { float depth; float sdfDist; vec2 toShore; float slopeTan; float influence; };
-ShoreData shoreDataInert(){ ShoreData s; s.depth = SHORE_DEEP_SENTINEL; s.sdfDist = 0.0; s.toShore = vec2(0.0); s.slopeTan = 0.0; s.influence = 0.0; return s; }
+struct ShoreData { float depth; float sdfDist; vec2 toShore; float slopeTan; float influence; float surf; };   // surf = influence less the shelter: what the breaking waves and the swash get
+ShoreData shoreDataInert(){ ShoreData s; s.depth = SHORE_DEEP_SENTINEL; s.sdfDist = 0.0; s.toShore = vec2(0.0); s.slopeTan = 0.0; s.influence = 0.0; s.surf = 0.0; return s; }
+${SHELTER_GLSL}
 vec2 shoreFieldUv(vec2 xz){ return (xz - uShoreCenter) / (2.0 * uShoreHalf) + 0.5; }
 float shoreFieldInfluence(vec2 uv){ vec2 edge = min(uv, 1.0 - uv); vec2 ramp = clamp(edge / SHORE_BORDER_FEATHER, 0.0, 1.0); return ramp.x * ramp.y; }
 vec2 shoreDirFromAngle(float angle01){ float a = angle01 * 6.28318530718; return angle01 >= 0.0 ? vec2(cos(a), sin(a)) : vec2(0.0); }   // < 0 = no direction
 // Manual bilinear fetch of the packed texel: the direction is an ANGLE, which hardware filtering would wrap through the seam
 // (0.99 .. 0.01 -> 0.5 = the opposite way), so the four texels are blended as unit vectors instead; depth / distance / slope
 // blend normally. texelFetch also sidesteps the float-linear extension entirely (phones).
-void shoreFetch(vec2 uv, out vec3 depthDistSlope, out vec2 toShore){ ivec2 size = textureSize(tShore, 0);
+void shoreFetch(vec2 uv, out vec3 depthDistSlope, out vec2 toShore, out float shelter){ ivec2 size = textureSize(tShore, 0);
   vec2 fuv = uv * vec2(size) - 0.5; ivec2 i0 = ivec2(floor(fuv)); vec2 f = fract(fuv); ivec2 maxI = size - 1;
   vec4 t00 = texelFetch(tShore, clamp(i0, ivec2(0), maxI), 0), t10 = texelFetch(tShore, clamp(i0 + ivec2(1, 0), ivec2(0), maxI), 0);
   vec4 t01 = texelFetch(tShore, clamp(i0 + ivec2(0, 1), ivec2(0), maxI), 0), t11 = texelFetch(tShore, clamp(i0 + ivec2(1, 1), ivec2(0), maxI), 0);
   vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
-  vec4 lin = t00 * w.x + t10 * w.y + t01 * w.z + t11 * w.w; depthDistSlope = vec3(lin.r, lin.g, lin.a);
+  vec4 lin = t00 * w.x + t10 * w.y + t01 * w.z + t11 * w.w; 
+  vec2 slopeShelter = shoreSlopeShelter(t00.a) * w.x + shoreSlopeShelter(t10.a) * w.y + shoreSlopeShelter(t01.a) * w.z + shoreSlopeShelter(t11.a) * w.w;
+  depthDistSlope = vec3(lin.rg, slopeShelter.x); shelter = slopeShelter.y;
   vec2 d = shoreDirFromAngle(t00.b) * w.x + shoreDirFromAngle(t10.b) * w.y + shoreDirFromAngle(t01.b) * w.z + shoreDirFromAngle(t11.b) * w.w;
   float len = length(d); toShore = len > SHORE_SDF_DIR_EPSILON ? d / len : vec2(0.0); }
 // One-stop fetch (ShoreSample): off-field / unbaked -> inert, so every consumer collapses to open water with no branches.
 ShoreData shoreSample(vec2 xz){ ShoreData s = shoreDataInert(); if (uShoreOn < 0.5) return s;
   vec2 uv = shoreFieldUv(xz); float influence = shoreFieldInfluence(uv); if (influence <= 0.0) return s;
-  s.influence = influence; vec3 dds; vec2 toShore; shoreFetch(clamp(uv, 0.0, 1.0), dds, toShore); s.depth = dds.x;
+  s.influence = influence; vec3 dds; vec2 toShore; float shelter; shoreFetch(clamp(uv, 0.0, 1.0), dds, toShore, shelter); s.surf = influence * (1.0 - shelter); s.depth = dds.x;
   if (uShoreSdfOn > 0.5) { s.toShore = toShore; s.sdfDist = dds.y; s.slopeTan = dds.z; }
   return s; }
 // Column depth below mean level for consumers that only need the floor (under-surface mirror): abyss depth off-field, 0 on land.
@@ -162,6 +166,13 @@ export function createOceanShore(renderer) {
   return {
     uniforms: SHORE_U,
     bake: bakeShore,
+    // The calm behind fixed rocks ({x, z, radius, top}); an empty list takes it away.
+    shelter(rocks) {
+      const texture = SHORE_U.tShore.value;
+      if (!texture) throw new Error('Shore shelter needs a baked shore');
+      bakeShelter(texture.image, SHORE_U.uShoreCenter.value, SHORE_U.uShoreHalf.value, rocks);
+      texture.needsUpdate = true;
+    },
     apply: applyShore,
     setSeaState: setShoreSeaState,
     get lastBake() {

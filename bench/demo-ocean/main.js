@@ -19,6 +19,7 @@ import {loadOceanLace} from '../kit/assets.js';
 import {bindOceanRipples} from '../ocean/ripples.js';
 import {oceanDemoControls} from './controls.js';
 import {qualityControls} from './quality-controls.js';
+import {createShoreRocks} from './shore-rocks.js';
 import {sprayControls} from '../particles/controls.js';
 import '../bench.css';
 
@@ -50,6 +51,7 @@ const coast = new OceanCoastTerrain({scene, settings: {centerX: ISLAND_CENTRE[0]
 environment.wind.gust = PLANT_GUST;
 ocean.setEnvironment(environment);
 const groundAt = (x, z) => coast.collisionHeightAt(x, z);
+const shoreRocks = createShoreRocks({scene, ocean, coast});
 // Demo layout, metres. Plant lines are ground heights above mean sea: nothing grows on the wave-washed beach below them.
 const [islandX, islandZ] = ISLAND_CENTRE, FISH_CEILING = -.6;
 const island = await createDemoLife({scene, ground: groundAt, centre: ISLAND_CENTRE, environment, lighting: terrainLighting,
@@ -80,7 +82,7 @@ const spray = createWaterSpray({
     direction: skyLight.uSkySun.value, ambient: skyLight.uAmb.value},
   assets: {assetBaseUrl: sheetBase},
 });
-const surfSpray = createSurfSpray({THREE, scene: fxScene, surface: ocean.shoreBinding, depth: fxDepth,
+const surfSpray = createSurfSpray({THREE, scene: fxScene, surface: ocean.shoreBinding, depth: fxDepth, rocks: ocean.rocks,
   lighting: {uSunCol: skyLight.uSunCol, uFxAmbient: skyLight.uAmb}});
 const trail = new FoamTrail({renderer, scene: fxScene, surface: ocean.shoreBinding, depth: fxDepth, sheets: spray.sheets,
   skyUniforms: {uSunCol: skyLight.uSunCol, uFxAmbient: skyLight.uAmb}, sunDir: skyLight.uSkySun.value,
@@ -256,6 +258,7 @@ onLeave(() => {
   shadowReceivers.dispose();
   volumetric.dispose();
   shadows.dispose();
+  shoreRocks.dispose();
   coast.dispose();
   ocean.dispose();
   laceTexture?.dispose();

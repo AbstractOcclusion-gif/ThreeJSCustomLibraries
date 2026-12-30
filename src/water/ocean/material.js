@@ -77,7 +77,7 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
    vWorld.y += sampleRipple(vSource, fade).r;
    #endif
    if (uSurfActive > .5 && shore.influence > 0.0 && shore.depth < 0.0) {
-    vec2 swash = evaluateSurfSwash(vSource, shore.toShore, shore.slopeTan, shore.influence, uSurfBeatTime);
+    vec2 swash = evaluateSurfSwash(vSource, shore.toShore, shore.slopeTan, shore.surf, uSurfBeatTime);
     #ifdef OCEAN_WAKE
     float known, lasting = sampleLastingFoam(vSource, known);   // foam left on the sand holds the film under it
     swash.y = mix(swash.y, max(swash.y, SURF_FILM_BLEND - shore.depth), known * smoothstep(0.0, SURF_HOLD_FULL, lasting));
@@ -300,7 +300,7 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
   #if defined(OCEAN_FFT) && defined(OCEAN_SCENE_OPTICS)
   float beachRise = -shore.depth;
   if (uOceanSceneReady && uSurfActive > .5 && shore.influence > 0.0 && beachRise > -.15) {
-   vec2 swash = evaluateSurfSwash(vSource, shore.toShore, shore.slopeTan, shore.influence, uSurfBeatTime);
+   vec2 swash = evaluateSurfSwash(vSource, shore.toShore, shore.slopeTan, shore.surf, uSurfBeatTime);
    if (swash.y > 0.0) {
     vec2 filmTravel = shore.toShore * (SWASH_CARRY_SHARE * swash.x / max(shore.slopeTan, SWASH_CARRY_MIN_SLOPE));
     swash *= surfRaggedEdge(vSource);
