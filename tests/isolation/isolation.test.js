@@ -25,10 +25,10 @@ const LIBRARY_ALLOWED = {
 };
 // Module pages (bench/<page>/): the modules each one shows. Every page may also use core, the stage and the UI tool the
 // bench chrome (bench/ui-demo.js) mounts on every page. Built on by design: boundaries->trees, fire->particle flames,
-// pond->waterfall spray, terrain->surface, vegetation->leaved trees.
+// pond->waterfall spray, ocean->storm spray, terrain->surface, vegetation->leaved trees.
 const PAGES = {
   boundaries: ['boundaries', 'trees'], cable: ['cable'], camera: ['camera'], destruction: ['destruction', 'capture'],
-  fire: ['fire', 'particles', 'capture'], flocking: ['flocking'], ocean: ['water'], particles: ['particles'],
+  fire: ['fire', 'particles', 'capture'], flocking: ['flocking'], ocean: ['water', 'particles'], particles: ['particles'],
   'particles-webgpu': ['particles'],   // the WebGPU puffs experiment next to today's sprites
   pond: ['water', 'particles'], terrain: ['terrain', 'surface'], ui: ['ui'], vegetation: ['vegetation', 'trees'],
   rocks: ['rocks'],

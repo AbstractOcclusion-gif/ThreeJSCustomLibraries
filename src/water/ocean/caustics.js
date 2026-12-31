@@ -83,6 +83,7 @@ export function createOceanCaustics(fft, sun, settings, wake, cover, ripples) {
   const pass = createPass(renderer);
   // xy: m the light lands from where it would through flat water, at the depth of the bed below. One texel per grid point.
   const throwMaterial = new THREE.ShaderMaterial({
+    defines: {...fft.defines},
     uniforms: {
       ...fft.uniforms,
       ...wake?.uniforms,

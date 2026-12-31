@@ -4,6 +4,8 @@ import {createThreeWeather} from '../../src/weather/three/index.js';
 import {bundledWeatherAssets} from '../../src/weather/three/bundled-assets.js';
 import {loadCumulus, CUMULUS_LIGHTS} from '../../src/weather/three/cumulus.js';
 import {createOpenSky} from '../../src/weather/three/open-sky.js';
+import {createHighClouds} from '../../src/weather/three/high-clouds.js';
+import {createTornado} from '../../src/weather/three/tornado.js';
 import {createCloudCover, loadOpenSky, openSkyStates} from '../../src/weather/three/cloud-cover.js';
 import {bindResize, startFrameLoop, onLeave} from '../kit/page.js';
 import {createPilot} from './manual.js';
@@ -33,6 +35,7 @@ const CLOUD_PROFILE = [0.53, 0.72, 1.35, 1.1, 0.3];
 const classic = new URLSearchParams(location.search).has('classic');
 const WIND_HEADING = 20,
   CLOUD_BASE = 520; // m
+const TORNADO_FROM = 0.5; // share of the stormy weather
 const states = !classic ? openSkyStates(DEFAULT_WEATHER_STATES) : DEFAULT_WEATHER_STATES.map((s) => (s.name === 'cloudy 2' ? {...s, cloud: CLOUD_PROFILE} : s));
 async function start() {
   const cumulus = await (classic ? loadCumulus({signal}) : loadOpenSky({signal}));
@@ -78,8 +81,12 @@ async function start() {
     precipitation: false,
   });
   const wind = view.sky.cloudUniforms.uCloudOffset.value;
+  const highClouds = classic ? null : await createHighClouds(cumulus, WIND_HEADING, {signal});
   const openSky = classic ? null : createOpenSky(cumulus, view, WIND_HEADING),
-    cover = openSky && createCloudCover(cumulus);
+    cover = openSky && createCloudCover(cumulus),
+    tornado = openSky && (await createTornado(scene, renderer, cumulus, {cloudBase: CLOUD_BASE}));
+  const eye = {p: camera.position, vel: new THREE.Vector3(), heading: 0, windHeading: WIND_HEADING},
+    ahead = new THREE.Vector3();
   const scenery = createScenery(scene, cumulus.uniforms, wind, openSky ? createOpenSea(cumulus, wind, CLOUD_BASE) : undefined);
   const pilot = createPilot(renderer, camera, document.querySelector('aside'), signal);
   function setBuffer() {
@@ -88,14 +95,16 @@ async function start() {
   }
   const unbind = bindResize(renderer, camera, setBuffer);
   const panel = bindPanel({system, view, renderer, cumulus, scenery, setBuffer});
-  if (openSky) bindSkyPanel({system, cumulus, openSky, cover, rise});
+  if (openSky) bindSkyPanel({system, cumulus, openSky, highClouds, cover, rise});
   onLeave(() => {
     renderer.setAnimationLoop(null);
     unbind();
     pilot.dispose();
     panel.dispose();
     scenery.dispose();
+    tornado?.dispose();
     openSky?.dispose();
+    highClouds?.dispose();
     view.dispose();
     renderer.dispose();
   });
@@ -166,7 +175,12 @@ async function start() {
     if (openSky) {
       camera.updateMatrixWorld();
       cover.update(system, view.lightningFlash);
-      openSky.update(system.weather.weightsByName, dt, false, camera, system.day.sunDir.y);
+      const weather = system.weather.weightsByName;
+      highClouds.update(weather, dt, false, cumulus.uniforms.cloudBeam.value);
+      openSky.update(weather, dt, false, camera, system.day.sunDir.y);
+      camera.getWorldDirection(ahead);
+      eye.heading = Math.atan2(-ahead.x, -ahead.z);
+      tornado.update(dt, weather.stormy > TORNADO_FROM && $('twister').checked, camera, system.day.lightDir, eye);
     }
     scenery.update(camera, system.day);
     view.update(dt);

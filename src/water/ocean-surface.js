@@ -58,8 +58,8 @@ export function createOceanGeometry({segments = 224, near = 150, far = 7100} = {
 }
 
 export function createOceanSurface({renderer, sky = proceduralSky(), geometry, laceTexture, settings = {}, fft: fftOptions = {},
-  clipmap: clipmapSettings, caustics: causticSettings = false, wake: wakeSettings = false, exclusion: exclude = false, sun} = {}) {
-  const fft = renderer && fftOptions !== false ? new OceanFft(renderer, fftOptions) : null;
+  clipmap: clipmapSettings, caustics: causticSettings = false, wake: wakeSettings = false, storm = false, exclusion: exclude = false, sun} = {}) {
+  const fft = renderer && fftOptions !== false ? new OceanFft(renderer, {...fftOptions, storm}) : null;
   const windDetail = fft ? createWaveBank() : null;
   const obstacles = fft && wakeSettings ? new ObstacleFootprint(renderer, wakeSettings.resolution ?? WAKE_RESOLUTION) : null;
   const wake = obstacles ? new SimWindow(renderer, wakeSettings, obstacles.uniforms) : null;
@@ -172,7 +172,8 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
     get viewport() { return captureSize; },
     shoreBinding: fft ? {
       uniforms: {...fft.uniforms, ...caustics?.uniforms, ...wake?.uniforms},
-      glsl: `${FFT_SAMPLE_GLSL}
+      glsl: `${storm ? '#define OCEAN_STORM' : ''}
+        ${FFT_SAMPLE_GLSL}
         ${caustics ? OCEAN_CAUSTIC_GLSL : ''}
         ${wake ? SIM_SAMPLE_GLSL : ''}
         float surfaceHeightAt(vec2 xz) {
@@ -236,6 +237,7 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
     },
     setShore(heightAt, {centerX = 0, centerZ = 0, half, shore, surf, offFieldDepth} = {}) {
       if (!fft) throw new Error('Ocean shore needs the FFT surface');
+      if (storm) throw new Error('Storm waves run in open water: an ocean has them or a shore');
       if (typeof heightAt !== 'function' || !(half > 0)) throw new TypeError('Ocean shore needs heightAt and a positive half extent');
       shoreSettings = {...SHORE_DEFAULTS, ...shore};
       surfSettings = {...SURF_DEFAULTS, ...surf};
@@ -291,6 +293,7 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
         fft.setWeatherWind(wind, fft.sea.windDrivesSeaState ? wind / Math.max(MIN_SEA_WIND, fft.sea.windSpeed) : 1, windHeading);
         fftTime += dt * state.waveSpeed;
         syncSurf(windHeading);
+        fft.storm?.update(Math.hypot(fft.effective.significantHeight, fft.sea.swellHeight), uniforms.heading.value, fftTime);
         if (surfSettings) setSurfTime(fft.surf, fftTime, surfSettings.period);
         fft.update(fftTime, dt);
         if (wake && wakeFocus) {

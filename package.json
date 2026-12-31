@@ -32,6 +32,8 @@
     "./weather/cumulus": "./src/weather/three/cumulus.js",
     "./weather/open-sky": "./src/weather/three/open-sky.js",
     "./weather/cloud-cover": "./src/weather/three/cloud-cover.js",
+    "./weather/high-clouds": "./src/weather/three/high-clouds.js",
+    "./weather/tornado": "./src/weather/three/tornado.js",
     "./weather/sky": "./src/weather/three/sky-dome.js",
     "./weather/bundled-assets": "./src/weather/three/bundled-assets.js",
     "./particles": "./src/particles/index.js",

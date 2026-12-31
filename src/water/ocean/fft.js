@@ -14,6 +14,7 @@ import {QV, createPass, createTargetScope, pingPong} from './passes.js';
 import {APERIODIC_GLSL} from './aperiodic.js';
 import {SHORE_GLSL, createOceanShore} from './bed.js';
 import {SURF_GLSL, createSurfUniforms} from './surf-waves.js';
+import {STORM_GLSL, createStormSea} from './storm-sea.js';
 import {
   CASCADE_TILE_OVERSAMPLE,
   JONSWAP_PEAK_DECAY,
@@ -253,8 +254,8 @@ void main(){
 // Surface-side sampling (WaterLargeWaves.hlsl cascade sums), shared by the vertex (displacement) and fragment (normal/foam) stages.
 export const FFT_SAMPLE_GLSL = /* glsl */ `
 ${APERIODIC_GLSL}
-${SHORE_GLSL}
 ${SURF_GLSL}
+${SHORE_GLSL}
 #define OCEAN_FFT_MAX_CASCADES ${MAX_CASCADES}
 #define OCEAN_FFT_CASCADE_WAVELENGTH_FRACTION 0.0625   // WaterShared.hlsl: a cascade's representative wavelength as a fraction of its tile
 uniform sampler2DArray tOceanDisp, tOceanNormal; uniform vec4 uOceanDomainSizes, uOceanVisibleAreas; uniform float uOceanCascadeCount, uOceanFftActive, uOceanFineNormal;
@@ -308,12 +309,19 @@ vec3 oceanFftDisplacementShore(vec2 worldXZ, vec2 fadeOriginXZ, ShoreData shore)
     vec2 uv = worldXZ / domain;
     sum += fade * ((uOceanAperiodic.x > 0.5) ? oceanAperiodicDisplacement(uv, float(c)) : oceanTapDisp(uv, float(c))); }
   return sum; }
-// The surf fronts at a rest xz from its shore sample (master beat clock).
+// The surf fronts at a rest xz from its shore sample (master beat clock), or those of a storm in open water.
+#ifdef OCEAN_STORM
+${STORM_GLSL}
+#else
 SurfCrest surfLastCrestAt(vec2 worldXZ, ShoreData shore){ return surfLastCrest(worldXZ, shore.depth, shore.sdfDist, shore.toShore, shore.slopeTan, shore.surf, uSurfBeatTime); }
 SurfWaveSample surfSampleAt(vec2 worldXZ, ShoreData shore){ return evaluateSurfWaves(worldXZ, shore.depth, shore.sdfDist, shore.toShore, shore.slopeTan, shore.surf, uSurfBeatTime); }
+#endif
 // THE drawn displacement (LargeBodyWaveHeightDispShore, FFT branch): shoaled cascades x the amplitude knob, faded where the surf
 // owns the surface, plus the surf front height (physical metres, never amplitude-scaled). Every consumer composes through this.
 vec3 oceanDisplacementShore(vec2 worldXZ, vec2 fadeOriginXZ, float amplitude, ShoreData shore, SurfWaveSample surf){
+#ifdef OCEAN_STORM
+  float drawn = stormDrawn(distance(worldXZ, fadeOriginXZ)); surf.height *= drawn; surf.crestThrow *= drawn;
+#endif
   vec3 d = oceanFftDisplacementShore(worldXZ, fadeOriginXZ, shore) * (amplitude * surfAmbientWeight(surf.mask)); d.y += surf.height; d.xz += shore.toShore * surf.crestThrow; return d; }
 vec3 oceanDisplacementFrom(vec2 worldXZ, vec2 fadeOriginXZ, float amplitude){ ShoreData shore = shoreSample(worldXZ); return oceanDisplacementShore(worldXZ, fadeOriginXZ, amplitude, shore, surfSampleAt(worldXZ, shore)); }
 vec3 oceanDisplacement(vec2 worldXZ, float amplitude){ return oceanDisplacementFrom(worldXZ, cameraPosition.xz, amplitude); }
@@ -391,7 +399,7 @@ const passMaterial = (glsl, uniforms) =>
   });
 
 export class OceanFft {
-  constructor(renderer, {resolution = 128, cascades = 4} = {}) {
+  constructor(renderer, {resolution = 128, cascades = 4, storm = false} = {}) {
     if (!SUPPORTED_RESOLUTIONS.includes(resolution))
       throw new RangeError(`OceanFft: resolution ${resolution} not in ${SUPPORTED_RESOLUTIONS}`);
     if (!Number.isInteger(cascades) || cascades < 1 || cascades > MAX_CASCADES)
@@ -402,7 +410,9 @@ export class OceanFft {
     this.scope = createTargetScope(renderer);
     this.shore = createOceanShore(renderer);
     this.surf = createSurfUniforms();
-    this.uniforms = {...this.shore.uniforms, ...this.surf, ...createFftUniforms()};
+    this.storm = storm ? createStormSea(this.surf) : null;
+    this.uniforms = {...this.shore.uniforms, ...this.surf, ...this.storm?.uniforms, ...createFftUniforms()};
+    this.defines = storm ? {OCEAN_STORM: 1} : {};   // of every material with FFT_SAMPLE_GLSL
     this.resolution = resolution;
     this.cascades = cascades;
     this.stages = Math.round(Math.log2(resolution));

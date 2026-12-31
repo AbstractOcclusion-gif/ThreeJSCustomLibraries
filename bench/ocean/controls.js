@@ -63,5 +63,5 @@ export function oceanControls(gui, {ocean, camera, controls, rippleGesture, onHe
       else applyLegacySea(s);
       gui.controllersRecursive().forEach(c => c.updateDisplay());
     }});
-  return {settings: s, view, orbitPosition, sea, optics};
+  return {settings: s, view, orbitPosition, sea, optics, spectrum, applySpectrum};
 }

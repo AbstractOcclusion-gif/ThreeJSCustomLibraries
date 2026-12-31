@@ -11,7 +11,7 @@ import { SIM_SAMPLE_GLSL } from './sim-window.js';
 
 export const MAX_PROBES = 64;
 
-const createSampleMaterial = (fft, count, wake) => new THREE.ShaderMaterial({ vertexShader: QV, depthTest: false, depthWrite: false,
+const createSampleMaterial = (fft, count, wake) => new THREE.ShaderMaterial({ vertexShader: QV, depthTest: false, depthWrite: false, defines: {...fft.defines},
   uniforms: { ...fft.uniforms, ...wake?.uniforms, uProbe: { value: Array.from({ length: count }, () => new THREE.Vector2()) },
     uFadeOriginXZ: { value: new THREE.Vector2() } },
   fragmentShader: /* glsl */`

@@ -137,6 +137,16 @@ openSky.update(system.weather.weightsByName, dt, false, camera, system.day.sunDi
 openSky.patterns.drift(view.sky.cloudUniforms.uCloudOffset.value);   // with an island: it stays while the clouds move
 ```
 
+High clouds and a tornado are two more parts of that sky, each optional:
+
+```js
+const high = await createHighClouds(cumulus, windHeading);                          // weather/high-clouds, before createOpenSky
+const tornado = await createTornado(scene, renderer, cumulus, {cloudBase: 520});   // weather/tornado, after it
+high.name = 'cirrus';   // or altocumulus, altostratus, none, 'auto' by the weather
+high.update(system.weather.weightsByName, dt, false, cumulus.uniforms.cloudBeam.value);
+tornado.update(dt, stormy, camera, system.day.lightDir, {p, vel, heading, windHeading});   // forms 2 km ahead of p, dissolves when stormy is false
+```
+
 The patterns are scattered, fair, streets, towers, open, closed, sea and vortices. `cloudShade(cumulus)` gives a ground or sea shader what the clouds let through.
 
 The repeating field stores signed distance, ambient exposure and two baked sun directions. Switch between `daylight` and `sunset` with `setLight`, which fixes the day clock to the matching sun. Nearby turbulence comes from a second, smaller volume. Use the standard sky for continuous time of day or evolving cloud coverage. To regenerate the shipped assets offline, run `python tools/cumulus/rebuild.py` with NumPy, SciPy, g++ with OpenMP and gzip installed.
@@ -171,7 +181,7 @@ For silent real-time clips, call `capture.frame()` immediately after each normal
 | Capture (high-resolution stills, optional HUD, smooth MP4, live video) | `three-kit/capture` | Destruction, Fire, Diorama, Island | ✓ |
 | core (environment contract, lighting hook, sky, hash, value noise, triplanar GLSL, fixed step, presets, validation) | `three-kit/core` | — | ✓ |
 | stage (basic sky, sun, ambient, ground and environment for standalone use) | `three-kit/stage` | every module page | ✓ |
-| weather & sky (sim + Three adapter + dev panel; height fog banks, cloud shadows, sun rays through cloud, rainbow, wind streaks and debris, fly-through clouds, an open sky to the edge of space, rain curtains, rain on the lens) | `three-kit/weather`, `/weather/three`, `/weather/dev-panel`, `/weather/cumulus`, `/weather/open-sky`, `/weather/cloud-cover` | `bench/weather/`, `bench/cumulus/` | ✓ |
+| weather & sky (sim + Three adapter + dev panel; height fog banks, cloud shadows, sun rays through cloud, rainbow, wind streaks and debris, fly-through clouds, an open sky to the edge of space, rain curtains, rain on the lens) | `three-kit/weather`, `/weather/three`, `/weather/dev-panel`, `/weather/cumulus`, `/weather/open-sky`, `/weather/cloud-cover`, `/weather/high-clouds`, `/weather/tornado` | `bench/weather/`, `bench/cumulus/` | ✓ |
 | particles (puffs, chips, prefabs, wind streaks; water spray: sheets, sprites, droplets, impact splash, depth binding, precipitation) | `three-kit/particles`, `/particles/water` | `bench/particles/` | ✓ |
 | fire (ignition, heat spread, fuel; flames from a small 2D fluid solver) | `three-kit/fire`, `/fire/visual` | `bench/fire/` | ✓ |
 | water (channel and pond surfaces, waves, ripples, flow bake, foam layer, freezing and ice; ocean surface) | `three-kit/water` | `bench/water/`, `bench/pond/`, `bench/ocean/` | ✓ |
@@ -469,6 +479,10 @@ when its assets are staged; the Ocean page (`bench/ocean/`) shows the surface al
 returns one to `apply()` changes to, and `render(camera)` draws them last, over the finished picture of the frame.
 For a diorama, `ocean.setBounds({centerX, centerZ, halfX, halfZ})` cuts the sea to a block and a chunk with `top: 'sea'` closes its
 sides, with sunbeams in it (`godRays`); `createMeshHeights(object, {cell})` from `three-kit/terrain` gives `setShore` the ground of an authored mesh (`bench/demo-diorama/`, and a whole island in `bench/demo-island/`).
+`createOceanSurface({storm: true})` gives an ocean without a shore the breaking waves of a storm. They show from 4.6 m of sea, wind and swell together,
+and stand 20 m high from 10.6 m. Boats and probes feel them. `createSurfSpray({surface: ocean.shoreBinding, open: true, settings: STORM_SPRAY, ...})`
+adds their spray, and `ocean.uniforms.waterspout.value = tornado.foot` makes the water turn and break under a tornado. See Storm on `bench/ocean/`.
+
 `ocean.setRocks(object)`, after `setShore`, makes every mesh under `object` a fixed rock of the shore: calmer water behind it, foam
 around it, ripples off it. Pass `ocean.rocks` to `createSurfSpray` for bursts on their seaward faces (without a shore, `open: true` keeps its emitters round the camera), and wet their material with
 `applyShoreWetness(material, ocean.shoreBinding)` from `three-kit/terrain`. `applyShoreGround` does it for a terrain
@@ -625,7 +639,7 @@ rules above allow; a new bench page needs an entry there.
 Code by Abstract Occlusion (Bert), MIT. Techniques adapted, as reimplementations, from: Evan Wallace's WebGL Water (MIT) and
 the Abstract Occlusion WebGpuWater / WebAquarium projects for the water surfaces, ripples and spray; the Nubis / Horizon Zero
 Dawn cloud papers and the general "Enviro-style" layered sky for the volumetric clouds; [Tailfin](https://github.com/felixpy/tailfin) by Felix Yang (MIT) for the blend of the
-fly-through clouds and the rain shafts; JONSWAP spectra for the wind-wave
+fly-through clouds and the rain shafts; [AllWeatherJS](https://github.com/maxliebscher/AllWeatherJS) by Max Liebscher (MIT, files in `src/weather/allweatherjs/`) for the tornado; JONSWAP spectra for the wind-wave
 bank. Dependencies: [three.js](https://threejs.org) (MIT), [lil-gui](https://lil-gui.georgealways.com) (MIT, bench only),
 [cannon-es](https://pmndrs.github.io/cannon-es/) (MIT, used by cable, destruction and some benches).
 

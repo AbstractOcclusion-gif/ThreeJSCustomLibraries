@@ -64,6 +64,19 @@ export function setFront(out, w) {
   );
 }
 
+// The colour of the air under a front, as the flight material mixes it below.
+const AIR = new Color(0.29, 0.4, 0.55),
+  STORM_AIR = new Color(0.044, 0.075, 0.137),
+  NIGHT_AIR = new Color(0.065, 0.106, 0.205),
+  DAY_AIR = new Color(1, 1, 1),
+  scratch = new Color();
+export function frontAir(out, {front, flightLight}) {
+  return out
+    .copy(AIR)
+    .lerp(STORM_AIR, front.value.z)
+    .multiply(scratch.copy(NIGHT_AIR).lerp(DAY_AIR, flightLight.value.w));
+}
+
 const {daylight, sunset} = CUMULUS_LIGHTS;
 const daySky = new Color(0.47, 0.697, 1.04),
   goldSky = new Color(0.96, 0.41, 0.26),

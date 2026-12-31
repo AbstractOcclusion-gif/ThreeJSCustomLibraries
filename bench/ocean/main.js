@@ -8,6 +8,7 @@ import {stageControls} from '../kit/controls.js';
 import {loadOceanLace} from '../kit/assets.js';
 import {bindOceanRipples} from './ripples.js';
 import {oceanControls} from './controls.js';
+import {createStorm} from './storm.js';
 import '../bench.css';
 
 const $ = id => document.getElementById(id);
@@ -22,7 +23,7 @@ controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
 const stage = createBasicStage({scene, ground: false});
 const sky = proceduralSky();
 const {laceTexture} = await loadOceanLace();   // staged WebAquarium sheet, else the bundled copy, else the generated one
-const ocean = createOceanSurface({renderer, sky, caustics: {}, wake: {}, laceTexture});
+const ocean = createOceanSurface({renderer, sky, caustics: {}, wake: {}, storm: true, laceTexture});
 ocean.setEnvironment(stage.environment);
 const waterScene = new THREE.Scene();
 waterScene.add(ocean.mesh);
@@ -32,11 +33,19 @@ const rippleGesture = bindOceanRipples({canvas: renderer.domElement, controls, c
 
 const gui = createBenchPanel('Ocean');
 const stageUI = stageControls(gui, stage, {onChange: () => sky.setEnvironment(stage.environment)});
-const {settings: s, view, orbitPosition} = oceanControls(gui, {ocean, camera, controls, rippleGesture,
+const {settings: s, view, orbitPosition, spectrum, applySpectrum} = oceanControls(gui, {ocean, camera, controls, rippleGesture,
   onHeading: heading => { stageUI.state.windHeading = heading; stageUI.apply(); stageUI.folder.controllersRecursive().forEach(c => c.updateDisplay()); },
   bundled: import.meta.glob('../../presets/ocean/*.json')});
 Object.assign(stageUI.state, {windSpeed: START_WIND, windHeading: s.heading});
 stageUI.folder.controllersRecursive().forEach(c => c.updateDisplay()); stageUI.apply();
+// Returns the wind before.
+function setWind(speed) {
+  const before = stageUI.state.windSpeed;
+  stageUI.state.windSpeed = speed; stageUI.apply();
+  gui.controllersRecursive().forEach(c => c.updateDisplay());
+  return before;
+}
+const storm = createStorm(gui, {renderer, camera, controls, ocean, spectrum, applySpectrum, setWind});
 
 const unbindResize = bindResize(renderer, camera);
 let lastUI = 0, time = 0;
@@ -48,6 +57,7 @@ startFrameLoop(renderer, (dt, now) => {
   } else controls.update();
   stage.update(camera);
   rippleGesture.update(dt);
+  storm.update(dt);
   ocean.update(dt, undefined, camera.position);   // wind speed and heading come from the stage environment
   time += dt;
   const {x, z} = camera.position;
@@ -63,6 +73,7 @@ startFrameLoop(renderer, (dt, now) => {
   const opaque = ocean.captureScene(scene, camera, {waterType: view.waterType});
   const water = ocean.captureWater(waterScene, camera);
   waterline.renderLayers(opaque, water, camera, {height, slopeX, slopeZ, waterType: view.waterType, clarity: s.clarity, godRays: view.godRays});
+  storm.draw();
   if (now - lastUI > STATUS_REFRESH_MS) {
     lastUI = now;
     const {fft, clipmap} = ocean;
@@ -78,6 +89,7 @@ onLeave(() => {
   renderer.setAnimationLoop(null);
   unbindResize();
   rippleGesture.dispose();
+  storm.dispose();
   probes.dispose();
   waterline.dispose();
   ocean.dispose();

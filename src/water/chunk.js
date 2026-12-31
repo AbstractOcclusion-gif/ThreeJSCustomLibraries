@@ -83,7 +83,7 @@ export function createWaterChunks({renderer, ocean, sky}) {
     const material = new THREE.ShaderMaterial({uniforms, defines: {...sky.defines, ...(ocean.caustics ? {CHUNK_GOD_RAYS: 1} : {})}, side: THREE.BackSide, depthTest: false, depthWrite: false, vertexShader: VERTEX, fragmentShader: fragment(sky, ocean.caustics)});
     const top = new THREE.WebGLRenderTarget(TOP_TEXELS, TOP_TEXELS, {type: THREE.HalfFloatType, depthBuffer: false});
     uniforms.tTop.value = top.texture;
-    const topMaterial = new THREE.ShaderMaterial({uniforms: {...uniforms, uEye: eye}, depthTest: false, depthWrite: false, vertexShader: QV, fragmentShader: TOP});
+    const topMaterial = new THREE.ShaderMaterial({uniforms: {...uniforms, uEye: eye}, defines: {...ocean.fft?.defines}, depthTest: false, depthWrite: false, vertexShader: QV, fragmentShader: TOP});
     const mesh = new THREE.Mesh(box, material);
     mesh.frustumCulled = true;
     scene.add(mesh);

@@ -61,7 +61,11 @@ export const SHORE_GLSL = /* glsl */ `
 uniform highp sampler2D tShore; uniform vec2 uShoreCenter; uniform float uShoreHalf, uShoreOn, uShoreSdfOn, uShoreOffFieldDepth, uShoreDebug;
 uniform float uShoreShoalDepth, uShoreGreenBandDepth, uShoreCompression, uShoreGreens, uShoreWarpReach, uShoreRefraction;
 struct ShoreData { float depth; float sdfDist; vec2 toShore; float slopeTan; float influence; float surf; };   // surf = influence less the shelter: what the breaking waves and the swash get
-ShoreData shoreDataInert(){ ShoreData s; s.depth = SHORE_DEEP_SENTINEL; s.sdfDist = 0.0; s.toShore = vec2(0.0); s.slopeTan = 0.0; s.influence = 0.0; s.surf = 0.0; return s; }
+ShoreData shoreDataInert(){ ShoreData s; s.depth = SHORE_DEEP_SENTINEL; s.sdfDist = 0.0; s.toShore = vec2(0.0); s.slopeTan = 0.0; s.influence = 0.0; s.surf = 0.0;
+#ifdef OCEAN_STORM
+  s.toShore = uSurfWindDirXZ;   // the waves of a storm run before the wind
+#endif
+  return s; }
 ${SHELTER_GLSL}
 vec2 shoreFieldUv(vec2 xz){ return (xz - uShoreCenter) / (2.0 * uShoreHalf) + 0.5; }
 float shoreFieldInfluence(vec2 uv){ vec2 edge = min(uv, 1.0 - uv); vec2 ramp = clamp(edge / SHORE_BORDER_FEATHER, 0.0, 1.0); return ramp.x * ramp.y; }

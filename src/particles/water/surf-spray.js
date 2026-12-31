@@ -5,6 +5,8 @@ import {glslFloat, BILLOW_GLSL} from '../billow-glsl.js';
 import {seededRandom} from '../../core/hash.js';
 
 export const SURF_SPRAY_DEFAULTS = Object.freeze({amount: 1, size: 1, distance: 120, pace: 1});
+// Off the waves of an ocean with `storm`: with open, and a count of about 14000.
+export const STORM_SPRAY = Object.freeze({amount: 1, size: 2.6, distance: 560, pace: 2.6});
 const RENDER_ORDER = 11, SEED = 11;
 const EMIT_DEPTH = Object.freeze({min: 0.3, max: 3.2});   // m of still water where shore waves break
 // Seconds, metres and m/s; [base, random gain] pairs.

@@ -14,7 +14,7 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
     side: sceneOptics ? THREE.DoubleSide : THREE.FrontSide,
     defines: {
       ...sky.defines,
-      ...(fft ? {OCEAN_FFT: 1} : {}),
+      ...(fft ? {OCEAN_FFT: 1, ...fft.defines} : {}),
       ...(wake ? {OCEAN_WAKE: 1} : {}),
       ...(useClipmap ? {OCEAN_CLIPMAP: 1} : {}),
       ...(sceneOptics ? {OCEAN_SCENE_OPTICS: 1} : {}),
