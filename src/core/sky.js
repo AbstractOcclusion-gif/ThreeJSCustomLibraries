@@ -18,7 +18,10 @@ const HDR_MAX_RADIANCE = 24.0; // clamps HDR fireflies in reflections (both page
 // The star points and the seam-free equirect lookup on their own, for a host that draws its own sky.
 // The host declares `uniform sampler2D tStars`. SKY_GLSL below contains the same text.
 export const STAR_POINTS_GLSL = /* glsl */ `// equirect lookup with seam-free gradients (atan wraps at +-pi and would pick the smallest mip on a 1-px line)
-vec3 equirectSample(sampler2D map, vec2 uv){ vec2 dx = dFdx(uv), dy = dFdy(uv); dx.x -= floor(dx.x + 0.5); dy.x -= floor(dy.x + 0.5); return textureGrad(map, uv, dx, dy).rgb; }
+// In a branch that a neighbouring pixel did not take, derivatives are undefined: NaN here would come out as a black square.
+void equirectFootprint(vec2 uv, out vec2 dx, out vec2 dy){ dx = dFdx(uv); dy = dFdy(uv); dx.x -= floor(dx.x + 0.5); dy.x -= floor(dy.x + 0.5);
+  vec4 footprint = vec4(dx, dy); if (any(isnan(footprint)) || any(greaterThan(abs(footprint), vec4(1.0)))) dx = dy = vec2(0.0); }
+vec3 equirectSample(sampler2D map, vec2 uv){ vec2 dx, dy; equirectFootprint(uv, dx, dy); return textureGrad(map, uv, dx, dy).rgb; }
 // stars: the map holds one bright texel per star (about 5 screen pixels per texel at 60 deg fov). Bilinear magnification turns each
 // into a blurry square that saturates when brightened, so every texel is drawn as a round point of fixed on-screen size centred on
 // that texel. Once texels shrink below ~2 px (narrow view, rippled reflections) the filtered map is used.
@@ -27,7 +30,7 @@ const float STAR_PEAK = 1.6;                   // max core radiance: brighter st
 const float STAR_GROWTH = 0.22;                // sigma growth per doubling of brightness above STAR_PEAK
 const vec2  STAR_FILTER_TEXEL_PX = vec2(1.5, 3.0);   // texel size in px: filtered below .x, points above .y
 vec3 starPoints(vec2 uv, float intensity){
-  vec2 size = vec2(textureSize(tStars, 0)); vec2 dx = dFdx(uv), dy = dFdy(uv); dx.x -= floor(dx.x + 0.5); dy.x -= floor(dy.x + 0.5);
+  vec2 size = vec2(textureSize(tStars, 0)), dx, dy; equirectFootprint(uv, dx, dy);
   mat2 texelsPerPixel = mat2(dx * size, dy * size); float det = abs(determinant(texelsPerPixel)), texelPx = inversesqrt(max(det, 1e-8));
   vec3 filtered = textureGrad(tStars, uv, dx, dy).rgb * intensity;
 #ifdef SKY_STARS_FILTERED
