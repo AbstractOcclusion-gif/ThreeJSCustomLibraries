@@ -15,7 +15,7 @@ export const VALLEY_STAGE = Object.freeze({
  probe: 4,            // m between the samples of that ground, along and across
  easing: 2,           // points each way the road's height is evened over, so it rises and falls gently
  route: Object.freeze({closed: false, bankSpeed: 12, maxBank: .12}),
- road: Object.freeze({width: 8, kerb: 0, barrier: 0, deck: 0, shoulder: 2.5, shoulderDrop: .3}),
+ road: Object.freeze({width: 8, kerb: 0, barrier: 0, deck: 0, shoulder: 2.5}),
  verge: Object.freeze({half: 36, step: 3}),   // the ground a car can leave the road onto: m each side, m between its samples across
  keepClear: 1.5,      // m past the shoulders that rocks, grass and trees leave free
 });

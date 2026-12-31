@@ -63,6 +63,10 @@ test('a ribbon faces up, closes on itself and can lie on a ground', () => {
   // With walls, the collider runs wall, kerb, asphalt, kerb, wall.
   assert.equal(sections.collider.length, 6);
   assert.equal(createRoadSections({barrier: 0, kerb: 0, deck: 0}).collider.length, 2);
+  // A road on the ground: its banks end on the host's ground, and say so.
+  const banked = createRoadSections({barrier: 0, deck: 0, shoulder: 3});
+  assert.ok(banked.shoulders[0][0].ground && banked.collider[0].ground && banked.collider.at(-1).ground);
+  assert.throws(() => createRibbon(route, {section: banked.shoulders[0]}), /heightAt/);
 });
 
 test('a race counts laps, sectors and places, and ends when all have finished', () => {
