@@ -46,11 +46,15 @@ export function createSurfSpray({THREE, scene, surface, depth, lighting, count =
       float range = distance(at, cameraPosition.xz);
       if (range > uSpray.z) return;
       ShoreData shore = shoreSample(at);
-      SurfCrest crest = surfLastCrestAt(at, shore);
       float r1 = aEmit.z, r2 = fract(aEmit.w), burst = step(1.0, aEmit.w);   // placeEmitters marks those on a rock with 1 +
+      float life = (${f(PUFF.life[0])} + ${f(PUFF.life[1])} * r2) * mix(1.0, ${f(BURST.life)}, burst), wait = r1 * ${f(PUFF.stagger)} * mix(1.0, ${f(BURST.stagger)}, burst);
+      ${open ? '' : `// Most puffs of a crest are long gone: its age says so before the wave is worked out.
+      float crestAge = fract(surfFrontPhase(surfWarpDistance(max(shore.sdfDist, 0.0)), uSurfBeatTime) - 0.5) * max(uSurfPeriod, SURF_MIN_PERIOD) / uSpray.w - wait;
+      if (crestAge < 0.0 || crestAge > life) return;`}
+      SurfCrest crest = surfLastCrestAt(at, shore);
       float strength = mix(crest.strength * smoothstep(${f(PUFF.minHeight[0])}, ${f(PUFF.minHeight[1])}, crest.height),
         smoothstep(${f(BURST.height[0])}, ${f(BURST.height[1])}, crest.height), burst);
-      float life = (${f(PUFF.life[0])} + ${f(PUFF.life[1])} * r2) * mix(1.0, ${f(BURST.life)}, burst), age = crest.age / uSpray.w - r1 * ${f(PUFF.stagger)} * mix(1.0, ${f(BURST.stagger)}, burst);
+      float age = crest.age / uSpray.w - wait;
       if (strength <= .01 || age < 0.0 || age > life) return;
       float vigour = sqrt(crest.height / ${f(PUFF.fullHeight)}), carried = (1.0 - exp(-${f(PUFF.drag)} * age)) / ${f(PUFF.drag)};
       vec2 along = vec2(-shore.toShore.y, shore.toShore.x) * (fract(r1 * 31.7) - .5) * mix(${f(PUFF.scatter)}, ${f(BURST.spread)} * carried, burst);
