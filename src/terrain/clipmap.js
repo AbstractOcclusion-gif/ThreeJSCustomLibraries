@@ -25,6 +25,9 @@ export const CLIPMAP_DEFAULTS = Object.freeze({
 const SNAP = Object.freeze({share: 32, min: 2, max: 8});
 // A ring eases into the shape of the ring outside it over the outer `band` of its half-width (see field.morph).
 const MORPH = Object.freeze({band: .28});
+// Share of its half-width a ring may trail the focus while others are refreshed: further, it would stand in the band where
+// the ring outside eases, and the two would no longer meet.
+const TRAIL = MORPH.band / 2;
 const CHUNKS = 4;   // a ring is drawn as CHUNKS x CHUNKS meshes, so the parts outside the view are not drawn
 export const CLIPMAP_LIMITS = Object.freeze({levels: [1, 10], cells: [8, 512], cellSize: [.05, 8]});
 const BYTE = 255, LAYER_CHANNELS = 4, FOREST_LAYER = 4;
@@ -298,14 +301,13 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
     originOf: level => rings[level].origin,
     heightAt: (x, z) => world.heightAt(x, z),
     // Centres the rings on a point. Returns true when a ring moved. maxRings spreads the work: at most that many
-    // rings move in one call, the outer ones first, and the others follow on the next calls.
+    // rings move in one call, the outer ones first, and the others follow on the next calls, unless they trail too far.
     update(x, z, maxRings = levels) {
       if (!(maxRings >= 1)) throw new RangeError('A clipmap update moves at least one ring');
       if (!Number.isFinite(x) || !Number.isFinite(z)) throw new RangeError('Clipmap focus must be finite');
       samplesGenerated = 0;
-      for (const {field} of rings) if (field.morph) { field.morph.value.x = x; field.morph.value.y = z; }
       let moved = false, budget = rings[0].origin ? maxRings : levels;   // the first update places every ring
-      for (let level = levels - 1; level >= 0 && budget > 0; level--) {
+      for (let level = levels - 1; level >= 0; level--) {
         const ring = rings[level];
         const snap = ring.cell * snapCells, half = ring.size / 2;
         const next = [Math.round(x / snap) * snap - half, Math.round(z / snap) * snap - half];
@@ -314,6 +316,9 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
         const dx = previous ? Math.round((next[0] - previous[0]) / ring.cell) : n;
         const dz = previous ? Math.round((next[1] - previous[1]) / ring.cell) : n;
         const all = Math.abs(dx) >= n || Math.abs(dz) >= n;
+        // Out of budget, only a ring that trails too far still moves; one left behind by a jump waits: it is made anew.
+        const trailing = Math.max(Math.abs(x - half - previous?.[0]), Math.abs(z - half - previous?.[1])) > TRAIL * half;
+        if (budget <= 0 && (all || !trailing)) continue;
         ring.origin = next;
         if (!all) {
           for (const [array, stride] of [[ring.heights, 1], [ring.weights, LAYER_CHANNELS], [ring.forest, 1], [ring.sand, 1], [ring.fracture, 1], [ring.climate, 1], [ring.normals, 3], [ring.colors, 3]]) {
@@ -331,6 +336,12 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
         upload(ring);
         moved = true;
         budget--;
+      }
+      // The easing follows the focus inside the snap step of the ring, so it stays on a ring that trails.
+      for (const {field, origin, size, cell} of rings) if (field.morph) {
+        const reach = cell * snapCells / 2, middle = size / 2;
+        field.morph.value.x = THREE.MathUtils.clamp(x, origin[0] + middle - reach, origin[0] + middle + reach);
+        field.morph.value.y = THREE.MathUtils.clamp(z, origin[1] + middle - reach, origin[1] + middle + reach);
       }
       bakeNormals(normalSamples);
       if (visibility) bakeSky(skySamples);
