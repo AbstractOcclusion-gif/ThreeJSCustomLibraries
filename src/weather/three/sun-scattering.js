@@ -517,6 +517,7 @@ ${sunRayShader()}
       depth: uniforms.sceneDepth.value,
       clouds: merge ? uniforms.cloudLayer.value : null,
       hit: clouds?.layer.hit ?? null,
+      cloudDepths: clouds?.layer.depths ?? null,
      });
      if (merge) return;
     }

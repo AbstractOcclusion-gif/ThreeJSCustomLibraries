@@ -89,7 +89,7 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
     ...fft?.uniforms,
     ...windDetail?.uniforms,
     ...wake?.uniforms,
-    ...(useClipmap ? {uMorphStart: {value: 0}, uMorphScale: {value: 1}} : {}),
+    ...(useClipmap ? {uMorphStart: {value: 0}, uMorphScale: {value: 1}, uFinerLevel: {value: new THREE.Vector3()}} : {}),
     // Starting values; apply() below sets every OCEAN_DEFAULTS-driven one from the settings.
     uOceanBounds: {value: new THREE.Vector4()},
     clock: {value: 0}, heading: {value: 0}, swell: {value: D.swell},

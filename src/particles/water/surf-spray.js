@@ -4,7 +4,7 @@
 import {glslFloat, BILLOW_GLSL} from '../billow-glsl.js';
 import {seededRandom} from '../../core/hash.js';
 
-export const SURF_SPRAY_DEFAULTS = Object.freeze({amount: 1, size: 1, distance: 120});
+export const SURF_SPRAY_DEFAULTS = Object.freeze({amount: 1, size: 1, distance: 120, pace: 1});
 const RENDER_ORDER = 11, SEED = 11;
 const EMIT_DEPTH = Object.freeze({min: 0.3, max: 3.2});   // m of still water where shore waves break
 // Seconds, metres and m/s; [base, random gain] pairs.
@@ -18,39 +18,41 @@ const f = glslFloat;
 
 // surface: {uniforms, glsl} of an ocean with a shore (ocean.shoreBinding after setShore). depth: createParticleDepthBinding.
 // lighting: {uSunCol, uFxAmbient} uniforms. rocks: ocean.rocks after setRocks, for the bursts off them. bounds: as
-// ocean.setBounds, when only a block of the sea is drawn.
-export function createSurfSpray({THREE, scene, surface, depth, lighting, count = 20000, rocks = [], bounds, settings = {}}) {
+// ocean.setBounds, when only a block of the sea is drawn. open: no baked shore, the emitters stay round the camera instead.
+// settings.pace: how many times slower a puff lives, for waves of a storm.
+export function createSurfSpray({THREE, scene, surface, depth, lighting, count = 20000, rocks = [], bounds, open = false, settings = {}}) {
   const shore = surface?.uniforms.tShore?.value?.image;
   if (!THREE || !scene || !depth || !lighting) throw Error('Surf spray needs Three.js, a target scene, depth and lighting uniforms');
-  if (!shore) throw Error('Surf spray needs a baked shore: call setShore on the ocean first');
+  if (!shore && !open) throw Error('Surf spray needs a baked shore: call setShore on the ocean first');
   const s = {...SURF_SPRAY_DEFAULTS, ...settings};
-  const emitters = placeEmitters(shore, surface.uniforms.uShoreCenter.value, surface.uniforms.uShoreHalf.value, count, rocks, bounds);
+  const emitters = open ? scatterEmitters(count) : placeEmitters(shore, surface.uniforms.uShoreCenter.value, surface.uniforms.uShoreHalf.value, count, rocks, bounds);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
   geometry.setAttribute('aEmit', new THREE.InstancedBufferAttribute(emitters, 4));
   geometry.instanceCount = emitters.length / 4;
   const uniforms = {...surface.uniforms, ...depth.uniforms, uSunCol: lighting.uSunCol, uFxAmbient: lighting.uFxAmbient,
-    uSpray: {value: new THREE.Vector3()}};
+    uSpray: {value: new THREE.Vector4()}};
   const material = new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, depthTest: false,
-    vertexShader: /* glsl */ `attribute vec4 aEmit; uniform vec3 uSpray; varying vec2 vUv; varying float vAlpha, vPhase; varying vec3 vWorldFx;
+    vertexShader: /* glsl */ `attribute vec4 aEmit; uniform vec4 uSpray; varying vec2 vUv; varying float vAlpha, vPhase; varying vec3 vWorldFx;
     ${surface.glsl}
     void main() {
       vUv = position.xy * .5 + .5; vAlpha = 0.0; vPhase = 0.0; vWorldFx = vec3(0.0);
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // idle emitters fall outside the clip volume
-      float range = distance(aEmit.xy, cameraPosition.xz);
+      vec2 at = ${open ? 'cameraPosition.xz + (fract(aEmit.xy - cameraPosition.xz / (2.0 * uSpray.z)) - .5) * 2.0 * uSpray.z' : 'aEmit.xy'};
+      float range = distance(at, cameraPosition.xz);
       if (range > uSpray.z) return;
-      ShoreData shore = shoreSample(aEmit.xy);
-      SurfCrest crest = surfLastCrestAt(aEmit.xy, shore);
+      ShoreData shore = shoreSample(at);
+      SurfCrest crest = surfLastCrestAt(at, shore);
       float r1 = aEmit.z, r2 = fract(aEmit.w), burst = step(1.0, aEmit.w);   // placeEmitters marks those on a rock with 1 +
       float strength = mix(crest.strength * smoothstep(${f(PUFF.minHeight[0])}, ${f(PUFF.minHeight[1])}, crest.height),
         smoothstep(${f(BURST.height[0])}, ${f(BURST.height[1])}, crest.height), burst);
-      float life = (${f(PUFF.life[0])} + ${f(PUFF.life[1])} * r2) * mix(1.0, ${f(BURST.life)}, burst), age = crest.age - r1 * ${f(PUFF.stagger)} * mix(1.0, ${f(BURST.stagger)}, burst);
+      float life = (${f(PUFF.life[0])} + ${f(PUFF.life[1])} * r2) * mix(1.0, ${f(BURST.life)}, burst), age = crest.age / uSpray.w - r1 * ${f(PUFF.stagger)} * mix(1.0, ${f(BURST.stagger)}, burst);
       if (strength <= .01 || age < 0.0 || age > life) return;
       float vigour = sqrt(crest.height / ${f(PUFF.fullHeight)}), carried = (1.0 - exp(-${f(PUFF.drag)} * age)) / ${f(PUFF.drag)};
       vec2 along = vec2(-shore.toShore.y, shore.toShore.x) * (fract(r1 * 31.7) - .5) * mix(${f(PUFF.scatter)}, ${f(BURST.spread)} * carried, burst);
-      vec2 xz = aEmit.xy + along + shore.toShore * crest.speed * mix(${f(PUFF.forward[0])} + ${f(PUFF.forward[1])} * fract(r2 * 17.3), -${f(BURST.back)}, burst) * carried;
+      vec2 xz = at + along + shore.toShore * crest.speed * mix(${f(PUFF.forward[0])} + ${f(PUFF.forward[1])} * fract(r2 * 17.3), -${f(BURST.back)}, burst) * carried;
       float up = (${f(PUFF.up[0])} + ${f(PUFF.up[1])} * fract(r1 * 7.9)) * vigour * mix(1.0, ${f(BURST.up)}, burst), fall = ${f(PUFF.gravity / PUFF.drag)};
       float y = crest.height + (up + fall) * carried - fall * age;
       if (y < 0.0) return;
@@ -81,12 +83,19 @@ export function createSurfSpray({THREE, scene, surface, depth, lighting, count =
   scene.add(mesh);
   function apply(values = {}) {
     Object.assign(s, values);
-    uniforms.uSpray.value.set(s.amount, s.size, s.distance);
+    uniforms.uSpray.value.set(s.amount, s.size, s.distance, s.pace);
     mesh.visible = s.amount > 0 && geometry.instanceCount > 0;
   }
   apply();
   return {mesh, settings: s, apply, get count() { return geometry.instanceCount; },
     dispose() { mesh.removeFromParent(); geometry.dispose(); material.dispose(); }};
+}
+
+// Anywhere: [x, z] in shares of the square round the camera, and two random numbers.
+function scatterEmitters(count) {
+  const random = seededRandom(SEED), out = new Float32Array(count * 4);
+  for (let i = 0; i < out.length; i++) out[i] = random() * (i % 4 === 3 ? .999 : 1);
+  return out;
 }
 
 // Random points of the baked shore map (r = water depth) where waves break: [x, z, random, random] each, then those on the

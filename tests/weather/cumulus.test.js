@@ -112,8 +112,8 @@ test('cached flight reuses history only across compatible frames', async () => {
   }
   draw(0);
   draw(2);
-  draw(300);
-  draw(301);
+  draw(500);
+  draw(501);
   const day = new DayCycle({auto: true});
   cumulus.setLight('sunset', day);
   assert.equal(day.settings.auto, false);

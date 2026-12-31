@@ -451,7 +451,7 @@ returns one to `apply()` changes to, and `render(camera)` draws them last, over 
 For a diorama, `ocean.setBounds({centerX, centerZ, halfX, halfZ})` cuts the sea to a block and a chunk with `top: 'sea'` closes its
 sides, with sunbeams in it (`godRays`); `createMeshHeights(object, {cell})` from `three-kit/terrain` gives `setShore` the ground of an authored mesh (`bench/demo-diorama/`, and a whole island in `bench/demo-island/`).
 `ocean.setRocks(object)`, after `setShore`, makes every mesh under `object` a fixed rock of the shore: calmer water behind it, foam
-around it, ripples off it. Pass `ocean.rocks` to `createSurfSpray` for bursts on their seaward faces, and wet their material with
+around it, ripples off it. Pass `ocean.rocks` to `createSurfSpray` for bursts on their seaward faces (without a shore, `open: true` keeps its emitters round the camera), and wet their material with
 `applyShoreWetness(material, ocean.shoreBinding)` from `three-kit/terrain`. `applyShoreGround` does it for a terrain
 material (`bench/demo-beach/`). Call `setRocks` again after they move.
 `createWaterQuality({ocean, targetFps: 40})` holds a frame rate: call `quality.tick(now)` at the start of each frame and set
@@ -605,7 +605,8 @@ rules above allow; a new bench page needs an entry there.
 
 Code by Abstract Occlusion (Bert), MIT. Techniques adapted, as reimplementations, from: Evan Wallace's WebGL Water (MIT) and
 the Abstract Occlusion WebGpuWater / WebAquarium projects for the water surfaces, ripples and spray; the Nubis / Horizon Zero
-Dawn cloud papers and the general "Enviro-style" layered sky for the volumetric clouds; JONSWAP spectra for the wind-wave
+Dawn cloud papers and the general "Enviro-style" layered sky for the volumetric clouds; [Tailfin](https://github.com/felixpy/tailfin) by Felix Yang (MIT) for the blend of the
+fly-through clouds and the rain shafts; JONSWAP spectra for the wind-wave
 bank. Dependencies: [three.js](https://threejs.org) (MIT), [lil-gui](https://lil-gui.georgealways.com) (MIT, bench only),
 [cannon-es](https://pmndrs.github.io/cannon-es/) (MIT, used by cable, destruction and some benches).
 

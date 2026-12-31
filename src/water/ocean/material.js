@@ -170,7 +170,13 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
   return mix(fallback, mix(fallback, c, exp(-uOceanExtinction * max(0.0, t))), edge.x * edge.y);
  }
  #endif
+ #ifdef OCEAN_CLIPMAP
+ uniform vec3 uFinerLevel; // x and z of the middle of the finer level, half its side
+ #endif
  void main() {
+  #ifdef OCEAN_CLIPMAP
+  if (max(abs(vSource.x - uFinerLevel.x), abs(vSource.y - uFinerLevel.y)) < uFinerLevel.z) discard;
+  #endif
   if (uOceanBounds.z > 0.0 && any(greaterThan(abs(vWorld.xz - uOceanBounds.xy), uOceanBounds.zw))) discard;
   vec3 V = normalize(cameraPosition - vWorld);
   float range = distance(cameraPosition, vWorld);

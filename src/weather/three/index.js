@@ -34,7 +34,7 @@ const VISIBILITY_TRANSMITTANCE = 0.02; // exponential fog keeps 2 % of the light
 const BANK = Object.freeze({base: 0.55, max: 2, churn: [0.6, 0.07], sunShare: 0.35});
 // Rainbow: the air stays wet for drySeconds after the rain; the bow fades in over these wetness and sunlight ranges,
 // and the second bow is secondShare as bright as the primary.
-const RAINBOW = Object.freeze({drySeconds: 90, wetness: [0.03, 0.35], sunlight: [0.25, 0.7], secondShare: 0.3});
+const RAINBOW = Object.freeze({drySeconds: 90, wetness: [0.03, 0.35], sunlight: [0.25, 0.7], over: [9000, 15000], secondShare: 0.3});
 const SHAFT_MIN_SUN = 0.01; // sun direction y: below this no sun shafts or bank glow
 const LENS_RAIN_FULL = 0.6; // share of the lens cells that hold a drop in full rain, at a lens rain amount of 1
 const TOP_SUN_GAIN_MAX = 20; // fly-through clouds: most the sun over the layer exceeds the weather's sunlight at the ground (a state with none)
@@ -207,6 +207,7 @@ export function createThreeWeather({
       look.rainbowStrength *
       smoothstep(airWetness, ...RAINBOW.wetness) *
       smoothstep(system.weather.sunlight, ...RAINBOW.sunlight) *
+      (1 - smoothstep(camera.position.y, ...RAINBOW.over)) * // m: above the clouds there is no rain to show it
       system.day.daylight
     );
   }

@@ -15,6 +15,7 @@ const MIN_GRID_RESOLUTION = 8;                           // LargeWaterClipmap.Mi
 const MIN_LEVELS = 2, MAX_LEVELS = 12;                   // ClipmapMinLevels / ClipmapMaxLevels
 const SNAP_CELL_MULTIPLE = 2;                            // each level snaps to 2*cell so its even cells align with the coarser level
 const HOLE_MARGIN_CELLS = 2;                             // shrink each level's hole so it overlaps the finer level (no seam gap)
+const CUT_OVERLAP_CELLS = 0.05;                          // a level runs on under the edge of the finer one by this much: no pinholes
 const MORPH_BAND_FRACTION = 0.5;                         // fraction of the annulus half-width used for the edge geomorph
 // Finer levels get a larger toward-camera depth nudge so they win where they overlap a coarser one (Unity: per-level depthBias).
 // Expressed in polygon-offset units (smallest resolvable depth steps) per level of fineness.
@@ -55,21 +56,21 @@ function validateOrThrow(gridResolution, holeHalfCells) {
 }
 
 // Level count so the outermost level's half-extent (M/2 * cell * 2^L) reaches the horizon radius, clamped like Unity.
-export function resolveLevelCount(gridResolution, finestCellMeters, outerRadiusMeters) {
+export function resolveLevelCount(gridResolution, finestCellMeters, outerRadiusMeters, maxLevels = MAX_LEVELS) {
   const finestHalfExtent = (gridResolution / 2) * finestCellMeters;
   const levels = Math.ceil(Math.log2(Math.max(outerRadiusMeters, finestHalfExtent) / finestHalfExtent)) + 1;
-  return THREE.MathUtils.clamp(levels, MIN_LEVELS, MAX_LEVELS);
+  return THREE.MathUtils.clamp(levels, MIN_LEVELS, maxLevels);
 }
 
 export class OceanClipmap {
-  // material: the shared ocean surface ShaderMaterial; it must expose uMorphStart / uMorphScale uniforms.
+  // material: the shared ocean surface ShaderMaterial; it must expose uMorphStart / uMorphScale / uFinerLevel uniforms.
   constructor(scene, material, settings = {}) {
     const s = { ...CLIPMAP_DEFAULTS, ...settings };
     const m = Math.max(MIN_GRID_RESOLUTION, s.gridResolution); this.gridResolution = m + (m & 1);   // forced even (symmetric hole)
     this.finestCellMeters = s.finestCellMeters; this.outerRadiusMeters = s.outerRadiusMeters;
     this.scene = scene; this.material = material;
     this.holeHalfCells = Math.max(1, this.gridResolution / 4 - HOLE_MARGIN_CELLS);
-    this.levelCount = resolveLevelCount(this.gridResolution, this.finestCellMeters, this.outerRadiusMeters);
+    this.levelCount = resolveLevelCount(this.gridResolution, this.finestCellMeters, this.outerRadiusMeters, s.maxLevels);
     this.annulus = buildAnnulusTemplate(this.gridResolution, this.holeHalfCells);
     this.fullGrid = buildAnnulusTemplate(this.gridResolution, 0);   // innermost level: no finer level / patch fills its hole
     const morphBandCells = Math.max(1, Math.round((this.gridResolution / 4) * MORPH_BAND_FRACTION));
@@ -91,6 +92,11 @@ export class OceanClipmap {
       entry.depthBiasUnits = DEPTH_BIAS_UNITS_PER_LEVEL * (this.levelCount - 1 - level);
       entry.mesh.onBeforeRender = () => {
         material.uniforms.uMorphStart.value = entry.morphStart; material.uniforms.uMorphScale.value = entry.morphScale;
+        // Where the finer level lies this one is cut out: near its edge that one is only half morphed, and this one poked
+        // through it as a ring round the camera. Its edge is on this level's lattice, so the cut leaves no gap.
+        const finer = this.levels[level - 1], cut = material.uniforms.uFinerLevel.value;
+        if (finer) cut.set(finer.mesh.position.x, finer.mesh.position.z, (this.gridResolution / 2 - CUT_OVERLAP_CELLS) * finer.cellSize);
+        else cut.set(0, 0, 0);
         material.uniformsNeedUpdate = true;
         material.polygonOffset = true; material.polygonOffsetFactor = 0; material.polygonOffsetUnits = entry.depthBiasUnits; };
       entry.mesh.renderOrder = this.levelCount - level;    // finer levels draw first where they overlap a coarser one
