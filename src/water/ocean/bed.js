@@ -2,7 +2,7 @@
 // package's coastline plan). One bake from the terrain gives every surface consumer (clipmap, probes, caustics, trail, sprites) ONE
 // RGBA float texture (the surface material sits at the GPU's 16-sampler limit, so the package's two maps are packed into one here):
 //   R = still-water column depth (m, + water / - dry land) at mean level y = 0, G = signed distance to the waterline (m, + in water),
-//   B = toward-shore direction as an angle (0..1 = 0..2pi; < 0 = degenerate, no direction), A = beach slope tan(beta) + the shelter behind rocks (shore-rocks.js),
+//   B = toward-shore direction (packDirection; < 0 = degenerate, no direction), A = beach slope tan(beta) + the shelter behind rocks (shore-rocks.js),
 // over [center +- half] with an 8% feathered border (`influence`), deep sentinel off-field. The shoal transform (ShoalWeight,
 // Green's-law gain, phase compression; refraction is applied by the analytic bands) reads them through ShoreData. Constants keep
 // the package names (SHORE_*) so the two implementations diff cleanly. CPU buoyancy mirror NOT ported: our probes sample the GPU.
@@ -26,6 +26,9 @@ export const SHORE_DEBUG_MODES = Object.freeze(['off', 'depth', 'sdf']);
 const SHOAL_BAND_SIGNIFICANT_HEIGHT_MULTIPLE = 2; // WaterVolume.ShoreShoalDepthEffective: a big sea starts flattening further out
 const DIRECTION_SMOOTH_PASSES = 2; // WaterShoreDepthField.DirectionSmoothPasses (3x3 box, direction + slope)
 const SDF_DIR_EPSILON = 1e-4;
+// A unit direction in one float: x and z in DIRECTION_STEPS steps each, side by side. No sine to read it back; two of 12 bits is all a float holds.
+const DIRECTION_STEPS = 4095;
+export const packDirection = (x, z) => Math.round((x * 0.5 + 0.5) * DIRECTION_STEPS) + (DIRECTION_STEPS + 1) * Math.round((z * 0.5 + 0.5) * DIRECTION_STEPS);
 
 const createShoreUniforms = () => ({
   tShore: {value: null},
@@ -69,10 +72,9 @@ ShoreData shoreDataInert(){ ShoreData s; s.depth = SHORE_DEEP_SENTINEL; s.sdfDis
 ${SHELTER_GLSL}
 vec2 shoreFieldUv(vec2 xz){ return (xz - uShoreCenter) / (2.0 * uShoreHalf) + 0.5; }
 float shoreFieldInfluence(vec2 uv){ vec2 edge = min(uv, 1.0 - uv); vec2 ramp = clamp(edge / SHORE_BORDER_FEATHER, 0.0, 1.0); return ramp.x * ramp.y; }
-vec2 shoreDirFromAngle(float angle01){ float a = angle01 * 6.28318530718; return angle01 >= 0.0 ? vec2(cos(a), sin(a)) : vec2(0.0); }   // < 0 = no direction
-// Manual bilinear fetch of the packed texel: the direction is an ANGLE, which hardware filtering would wrap through the seam
-// (0.99 .. 0.01 -> 0.5 = the opposite way), so the four texels are blended as unit vectors instead; depth / distance / slope
-// blend normally. texelFetch also sidesteps the float-linear extension entirely (phones).
+// Manual bilinear fetch of the packed texel: the direction and the slope are packed numbers, which hardware filtering would mix
+// digit into digit, so the four texels are read apart and blended after; depth / distance blend as they are. texelFetch also
+// sidesteps the float-linear extension entirely (phones).
 void shoreFetch(vec2 uv, out vec3 depthDistSlope, out vec2 toShore, out float shelter){ ivec2 size = textureSize(tShore, 0);
   vec2 fuv = uv * vec2(size) - 0.5; ivec2 i0 = ivec2(floor(fuv)); vec2 f = fract(fuv); ivec2 maxI = size - 1;
   vec4 t00 = texelFetch(tShore, clamp(i0, ivec2(0), maxI), 0), t10 = texelFetch(tShore, clamp(i0 + ivec2(1, 0), ivec2(0), maxI), 0);
@@ -81,7 +83,8 @@ void shoreFetch(vec2 uv, out vec3 depthDistSlope, out vec2 toShore, out float sh
   vec4 lin = t00 * w.x + t10 * w.y + t01 * w.z + t11 * w.w;
   vec2 slopeShelter = shoreSlopeShelter(t00.a) * w.x + shoreSlopeShelter(t10.a) * w.y + shoreSlopeShelter(t01.a) * w.z + shoreSlopeShelter(t11.a) * w.w;
   depthDistSlope = vec3(lin.rg, slopeShelter.x); shelter = slopeShelter.y;
-  vec2 d = shoreDirFromAngle(t00.b) * w.x + shoreDirFromAngle(t10.b) * w.y + shoreDirFromAngle(t01.b) * w.z + shoreDirFromAngle(t11.b) * w.w;
+  vec4 ways = vec4(t00.b, t10.b, t01.b, t11.b), z = floor(ways / ${(DIRECTION_STEPS + 1).toFixed(1)}), known = w * step(0.0, ways);   // < 0 = no direction
+  vec2 d = vec2(dot(ways - z * ${(DIRECTION_STEPS + 1).toFixed(1)}, known), dot(z, known)) * ${(2 / DIRECTION_STEPS).toPrecision(9)} - dot(known, vec4(1.0));
   float len = length(d); toShore = len > SHORE_SDF_DIR_EPSILON ? d / len : vec2(0.0); }
 // One-stop fetch (ShoreSample): off-field / unbaked -> inert, so every consumer collapses to open water with no branches.
 ShoreData shoreSample(vec2 xz){ ShoreData s = shoreDataInert(); if (uShoreOn < 0.5) return s;
@@ -194,7 +197,7 @@ export function createOceanShore(renderer) {
 }
 
 // CPU jump-flood signed distance + direction to the waterline, and the beach slope (WaterShoreDepthField.BuildSdf / BuildSlope),
-// written into the GBA channels of `out` (G = distance, B = direction angle, A = slope). Seeds are the texels whose submerged state
+// written into the GBA channels of `out` (G = distance, B = direction, A = slope). Seeds are the texels whose submerged state
 // differs from a 4-neighbour (a crisp 1-texel waterline). Returns false with no waterline (channels left at 0 / no direction).
 function buildSdf(depth, n, worldX, worldZ, texel, out) {
   const count = n * n;
@@ -283,7 +286,7 @@ function buildSdf(depth, n, worldX, worldZ, texel, out) {
   for (let i = 0; i < count; i++) {
     const len = Math.hypot(dirX[i], dirZ[i]);
     out[i * 4 + 1] = dist[i];
-    out[i * 4 + 2] = len > SDF_DIR_EPSILON ? (Math.atan2(dirZ[i], dirX[i]) / (2 * Math.PI) + 1) % 1 : -1;
+    out[i * 4 + 2] = len > SDF_DIR_EPSILON ? packDirection(dirX[i] / len, dirZ[i] / len) : -1;
     out[i * 4 + 3] = slope[i];
   }
   return true;
