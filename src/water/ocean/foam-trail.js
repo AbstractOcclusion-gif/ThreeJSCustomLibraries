@@ -273,6 +273,7 @@ export class FoamTrail {
     const u = this.injectMat.uniforms;
     u.uSimCenter.value.copy(simWindow.center);
     u.uSimHalf.value = simWindow.halfSize;
+    simWindow.disturb();
     const renderer = this.renderer,
       autoClear = renderer.autoClear;
     try {
