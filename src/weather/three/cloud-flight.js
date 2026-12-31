@@ -101,7 +101,9 @@ uniform vec2 cloudLayerSize;    // its size in pixels
 uniform bool hasCloudLayer;
 const float CLOUD_EDGE_SHARPNESS = 30.0;   // how fast a layer pixel that saw another distance loses its say (per relative difference)
 const float CLOUD_EDGE_FLOOR = .0001;      // weight left to every layer pixel, so the four never all drop out
+#ifdef CLOUD_LAYER_SMOOTH   // only for such a layer: a tablet pays for long shaders even where it skips them
 ${CLOUD_SMOOTH_GLSL}
+#endif
 float cloudViewDepth(float depth) {
  vec4 view = inverseProjection * vec4(0.0, 0.0, depth * 2.0 - 1.0, 1.0);
  return -view.z / view.w;
@@ -118,7 +120,9 @@ vec3 underClouds(vec3 color, vec2 uv) {
 vec4 cloudLayerAt(vec2 uv, float depth) {
  if (!hasCloudLayer) return vec4(0.0, 0.0, 0.0, 1.0);
  vec2 texel = uv * cloudLayerSize - .5, cell = floor(texel), f = texel - cell;
+ #ifdef CLOUD_LAYER_SMOOTH
  if (cloudLayerSmooth) return textureLod(cloudDepths, uv, 0.0).g > 0.0 ? smoothBeside(cloudLayer, uv, cloudLayerSize, cell, f) : smoothAt(cloudLayer, cloudLayerSize, cell, f);
+ #endif
  float here = cloudViewDepth(depth), total = 0.0;
  vec4 clouds = vec4(0.0);
  for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {

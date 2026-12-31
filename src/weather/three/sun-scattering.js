@@ -506,6 +506,10 @@ ${sunRayShader()}
      renderer.render(scene, camera);
     }
     uniforms.hasCloudLayer.value = Boolean(clouds);
+    if (clouds?.layer.smoothRange > 0 && !material.defines.CLOUD_LAYER_SMOOTH) {
+     material.defines.CLOUD_LAYER_SMOOTH = 1;
+     material.needsUpdate = true;
+    }
     if (clouds) {
      clouds.layer.draw(renderer, camera, uniforms.sceneDepth.value, clouds);
      uniforms.cloudLayerSize.value.copy(clouds.layer.size);

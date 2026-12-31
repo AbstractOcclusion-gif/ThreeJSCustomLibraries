@@ -143,7 +143,8 @@ vec3 dynamicSkyColor(vec3 d, float sunMul){
   vec4 cap = mix(textureCube(tDynamicSkyPrev, d), textureCube(tDynamicSky, d), uDynamicSkyBlend);
 #endif
   vec4 aurora = auroraSky(d);
-  vec3 night = celestialNight(d) * uNightBlend;
+  vec3 night = vec3(0.0);
+  if (uNightBlend > 0.0) night = celestialNight(d) * uNightBlend;   // by day the stars and the moon cost nothing
   return cap.rgb + (night * (1.0 - aurora.a) + aurora.rgb + sunDisc(d) * sunMul) * cap.a; }
 #endif
 #ifndef SKY_DYNAMIC_ONLY
