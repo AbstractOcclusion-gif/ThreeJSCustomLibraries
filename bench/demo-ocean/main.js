@@ -171,7 +171,8 @@ startFrameLoop(renderer, (dt, now) => {
   float.step(dt);
   stepBoat(dt);
   rippleGesture.update(dt);
-  ocean.update(dt, undefined, camera.position);   // wind speed and heading come from the shared environment
+  // Wind speed and heading come from the shared environment. The foam, ripples and caustics stand where the camera looks.
+  ocean.update(dt, undefined, camera.position, undefined, view.waterline || sea.level.submerged ? camera.position : shots.target);
   spray.update(dt, ocean.wake);
   trail.update(dt, boat);
   trail.inject(ocean.wake);

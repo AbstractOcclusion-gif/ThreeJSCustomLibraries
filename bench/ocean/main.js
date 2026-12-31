@@ -48,7 +48,7 @@ function setWind(speed) {
 const storm = createStorm(gui, {renderer, camera, controls, ocean, spectrum, applySpectrum, setWind});
 
 const unbindResize = bindResize(renderer, camera);
-let lastUI = 0, time = 0;
+let lastUI = 0, time = 0, submerged = false;
 startFrameLoop(renderer, (dt, now) => {
   probes.collect();
   if (view.waterline) {
@@ -58,7 +58,8 @@ startFrameLoop(renderer, (dt, now) => {
   stage.update(camera);
   rippleGesture.update(dt);
   storm.update(dt);
-  ocean.update(dt, undefined, camera.position);   // wind speed and heading come from the stage environment
+  // Wind speed and heading come from the stage environment. The ripples and caustics stand where the camera looks.
+  ocean.update(dt, undefined, camera.position, undefined, view.waterline || submerged ? camera.position : controls.target);
   time += dt;
   const {x, z} = camera.position;
   probes.points[0].set(x, 0, z);
@@ -70,6 +71,7 @@ startFrameLoop(renderer, (dt, now) => {
   const slopeX = valid ? (b.height - a.height) / probeStep : 0;
   const slopeZ = valid ? (c.height - a.height) / probeStep : 0;
   const height = valid ? a.height + slopeX * (x - a.x) + slopeZ * (z - a.z) : 0;
+  submerged = camera.position.y < height;
   const opaque = ocean.captureScene(scene, camera, {waterType: view.waterType});
   const water = ocean.captureWater(waterScene, camera);
   waterline.renderLayers(opaque, water, camera, {height, slopeX, slopeZ, waterType: view.waterType, clarity: s.clarity, godRays: view.godRays});

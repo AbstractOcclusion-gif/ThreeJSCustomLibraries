@@ -4,7 +4,10 @@ export const DAY = Object.freeze({hour: 17.42, sunsetAzimuth: 66});   // degrees
 export const SEA = Object.freeze({waterType: 'Open ocean II', heading: 270, offFieldDepth: 40});   // the waves run to -Z
 export const LIGHT = Object.freeze({shadowDistance: 150, shadowCascades: 3, airDensity: .0016});
 export const SURFACE = Object.freeze({fft: {cascades: 3}});   // as the diorama: a quarter of the wave passes less
+// The caustics and the foam that lasts are drawn in a square round the point looked at, however far: wide borders, so none shows.
+export const WINDOWS = Object.freeze({caustics: {edgeFade: .3}, wake: {edgeFadeTexels: 48, leadMeters: Infinity}});
 export const RINGS = Object.freeze({cells: 96, cellSize: .4, levels: 8, perFrame: 1});
+export const GROUND_REACH = 100;   // m from the camera to the middle of the fine ground at most, so the ground under the camera stays fine enough
 // [x, z, size, seed], as the shore rocks of the ocean demo: an outcrop in the surf, stones along the waterline, a few on the sand.
 export const ROCKS = Object.freeze([
   [9, 12, 3.6, 3], [15.5, 14.5, 3.4, 8], [4.5, 15, 2.6, 21], [13, 19, 3.8, 34], [27, 17, 4.6, 5],

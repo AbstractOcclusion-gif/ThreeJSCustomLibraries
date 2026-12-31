@@ -89,7 +89,7 @@ startFrameLoop(renderer, (dt, now) => {
   if (!shots.update(dt)) controls.update();
   camera.position.y = Math.max(camera.position.y, groundAt(camera.position.x, camera.position.z) + VIEW.overGround);
   weather.system.update(dt); weather.view.update(dt);
-  ocean.update(dt, undefined, camera.position);
+  ocean.update(dt, undefined, camera.position, undefined, sea.level.submerged ? camera.position : shots.target);
   const {height} = sea.sample(dt);
   motes.update(dt, {cameraPosition: camera.position, height, viewportHeight: Math.max(1, ocean.viewport.y)});
   if (now - lastScan > LIGHT.scanSeconds * 1000) { lastScan = now; shadowReceivers.update(); }
