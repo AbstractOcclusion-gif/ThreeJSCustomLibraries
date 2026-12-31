@@ -320,6 +320,8 @@ const TERRAIN_FRAGMENT = /* glsl */ `
  vec3 terrainSnowAlbedo = surfaceSnowColor;
  // Compute gradients before branching so mip selection stays defined at seams.
  vec3 terrainDx = dFdx(terrainP), terrainDy = dFdy(terrainP);
+ // The same for the size of a pixel on the ground (m), which fades the fine detail with distance.
+ float groundFootprint = length(fwidth(vSurfaceWorld.xz));
  float aboveGround = vSurfaceWorld.y - terrainGround.y;
  if (!terrainProp || (terrainInside && terrainContactBand > 0.0 && aboveGround < terrainContactBand * 1.45)) {
 ${triplanarAxesGLSL({normal: 'terrainNormal', sharpness: 'terrainSharpness', axes: 'terrainAxes', sign: 'terrainSign'})}
@@ -488,19 +490,18 @@ ${triplanarAxesGLSL({normal: 'terrainNormal', sharpness: 'terrainSharpness', axe
   float sandEdge = terrainGroundRelief * (1.0 - sandEdgeWidth);
   sandCover = smoothstep(sandEdge, sandEdge + sandEdgeWidth, sandCover);
   vec2 sandPoint = vSurfaceWorld.xz;
-  float sandFootprint = length(fwidth(sandPoint));
   const float patchFrequency = .17;        // large colour patches per metre
   const float patchShade = .16;            // albedo lost in the darkest patch at full variation
   const float grainsPerMeter = 420.0;
   const float grainShade = .2;             // albedo range of single grains at full grain
   float shadePatch = valueNoise(vec3(sandPoint * patchFrequency, 13.0)) * .65 + valueNoise(vec3(sandPoint * patchFrequency * 4.3, 17.0)) * .35;
-  float grainsVisible = 1.0 - smoothstep(.3, .9, sandFootprint * grainsPerMeter);
+  float grainsVisible = 1.0 - smoothstep(.3, .9, groundFootprint * grainsPerMeter);
   float grains = (hash12(floor(sandPoint * grainsPerMeter)) - .5) * grainsVisible;
   vec3 sandAlbedo = terrainSandColor * (1.0 - patchShade * terrainSandVariation * (1.0 - shadePatch)) * (1.0 + grains * grainShade * terrainSandGrain);
   // Ripples fade out before a pixel spans one, and on slopes too steep to hold them.
   const float rippleRelief = .02;          // m from trough to crest at ripple height 1
   // A track flattens the ripples it crosses.
-  float ripplesVisible = (1.0 - smoothstep(.25, .6, sandFootprint / terrainSandRippleSize)) * smoothstep(.7, .92, terrainNormal.y) * (1.0 - surfaceTrack(vSurfaceWorld));
+  float ripplesVisible = (1.0 - smoothstep(.25, .6, groundFootprint / terrainSandRippleSize)) * smoothstep(.7, .92, terrainNormal.y) * (1.0 - surfaceTrack(vSurfaceWorld));
   if (ripplesVisible > 0.0 && terrainSandRippleHeight > 0.0) {
    float sampleStep = terrainSandRippleSize * .12;
    float here = terrainSandRipples(sandPoint);
@@ -684,7 +685,7 @@ uniform vec4 terrainMorph;   // focus x, focus z; distances from it, along the n
     const float skinRelief = .018;         // m of ripple height in a full stream
     const float shallowRelief = .35;       // share of that relief where the stream starts
     // Ripples fade out well before a pixel spans one, or they would alias into bands.
-    float skinVisible = 1.0 - smoothstep(.1, .35, length(fwidth(vSurfaceWorld.xz)) / terrainRunoffRippleSize);
+    float skinVisible = 1.0 - smoothstep(.1, .35, groundFootprint / terrainRunoffRippleSize);
     if (skinVisible > 0.0) {
      float skin = terrainFlowSkin(vSurfaceWorld.xz, runoffVelocity);
      vec2 skinSlope = vec2(
@@ -760,7 +761,7 @@ uniform vec4 terrainMorph;   // focus x, focus z; distances from it, along the n
      if (bareSand > 0.0 && terrainSandSparkle > 0.0 && dot(normal, sandLight) > 0.0) {
       const float sandGlintStrength = 1.1;
       vec3 sandHalfway = inverseTransformDirection(normalize(sandLight + geometryViewDir), viewMatrix);
-      float sandGlints = terrainCrystalGlints(vSurfaceWorld, inverseTransformDirection(normal, viewMatrix), sandHalfway, length(fwidth(vSurfaceWorld.xz)));
+      float sandGlints = terrainCrystalGlints(vSurfaceWorld, inverseTransformDirection(normal, viewMatrix), sandHalfway, groundFootprint);
       // The lit result already carries the shadow map: glints scale with it so none flash in cast shadow.
       float sandLit = saturate(luminance(reflectedLight.directDiffuse) * 4.0);
       outgoingLight += directionalLights[0].color * sandGlints * sandGlintStrength * terrainSandSparkle * bareSand * sandLit;
@@ -792,7 +793,7 @@ uniform vec4 terrainMorph;   // focus x, focus z; distances from it, along the n
      if (terrainSnowSparkle > 0.0 && facing > 0.0) {
       vec3 halfway = inverseTransformDirection(normalize(snowLight + geometryViewDir), viewMatrix);
       vec3 worldNormal = inverseTransformDirection(normal, viewMatrix);
-      float glints = terrainCrystalGlints(vSurfaceWorld, worldNormal, halfway, length(fwidth(vSurfaceWorld.xz)));
+      float glints = terrainCrystalGlints(vSurfaceWorld, worldNormal, halfway, groundFootprint);
       outgoingLight += sunColor * sunVisibility * snowCoverage * glints * glintStrength * terrainSnowSparkle
         * (1.0 - packedGlintLoss * compacted);
      }
