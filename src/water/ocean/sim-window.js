@@ -375,6 +375,7 @@ export class SimWindow {
     this.sim.swap();
   }
   clear() {
+    this.still = true;
     const renderer = this.renderer;
     this.scope(() => {
       renderer.setClearColor(0, 0);
@@ -384,6 +385,12 @@ export class SimWindow {
       }
     });
     this.publish();
+  }
+  // The ripples and their foam are all 0 until something touches the water, and are not worked out before that (WaterVolume.Update
+  // ShouldRunRippleSolver). Whoever draws into the foam field from outside calls this.
+  // shortcut: they never go back to sleep, add that (Unity's ReduceActivity readback) if a page needs it.
+  disturb() {
+    this.still = false;
   }
   worldToUv(x, z, out) {
     return out.set((x - this.center.x) / (2 * this.halfSize) + 0.5, (z - this.center.y) / (2 * this.halfSize) + 0.5);
@@ -414,10 +421,12 @@ export class SimWindow {
     const pass = this.pass.render;
     const u = this.scrollMat.uniforms;
     u.uOffset.value.set(-dx, -dz);
-    u.uRest.value.set(...REST_STATE);
-    u.tSrc.value = this.sim.read.texture;
-    pass(this.scrollMat, this.sim.write);
-    this.sim.swap();
+    if (!this.still) {
+      u.uRest.value.set(...REST_STATE);
+      u.tSrc.value = this.sim.read.texture;
+      pass(this.scrollMat, this.sim.write);
+      this.sim.swap();
+    }
     u.uRest.value.set(0, 0, 0, 1);
     u.tSrc.value = this.foam.read.texture;
     pass(this.scrollMat, this.foam.write);
@@ -485,6 +494,9 @@ export class SimWindow {
   }
   step(dt) {
     const pass = this.pass.render;
+    // A rest dip holds the water down round a solid, with nothing moving.
+    if (this.dropCount || this.sphereCount || this.obstacles.uObstacleOn.value > 0.5 || this.updateMat.uniforms.uRestDip.value !== 0) this.disturb();
+    if (this.still) return;
     this.stepObstacle();
     this.stepDrops();
     this.stepSpheres();

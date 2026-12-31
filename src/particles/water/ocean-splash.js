@@ -364,6 +364,7 @@ export function createOceanSplash({
       const u = landMat.uniforms;
       u.uSimCenter.value.copy(simWindow.center);
       u.uSimHalf.value = simWindow.halfSize;
+      simWindow.disturb();
       u.uRadiusPx.value = Math.max(1, S.depositRadius / simWindow.texelMeters);
       u.uStrength.value = S.depositStrength;
       landGeo.attributes.position.needsUpdate = true;
