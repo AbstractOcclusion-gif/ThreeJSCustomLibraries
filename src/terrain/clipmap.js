@@ -28,6 +28,9 @@ const MORPH = Object.freeze({band: .28});
 // Share of its half-width a ring may trail the focus while others are refreshed: further, it would stand in the band where
 // the ring outside eases, and the two would no longer meet.
 const TRAIL = MORPH.band / 2;
+// Two rings do not share the vertices of their border, so a pixel can fall between them. The outer one goes on this many of its
+// cells under the inner one, which has its shape there, and is drawn a little deeper so the inner one shows.
+const UNDERLAP = 1;
 const CHUNKS = 4;   // a ring is drawn as CHUNKS x CHUNKS meshes, so the parts outside the view are not drawn
 export const CLIPMAP_LIMITS = Object.freeze({levels: [1, 10], cells: [8, 512], cellSize: [.05, 8]});
 const BYTE = 255, LAYER_CHANNELS = 4, FOREST_LAYER = 4;
@@ -73,7 +76,7 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
     if (!indexCache.has(key)) {
       const indices = [];
       for (let z = chunkZ * chunkCells; z < (chunkZ + 1) * chunkCells; z++) for (let x = chunkX * chunkCells; x < (chunkX + 1) * chunkCells; x++) {
-        if (hole && x >= hole[0] && x < hole[0] + cells / 2 && z >= hole[1] && z < hole[1] + cells / 2) continue;
+        if (hole && x >= hole[0] + UNDERLAP && x < hole[0] + cells / 2 - UNDERLAP && z >= hole[1] + UNDERLAP && z < hole[1] + cells / 2 - UNDERLAP) continue;
         const a = z * n + x, b = a + 1, c = a + n, d = c + 1;
         indices.push(a, c, b, b, c, d);
       }
@@ -109,10 +112,10 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
       heightMap: createDataTexture(heights, n, n, {format: THREE.RedFormat, type: THREE.FloatType}),
       sandMap: createDataTexture(sand, n, n, {format: THREE.RedFormat, filter: 'linear'}),
     };
-    // The easing ends before the edge wherever the focus stands inside its snap step, so the edge always has the
-    // coarse shape; the outermost ring has nothing to ease into.
+    // The easing ends before the cells that lie over the ring outside wherever the focus stands inside its snap step, so
+    // they always have the coarse shape; the outermost ring has nothing to ease into.
     if (level < levels - 1) {
-      const end = (cells / 2 - snapCells / 2 - 1) * cell;
+      const end = (cells / 2 - snapCells / 2 - 2 * UNDERLAP) * cell;
       field.morph = {value: new THREE.Vector4(0, 0, end - MORPH.band * size / 2, end)};
     }
     if (weights) field.weightMap = createDataTexture(weights, n, n, {filter: 'linear'});
@@ -140,6 +143,7 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
       field.skyMap = createDataTexture(data, side, side, {format: THREE.RedFormat, filter: 'linear'});
     }
     const material = createMaterial(field, level);
+    material.polygonOffset = true; material.polygonOffsetFactor = material.polygonOffsetUnits = level;
     // The chunks share the vertices of the ring; each has its own index and bounds.
     const ringGroup = new THREE.Group();
     const chunks = [];

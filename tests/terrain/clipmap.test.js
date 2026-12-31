@@ -26,12 +26,12 @@ test('a clipmap validates its settings and nests rings of doubling cell size aro
   assert.ok(Math.abs(x + ring.size / 2 - 3) <= ring.cell && Math.abs(z + ring.size / 2 + 2) <= ring.cell);
   assert.deepEqual([...ring.field.bounds.toArray()], [x, z, ring.size, ring.size]);
   assert.equal(ring.field.paletteMap.image.depth, 3);   // hills and desert: 9 sets, in three groups of four
-  // The inner ring starts on a cell corner of this ring, and this ring leaves that square out.
+  // The inner ring starts on a cell corner of this ring, and this ring leaves that square out but for a row under its edge.
   if (level > 0) {
    const [innerX, innerZ] = clipmap.originOf(level - 1);
    assert.ok(Number.isInteger((innerX - x) / ring.cell) && Number.isInteger((innerZ - z) / ring.cell));
   }
-  const quads = CONFIG.cells ** 2 - (level > 0 ? (CONFIG.cells / 2) ** 2 : 0);
+  const quads = CONFIG.cells ** 2 - (level > 0 ? (CONFIG.cells / 2 - 2) ** 2 : 0);
   assert.equal(ring.field.weightMap, undefined);   // a world with a palette needs no layer map
   assert.equal(ring.meshes.reduce((total, mesh) => total + mesh.geometry.index.count, 0), quads * 6);
   for (const mesh of ring.meshes) assert.equal(mesh.visible, mesh.geometry.index.count > 0);
