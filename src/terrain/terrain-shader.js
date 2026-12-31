@@ -104,8 +104,8 @@ float terrainFlowSkin(vec2 world, vec2 velocity) {
  float phase = fract(surfaceTime / cycleSeconds);
  vec2 p = world / terrainRunoffRippleSize;
  vec2 carried = velocity * cycleSeconds / terrainRunoffRippleSize;
- float first = valueNoise(vec3(p - carried * (phase - .5), 1.0));
- float second = valueNoise(vec3(p - carried * (fract(phase + .5) - .5) + 7.3, 9.0));
+ float first = valueNoiseLayer(p - carried * (phase - .5), 1.0);
+ float second = valueNoiseLayer(p - carried * (fract(phase + .5) - .5) + 7.3, 9.0);
  return mix(first, second, abs(phase * 2.0 - 1.0));
 }
 #endif
@@ -198,10 +198,10 @@ float terrainSandRipples(vec2 p) {
  const float lee = .35;            // how far the crest is pushed downwind: 0 symmetric
  float heading = radians(terrainSandHeading);
  float along = dot(p, vec2(cos(heading), sin(heading))) / terrainSandRippleSize;
- along += (valueNoise(vec3(p * bendFrequency, 31.0)) - .5) * 2.0 * bend + (valueNoise(vec3(p * bendFrequency * 3.1, 47.0)) - .5) * bend * .5;
+ along += (valueNoiseLayer(p * bendFrequency, 31.0) - .5) * 2.0 * bend + (valueNoiseLayer(p * bendFrequency * 3.1, 47.0) - .5) * bend * .5;
  float phase = fract(along);
  float crest = phase < 1.0 - lee ? phase / (1.0 - lee) : (1.0 - phase) / lee;
- float patches = smoothstep(.25, .6, valueNoise(vec3(p * .21, 59.0)));
+ float patches = smoothstep(.25, .6, valueNoiseLayer(p * .21, 59.0));
  return crest * crest * (3.0 - 2.0 * crest) * mix(.35, 1.0, patches);
 }
 #endif
@@ -217,7 +217,7 @@ vec2 terrainEdgeWarp(vec2 world) {
   float visible = 1.0 - smoothstep(.25, .6, footprint / wavelength[i]);
   if (visible <= 0.0) continue;
   vec2 p = world / wavelength[i];
-  warp += (vec2(valueNoise(vec3(p, 71.0 + float(i))), valueNoise(vec3(p + 19.7, 83.0 + float(i)))) - .5) * 2.0 * reach[i] * visible;
+  warp += (vec2(valueNoiseLayer(p, 71.0 + float(i)), valueNoiseLayer(p + 19.7, 83.0 + float(i))) - .5) * 2.0 * reach[i] * visible;
  }
  return warp * terrainEdgeBreakup;
 }
@@ -389,7 +389,7 @@ ${triplanarAxesGLSL({normal: 'terrainNormal', sharpness: 'terrainSharpness', axe
   // Two sizes of light and dark, far larger than any texture repeat.
   const vec2 macroMeters = vec2(55.0, 340.0);
   const float macroShade = .22;   // albedo lost or gained at full variation
-  float macro = valueNoise(vec3(terrainGround.xz / macroMeters.x, 91.0)) * .45 + valueNoise(vec3(terrainGround.xz / macroMeters.y, 97.0)) * .55;
+  float macro = valueNoiseLayer(terrainGround.xz / macroMeters.x, 91.0) * .45 + valueNoiseLayer(terrainGround.xz / macroMeters.y, 97.0) * .55;
   terrainColor *= 1.0 + (macro - .5) * 2.0 * macroShade * terrainMacroVariation;
  }
  }
@@ -493,7 +493,7 @@ ${triplanarAxesGLSL({normal: 'terrainNormal', sharpness: 'terrainSharpness', axe
   const float patchShade = .16;            // albedo lost in the darkest patch at full variation
   const float grainsPerMeter = 420.0;
   const float grainShade = .2;             // albedo range of single grains at full grain
-  float shadePatch = valueNoise(vec3(sandPoint * patchFrequency, 13.0)) * .65 + valueNoise(vec3(sandPoint * patchFrequency * 4.3, 17.0)) * .35;
+  float shadePatch = valueNoiseLayer(sandPoint * patchFrequency, 13.0) * .65 + valueNoiseLayer(sandPoint * patchFrequency * 4.3, 17.0) * .35;
   float grainsVisible = 1.0 - smoothstep(.3, .9, sandFootprint * grainsPerMeter);
   float grains = (hash12(floor(sandPoint * grainsPerMeter)) - .5) * grainsVisible;
   vec3 sandAlbedo = terrainSandColor * (1.0 - patchShade * terrainSandVariation * (1.0 - shadePatch)) * (1.0 + grains * grainShade * terrainSandGrain);
@@ -594,7 +594,7 @@ uniform vec4 terrainMorph;   // focus x, focus z; distances from it, along the n
      const float snowPatchFrequency = 2.3;
      const float snowCrumbFrequency = 11.0;
      const float snowEdgeWidth = .14;
-     float patches = mix(valueNoise(vec3(vSurfaceWorld.xz * snowPatchFrequency, 3.0)), valueNoise(vec3(vSurfaceWorld.xz * snowCrumbFrequency, 7.0)), .4);
+     float patches = mix(valueNoiseLayer(vSurfaceWorld.xz * snowPatchFrequency, 3.0), valueNoiseLayer(vSurfaceWorld.xz * snowCrumbFrequency, 7.0), .4);
      float settleOrder = mix(terrainGroundRelief, patches, .6);
      float snowEdgeStart = terrainSnowEdgeBreakup * settleOrder * (1.0 - snowEdgeWidth);
      snowCoverage = smoothstep(snowEdgeStart, snowEdgeStart + mix(1.0, snowEdgeWidth, terrainSnowEdgeBreakup), snowCoverage);
@@ -620,8 +620,8 @@ uniform vec4 terrainMorph;   // focus x, focus z; distances from it, along the n
      // The bake holds one sample per height sample. Wander the lookup so streams lose the grid's straight segments.
      const float meanderFrequency = .55;
      const float meanderMeters = .3;
-     vec2 meander = vec2(valueNoise(vec3(vSurfaceWorld.xz * meanderFrequency, 11.0)),
-       valueNoise(vec3(vSurfaceWorld.xz * meanderFrequency, 23.0))) - .5;
+     vec2 meander = vec2(valueNoiseLayer(vSurfaceWorld.xz * meanderFrequency, 11.0),
+       valueNoiseLayer(vSurfaceWorld.xz * meanderFrequency, 23.0)) - .5;
      vec4 flow = textureLod(terrainFlow, (terrainGrid + .5) / terrainSize + meander * meanderMeters / terrainBounds.zw, 0.0);
      float spilling = 1.0;
      #ifdef TERRAIN_DRAINAGE
@@ -642,7 +642,7 @@ uniform vec4 terrainMorph;   // focus x, focus z; distances from it, along the n
      const float rivuletStretch = 9.0;   // a thread is this many times longer than wide
      const float rivuletEdge = .08;
      vec2 threadCoordinates = vec2(dot(vSurfaceWorld.xz, vec2(-downhill.y, downhill.x)), dot(vSurfaceWorld.xz, downhill) / rivuletStretch);
-     float thread = valueNoise(vec3(threadCoordinates * rivuletsPerMeter, 5.0));
+     float thread = valueNoiseLayer(threadCoordinates * rivuletsPerMeter, 5.0);
      float threads = smoothstep(thread - rivuletEdge, thread + rivuletEdge, runoffDepth) * step(.0001, runoffDepth);
      runoffFilmCoverage = max(threads, smoothstep(1.0 - rivuletEdge, 1.0, runoffDepth));
     }
@@ -737,7 +737,7 @@ uniform vec4 terrainMorph;   // focus x, focus z; distances from it, along the n
     const float snowVariationShade = .06;   // albedo lost in the dullest patches
     const float snowTextureShare = .3;      // how much of the snow photo's own colour remains under the tint
     float snowRoughness = terrainTexture(TERRAIN_SNOW_ROUGHNESS, snowUv, snowDx, snowDy).r;
-    float driftVariation = valueNoise(vec3(vSurfaceWorld.xz * snowVariationFrequency, 0.0));
+    float driftVariation = valueNoiseLayer(vSurfaceWorld.xz * snowVariationFrequency, 0.0);
     terrainSnowAlbedo = mix(terrainSnowTint, terrainSnowAlbedo, snowTextureShare);
     terrainSnowAlbedo *= mix(1.0 - snowVariationShade, 1.0, driftVariation);
     terrainSnowAlbedo *= mix(vec3(1.0), compactSnowTint, compacted);
