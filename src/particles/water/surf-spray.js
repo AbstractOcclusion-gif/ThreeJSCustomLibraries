@@ -17,6 +17,8 @@ const PUFF = Object.freeze({
 // Off a fixed rock: a crest of any kind that hits its seaward face goes up, not forward.
 const BURST = Object.freeze({perMetre: 110, height: [0.1, 0.45], up: 1.7, back: 0.12, spread: 3.2, life: 1.2, stagger: 2.2, size: 0.62, depth: 0.3, arc: 1.3});
 const f = glslFloat;
+const BLOCK_SIZE = 40;    // m: emitters of a shore are drawn by squares of this, so what is out of sight costs nothing
+const PUFF_REACH = 24;    // m from its emitter to the far edge of a puff at most: waves of 3 m and puffs of size 3, the top of the panel
 
 // surface: {uniforms, glsl} of an ocean with a shore (ocean.shoreBinding after setShore). depth: createParticleDepthBinding.
 // lighting: {uSunCol, uFxAmbient} uniforms. rocks: ocean.rocks after setRocks, for the bursts off them. bounds: as
@@ -28,11 +30,7 @@ export function createSurfSpray({THREE, scene, surface, depth, lighting, count =
   if (!shore && !open) throw Error('Surf spray needs a baked shore: call setShore on the ocean first');
   const s = {...SURF_SPRAY_DEFAULTS, ...settings};
   const emitters = open ? scatterEmitters(count) : placeEmitters(shore, surface.uniforms.uShoreCenter.value, surface.uniforms.uShoreHalf.value, count, rocks, bounds);
-  const geometry = new THREE.InstancedBufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-  geometry.setIndex([0, 1, 2, 0, 2, 3]);
-  geometry.setAttribute('aEmit', new THREE.InstancedBufferAttribute(emitters, 4));
-  geometry.instanceCount = emitters.length / 4;
+  const corners = new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3), index = new THREE.Uint16BufferAttribute([0, 1, 2, 0, 2, 3], 1);
   const uniforms = {...surface.uniforms, ...depth.uniforms, uSunCol: lighting.uSunCol, uFxAmbient: lighting.uFxAmbient,
     uSpray: {value: new THREE.Vector4()}};
   const material = new THREE.ShaderMaterial({
@@ -84,17 +82,46 @@ export function createSurfSpray({THREE, scene, surface, depth, lighting, count =
       #include <colorspace_fragment>
     }`,
   });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false; mesh.renderOrder = RENDER_ORDER;
+  const mesh = new THREE.Group();
+  for (const part of open ? [{emitters}] : splitEmitters(emitters)) {
+    const geometry = new THREE.InstancedBufferGeometry(), block = new THREE.Mesh(geometry, material), count = part.emitters.length / 4;
+    geometry.setAttribute('position', corners); geometry.setIndex(index);
+    geometry.setAttribute('aEmit', new THREE.InstancedBufferAttribute(part.emitters, 4));
+    geometry.instanceCount = count;
+    block.renderOrder = RENDER_ORDER;
+    block.frustumCulled = !open;
+    if (!open) {
+      const {x, z, radius} = part;
+      geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, 0, z), radius + PUFF_REACH);
+      // In sight but past the distance its emitters are drawn at.
+      block.onBeforeRender = (renderer, from, camera) => { geometry.instanceCount = Math.hypot(x - camera.matrixWorld.elements[12], z - camera.matrixWorld.elements[14]) - radius < s.distance ? count : 0; };
+    }
+    mesh.add(block);
+  }
   scene.add(mesh);
   function apply(values = {}) {
     Object.assign(s, values);
     uniforms.uSpray.value.set(s.amount, s.size, s.distance, s.pace);
-    mesh.visible = s.amount > 0 && geometry.instanceCount > 0;
+    mesh.visible = s.amount > 0;
   }
   apply();
-  return {mesh, settings: s, apply, get count() { return geometry.instanceCount; },
-    dispose() { mesh.removeFromParent(); geometry.dispose(); material.dispose(); }};
+  return {mesh, settings: s, apply, get count() { return emitters.length / 4; },
+    dispose() { mesh.removeFromParent(); for (const block of mesh.children) block.geometry.dispose(); material.dispose(); }};
+}
+
+// The emitters by square of BLOCK_SIZE: [{emitters, x, z, radius}], the last three the circle round them.
+export function splitEmitters(emitters) {
+  const blocks = new Map();
+  for (let i = 0; i < emitters.length; i += 4) {
+    const key = `${Math.floor(emitters[i] / BLOCK_SIZE)},${Math.floor(emitters[i + 1] / BLOCK_SIZE)}`;
+    if (!blocks.has(key)) blocks.set(key, []);
+    blocks.get(key).push(...emitters.subarray(i, i + 4));
+  }
+  return [...blocks.values()].map(list => {
+    const low = [Infinity, Infinity], high = [-Infinity, -Infinity];
+    for (let i = 0; i < list.length; i += 4) for (const axis of [0, 1]) { low[axis] = Math.min(low[axis], list[i + axis]); high[axis] = Math.max(high[axis], list[i + axis]); }
+    return {emitters: new Float32Array(list), x: (low[0] + high[0]) / 2, z: (low[1] + high[1]) / 2, radius: Math.hypot(high[0] - low[0], high[1] - low[1]) / 2};
+  });
 }
 
 // Anywhere: [x, z] in shares of the square round the camera, and two random numbers.
