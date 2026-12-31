@@ -3,10 +3,14 @@ import {createWeatherSystem, DEFAULT_WEATHER_STATES} from '../../src/weather/ind
 import {createThreeWeather} from '../../src/weather/three/index.js';
 import {bundledWeatherAssets} from '../../src/weather/three/bundled-assets.js';
 import {loadCumulus, CUMULUS_LIGHTS} from '../../src/weather/three/cumulus.js';
+import {createOpenSky} from '../../src/weather/three/open-sky.js';
+import {createCloudCover, loadOpenSky, openSkyStates} from '../../src/weather/three/cloud-cover.js';
 import {bindResize, startFrameLoop, onLeave} from '../kit/page.js';
 import {createPilot} from './manual.js';
 import {place, legSeconds} from './route.js';
 import {createScenery} from './scenery.js';
+import {createOpenSea, SEA_FAR} from './open-sea.js';
+import {bindSkyPanel} from './sky-panel.js';
 import {bindPanel} from './panel.js';
 import '../bench.css';
 import './flight.css';
@@ -25,9 +29,13 @@ function fail(error) {
 
 // Keep the tablet benchmark's cloudy 2 profile and 2304 m volume height.
 const CLOUD_PROFILE = [0.53, 0.72, 1.35, 1.1, 0.3];
-const states = DEFAULT_WEATHER_STATES.map((s) => (s.name === 'cloudy 2' ? {...s, cloud: CLOUD_PROFILE} : s));
+// ?classic: the volume alone, one repeating cloud field under two fixed suns.
+const classic = new URLSearchParams(location.search).has('classic');
+const WIND_HEADING = 20,
+  CLOUD_BASE = 520; // m
+const states = !classic ? openSkyStates(DEFAULT_WEATHER_STATES) : DEFAULT_WEATHER_STATES.map((s) => (s.name === 'cloudy 2' ? {...s, cloud: CLOUD_PROFILE} : s));
 async function start() {
-  const cumulus = await loadCumulus({signal});
+  const cumulus = await (classic ? loadCumulus({signal}) : loadOpenSky({signal}));
   onLeave(() => cumulus.dispose());
   const renderer = new THREE.WebGLRenderer({antialias: false, powerPreference: 'high-performance'});
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -37,9 +45,9 @@ async function start() {
     throw Error([gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)].join(' '));
   };
   const scene = new THREE.Scene(),
-    camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 1, 20000);
+    camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 1, classic ? 20000 : SEA_FAR);
   const system = createWeatherSystem({
-    weather: {states, initial: 'cloudy 2', seed: 17, windHeading: 20},
+    weather: {states, initial: 'cloudy 2', seed: 17, windHeading: WIND_HEADING},
     day: {...CUMULUS_LIGHTS.daylight, moonLight: true},
   });
   const view = createThreeWeather({
@@ -57,7 +65,7 @@ async function start() {
       flySmoothing: 0.78,
       density: 0.016,
       detail: 0.29,
-      bottom: 520,
+      bottom: CLOUD_BASE,
       thickness: 2304 / CLOUD_PROFILE[2],
       brightness: 5,
       ambient: 1,
@@ -70,7 +78,9 @@ async function start() {
     precipitation: false,
   });
   const wind = view.sky.cloudUniforms.uCloudOffset.value;
-  const scenery = createScenery(scene, cumulus.uniforms, wind);
+  const openSky = classic ? null : createOpenSky(cumulus, view, WIND_HEADING),
+    cover = openSky && createCloudCover(cumulus);
+  const scenery = createScenery(scene, cumulus.uniforms, wind, openSky ? createOpenSea(cumulus, wind, CLOUD_BASE) : undefined);
   const pilot = createPilot(renderer, camera, document.querySelector('aside'), signal);
   function setBuffer() {
     const ratio = Math.min(1, devicePixelRatio, Math.sqrt(cumulus.budget.tier.pixels / (innerWidth * innerHeight)));
@@ -78,12 +88,14 @@ async function start() {
   }
   const unbind = bindResize(renderer, camera, setBuffer);
   const panel = bindPanel({system, view, renderer, cumulus, scenery, setBuffer});
+  if (openSky) bindSkyPanel({system, cumulus, openSky, cover, rise});
   onLeave(() => {
     renderer.setAnimationLoop(null);
     unbind();
     pilot.dispose();
     panel.dispose();
     scenery.dispose();
+    openSky?.dispose();
     view.dispose();
     renderer.dispose();
   });
@@ -126,6 +138,11 @@ async function start() {
         cumulus.resetHistory();
       }),
   );
+  function rise(height) {
+    setState(false, true);
+    camera.position.y = height;
+    cumulus.resetHistory();
+  }
   setState(false);
   document.addEventListener(
     'visibilitychange',
@@ -145,8 +162,13 @@ async function start() {
       track.value = Math.round(mark * ticks);
       stops.forEach((s, j) => s.setAttribute('aria-pressed', String(Math.abs(mark - j) < 0.005)));
     }
-    scenery.update(camera);
     system.update(dt);
+    if (openSky) {
+      camera.updateMatrixWorld();
+      cover.update(system, view.lightningFlash);
+      openSky.update(system.weather.weightsByName, dt, false, camera, system.day.sunDir.y);
+    }
+    scenery.update(camera, system.day);
     view.update(dt);
     view.render();
     if (cumulus.size.x) $('splash').hidden = true;

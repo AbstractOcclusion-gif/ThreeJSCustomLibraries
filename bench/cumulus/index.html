@@ -37,6 +37,13 @@
     </div>
     <aside class="closed">
       <b>Cloud settings</b>
+      <div id="skyPanel" hidden>
+        <label>Clouds<select id="pattern"></select></label
+        ><label>Amount <output id="coverValue"></output><input type="range" id="cover" min="0" max="100" step="1" value="40" /></label
+        ><label>Weather<select id="state"></select></label
+        ><label>Time <output id="hourValue"></output><input type="range" id="hour" min="0" max="24" step="0.05" /></label
+        ><label>Go up to<select id="height"></select></label>
+      </div>
       <div id="labPanel">
         <p>Auto aims for 30 FPS. The middle reading shows the cloud buffer. Eco and Fine lock the resolution.</p>
         <label>Moving turbulence<input type="checkbox" id="turb" checked /></label

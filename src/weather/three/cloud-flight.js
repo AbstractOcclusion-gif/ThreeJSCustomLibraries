@@ -35,54 +35,6 @@ const SOLID_CLOUD_GLSL = /* glsl */ `
    const float SOLID_FROM = .35;
    float solidCloud(float density) { return smoothstep(0.0, max(SOLID_FROM * uCloudDensity, .000001), density); }`;
 
-// For the pass that lays the layer over the scene. That pass declares sceneDepth and inverseProjection.
-export const CLOUD_LAYER_GLSL = /* glsl */ `
-uniform sampler2D cloudLayer;   // rgb: cloud light, a: what the clouds let through; 0 only where cloud close to the eye hides all behind it
-uniform vec2 cloudLayerSize;    // its size in pixels
-uniform bool hasCloudLayer;
-const float CLOUD_EDGE_SHARPNESS = 30.0;   // how fast a layer pixel that saw another distance loses its say (per relative difference)
-const float CLOUD_EDGE_FLOOR = .0001;      // weight left to every layer pixel, so the four never all drop out
-float cloudViewDepth(float depth) {
- vec4 view = inverseProjection * vec4(0.0, 0.0, depth * 2.0 - 1.0, 1.0);
- return -view.z / view.w;
-}
-// The scene with the clouds over it, read straight: for the many taps of a blur.
-vec3 underClouds(vec3 color, vec2 uv) {
- if (!hasCloudLayer) return color;
- vec4 clouds = texture2D(cloudLayer, uv);
- return color * clouds.a + clouds.rgb;
-}
-// The layer at the pixel being drawn (no cloud without a layer). Each layer pixel marched up to the depth at its own
-// centre, so along a silhouette (a ridge against cloud) the four around a screen pixel disagree: those that saw this
-// pixel's distance count.
-vec4 cloudLayerAt(vec2 uv, float depth) {
- if (!hasCloudLayer) return vec4(0.0, 0.0, 0.0, 1.0);
- vec2 texel = uv * cloudLayerSize - .5, cell = floor(texel), f = texel - cell;
- float here = cloudViewDepth(depth), total = 0.0;
- vec4 clouds = vec4(0.0);
- for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
-  vec2 centre = (cell + vec2(float(i), float(j)) + .5) / cloudLayerSize;
-  float bilinear = (i == 0 ? 1.0 - f.x : f.x) * (j == 0 ? 1.0 - f.y : f.y);
-  float seen = cloudViewDepth(texture2D(sceneDepth, centre).r);
-  float weight = bilinear * exp(-CLOUD_EDGE_SHARPNESS * abs(seen - here) / here) + CLOUD_EDGE_FLOOR;
-  clouds += texture2D(cloudLayer, centre) * weight;
-  total += weight;
- }
- return clouds / total;
-}
-// Cloud close to the eye hides the air behind it: its shafts, fog bank and rainbow are not worth drawing.
-bool cloudHidesAir(vec4 clouds) { return clouds.a <= 0.0; }`;
-
-const CAMERA_CUT = 400; // metres between frames: a jump, not a flight
-// Way of the camera in a frame against the distance of a cloud: from the first on it keeps less of the frames before, from
-// the second on about half as many. Close by and fast they show another side of it and smear, but without them a jet sees
-// the grain of single frames.
-const PASSING = {from: 0.003, to: 0.02, let: 0.45};
-const CACHED_CLAMP = {expansion: 0.18, margin: 0.0008};
-// cumulus.settleFar = [from, to] in metres: clouds in between go over to a steadier blend. A distant step is longer than
-// a cloud, so each frame meets others of them, while the way of the camera hardly moves them on the screen.
-const SETTLE = {near: 0.35, far: 0.55, kept: 0.94, expansion: 0.6}; // share of the 3 x 3 mean, near and far; then for the far ones
-
 // Which small pixels belong together, after Tailfin by Felix Yang (MIT licence, github.com/felixpy/tailfin, cloud-depth.ts and
 // cloud-resolve-shader.ts): the closer the logarithms of their distances to the scene, the more they count for each other.
 // Sky, and sea and ground seen through the whole layer, are all as far as the clouds go: only what stands up into the
@@ -110,6 +62,87 @@ export const CLOUD_DEPTH_GLSL = /* glsl */ `
     return log2((open ? CLOUD_RANGE : min(away, CLOUD_RANGE)) + 1.0);
    }
    float cloudCloseness(float here, float beside) { return exp(-${DEPTH_RULE.closeness.toFixed(2)} * abs(here - beside)); }`;
+
+// Over open sky the clouds fill the picture, and their small pixels show as squares. A bell curve over 4 x 4 of them, in four
+// readings between their centres. Across an edge of the land only the small pixels on this pixel's side of it count.
+// Needs cloudLayerAt's uniforms, cameraWorld and uCloudBottom.
+const CLOUD_SMOOTH_GLSL = /* glsl */ `
+uniform bool cloudLayerSmooth;      // a layer that goes on past the near march (cumulus.settleFar), with its depths
+uniform highp sampler2D cloudDepths;
+uniform float cloudLayerRange;      // m, to which the clouds are followed
+#define CLOUD_RANGE cloudLayerRange
+const float CLOUD_SIDE_FLOOR = .0001;   // weight left to every small pixel, so they never all drop out
+${CLOUD_DEPTH_GLSL}
+vec4 smoothAt(sampler2D layer,vec2 size,vec2 cell,vec2 f){
+   vec2 g=1.-f,w0=g*g*g/6.,w1=2./3.-f*f*(2.-f)*.5,w3=f*f*f/6.,w2=1.-w0-w1-w3,low=w0+w1,high=w2+w3;
+   vec2 a=(cell-.5+w1/low)/size,b=(cell+1.5+w3/high)/size;
+   return low.y*(low.x*textureLod(layer,a,0.)+high.x*textureLod(layer,vec2(b.x,a.y),0.))+
+     high.y*(low.x*textureLod(layer,vec2(a.x,b.y),0.)+high.x*textureLod(layer,b,0.));
+}
+vec4 smoothBeside(sampler2D layer,vec2 uv,vec2 size,vec2 cell,vec2 f){
+   vec2 g=1.-f;
+   vec4 wx=vec4(g.x*g.x*g.x/6.,2./3.-f.x*f.x*(2.-f.x)*.5,2./3.-g.x*g.x*(2.-g.x)*.5,f.x*f.x*f.x/6.);
+   vec4 wy=vec4(g.y*g.y*g.y/6.,2./3.-f.y*f.y*(2.-f.y)*.5,2./3.-g.y*g.y*(2.-g.y)*.5,f.y*f.y*f.y/6.);
+   float here=cloudLogDistance(sceneDepth,uv),counts=textureLod(cloudDepths,uv,0.).g,total=0.;
+   vec4 sum=vec4(0.);
+   for(int j=0;j<4;j++)for(int i=0;i<4;i++){
+     ivec2 at=ivec2(clamp(cell+vec2(i,j)-1.,vec2(0.),size-1.));
+     float weight=wx[i]*wy[j]*cloudCloseness(0.,counts*(here-texelFetch(cloudDepths,at,0).r))+CLOUD_SIDE_FLOOR;
+     sum+=texelFetch(layer,at,0)*weight;
+     total+=weight;
+   }
+   return sum/total;
+}`;
+
+// For the pass that lays the layer over the scene. That pass declares sceneDepth, inverseProjection, cameraWorld and uCloudBottom.
+export const CLOUD_LAYER_GLSL = /* glsl */ `
+uniform sampler2D cloudLayer;   // rgb: cloud light, a: what the clouds let through; 0 only where cloud close to the eye hides all behind it
+uniform vec2 cloudLayerSize;    // its size in pixels
+uniform bool hasCloudLayer;
+const float CLOUD_EDGE_SHARPNESS = 30.0;   // how fast a layer pixel that saw another distance loses its say (per relative difference)
+const float CLOUD_EDGE_FLOOR = .0001;      // weight left to every layer pixel, so the four never all drop out
+${CLOUD_SMOOTH_GLSL}
+float cloudViewDepth(float depth) {
+ vec4 view = inverseProjection * vec4(0.0, 0.0, depth * 2.0 - 1.0, 1.0);
+ return -view.z / view.w;
+}
+// The scene with the clouds over it, read straight: for the many taps of a blur.
+vec3 underClouds(vec3 color, vec2 uv) {
+ if (!hasCloudLayer) return color;
+ vec4 clouds = texture2D(cloudLayer, uv);
+ return color * clouds.a + clouds.rgb;
+}
+// The layer at the pixel being drawn (no cloud without a layer). Each layer pixel marched up to the depth at its own
+// centre, so along a silhouette (a ridge against cloud) the four around a screen pixel disagree: those that saw this
+// pixel's distance count.
+vec4 cloudLayerAt(vec2 uv, float depth) {
+ if (!hasCloudLayer) return vec4(0.0, 0.0, 0.0, 1.0);
+ vec2 texel = uv * cloudLayerSize - .5, cell = floor(texel), f = texel - cell;
+ if (cloudLayerSmooth) return textureLod(cloudDepths, uv, 0.0).g > 0.0 ? smoothBeside(cloudLayer, uv, cloudLayerSize, cell, f) : smoothAt(cloudLayer, cloudLayerSize, cell, f);
+ float here = cloudViewDepth(depth), total = 0.0;
+ vec4 clouds = vec4(0.0);
+ for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+  vec2 centre = (cell + vec2(float(i), float(j)) + .5) / cloudLayerSize;
+  float bilinear = (i == 0 ? 1.0 - f.x : f.x) * (j == 0 ? 1.0 - f.y : f.y);
+  float seen = cloudViewDepth(texture2D(sceneDepth, centre).r);
+  float weight = bilinear * exp(-CLOUD_EDGE_SHARPNESS * abs(seen - here) / here) + CLOUD_EDGE_FLOOR;
+  clouds += texture2D(cloudLayer, centre) * weight;
+  total += weight;
+ }
+ return clouds / total;
+}
+// Cloud close to the eye hides the air behind it: its shafts, fog bank and rainbow are not worth drawing.
+bool cloudHidesAir(vec4 clouds) { return clouds.a <= 0.0; }`;
+
+const CAMERA_CUT = 400; // metres between frames: a jump, not a flight
+// Way of the camera in a frame against the distance of a cloud: from the first on it keeps less of the frames before, from
+// the second on about half as many. Close by and fast they show another side of it and smear, but without them a jet sees
+// the grain of single frames.
+const PASSING = {from: 0.003, to: 0.02, let: 0.45};
+const CACHED_CLAMP = {expansion: 0.18, margin: 0.0008};
+// cumulus.settleFar = [from, to] in metres: clouds in between go over to a steadier blend. A distant step is longer than
+// a cloud, so each frame meets others of them, while the way of the camera hardly moves them on the screen.
+const SETTLE = {near: 0.35, far: 0.55, kept: 0.94, expansion: 0.6}; // share of the 3 x 3 mean, near and far; then for the far ones
 
 // cloudUniforms, lightUniforms: the sky's (DynamicSky.cloudUniforms / .lightUniforms). skyUniforms: the capture without
 // the cloud layer and its fade ({tDynamicSky, tDynamicSkyPrev, uDynamicSkyBlend, uEnvI}): the sky's light on the clouds.
@@ -396,6 +429,8 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     get depths() {
       return depths;
     },
+    // m, for a layer that goes on past the near march: the overlay then stretches it smoothly. Else 0.
+    smoothRange: cumulus?.settleFar ? cumulus.maxDistance : 0,
     // Normalised hit distance, valid until the next draw.
     hit: cumulus ? target.textures[1] : null,
     size: layerSize,

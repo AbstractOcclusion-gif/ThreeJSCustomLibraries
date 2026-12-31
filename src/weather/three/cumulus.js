@@ -25,7 +25,7 @@ const FPS = {urgent: 19, low: 27, high: 39, slowWindows: 2, fastWindows: 3};
 export function createFlightBudget(initial = 'auto') {
   return createQualityBudget({levels: TIERS, modes: MODES, fps: FPS, mode: initial, name: 'flight'});
 }
-async function readGrid(url, dims, fetch, signal) {
+export async function readGrid(url, dims, fetch, signal) {
   const res = await fetch(url, {signal});
   if (!res.ok) throw Error('Cloud grid ' + res.status + ': ' + url);
   let bytes = new Uint8Array(await res.arrayBuffer());
@@ -38,7 +38,7 @@ async function readGrid(url, dims, fetch, signal) {
   if (bytes.length !== expected) throw Error('Invalid cloud grid size: ' + url);
   return bytes;
 }
-function texture(data, dims, verticalWrap) {
+export function gridTexture(data, dims, verticalWrap) {
   const grid = new THREE.Data3DTexture(data, ...dims);
   grid.format = THREE.RGBAFormat;
   grid.minFilter = grid.magFilter = THREE.LinearFilter;
@@ -61,8 +61,8 @@ export async function loadCumulus({
     readGrid(flowUrl, FLOW, fetch, signal),
   ]);
   signal?.throwIfAborted();
-  const tower = texture(field, FIELD, false),
-    eddy = texture(flow, FLOW, true);
+  const tower = gridTexture(field, FIELD, false),
+    eddy = gridTexture(flow, FLOW, true);
   const uniforms = {tower: {value: tower}, eddy: {value: eddy}, elapsed: {value: 0}, dusk: {value: 0}};
   const horizon = {value: new THREE.Color(0.47, 0.697, 1.04)};
   let disposed = false,

@@ -56,6 +56,9 @@ export function createSunScattering(cloudUniforms, sunDirection) {
   cloudLayer: {value: null},
   cloudLayerSize: {value: new THREE.Vector2(1, 1)},
   hasCloudLayer: {value: false},
+  cloudLayerSmooth: {value: false},
+  cloudDepths: {value: null},
+  cloudLayerRange: {value: 1},
  };
  const geometry = new THREE.PlaneGeometry(2, 2);
  const material = new THREE.ShaderMaterial({
@@ -506,6 +509,9 @@ ${sunRayShader()}
     if (clouds) {
      clouds.layer.draw(renderer, camera, uniforms.sceneDepth.value, clouds);
      uniforms.cloudLayerSize.value.copy(clouds.layer.size);
+     uniforms.cloudDepths.value = clouds.layer.depths;
+     uniforms.cloudLayerRange.value = clouds.layer.smoothRange;
+     uniforms.cloudLayerSmooth.value = clouds.layer.smoothRange > 0 && !!clouds.layer.depths;
     }
     uniforms.cloudLayer.value = clouds?.layer.texture ?? null;
     // A host may consume the layers directly when no further weather work remains.

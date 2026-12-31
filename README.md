@@ -120,6 +120,25 @@ const view = createThreeWeather({...options, system, cumulus, sky: {...options.s
 
 Continue to update and render the view normally. Sample `cumulus.budget.sample(fps)` once per second. It returns true on a tier change. The cloud pass follows the tier automatically. Hosts can also cap their drawing buffer to `cumulus.budget.tier.pixels`. Call `cumulus.resetHistory()` after camera cuts and dispose the view and then the caller-owned volume on teardown.
 
+For an open sky, with clouds to the horizon, any time of day and flight up to the edge of space, load the volume with `loadOpenSky` instead (two more grids, 7 MB). This is what the Cumulus page shows. Its Settings hold the clouds, their amount, the weather, the time and a jump to a height. `?classic` shows the volume alone.
+
+```js
+import {createOpenSky} from '@abstractocclusion/three-kit/weather/open-sky';
+import {createCloudCover, loadOpenSky, openSkyStates, OPEN_SKY_THICKNESS} from '@abstractocclusion/three-kit/weather/cloud-cover';
+
+const cumulus = await loadOpenSky();   // give the weather system openSkyStates(states), and the sky thickness: OPEN_SKY_THICKNESS
+const view = createThreeWeather({...options, system, cumulus, sky: {...options.sky, flyThrough: true, thickness: OPEN_SKY_THICKNESS}});
+const openSky = createOpenSky(cumulus, view, windHeading, {island: {x, z}}), cover = createCloudCover(cumulus);   // island: optional
+openSky.patterns.name = 'streets';   // or 'auto', which follows the weather
+cover.manual = 30;                   // percent of the sky, or null to follow the weather
+// Each frame, after system.update(dt) and with the camera's matrices up to date:
+cover.update(system, view.lightningFlash);
+openSky.update(system.weather.weightsByName, dt, false, camera, system.day.sunDir.y);
+openSky.patterns.drift(view.sky.cloudUniforms.uCloudOffset.value);   // with an island: it stays while the clouds move
+```
+
+The patterns are scattered, fair, streets, towers, open, closed, sea and vortices. `cloudShade(cumulus)` gives a ground or sea shader what the clouds let through.
+
 The repeating field stores signed distance, ambient exposure and two baked sun directions. Switch between `daylight` and `sunset` with `setLight`, which fixes the day clock to the matching sun. Nearby turbulence comes from a second, smaller volume. Use the standard sky for continuous time of day or evolving cloud coverage. To regenerate the shipped assets offline, run `python tools/cumulus/rebuild.py` with NumPy, SciPy, g++ with OpenMP and gzip installed.
 
 ## Photos and video
@@ -152,7 +171,7 @@ For silent real-time clips, call `capture.frame()` immediately after each normal
 | Capture (high-resolution stills, optional HUD, smooth MP4, live video) | `three-kit/capture` | Destruction, Fire, Diorama, Island | ✓ |
 | core (environment contract, lighting hook, sky, hash, value noise, triplanar GLSL, fixed step, presets, validation) | `three-kit/core` | — | ✓ |
 | stage (basic sky, sun, ambient, ground and environment for standalone use) | `three-kit/stage` | every module page | ✓ |
-| weather & sky (sim + Three adapter + dev panel; height fog banks, cloud shadows, sun rays through cloud, rainbow, wind streaks and debris, fly-through clouds, rain curtains, rain on the lens) | `three-kit/weather`, `/weather/three`, `/weather/dev-panel`, `/weather/cumulus` | `bench/weather/`, `bench/cumulus/` | ✓ |
+| weather & sky (sim + Three adapter + dev panel; height fog banks, cloud shadows, sun rays through cloud, rainbow, wind streaks and debris, fly-through clouds, an open sky to the edge of space, rain curtains, rain on the lens) | `three-kit/weather`, `/weather/three`, `/weather/dev-panel`, `/weather/cumulus`, `/weather/open-sky`, `/weather/cloud-cover` | `bench/weather/`, `bench/cumulus/` | ✓ |
 | particles (puffs, chips, prefabs, wind streaks; water spray: sheets, sprites, droplets, impact splash, depth binding, precipitation) | `three-kit/particles`, `/particles/water` | `bench/particles/` | ✓ |
 | fire (ignition, heat spread, fuel; flames from a small 2D fluid solver) | `three-kit/fire`, `/fire/visual` | `bench/fire/` | ✓ |
 | water (channel and pond surfaces, waves, ripples, flow bake, foam layer, freezing and ice; ocean surface) | `three-kit/water` | `bench/water/`, `bench/pond/`, `bench/ocean/` | ✓ |

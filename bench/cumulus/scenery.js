@@ -1,12 +1,7 @@
 import * as THREE from 'three';
 // The bottom row of the light volume supplies cloud shadows over the sea.
-export function createScenery(scene, volume, wind) {
-  function mesh(geometry, color, x, y, z) {
-    const object = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({color, roughness: 0.85}));
-    object.position.set(x, y, z);
-    return object;
-  }
-  const sea = new THREE.Mesh(
+function plainSea(volume, wind) {
+  return new THREE.Mesh(
     new THREE.PlaneGeometry(46000, 46000).rotateX(-Math.PI / 2),
     new THREE.ShaderMaterial({
       uniforms: {...volume, wind: {value: wind}},
@@ -25,6 +20,14 @@ export function createScenery(scene, volume, wind) {
  }`,
     }),
   );
+}
+// sea: another one, for the open sky.
+export function createScenery(scene, volume, wind, sea = plainSea(volume, wind)) {
+  function mesh(geometry, color, x, y, z) {
+    const object = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({color, roughness: 0.85}));
+    object.position.set(x, y, z);
+    return object;
+  }
   scene.add(sea);
   const guides = new THREE.Group();
   scene.add(guides);
@@ -64,7 +67,8 @@ export function createScenery(scene, volume, wind) {
 
   return {
     guides,
-    update(camera) {
+    update(camera, day) {
+      sea.userData.update?.(day);
       guides.position.set(wind.x, 0, wind.y);
       sea.position.set(camera.position.x, 0, camera.position.z);
     },

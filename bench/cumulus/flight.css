@@ -223,14 +223,14 @@ body.manual #track {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-#labPanel label {
+:is(#labPanel, #skyPanel) label {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-top: 12px;
   gap: 12px;
 }
-#labPanel input {
+:is(#labPanel, #skyPanel) input {
   width: 85px;
   height: 32px;
   padding: 4px 8px;
@@ -239,11 +239,11 @@ body.manual #track {
   border: 1px solid #fff3;
   border-radius: 7px;
 }
-#labPanel input[type='checkbox'] {
+:is(#labPanel, #skyPanel) input[type='checkbox'] {
   width: 24px;
   accent-color: var(--gold);
 }
-#labPanel p {
+:is(#labPanel, #skyPanel) p {
   color: #c6d6ef;
   line-height: 1.55;
 }
@@ -346,18 +346,18 @@ aside.closed {
   color: #10263b;
   background: var(--gold);
 }
-#labPanel label {
+:is(#labPanel, #skyPanel) label {
   font-size: 13px;
   font-weight: 450;
   line-height: 1.35;
 }
-#labPanel input {
+:is(#labPanel, #skyPanel) input {
   font-size: 14px;
 }
-#labPanel input:invalid {
+:is(#labPanel, #skyPanel) input:invalid {
   border-color: #ff8989;
 }
-#labPanel .wd-message {
+:is(#labPanel, #skyPanel) .wd-message {
   color: #ffd69c;
 }
 #meter {
