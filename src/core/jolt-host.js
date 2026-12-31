@@ -62,6 +62,26 @@ export function createJoltHost(J, options = {}) {
       bodies.AddBody(body.GetID(), mass > 0 || kinematic ? J.EActivation_Activate : J.EActivation_DontActivate);
       return body;
     },
+    // Fixed scenery from triangles: a road, a piece of ground. positions: x, y, z of each vertex, in the world;
+    // indices: three per triangle, wound anticlockwise seen from the side bodies stand on.
+    addMesh({positions, indices, friction = o.friction}) {
+      if (!(positions?.length >= 9) || positions.length % 3 || !(indices?.length >= 3) || indices.length % 3) throw Error('A mesh needs positions (x, y, z) and three indices per triangle');
+      const vertices = new J.VertexList(), triangles = new J.IndexedTriangleList(), materials = new J.PhysicsMaterialList();
+      vertices.resize(positions.length / 3);
+      for (let i = 0; i < positions.length / 3; i++) { const vertex = vertices.at(i); vertex.x = positions[i * 3]; vertex.y = positions[i * 3 + 1]; vertex.z = positions[i * 3 + 2]; }
+      triangles.resize(indices.length / 3);
+      for (let i = 0; i < indices.length / 3; i++) { const triangle = triangles.at(i); for (let corner = 0; corner < 3; corner++) triangle.set_mIdx(corner, indices[i * 3 + corner]); triangle.mMaterialIndex = 0; }
+      const setup = new J.MeshShapeSettings(vertices, triangles, materials), result = setup.Create();
+      for (const object of [vertices, triangles, materials]) J.destroy(object);
+      if (result.HasError()) { const reason = result.GetError().c_str(); J.destroy(setup); throw Error('Invalid mesh: ' + reason); }
+      place.Set(0, 0, 0); turn.Set(0, 0, 0, 1);
+      const creation = new J.BodyCreationSettings(result.Get(), place, turn, J.EMotionType_Static, JOLT_LAYERS.fixed);
+      creation.mFriction = friction;
+      const body = bodies.CreateBody(creation);
+      J.destroy(creation); J.destroy(setup);
+      bodies.AddBody(body.GetID(), J.EActivation_DontActivate);
+      return body;
+    },
     remove(body) { bodies.RemoveBody(body.GetID()); bodies.DestroyBody(body.GetID()); },
     // Copies a body's pose into {x, y, z} and {x, y, z, w} targets (Three vectors and quaternions fit).
     readPose(body, position, quaternion) {

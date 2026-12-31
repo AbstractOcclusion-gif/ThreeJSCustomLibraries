@@ -14,6 +14,7 @@ import {createScenery} from './scenery.js';
 import {createOpenSea, SEA_FAR} from './open-sea.js';
 import {bindSkyPanel} from './sky-panel.js';
 import {bindPanel} from './panel.js';
+import {CLOUD_BASE, CLOUD_PROFILE, CUMULUS_APPEARANCE, CUMULUS_SKY, WIND_HEADING} from '../kit/cumulus-sky.js';
 import '../bench.css';
 import './flight.css';
 
@@ -29,12 +30,8 @@ function fail(error) {
   console.error(error);
 }
 
-// Keep the tablet benchmark's cloudy 2 profile and 2304 m volume height.
-const CLOUD_PROFILE = [0.53, 0.72, 1.35, 1.1, 0.3];
 // ?classic: the volume alone, one repeating cloud field under two fixed suns.
 const classic = new URLSearchParams(location.search).has('classic');
-const WIND_HEADING = 20,
-  CLOUD_BASE = 520; // m
 const TORNADO_FROM = 0.5; // share of the stormy weather
 const states = !classic ? openSkyStates(DEFAULT_WEATHER_STATES) : DEFAULT_WEATHER_STATES.map((s) => (s.name === 'cloudy 2' ? {...s, cloud: CLOUD_PROFILE} : s));
 async function start() {
@@ -60,24 +57,8 @@ async function start() {
     renderer,
     cumulus,
     ...bundledWeatherAssets(),
-    sky: {
-      quality: 'mobile',
-      flyThrough: true,
-      insideVisibility: 105,
-      insideSunlight: 0.21,
-      flySmoothing: 0.78,
-      density: 0.016,
-      detail: 0.29,
-      bottom: CLOUD_BASE,
-      thickness: 2304 / CLOUD_PROFILE[2],
-      brightness: 5,
-      ambient: 1,
-      cloudDrift: 0.55,
-      captureInterval: 15,
-      lightingInterval: 30,
-      skySaturation: 2.5,
-    },
-    appearance: {sunShafts: false, heightFog: false, cloudShadowStrength: 0},
+    sky: CUMULUS_SKY,
+    appearance: CUMULUS_APPEARANCE,
     precipitation: false,
   });
   const wind = view.sky.cloudUniforms.uCloudOffset.value;

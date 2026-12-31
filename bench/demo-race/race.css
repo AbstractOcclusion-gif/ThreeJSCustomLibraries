@@ -1,0 +1,21 @@
+/* The race demo's own screen: a menu, a small HUD, a banner for the race's words, a result table. */
+body.race { margin: 0; overflow: hidden; background: #0d1418; color: #fff; font: 15px system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+body.race canvas { display: block; touch-action: none; }
+#menu, #result { position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: #0d1418d9; }
+#menu[hidden], #result[hidden], #hud[hidden], #banner[hidden] { display: none; }
+#menu h1, #result h2 { margin: 0; font-size: 34px; letter-spacing: .04em; }
+#menu p { margin: 0; max-width: 34em; opacity: .8; }
+#menu .keys { font-size: 13px; opacity: .6; }
+#levels { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+#levels button, #result button { min-width: 220px; padding: 16px 20px; border: 2px solid #ffffff59; border-radius: 14px; background: #ffffff1f; color: inherit; font: 600 17px system-ui, sans-serif; }
+#levels button small { display: block; margin-top: 6px; font-weight: 400; opacity: .75; }
+#levels button:disabled { opacity: .5; }
+#result ol { margin: 0; padding: 0; list-style: none; font-size: 18px; line-height: 1.7; }
+#hud { position: fixed; z-index: 4; top: max(12px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); display: flex; justify-content: space-between; pointer-events: none; text-shadow: 0 1px 4px #000c; }
+#hud div { display: flex; flex-direction: column; gap: 2px; }
+#hud .right { align-items: flex-end; margin-right: 64px; }   /* clear of the touch row's button */
+#hud b { font-size: 30px; line-height: 1; }
+#hud small { opacity: .8; }
+#banner { position: fixed; z-index: 4; top: 26%; left: 0; right: 0; text-align: center; font: 700 64px system-ui, sans-serif; text-shadow: 0 2px 12px #000c; pointer-events: none; }
+#status { position: fixed; z-index: 7; left: 14px; bottom: 14px; margin: 0; opacity: .8; }
+#error { position: fixed; z-index: 8; left: 14px; right: 14px; bottom: 44px; margin: 0; padding: 10px; background: #7a1f1fe6; border-radius: 8px; white-space: pre-wrap; }
