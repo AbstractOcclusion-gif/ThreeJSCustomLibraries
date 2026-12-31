@@ -180,6 +180,21 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
   if (uOceanBounds.z > 0.0 && any(greaterThan(abs(vWorld.xz - uOceanBounds.xy), uOceanBounds.zw))) discard;
   vec3 V = normalize(cameraPosition - vWorld);
   float range = distance(cameraPosition, vWorld);
+  #ifdef OCEAN_SCENE_OPTICS
+  vec2 screenUV = vClip.xy / vClip.w * .5 + .5;
+  float separation = 0.0, tolerance = 0.0;
+  if (uOceanWaterLayer) {
+   separation = sceneDistance(screenUV) - range;
+   float change = fwidth(separation), most = .15;
+   tolerance = max(.02, min(.15, change));
+   #ifdef OCEAN_FFT
+   most = max(most, SWASH_BED_MISMATCH / max(V.y, SWASH_BED_MIN_VIEW));
+   #endif
+   // Too far behind the scene for the finer test below to keep it: leave before the waves are worked out. By 'change' more, so the
+   // pixels next to it are hidden too and no seen one loses the neighbour its texture filtering needs.
+   if (separation + change < -most) discard;
+  }
+  #endif
   vec2 wind = vec2(cos(heading), sin(heading));
   vec2 crosswind = vec2(-wind.y, wind.x);
   vec3 n = normalize(vNormal);
@@ -252,10 +267,7 @@ export function createOceanMaterial({uniforms, sky, fft, wake, useClipmap, scene
   #endif
   vec3 behindColor = body;
   #ifdef OCEAN_SCENE_OPTICS
-  vec2 screenUV = vClip.xy / vClip.w * .5 + .5;
   if (uOceanWaterLayer) {
-   float separation = sceneDistance(screenUV) - range;
-   float tolerance = max(.02, min(.15, fwidth(separation)));
    #ifdef OCEAN_FFT
    // The swash film lies on the sand, but the baked bed is coarser than the terrain mesh: without this the mesh cuts the film.
    if (uOceanFftActive > .5 && shore.influence > 0.0 && shore.depth < 0.0) tolerance = max(tolerance, SWASH_BED_MISMATCH / max(V.y, SWASH_BED_MIN_VIEW));
