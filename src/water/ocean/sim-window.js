@@ -48,6 +48,7 @@ export const SIM_WINDOW_DEFAULTS = Object.freeze({
   damping: 0.99,
   viscosity: 0.15,
   edgeFadeTexels: 12,
+  leadMeters: Infinity, // farthest it goes from the camera towards the focus: under halfSizeMeters, what is near the camera stays in it
   wakeStartForceCap: 0.02,
   wakeFoamStrength: 1,
   wakeFoamRadiusScale: 1.5,
