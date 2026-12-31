@@ -49,7 +49,7 @@ const SHOTS = {free: 'Free (drag to look)', fly: 'Fly along the corridor', circl
 // the fish keep to a pool `pool` m long and `poolHalf` m to each side of the route, `fishDepth` m under the surface.
 const CAMP = {
   along: 260, beside: 38, radius: 26, trees: 6, bushes: 10, dryAbove: 1.5,
-  bridgeAlong: 340, pool: [235, 295], poolHalf: 5, fishDepth: .15, fish: {roach: 10, rudd: 6, perch: 3}, fishSize: .3,
+  bridgeAlong: 340, pool: [235, 295], poolHalf: 5, fishDepth: .15, fish: {sardine: 14, mackerel: 5}, fishSize: .3,
   shot: {radius: 19, height: 8, speed: .2}, bridgeShot: {radius: 46, height: 14, speed: .14},
   shadowWithin: 110,   // m from the view within which the camp and the bridge (some 200 small meshes) cast shadows
   awakeWithin: 170,    // m within which they move (fire, rope, hedge, fish): beyond, they stand still and cost no update

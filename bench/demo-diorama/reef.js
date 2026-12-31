@@ -1,12 +1,9 @@
 // The reef fish: the kit's flock, with light meshes, kept over the rocks and lit by the sea like them.
 import * as THREE from 'three';
-import {createFishFlock, FISH_SPECIES} from '../../src/flocking/index.js';
+import {createFishFlock} from '../../src/flocking/index.js';
 import {applyShoreWetness} from '../../src/terrain/index.js';
+import {LIGHT_FISH} from '../kit/light-fish.js';
 import {REEF} from './layout.js';
-
-const SPECIES = {...FISH_SPECIES, ...Object.fromEntries(Object.entries(REEF.species).map(([key, {like, ...own}]) => [key, {...FISH_SPECIES[like], ['aff_' + key]: FISH_SPECIES[like].pred ? 0 : 1, ...own, key}]))};
-// Sea fish of 500 to 1100 triangles, for any page: the aquarium's own have 6000.
-export const REEF_FISH = Object.freeze({modelsUrl: new URL('../../assets/diorama/reef-fish.json', import.meta.url).href, species: SPECIES});
 
 // The ground a fish steers by: the highest around each point, then smoothed, so that a rock face is a slope to swim up, not a step.
 export function smoothGround(ground, {min, max}, {cell, reach}) {
@@ -28,7 +25,7 @@ export function smoothGround(ground, {min, max}, {cell, reach}) {
 // ground: (x, z) -> height. bounds: of the drawn sea. The flock swims in a world `scale` times smaller, so that larger fish keep their pace.
 export async function createReefFish({ocean, ground, bounds}) {
   const {scale} = REEF, water = new THREE.Box3(new THREE.Vector3(...REEF.from), new THREE.Vector3(...REEF.to)), floor = smoothGround(ground, water, REEF.floor);
-  const flock = await createFishFlock({...REEF_FISH, counts: REEF.counts, size: REEF.size, bounds: new THREE.Box3(water.min.clone().divideScalar(scale), water.max.clone().divideScalar(scale)),
+  const flock = await createFishFlock({...LIGHT_FISH, counts: REEF.counts, size: REEF.size, bounds: new THREE.Box3(water.min.clone().divideScalar(scale), water.max.clone().divideScalar(scale)),
     floorHeight: (x, z) => floor(x * scale, z * scale) / scale});
   flock.group.scale.setScalar(scale);
   for (const mesh of flock.group.children) {

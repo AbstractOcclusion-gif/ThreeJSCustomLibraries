@@ -16,7 +16,6 @@ import {createBenchWeather, mountWeatherControls} from '../kit/weather.js';
 import {qualityControls} from '../demo-ocean/quality-controls.js';
 import {createShoreRocks} from '../demo-ocean/shore-rocks.js';
 import {surfControls} from '../demo-ocean/surf-controls.js';
-import {REEF_FISH} from '../demo-diorama/reef.js';
 import {createBay, SHORE_HALF} from './bay.js';
 import {createBeachGround} from './ground.js';
 import {DAY, LIFE, LIGHT, ROCKS, SEA, SHOTS, SURFACE, VIEW} from './layout.js';
@@ -50,7 +49,7 @@ ground.clipmap.update(controls.target.x, controls.target.z);
 const rocks = createShoreRocks({scene, ocean, coast: {collisionHeightAt: groundAt}, layout: ROCKS.map(([x, z, size, seed]) => [x, z + shoreZ, size, seed])});
 const life = await createDemoLife({scene, ground: groundAt, centre: [LIFE.centre[0], LIFE.centre[1] + shoreZ], environment, lighting, plants: LIFE.plants,
   camp: [LIFE.camp[0], LIFE.camp[1] + shoreZ],
-  fish: {models: REEF_FISH, bounds: new THREE.Box3(place(LIFE.fish.from), place(LIFE.fish.to)), counts: LIFE.fish.counts, size: LIFE.fish.size, surfaceHeight: () => LIFE.fish.to[1]}});
+  fish: {bounds: new THREE.Box3(place(LIFE.fish.from), place(LIFE.fish.to)), counts: LIFE.fish.counts, size: LIFE.fish.size, surfaceHeight: () => LIFE.fish.to[1]}});
 
 const sea = createSeaFrame({renderer, scene, camera, ocean, weather, volumetric, shadows, lighting});
 const skyLight = weather.view.uniforms;

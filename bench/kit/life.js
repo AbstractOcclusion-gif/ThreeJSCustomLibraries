@@ -7,6 +7,7 @@ import {createFreeVegetation, createGrassField} from '../../src/vegetation/index
 import {createFireSystem} from '../../src/fire/index.js';
 import {createParticlePrefab} from '../../src/particles/index.js';
 import {createFishFlock} from '../../src/flocking/index.js';
+import {LIGHT_FISH} from './light-fish.js';
 import {seededRandom} from '../../src/core/hash.js';
 
 // Crates: [x, z, burn seconds] relative to the camp; size in metres.
@@ -17,7 +18,7 @@ const FLAME_HEIGHT = .58, FLAME_SIZE = 1.16, GLOW = Object.freeze({color: 0xff8f
 
 // plants: {radius, treeLine, bushLine, grassLine, trees, bushes, grass, ceiling?} - lines are the lowest ground heights each
 //   kind grows on (metres), ceiling the highest; grass 0 = the demo has its own grass. blocked(x, z): extra no-plant areas.
-// camp: [x, z]. fish: {bounds: Box3, counts, size, surfaceHeight(), models?: {modelsUrl, species} of other fish}.
+// camp: [x, z]. fish: {bounds: Box3, counts, size, surfaceHeight()}, of light-fish.js.
 export async function createDemoLife({scene, ground, centre: [centreX, centreZ], plants, camp: [campX, campZ], fish: school, blocked = () => false, environment, lighting, lightRig}) {
   const random = seededRandom(29), PLANTS = {ceiling: Infinity, ...plants};
   const camp = {x: campX, z: campZ};
@@ -54,7 +55,7 @@ export async function createDemoLife({scene, ground, centre: [centreX, centreZ],
     return {state: fire.add({position: mesh.position, burnSeconds}), mesh, material, glow, detachGlow, flames, burning: false};
   }));
 
-  const fish = await createFishFlock({...school.models, bounds: school.bounds, counts: school.counts, size: school.size, floorHeight: ground, surfaceHeight: school.surfaceHeight, random});
+  const fish = await createFishFlock({...LIGHT_FISH, bounds: school.bounds, counts: school.counts, size: school.size, floorHeight: ground, surfaceHeight: school.surfaceHeight, random});
   scene.add(fish.group);
 
   let disposed = false, time = 0;

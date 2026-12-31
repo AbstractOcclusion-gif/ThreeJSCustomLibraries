@@ -25,13 +25,7 @@ export const ANCHOR = Object.freeze({position: Object.freeze([-8.5, 20.5]), leng
   look: Object.freeze({color: 0x7a5c48, metalness: .35, roughness: .85}), rope: Object.freeze({segments: 14, slack: 1.05, gravity: 2.5, damping: .03, friction: .8})});
 // The reef fish. scale: the world they swim in is this many times smaller. size: of the fish in it. floor: m between two heights, and how many of them a rock is felt from.
 export const REEF = Object.freeze({counts: Object.freeze({sardine: 38, mackerel: 8, barracuda: 2, blue_tang: 5, yellow_tang: 7, clownfish: 6}), size: 1, scale: 1.7, from: Object.freeze([-14.7, -11, 10.5]), to: Object.freeze([14.7, -1.3, 22.8]),
-  floor: Object.freeze({cell: .5, reach: 2}),
-  // The fish the kit has no profile for, each from the nearest it has. depth: -0 at the surface, -1 on the ground.
-  species: Object.freeze({
-    sardine: {like: 'roach', size: .85, speed: 1.5, depth: -.3, rough: .3, metal: 1},
-    mackerel: {like: 'roach', size: 1.35, speed: 1.7, depth: -.45, rough: .3, metal: .8},
-    barracuda: {like: 'pike', size: 2.8, speed: 1.1, depth: -.4, rough: .35, metal: .8},
-  })});
+  floor: Object.freeze({cell: .5, reach: 2})});
 // Sea plants, each kind a field of the kit's grass. on: 'sand' (smooth ground) or 'rock'. depth: m of water, from and to. patch: m across,
 // and how much stays bare (-1..1). scale: smallest, and what is added at most. column: of the atlas.
 export const ALGAE = Object.freeze({

@@ -39,7 +39,8 @@ const shadows = createSunShadows({renderer, distance: OCEAN_LIGHT.shadowDistance
 const sunCover = [shadows.sun, weather.view.sunCover];
 const volumetric = createVolumetricLight({renderer, sun: sunCover, density: OCEAN_LIGHT.airDensity});
 const shadowReceivers = createShadowReceivers(scene, shadows, weather.view);
-const lightSettings = {volumetric: true};
+const touch = matchMedia('(pointer: coarse)').matches;
+const lightSettings = {volumetric: !touch};   // on a tablet it costs as much as the sea: the panel turns it on
 const {aquariumAssets, sheetBase, laceTexture} = await loadOceanLace();
 const ocean = createOceanSurface({renderer, sky: skyFromWeather(weather.view), caustics: {}, wake: {}, exclusion: true, laceTexture, sun: sunCover});
 const terrainLighting = createLighting({sun: sunCover, environment});
@@ -58,7 +59,7 @@ const island = await createDemoLife({scene, ground: groundAt, centre: ISLAND_CEN
   plants: {radius: 64, treeLine: 6, bushLine: 3.6, grassLine: 2.4, trees: 38, bushes: 70, grass: 16000},
   camp: [islandX + 3, islandZ + 45],   // on the grass edge, toward the default camera
   fish: {bounds: new THREE.Box3(new THREE.Vector3(islandX - 22, -5, islandZ + 92), new THREE.Vector3(islandX + 22, FISH_CEILING, islandZ + 116)),
-    counts: {roach: 24, rudd: 12, perch: 6}, size: 1, surfaceHeight: () => FISH_CEILING}});
+    counts: {sardine: 32, mackerel: 10}, size: 1, surfaceHeight: () => FISH_CEILING}});
 // The bridge stands in the shallows; its physics ground is the seabed there, so wreckage sinks.
 const structures = createDemoStructures({scene, ground: groundAt, camp: island.camp, bridge: [islandX - 78, -6, islandZ + 96], environment, lighting: terrainLighting});
 const shots = createCameraShots({camera, controls, shots: {
@@ -150,7 +151,7 @@ const {settings: s, view, orbitPosition, disposeTrailTextures} = oceanDemoContro
   bundled: import.meta.glob('../../presets/ocean/*.json'),
 });
 
-const START_LEVEL = matchMedia('(pointer: coarse)').matches ? undefined : 7;   // a computer starts on a sharper picture
+const START_LEVEL = touch ? undefined : 7;   // a computer starts on a sharper picture
 const quality = createWaterQuality({ocean, startLevel: START_LEVEL});
 const fitPicture = () => renderer.setPixelRatio(quality.pixelRatio(innerWidth, innerHeight, Math.min(devicePixelRatio, BENCH_PIXEL_RATIO)));
 qualityControls(gui, quality, fitPicture);

@@ -233,7 +233,7 @@ const BRIDGE = Object.freeze({x: -27, ground: 1, z: 6, yaw: -Math.PI / 2, halfSt
 const life = await createDemoLife({scene, ground: groundAt, centre: [0, 0], environment, lighting: demoLighting, lightRig,
   plants: {radius: 31, treeLine: 1.3, bushLine: 1.2, ceiling: 7, trees: 14, bushes: 22, grass: 0},   // the terrain grass above is the grass
   camp: [18, 7], blocked: x => Math.abs(x - BRIDGE.x) < BRIDGE.halfStrip,
-  fish: {bounds: new THREE.Box3(new THREE.Vector3(-15, -2.3, -3), new THREE.Vector3(-1, -.2, 7)), counts: {roach: 10, rudd: 6, perch: 3}, size: .3,
+  fish: {bounds: new THREE.Box3(new THREE.Vector3(-15, -2.3, -3), new THREE.Vector3(-1, -.2, 7)), counts: {sardine: 14, mackerel: 5}, size: .3,
     surfaceHeight: () => appearance.waterLevel.value - FISH_DEPTH}});
 const structures = createDemoStructures({scene, ground: groundAt, camp: life.camp, bridge: [BRIDGE.x, BRIDGE.ground, BRIDGE.z, BRIDGE.yaw], environment, lighting: demoLighting});
 const shots = createCameraShots({camera, controls, canFree: () => !diving, shots: {
