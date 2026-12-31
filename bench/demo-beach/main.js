@@ -18,7 +18,7 @@ import {createShoreRocks} from '../demo-ocean/shore-rocks.js';
 import {surfControls} from '../demo-ocean/surf-controls.js';
 import {createBay, SHORE_HALF} from './bay.js';
 import {createBeachGround} from './ground.js';
-import {DAY, LIFE, LIGHT, ROCKS, SEA, SHOTS, SURFACE, VIEW} from './layout.js';
+import {DAY, LIFE, LIGHT, ROCKS, SEA, SHOTS, SURFACE, VIEW, WINDOWS} from './layout.js';
 import '../bench.css';
 
 const $ = id => document.getElementById(id);
@@ -41,7 +41,7 @@ const volumetric = createVolumetricLight({renderer, sun: sunCover, density: LIGH
 const lighting = createLighting({sun: sunCover, environment});
 const shadowReceivers = createShadowReceivers(scene, shadows, weather.view);
 
-const ocean = createOceanSurface({renderer, sky: skyFromWeather(weather.view), caustics: {}, wake: {}, sun: sunCover, ...SURFACE});
+const ocean = createOceanSurface({renderer, sky: skyFromWeather(weather.view), ...WINDOWS, sun: sunCover, ...SURFACE});
 ocean.setEnvironment(environment);
 ocean.setShore(groundAt, {centerX: 0, centerZ: shoreZ, half: SHORE_HALF, offFieldDepth: SEA.offFieldDepth});
 const ground = await createBeachGround({scene, renderer, world, sea: ocean.shoreBinding});
@@ -83,7 +83,7 @@ startFrameLoop(renderer, (dt, now) => {
   weather.system.update(dt); weather.view.update(dt);
   ground.update(dt, camera.position, weather.system.weather);
   life.update(dt, camera);
-  ocean.update(dt, undefined, camera.position);
+  ocean.update(dt, undefined, camera.position, undefined, sea.level.submerged ? camera.position : shots.target);
   const {height} = sea.sample(dt);
   motes.update(dt, {cameraPosition: camera.position, height, viewportHeight: Math.max(1, ocean.viewport.y)});
   sea.draw({waterType: SEA.waterType, airLight: light.air});

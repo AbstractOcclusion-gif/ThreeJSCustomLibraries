@@ -17,6 +17,7 @@ export function createCameraShots({camera, controls, shots, canFree = () => true
   return {
     state, select,
     get directed() { return state.id !== FREE; },
+    get target() { return state.id === FREE ? controls.target : shots[state.id].target; },   // the point looked at
     addTo(folder) { return folder.add(state, 'id', [FREE, ...Object.keys(shots)]).name('Camera').onChange(select); },
     // Call once per frame; returns true when a shot drove the camera (the page then skips its own controls).
     update(dt) { if (state.id === FREE) return false; director.update(dt, {target: shots[state.id].target}); return true; },

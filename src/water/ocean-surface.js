@@ -272,7 +272,8 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
     get rocks() { return rocks; },
     // windSpeed (m/s) optionally sharpens chop like the weather-driven demo did.
     setEnvironment(next) { environment = next ?? null; },
-    update(dt, windSpeed, cameraPosition, windHeading, wakeFocus = cameraPosition) {
+    // focus: where the windows of the ripples, the lasting foam and the caustics stand; where the camera looks suits one that orbits.
+    update(dt, windSpeed, cameraPosition, windHeading, focus = cameraPosition) {
       if (environment) {
         windSpeed ??= environment.wind.speed;
         if (windHeading === undefined && environment.wind.speed > 0) windHeading = THREE.MathUtils.radToDeg(Math.atan2(environment.wind.z, environment.wind.x));
@@ -296,15 +297,15 @@ export function createOceanSurface({renderer, sky = proceduralSky(), geometry, l
         fft.storm?.update(Math.hypot(fft.effective.significantHeight, fft.sea.swellHeight), uniforms.heading.value, fftTime);
         if (surfSettings) setSurfTime(fft.surf, fftTime, surfSettings.period);
         fft.update(fftTime, dt);
-        if (wake && wakeFocus) {
-          wake.track(wakeFocus.x, wakeFocus.z);
+        if (wake && focus) {
+          wake.track(focus.x, focus.z);
           if (obstacles.needsRender) {
             obstacles.render(wake.center.x, wake.center.y, wake.halfSize);
           }
           wake.update(dt);
           if (surfSettings?.on && surfSettings.lastingFoam > 0) surfDeposit.step(dt);
         }
-        if (cameraPosition) caustics?.update(cameraPosition);
+        if (focus) caustics?.update(focus);
       }
     },
     dispose() {

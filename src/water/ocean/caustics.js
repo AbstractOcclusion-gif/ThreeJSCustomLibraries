@@ -13,6 +13,7 @@ export const OCEAN_CAUSTIC_DEFAULTS = Object.freeze({
   on: true,
   resolution: 512,
   halfSize: 40,
+  edgeFade: 0.1, // share of the map, at each side, over which it gives way to plain light
   referenceDepth: 6,
   strength: 1,
   depthFade: 0.06,
@@ -28,12 +29,12 @@ export const OCEAN_CAUSTIC_GLSL = `
  uniform sampler2D tCaustics;
  uniform vec2 uCausticCenter;
  uniform vec3 uRefrLight;
- uniform float uCausticHalf, uCausticStrength, uCausticOn, uCausticDepthFade;
+ uniform float uCausticHalf, uCausticStrength, uCausticOn, uCausticDepthFade, uCausticEdgeFade;
  float causticRawLevel(vec3 p, float lod) {
   if (uCausticOn < .5) return 1.0;
   vec2 mapXZ = p.xz - uRefrLight.xz * p.y / uRefrLight.y;
   vec2 uv = (mapXZ - uCausticCenter) / (2.0 * uCausticHalf) + .5;
-  vec2 e = smoothstep(0.0, .1, uv) * (1.0 - smoothstep(.9, 1.0, uv));
+  vec2 e = smoothstep(0.0, uCausticEdgeFade, uv) * (1.0 - smoothstep(1.0 - uCausticEdgeFade, 1.0, uv));
   return mix(1.0, textureLod(tCaustics, uv, lod).r, e.x * e.y);
  }
  float causticRaw(vec3 p) { return causticRawLevel(p, 0.0); }
@@ -61,6 +62,7 @@ export function createOceanCaustics(fft, sun, settings, wake, cover, ripples) {
     uCausticOn: {value: 0},
     uCausticStrength: {value: s.strength},
     uCausticDepthFade: {value: s.depthFade},
+    uCausticEdgeFade: {value: s.edgeFade},
   };
   const covers = sunCovers(cover);
   const coverUniforms = Object.assign({}, ...covers.map(part => part.uniforms));
