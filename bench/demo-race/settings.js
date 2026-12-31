@@ -17,12 +17,13 @@ export const CAR = Object.freeze({
  // Paint of each car on the grid, multiplied into the model's colours: the player's first.
  tints: [0xffffff, 0xff9a82, 0x8ec5ff, 0xffe08a],
 });
-// The other drivers, in grid order (the player starts behind them): the track tool's driver settings, each with its
-// own pace and its line, which is the side of the grid it starts on.
+// The other drivers, in grid order (the player starts behind them). pace: the share of the speed the road allows that
+// each one drives at. lane: its line, as a share of the road's usable half width to the left of the centre: the side
+// of the grid it starts on.
 export const RIVALS = Object.freeze([
- {lane: 2.2, pace: 1},
- {lane: -2.2, pace: .96},
- {lane: 2.2, pace: .92},
+ {lane: .35, pace: 1},
+ {lane: -.35, pace: .96},
+ {lane: .35, pace: .92},
 ]);
 // What every rival's driver is told about this car: the grip and braking it can count on (m/s2) and its top speed (m/s).
 export const RIVAL_CAR = Object.freeze({cornerGrip: 15, braking: 9, topSpeed: 52, lookAhead: 8, lookAheadTime: .4});

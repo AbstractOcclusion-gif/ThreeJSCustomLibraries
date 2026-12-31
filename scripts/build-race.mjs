@@ -17,14 +17,53 @@ const GUARD = `<script>(function(){
  window.addEventListener('unhandledrejection',function(e){report(e.reason&&e.reason.message||String(e.reason));});
 })();</script>`;
 
+// Assets a level's pages name but never show: left out of its file, which would otherwise carry every terrain
+// texture set and every tree of the bench. The valley is one biome: its six texture sets and its three kinds of tree.
+const UNUSED = {
+ clouds: /assets\/(terrain|trees|character|structures|island|diorama|fish)\//,
+ valley: /assets\/terrain\/(?!leafy_grass|rock_wall_02|snow_02|brown_mud\/|mud_forest|dry_ground_rocks)|assets\/trees\/(pine|spruce|ez-spruce)|assets\/(character|structures|island|diorama|fish)\//,
+};
+// Assets swapped for a lighter one in a level's file: the valley's trees stand off the road, so the file carries only
+// the far model of each kind and shows it at every distance.
+const LIGHTER = {clouds: [], valley: [[/assets\/trees\/(ez-(?:oak|birch|bush))\.glb$/, 'assets/trees/$1-lod2.glb']]};
+const ASSET_URL = /new URL\((['"])([^'"]+)\1,\s*import\.meta\.url\)(\.href)?/g;
+const INLINED = '"data:', SHARED_FROM = 4096;   // how an asset inlined in the script starts, and the length (characters) from which a repeat is worth sharing
+// The same asset named twice is inlined twice: every repeat becomes a reference to one copy.
+function shareRepeats(code) {
+ const seen = new Map(), shared = [];
+ for (let at = code.indexOf(INLINED); at >= 0;) {
+  const end = code.indexOf('"', at + 1), literal = code.slice(at, end + 1);
+  if (literal.length >= SHARED_FROM) seen.set(literal, (seen.get(literal) ?? 0) + 1);
+  at = code.indexOf(INLINED, end + 1);
+ }
+ for (const [literal, count] of seen) {
+  if (count < 2) continue;
+  const name = '__raceAsset' + shared.length;
+  shared.push('var ' + name + '=' + literal + ';');
+  code = code.split(literal).join(name);
+ }
+ return shared.join('') + code;
+}
+
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : LEVELS;
 for (const id of wanted) {
  if (!LEVELS.includes(id)) throw Error('Unknown race level: ' + id);
  const others = LEVELS.filter(other => other !== id).map(other => resolve(bench, 'levels', other + '.js'));
- const oneLevel = {name: 'race-offline-one-level', enforce: 'pre', transform(code, module) {
-  if (module === launcher) return {code: 'export {};', map: null};
-  if (others.includes(module)) return {code: 'export const level = null;', map: null};
- }};
+ const unused = UNUSED[id];
+ const oneLevel = {name: 'race-offline-one-level', enforce: 'pre',
+  // A globbed asset (the terrain textures) arrives here as a module that exports its address.
+  load(module) { if (/[?&]url\b/.test(module) && unused.test(module)) return 'export default "";'; },
+  transform(code, module) {
+   if (module === launcher) return {code: 'export {};', map: null};
+   if (others.includes(module)) return {code: 'export const level = null;', map: null};
+   if (module.includes('/node_modules/') || !code.includes('import.meta.url')) return null;
+   const pruned = code.replace(ASSET_URL, (whole, quote, path, href = '') => {
+    if (unused.test(path)) return '""';
+    const lighter = LIGHTER[id].reduce((name, [from, to]) => name.replace(from, to), path);
+    return lighter === path ? whole : 'new URL(' + quote + lighter + quote + ', import.meta.url)' + href;
+   });
+   return pruned === code ? null : {code: pruned, map: null};
+  }};
  const result = await build({root, configFile: false, publicDir: false, logLevel: 'warn', plugins: [oneLevel],
   // The Jolt build that carries its WebAssembly inside its script: a file has nowhere to fetch it from.
   resolve: {alias: [{find: /^jolt-physics$/, replacement: 'jolt-physics/wasm-compat'}]},
@@ -40,7 +79,7 @@ for (const id of wanted) {
  const page = await readFile(resolve(bench, 'index.html'), 'utf8');
  if (page.split(ENTRY).length !== 2 || page.split('</head>').length !== 2) throw Error('Unexpected race page entry');
  const html = page.replace('</head>', () => '<style>' + css + '</style></head>')
-  .replace(ENTRY, () => GUARD + '<script>' + chunks[0].code.replace(/<\/script/gi, '<\\/script') + '</script>');
+  .replace(ENTRY, () => GUARD + '<script>' + shareRepeats(chunks[0].code).replace(/<\/script/gi, '<\\/script') + '</script>');
  const destination = resolve(root, 'dist/race-offline', 'Race-' + id + '.html');
  await mkdir(resolve(root, 'dist/race-offline'), {recursive: true});
  await writeFile(destination, html);

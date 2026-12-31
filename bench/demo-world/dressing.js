@@ -23,6 +23,7 @@ const ROCKS = {
   repeat: .35, color: 0x8a8782, roughness: .92,   // texture repeats per metre of rock; plain colour without textures
   shadowTiles: 2,   // tiles from the focus within which the rocks cast shadows
   solidFrom: .5,    // m: a rock whose smallest side is at least this is reported as solid (the `subscribe` hook)
+  clearance: 4,     // m around a boulder that must be free of what a host keeps clear (the `keepClear` hook)
 };
 // Grass, in chunks of `chunk` m along the corridor and `half` m to each side of the route: the chunk under the focus
 // and `keep` chunks each way. Candidates lie `spacing` m apart, `perFrame` of them weighed a frame.
@@ -49,7 +50,9 @@ const TREES = {
 
 // world: a corridor world. environment: the core environment (wind). report(error): where a failed load goes.
 // trees: false leaves the tree models out (they are the long download of the page).
-export function createWorldDressing({scene, world, renderer, environment, trees = true, report = console.error}) {
+// keepClear(x, z, radius): optional hook of a host that has laid something on the ground (a road): true where nothing
+// may stand within `radius` m of (x, z). Loose rocks, grass and trees leave that ground free; the cliffs stay.
+export function createWorldDressing({scene, world, renderer, environment, trees = true, keepClear, report = console.error}) {
   const route = world.corridor;
   if (!route?.length) throw Error('World dressing needs a corridor world with a length');
   const biomeAt = z => world.biomes[route.sectionAt(THREE.MathUtils.clamp(z, 0, route.length - 1e-3)).biome];
@@ -101,10 +104,11 @@ export function createWorldDressing({scene, world, renderer, environment, trees 
       rocks.dispose();
     };
     const {paint} = paintAt(cx, cz), rocky = Math.min(1, paint.layers[LAYER.rock] * 1.5);
-    add(createRocks({mode: 'scatter', environment: profile, seed, material, span: tile, size: ROCKS.scatterSize,
+    // A tile's stones are strewn over all of it: a tile that touches ground kept clear gets none.
+    if (!keepClear?.(cx, cz, tile * Math.SQRT1_2)) add(createRocks({mode: 'scatter', environment: profile, seed, material, span: tile, size: ROCKS.scatterSize,
       count: Math.round(THREE.MathUtils.lerp(scatter[0], scatter[1], rocky)), heightAt: (x, z) => world.heightAt(cx + x, cz + z)}), cx, cz);
-    if (hash2(column, row, ROCKS.seed + 1) < ROCKS.boulderChance) {
-      const x = x0 + hash2(column, row, ROCKS.seed + 2) * tile, z = z0 + hash2(column, row, ROCKS.seed + 3) * tile;
+    const x = x0 + hash2(column, row, ROCKS.seed + 2) * tile, z = z0 + hash2(column, row, ROCKS.seed + 3) * tile;
+    if (hash2(column, row, ROCKS.seed + 1) < ROCKS.boulderChance && !keepClear?.(x, z, ROCKS.clearance)) {
       add(createRocks({mode: 'boulder', environment: profile, seed: seed + 1, material, size: ROCKS.boulderSize, heightAt: () => world.heightAt(x, z)}), x, z);
     }
     // The cliffs whose foot falls in this tile, on either wall.
@@ -117,7 +121,8 @@ export function createWorldDressing({scene, world, renderer, environment, trees 
       add(createRocks({mode: 'cliff', environment: profile, seed: seed + 2 + k * 2 + (side > 0), material, span: cliffs.span, size: cliffs.size,
         heightAt: () => world.heightAt(x, z)}), x, z, along - Math.PI / 2);
     }
-    const geometry = mergeGeometries(parts);
+    // A tile kept clear that has no cliff holds no rock at all.
+    const geometry = parts.length ? mergeGeometries(parts) : new THREE.BufferGeometry();
     for (const part of parts) part.dispose();
     if (!geometry) throw Error('The rocks of a tile could not be merged');
     const mesh = new THREE.Mesh(geometry, material);
@@ -167,7 +172,7 @@ export function createWorldDressing({scene, world, renderer, environment, trees 
       const x = route.routeX(z) - half + (i + hash2(j, i, GRASS.seed + index + 1)) * spacing;
       const {sample, paint} = paintAt(x, z), cover = Math.min(1, (paint.layers[LAYER.grass] + GRASS.underTrees * paint.layers[LAYER.forest]) * (1 - paint.sand));
       const chance = hash2(i + 7, j + 3, GRASS.seed + index + 2);
-      if (cover > from && chance < cover * GRASS.fill && sample.height > world.waterLevel + GRASS.waterMargin) {
+      if (cover > from && chance < cover * GRASS.fill && sample.height > world.waterLevel + GRASS.waterMargin && !keepClear?.(x, z, 0)) {
         tint.lerpColors(dry, green, paint.moisture);
         placements.push({x, y: sample.height - GRASS.sink, z, yaw: chance * TURN * 7, scale: THREE.MathUtils.lerp(size[0], size[1], hash2(i, j, GRASS.seed + 5) * cover), tint: tint.toArray()});
       }
@@ -203,7 +208,7 @@ export function createWorldDressing({scene, world, renderer, environment, trees 
     const {spacing, band, clearance} = TREES, items = Object.fromEntries(Object.keys(TREES.heights).map(name => [name, []]));
     for (let j = 0; j * spacing < route.length; j++) for (let i = 0; i * spacing < band * 2; i++) {
       const z = (j + hash2(i, j, TREES.seed)) * spacing, x = route.routeX(z) - band + (i + hash2(j, i, TREES.seed + 1)) * spacing;
-      if (Math.abs(x - route.routeX(z)) < clearance) continue;
+      if (Math.abs(x - route.routeX(z)) < clearance || keepClear?.(x, z, clearance)) continue;
       const rule = TREES.biomes[biomeAt(z).id];
       if (!rule) continue;
       const {sample, paint} = paintAt(x, z);

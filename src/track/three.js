@@ -22,6 +22,8 @@ export const ROAD_LOOK_DEFAULTS = Object.freeze({
   barrier: 0xb9bcc0, barrierRoughness: .55, barrierMetalness: .1,
   deck: 0x55585c, deckRoughness: .85,
   shoulder: 0x6f6252, shoulderRoughness: 1,
+  wetRoughness: .16,       // roughness of the painted parts under standing water
+  wetDarkening: .4,        // share of their colour the water takes
 });
 const GRAIN_TEXELS = 128;     // texels a side of the generated grain
 const GRAIN_SEED = 71;
@@ -46,14 +48,16 @@ function createGrain(depth) {
 }
 
 // Gives a standard material the road's coordinates in its fragment shader (vRoad: x 0..1 across, y metres along) and
-// lets `paint` (GLSL) change diffuseColor with them.
+// lets `paint` (GLSL) change diffuseColor with them. Rain then wets it: darker and smoother (uRoadWet: wetness 0..1,
+// the roughness of a soaked surface, the share of its colour the water takes).
 function paintWithRoadCoordinates(material, uniforms, declarations, paint) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRoad;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = uv;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRoad;\n' + declarations)
-      .replace('#include <map_fragment>', '#include <map_fragment>\n' + paint);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRoad;\nuniform vec3 uRoadWet;\n' + declarations)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + paint + '\ndiffuseColor.rgb *= 1. - uRoadWet.x * uRoadWet.z;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, uRoadWet.y, uRoadWet.x);');
   };
   material.customProgramCacheKey = () => paint;
   return material;
@@ -74,6 +78,7 @@ export function createRoadLook({width, ...options} = {}) {
     uRoadPaint: {value: new THREE.Color(o.paint)},
     uKerb: {value: [new THREE.Color(o.kerbA), new THREE.Color(o.kerbB)]},
     uKerbStripe: {value: o.kerbStripe},
+    uRoadWet: {value: new THREE.Vector3(0, o.wetRoughness, o.wetDarkening)},
   };
   const surface = paintWithRoadCoordinates(
     new THREE.MeshStandardMaterial({color: o.asphalt, roughness: o.asphaltRoughness, normalMap: grain.normal, roughnessMap: grain.roughness}), uniforms,
@@ -101,7 +106,10 @@ export function createRoadLook({width, ...options} = {}) {
   const deck = new THREE.MeshStandardMaterial({color: o.deck, roughness: o.deckRoughness});
   const shoulder = new THREE.MeshStandardMaterial({color: o.shoulder, roughness: o.shoulderRoughness});
   const materials = {surface, kerb, barrier, deck, shoulder};
-  return {materials, uniforms, dispose() {
+  return {materials, uniforms,
+    // 0 dry .. 1 soaked: the asphalt and the kerbs darken and shine. A host with weather sets it each frame.
+    setWetness(wetness) { uniforms.uRoadWet.value.x = Math.max(0, Math.min(1, wetness)); },
+    dispose() {
     for (const material of Object.values(materials)) material.dispose();
     for (const texture of Object.values(grain)) texture.dispose();
   }};

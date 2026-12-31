@@ -104,6 +104,12 @@ Run `npm run build:world-creator` to create `dist/world-creator-offline/World-Cr
 
 [Flyby](https://abstractocclusion-gif.github.io/Flyby-project/) is a free flight and coast drive over Collioure, built with this library. It lives in its own repository, [Flyby-project](https://github.com/AbstractOcclusion-gif/Flyby-project), with its guide, data sources and credits. `bench/demo-flyby/` only forwards to its page.
 
+### Track and race
+
+The track tool lays a road along a route and runs a race on it. `createRoute(points, {closed, bankSpeed})` cuts a centre line into frames and banks its curves; `createRoadSections()` gives the cross-sections of a road (asphalt, kerbs, walls, slab, banks) and `createRibbon(route, {section})` sweeps one along the route as triangles, for a mesh to draw (`three-kit/track/three`: `createRoadLook`, `createRoadView`) or to collide (`host.addMesh` on core's Jolt host). `createRace({route, laps})` keeps laps, sectors, places, cars that leave the road or run it backwards; `createTrackDriver({route})` answers with the vehicle tool's input. The [Track](bench/track/) page shows it alone; the [Race demo](bench/demo-race/) races three rivals on a circuit in the clouds and down a river valley.
+
+`npm run build:race` writes one offline file per level to `dist/race-offline/`, to open on a tablet without a server.
+
 ### Cumulus flight
 
 Open [Cumulus](bench/cumulus/) from the Weather menu. Fly the route from Vista to Exit or use Free flight. Auto adjusts the cloud resolution and march steps based on sustained frame rate. Eco and Fine lock the lowest and highest budgets. The meter shows FPS, cloud buffer size and altitude.
@@ -228,6 +234,7 @@ everything in the last column is optional and has a calm, clear-noon default.
 | `plasma` | — | three | — |
 | `cable` | — | three, cannon-es | `environment` (`setEnvironment`) |
 | `destruction`, `destruction/three` | cable physics and view for structural rigs; chips and puffs for views and debris | cannon-es; three for the view; optional caller-supplied Jolt | catalogue URL for authored assets |
+| `track`, `track/three` | — | none; three for the road view | a ground `heightAt` (sections that lie on it), `look.setWetness` from a weather |
 | `camera` | — | three | load `three-kit/camera/panel.css` when you use `createCameraPanel` |
 | `ui` | — | none | load `three-kit/ui/theme.css` |
 
@@ -239,7 +246,7 @@ Conventions:
   Destruction views and debris effects also expose `tick(dt)` to advance effects. The camera director's `tick(dt)`
   returns the time scale.
 - Hooks: a tool tells what it does through `subscribe(listener)`, which returns the unsubscribe function, with events typed
-  `module:event` (`terrain:crater`, `vehicle:track`, `character:land`, `floor:fractured`, `masonry:facade-revealed`,
+  `module:event` (`terrain:crater`, `vehicle:track`, `track:lap`, `character:land`, `floor:fractured`, `masonry:facade-revealed`,
   `coast:height-field`, `puzzle:changed`, …). A callback option (`onEvent`, `onChange`, `onFacadeReveal`, `onHeightField`)
   is its first listener. Per-sample callbacks on hot paths stay plain callbacks: `onSample` (a field's changed heights)
   and `onDeposit` (spray droplets landing). Mixed demos wire tools together only through these hooks.

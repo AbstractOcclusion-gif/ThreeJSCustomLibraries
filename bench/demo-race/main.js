@@ -38,6 +38,7 @@ async function start(level) {
  // The road: drawn by the track tool, and given to the physics as the mesh the cars drive on.
  const J = await initJolt(), host = createJoltHost(J), {route, sections} = world;
  const solids = [createRibbon(route, {section: sections.collider, heightAt: world.heightAt}), ...world.colliders].map(mesh => host.addMesh(mesh));
+ world.connect?.(host);
  const look = createRoadLook({width: world.road.width, ...world.look}), road = createRoadView({route, sections, look, heightAt: world.heightAt});
  scene.add(road.group);
 
@@ -45,8 +46,8 @@ async function start(level) {
  const race = createRace({route, laps: world.laps, halfWidth: sections.half, ...world.race});
  const garage = await createCars({J, host, scene, count: RIVALS.length + 1, waterLevelAt: world.waterLevelAt});
  const entries = [...garage.cars.slice(1), garage.cars[0]].map((car, slot) => ({car, racer: race.add(slot)})), player = entries[entries.length - 1];
- const rivals = createRivals({route, entries: entries.slice(0, -1), half: sections.half});
- const chauffeur = createRivals({route, entries: [player], half: sections.half});   // drives the player's car on after its finish
+ const rivals = createRivals({route, entries: entries.slice(0, -1), half: sections.half, car: world.rivalCar});
+ const chauffeur = createRivals({route, entries: [player], half: sections.half, car: world.rivalCar});   // drives the player's car on after its finish
  const rescues = new Set();
  const controls = createPlayerControls({onRescue: () => rescues.add(player)}), hud = createHud();
  const name = racer => racer === player.racer ? 'You' : 'Rival ' + (racer.slot + 1);
@@ -72,12 +73,14 @@ async function start(level) {
  function simulate(dt) {
   const live = race.state === RACE_STATES.running;
   for (const {car, racer} of entries) race.track(racer, car.position.x, car.position.y, car.position.z);
-  for (const entry of rivals.entries) entry.car.drive(live ? rivals.drive(entry, race.racers) : HOLD);
-  player.car.drive(!live ? HOLD : player.racer.finished ? chauffeur.drive(chauffeur.entries[0], race.racers) : controls.read(dt));
+  // Past the line a car drives on round a circuit; on a stage it stops on the run-off.
+  const over = racer => racer.finished && !route.closed;
+  for (const entry of rivals.entries) entry.car.drive(live && !over(entry.racer) ? rivals.drive(entry, race.racers) : HOLD);
+  player.car.drive(!live || over(player.racer) ? HOLD : player.racer.finished ? chauffeur.drive(chauffeur.entries[0], race.racers) : controls.read(dt));
   host.step(dt);
   for (const {car} of entries) car.read();
   race.update(dt);
-  if (live) for (const entry of rivals.stuck(dt)) rescues.add(entry);
+  if (live) for (const entry of rivals.stuck(dt)) if (!over(entry.racer)) rescues.add(entry);
   for (const {car, racer} of rescues) { car.place(race.rescue(racer)); if (car === player.car) world.cut(); }
   rescues.clear();
  }
@@ -105,6 +108,7 @@ async function start(level) {
   director.update(dt, {target, distance: 1 + VIEW.stretch * Math.min(1, Math.abs(car.speed) / VIEW.fastSpeed)});
   camera.updateMatrixWorld();
   world.update(dt, car.position);
+  if (world.wetness) look.setWetness(world.wetness());
   world.render(dt);
   if (now - lastHud >= STATUS_REFRESH_MS) { lastHud = now; hud.show({race, racer: player.racer, speed: car.speed, fps: frameMs ? MS / frameMs : 0}); }
   if (now - lastSample >= SAMPLE_MS) { lastSample = now; if (frameMs && world.sample(MS / frameMs)) fit(); }

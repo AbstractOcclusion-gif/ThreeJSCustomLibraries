@@ -41,9 +41,11 @@ const PAGES = {
   'liquid-metal': ['liquid-metal'], plasma: ['plasma'],
   // A third-person character and a chase-camera car are built on the camera tool by design.
   character: ['character', 'camera'], vehicle: ['vehicle', 'camera'],
+  // The track's driver is shown at the wheel of the vehicle tool's car, followed by the camera tool.
+  track: ['track', 'vehicle', 'camera'],
 };
 const EVERY_PAGE = ['core', 'stage', 'ui'];
-const MIXED_PAGES = ['demo-ocean', 'demo-beach', 'demo-diorama', 'demo-island', 'demo-all', 'demo-world', 'demo-craters', 'demo-blast', 'outdoor', 'demo-drive', 'demo-traversal', 'tomb', 'demo-meadow', 'trusses', 'world-creator'];
+const MIXED_PAGES = ['demo-ocean', 'demo-beach', 'demo-diorama', 'demo-island', 'demo-all', 'demo-world', 'demo-craters', 'demo-blast', 'outdoor', 'demo-drive', 'demo-traversal', 'tomb', 'demo-meadow', 'trusses', 'world-creator', 'demo-race'];
 
 const posix = file => file.split(path.sep).join('/');
 function jsFiles(dir) {

@@ -61,6 +61,8 @@
     "./destruction/three": "./src/destruction/three.js",
     "./character": "./src/character/index.js",
     "./vehicle": "./src/vehicle/index.js",
+    "./track": "./src/track/index.js",
+    "./track/three": "./src/track/three.js",
     "./camera": "./src/camera/index.js",
     "./camera/panel.css": "./src/camera/panel.css",
     "./presets/*": "./presets/*",
@@ -92,6 +94,8 @@
     "test:terrain": "node --test tests/terrain/terrain.test.js",
     "test:surface": "node --test tests/surface/surface.test.js",
     "test:flocking": "node --test tests/flocking/flocking.test.js",
+    "test:track": "node --test tests/track/track.test.js tests/demo-race/race.test.js",
+    "build:race": "node scripts/build-race.mjs",
     "build:catalogue": "node scripts/build-catalogue.mjs",
     "build:world-creator": "node scripts/build-world-creator.mjs"
   },

@@ -13,6 +13,7 @@ export const RACE_DEFAULTS = Object.freeze({
   gridBack: 8,           // m from the start line to the first row of the grid
   gridRow: 9,            // m between two rows
   gridLane: 2.4,         // m from the centre line to each of the two columns
+  runOff: 90,            // m of road a stage keeps past its finish line, to stop on
 });
 export const RACE_STATES = Object.freeze({grid: 'grid', running: 'running', finished: 'finished'});
 
@@ -28,8 +29,9 @@ export function createRace({route, ...options} = {}) {
   const tell = event => { for (const listener of listeners) listener(Object.freeze(event)); };
   // A stage starts a grid's length in, so the whole grid stands on the road.
   const startLine = () => route.closed ? 0 : o.gridBack + o.gridRow * Math.ceil(racers.length / 2);
-  // A lap: once round a circuit; on a stage, from the start line to one sample short of the end of the road.
-  const lapLength = () => route.closed ? route.length : route.length - startLine() - route.spacing;
+  // A lap: once round a circuit; on a stage, from the start line to the finish line, a run-off short of the road's end.
+  const lapLength = () => route.closed ? route.length : route.length - startLine() - o.runOff;
+  if (!route.closed && !(route.length > o.runOff + o.gridBack + o.gridRow)) throw RangeError('The road of a stage is shorter than its grid and run-off');
   let state = RACE_STATES.grid, time = 0;
 
   const race = {
