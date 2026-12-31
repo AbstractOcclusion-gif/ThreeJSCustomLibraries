@@ -17,7 +17,7 @@ import {createCameraShots} from '../kit/shots.js';
 import {createBenchWeather, mountWeatherControls} from '../kit/weather.js';
 import {qualityControls} from '../demo-ocean/quality-controls.js';
 import {surfControls} from '../demo-ocean/surf-controls.js';
-import {DAY, LIGHT, MESH, SEA, SEABED, SHORE, SHOTS, SURF, VIEW} from './layout.js';
+import {DAY, LIGHT, MESH, SEA, SEABED, SHORE, SHOTS, SURF, VIEW, WAKE} from './layout.js';
 import {createSeabed, createSeabedMesh} from './seabed.js';
 import '../bench.css';
 
@@ -48,7 +48,7 @@ const shadows = createSunShadows({renderer, distance: LIGHT.shadowDistance}), su
 const volumetric = createVolumetricLight({renderer, sun: sunCover, density: LIGHT.airDensity});
 const lighting = createLighting({sun: sunCover, environment}), shadowReceivers = createShadowReceivers(scene, shadows, weather.view);
 
-const ocean = createOceanSurface({renderer, sky, caustics: {}, wake: {}, sun: sunCover});
+const ocean = createOceanSurface({renderer, sky, caustics: {}, wake: WAKE, sun: sunCover});
 ocean.setEnvironment(environment);
 ocean.setShore(groundAt, {half: SHORE.half, shore: {resolution: SHORE.resolution}, surf: SURF, offFieldDepth: SEABED.deep});
 
@@ -89,7 +89,7 @@ startFrameLoop(renderer, (dt, now) => {
   if (!shots.update(dt)) controls.update();
   camera.position.y = Math.max(camera.position.y, groundAt(camera.position.x, camera.position.z) + VIEW.overGround);
   weather.system.update(dt); weather.view.update(dt);
-  ocean.update(dt, undefined, camera.position);
+  ocean.update(dt, undefined, camera.position, undefined, sea.level.submerged ? camera.position : shots.target);
   const {height} = sea.sample(dt);
   motes.update(dt, {cameraPosition: camera.position, height, viewportHeight: Math.max(1, ocean.viewport.y)});
   if (now - lastScan > LIGHT.scanSeconds * 1000) { lastScan = now; shadowReceivers.update(); }

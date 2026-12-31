@@ -6,6 +6,7 @@ export const SEABED = Object.freeze({inner: .45, edge: .84, outer: 2.4, depth: 6
 export const SHORE = Object.freeze({half: 130, resolution: 768});   // the slope is well under way at its border
 export const SURF = Object.freeze({amplitude: 1.1, bandDepth: 5, period: 8, crestLength: 80});
 export const SEA = Object.freeze({waterType: 'Open ocean II', heading: 270});   // the waves run to -Z
+export const WAKE = Object.freeze({leadMeters: 26});   // the camera turns round the peak: the foam stays on the shore in front of it
 export const DAY = Object.freeze({hour: 15.8, sunAzimuth: 35, weather: 'clear'});   // degrees from +X towards +Z
 export const LIGHT = Object.freeze({shadowDistance: 260, airDensity: .0006, scanSeconds: 2});
 export const VIEW = Object.freeze({fov: 45, near: .3, far: 9000, from: [72, 24, 112], to: [0, 5, 0], closest: 2, farthest: 700, overGround: .6});

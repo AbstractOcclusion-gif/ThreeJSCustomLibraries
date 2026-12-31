@@ -26,6 +26,7 @@ import '../bench.css';
 
 const $ = id => document.getElementById(id);
 const CRUISE_THROTTLE = .75, FOCUS_HEIGHT = .2;   // stick share while cruising; m above sea level the camera follows
+const WAKE = Object.freeze({leadMeters: 26});   // the foam of the rocks near the camera stays when it looks at the far shore
 const renderer = benchRenderer();
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(53, innerWidth / innerHeight, .15, 9500);
 camera.position.set(18, 6.5, -108);
@@ -42,7 +43,7 @@ const shadowReceivers = createShadowReceivers(scene, shadows, weather.view);
 const touch = matchMedia('(pointer: coarse)').matches;
 const lightSettings = {volumetric: !touch};   // on a tablet it costs as much as the sea: the panel turns it on
 const {aquariumAssets, sheetBase, laceTexture} = await loadOceanLace();
-const ocean = createOceanSurface({renderer, sky: skyFromWeather(weather.view), caustics: {}, wake: {}, exclusion: true, laceTexture, sun: sunCover});
+const ocean = createOceanSurface({renderer, sky: skyFromWeather(weather.view), caustics: {}, wake: WAKE, exclusion: true, laceTexture, sun: sunCover});
 const terrainLighting = createLighting({sun: sunCover, environment});
 const sea = createSeaFrame({renderer, scene, camera, ocean, weather, volumetric, shadows, lighting: terrainLighting});
 const {fxScene, fxDepth} = sea;
@@ -171,7 +172,8 @@ startFrameLoop(renderer, (dt, now) => {
   float.step(dt);
   stepBoat(dt);
   rippleGesture.update(dt);
-  ocean.update(dt, undefined, camera.position);   // wind speed and heading come from the shared environment
+  // Wind speed and heading come from the shared environment. The foam, ripples and caustics stand where the camera looks.
+  ocean.update(dt, undefined, camera.position, undefined, view.waterline || sea.level.submerged ? camera.position : shots.target);
   spray.update(dt, ocean.wake);
   trail.update(dt, boat);
   trail.inject(ocean.wake);
