@@ -7,6 +7,7 @@ export const SURFACE = Object.freeze({fft: {cascades: 3}});   // as the diorama:
 // The caustics and the foam that lasts are drawn in a square round the point looked at: wide borders, so none shows from afar.
 export const WINDOWS = Object.freeze({caustics: {edgeFade: .3}, wake: {edgeFadeTexels: 48}});
 export const RINGS = Object.freeze({cells: 96, cellSize: .4, levels: 8, perFrame: 1});
+export const GROUND_REACH = 100;   // m from the camera to the middle of the fine ground at most, so the ground under the camera stays fine enough
 // [x, z, size, seed], as the shore rocks of the ocean demo: an outcrop in the surf, stones along the waterline, a few on the sand.
 export const ROCKS = Object.freeze([
   [9, 12, 3.6, 3], [15.5, 14.5, 3.4, 8], [4.5, 15, 2.6, 21], [13, 19, 3.8, 34], [27, 17, 4.6, 5],

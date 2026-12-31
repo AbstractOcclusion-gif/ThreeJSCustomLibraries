@@ -18,7 +18,7 @@ import {createShoreRocks} from '../demo-ocean/shore-rocks.js';
 import {surfControls} from '../demo-ocean/surf-controls.js';
 import {createBay, SHORE_HALF} from './bay.js';
 import {createBeachGround} from './ground.js';
-import {DAY, LIFE, LIGHT, ROCKS, SEA, SHOTS, SURFACE, VIEW, WINDOWS} from './layout.js';
+import {DAY, LIFE, LIGHT, ROCKS, SEA, SHOTS, SURFACE, VIEW, WINDOWS, GROUND_REACH} from './layout.js';
 import '../bench.css';
 
 const $ = id => document.getElementById(id);
@@ -46,6 +46,7 @@ ocean.setEnvironment(environment);
 ocean.setShore(groundAt, {centerX: 0, centerZ: shoreZ, half: SHORE_HALF, offFieldDepth: SEA.offFieldDepth});
 const ground = await createBeachGround({scene, renderer, world, sea: ocean.shoreBinding});
 ground.clipmap.update(controls.target.x, controls.target.z);
+const groundFocus = new THREE.Vector3();   // the fine ground stands where the camera looks: turning round it then moves no ring
 const rocks = createShoreRocks({scene, ocean, coast: {collisionHeightAt: groundAt}, layout: ROCKS.map(([x, z, size, seed]) => [x, z + shoreZ, size, seed])});
 const life = await createDemoLife({scene, ground: groundAt, centre: [LIFE.centre[0], LIFE.centre[1] + shoreZ], environment, lighting, plants: LIFE.plants,
   camp: [LIFE.camp[0], LIFE.camp[1] + shoreZ],
@@ -81,7 +82,7 @@ startFrameLoop(renderer, (dt, now) => {
   if (!shots.update(dt)) controls.update();
   camera.position.y = Math.max(camera.position.y, groundAt(camera.position.x, camera.position.z) + VIEW.overGround);
   weather.system.update(dt); weather.view.update(dt);
-  ground.update(dt, camera.position, weather.system.weather);
+  ground.update(dt, groundFocus.subVectors(shots.target, camera.position).clampLength(0, GROUND_REACH).add(camera.position), weather.system.weather);
   life.update(dt, camera);
   ocean.update(dt, undefined, camera.position, undefined, sea.level.submerged ? camera.position : shots.target);
   const {height} = sea.sample(dt);
