@@ -5,4 +5,4 @@ export {createRoute, ROUTE_DEFAULTS} from './route.js';
 export {createRibbon, mergeRibbons} from './ribbon.js';
 export {createRace, RACE_DEFAULTS, RACE_STATES} from './race.js';
 export {createTrackDriver, DRIVER_DEFAULTS} from './driver.js';
-export {createRoadSections, ROAD_DEFAULTS} from './road.js';
+export {createRoadPosts, createRoadSections, ROAD_DEFAULTS} from './road.js';

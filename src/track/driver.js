@@ -6,7 +6,7 @@ export const DRIVER_DEFAULTS = Object.freeze({
   lookAheadTime: .45,    // s of travel added to that
   fullLock: .45,         // rad off its aim at which it steers fully
   cornerGrip: 9,         // m/s2 sideways it trusts the tyres with in a curve
-  braking: 7,            // m/s2 it counts on when it slows for a curve
+  braking: 5,            // m/s2 it counts on when it slows for a curve, with grip left over to turn
   topSpeed: 45,          // m/s it never passes
   sight: 160,            // m of road it reads for curves
   throttleBand: 3,       // m/s under its target speed at which it is flat out

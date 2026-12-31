@@ -1,7 +1,9 @@
 // Mixed demo: a race. The track tool lays a road along a route, keeps the race and drives the rivals; the vehicle tool
 // is every car; core's Jolt host carries them on the road's mesh; the camera tool follows the player. Each level
 // brings its own world around the road from the kit's tools (levels/): a sky to race through, or a valley to race
-// along. This page only assembles: the cars are garage.js, the player's input controls.js, the rivals rivals.js.
+// along, each drawn through the camera tool's post (frame.js). This page only assembles: the cars are garage.js and
+// sportscar.js, the player's hands and feet Flyby's drive input (drive-input.js) through the vehicle tool's pedals,
+// the rivals rivals.js, the start lamps gantry.js.
 import * as THREE from 'three';
 import initJolt from 'jolt-physics';
 import {createFixedStep, createJoltHost} from '../../src/core/index.js';
@@ -9,13 +11,15 @@ import {createCameraCollision, createCameraDirector, createThirdPersonRig} from 
 import {createRace, createRibbon, RACE_STATES} from '../../src/track/index.js';
 import {createRoadLook, createRoadView} from '../../src/track/three.js';
 import {benchRenderer, bindResize, onLeave, startFrameLoop, STATUS_REFRESH_MS} from '../kit/page.js';
+import {createPedals} from '../../src/vehicle/index.js';
 import {createCars} from './garage.js';
-import {createPlayerControls} from './controls.js';
+import {bindDriver} from './drive-input.js';
+import {createGantry} from './gantry.js';
 import {createRivals} from './rivals.js';
 import {createHud} from './hud.js';
 import {level as clouds} from './levels/clouds.js';
 import {level as valley} from './levels/valley.js';
-import {COUNTDOWN, RIVALS, VIEW} from './settings.js';
+import {COUNTDOWN, RIVAL_COUNT, VIEW} from './settings.js';
 import './race.css';
 
 // A level left out of a build (a one-level file for a tablet) is null.
@@ -39,17 +43,21 @@ async function start(level) {
  const J = await initJolt(), host = createJoltHost(J), {route, sections} = world;
  const solids = [createRibbon(route, {section: sections.collider, heightAt: world.heightAt}), ...world.colliders].map(mesh => host.addMesh(mesh));
  world.connect?.(host);
- const look = createRoadLook({width: world.road.width, ...world.look}), road = createRoadView({route, sections, look, heightAt: world.heightAt});
+ const look = createRoadLook({width: world.road.width, material: world.roadMaterial, ...world.look}), road = createRoadView({route, sections, look, heightAt: world.heightAt});
  scene.add(road.group);
+ const gantry = createGantry({scene, route, sections, steel: look.materials.steel});
 
  // The grid: the rivals in front, the player behind them.
  const race = createRace({route, laps: world.laps, halfWidth: sections.half, ...world.race});
- const garage = await createCars({J, host, scene, count: RIVALS.length + 1, waterLevelAt: world.waterLevelAt});
+ const garage = await createCars({J, host, scene, count: RIVAL_COUNT + 1, waterLevelAt: world.waterLevelAt});
  const entries = [...garage.cars.slice(1), garage.cars[0]].map((car, slot) => ({car, racer: race.add(slot)})), player = entries[entries.length - 1];
  const rivals = createRivals({route, entries: entries.slice(0, -1), half: sections.half, car: world.rivalCar});
  const chauffeur = createRivals({route, entries: [player], half: sections.half, car: world.rivalCar});   // drives the player's car on after its finish
- const rescues = new Set();
- const controls = createPlayerControls({onRescue: () => rescues.add(player)}), hud = createHud();
+ const rescues = new Set(), lifetime = new AbortController();
+ const rescue = () => rescues.add(player);
+ // The player's hands and feet: Flyby's strip and pedals (or the keyboard), then the vehicle tool's pedals.
+ const controls = bindDriver($, {KeyR: rescue, endLook() {}}, lifetime.signal, true), pedals = createPedals(player.car.vehicle), hud = createHud();
+ $('recover').onclick = rescue;
  const name = racer => racer === player.racer ? 'You' : 'Rival ' + (racer.slot + 1);
  const stopListening = race.subscribe(event => {
   if (event.type === 'track:off') rescues.add(entries[event.racer.slot]);
@@ -64,7 +72,7 @@ async function start(level) {
   if (race.state !== RACE_STATES.grid) race.reset();
   for (const {car, racer} of entries) car.place(race.gridSlot(racer));
   race.line();
-  rivals.reset(); rescues.clear(); clock.reset();
+  rivals.reset(); rescues.clear(); clock.reset(); pedals.reset(); controls.clear();
   countdown = COUNTDOWN; go = 0;
   rig.reset(); rig.look(player.car.heading, 0);
   director.reset(); world.cut();
@@ -75,8 +83,8 @@ async function start(level) {
   for (const {car, racer} of entries) race.track(racer, car.position.x, car.position.y, car.position.z);
   // Past the line a car drives on round a circuit; on a stage it stops on the run-off.
   const over = racer => racer.finished && !route.closed;
-  for (const entry of rivals.entries) entry.car.drive(live && !over(entry.racer) ? rivals.drive(entry, race.racers) : HOLD);
-  player.car.drive(!live || over(player.racer) ? HOLD : player.racer.finished ? chauffeur.drive(chauffeur.entries[0], race.racers) : controls.read(dt));
+  for (const entry of rivals.entries) entry.car.drive(live && !over(entry.racer) ? rivals.drive(entry, race.racers) : HOLD, dt);
+  player.car.drive(!live || over(player.racer) ? HOLD : player.racer.finished ? chauffeur.drive(chauffeur.entries[0], race.racers) : pedals.apply(controls.read(), dt), dt);
   host.step(dt);
   for (const {car} of entries) car.read();
   race.update(dt);
@@ -98,27 +106,31 @@ async function start(level) {
   if (race.state === RACE_STATES.grid) {
    countdown -= dt;
    hud.banner(String(Math.ceil(countdown)));
-   if (countdown <= 0) { race.start(); go = GO_SECONDS; }
+   gantry.light(1 - Math.max(0, countdown) / COUNTDOWN);
+   if (countdown <= 0) { race.start(); go = GO_SECONDS; gantry.light(0); }
   } else hud.banner((go -= dt) > 0 ? 'GO' : player.racer.wrongWay && !player.racer.finished ? 'Wrong way' : '');
   clock.advance(dt, simulate);
   // The camera swings round behind the car, the shortest way, and sits further back the faster it goes.
   const {car} = player, behind = ((car.heading - rig.yaw) % TURN + TURN * 1.5) % TURN - Math.PI;
   rig.look(behind * (1 - Math.exp(-dt * VIEW.follow)), 0);
   target.copy(car.position).y += VIEW.height;
-  director.update(dt, {target, distance: 1 + VIEW.stretch * Math.min(1, Math.abs(car.speed) / VIEW.fastSpeed)});
+  const rush = Math.min(1, Math.abs(car.speed) / VIEW.fastSpeed);
+  director.update(dt, {target, distance: 1 + VIEW.stretch * rush});
+  // Speed widens the view.
+  camera.fov = VIEW.fov + VIEW.widen * rush * rush;
+  camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   world.update(dt, car.position);
-  if (world.wetness) look.setWetness(world.wetness());
   world.render(dt);
-  if (now - lastHud >= STATUS_REFRESH_MS) { lastHud = now; hud.show({race, racer: player.racer, speed: car.speed, fps: frameMs ? MS / frameMs : 0}); }
+  if (now - lastHud >= STATUS_REFRESH_MS) { lastHud = now; hud.show({race, racer: player.racer, speed: car.speed, gear: pedals.read().gear, fps: frameMs ? MS / frameMs : 0}); }
   if (now - lastSample >= SAMPLE_MS) { lastSample = now; if (frameMs && world.sample(MS / frameMs)) fit(); }
  });
  document.body.dataset.ready = 'true';
  window.raceDemo = {level, world, race, entries, player, host, grid};
  onLeave(() => {
   renderer.setAnimationLoop(null);
-  unbindResize(); stopListening(); controls.dispose();
-  garage.dispose();
+  unbindResize(); stopListening(); lifetime.abort();
+  gantry.dispose(); garage.dispose();
   for (const body of solids) host.remove(body);
   host.dispose();
   road.dispose(); look.dispose(); world.dispose();

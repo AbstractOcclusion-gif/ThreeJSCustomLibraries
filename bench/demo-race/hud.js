@@ -14,8 +14,9 @@ export function lapClock(seconds) {
 export function createHud() {
  const hud = $('hud'), banner = $('banner'), result = $('result');
  return {
-  // racer: the player's, from the race. fps: frames a second, smoothed.
-  show({race, racer, speed, fps}) {
+  // racer: the player's, from the race. gear: the gearbox's (negative: reverse). fps: frames a second, smoothed.
+  show({race, racer, speed, gear, fps}) {
+   $('gear').textContent = gear > 0 ? 'Gear ' + gear : gear < 0 ? 'Reverse' : 'Neutral';
    $('place').textContent = ordinal(racer.place) + ' / ' + race.racers.length;
    $('lap').textContent = race.laps > 1 ? 'Lap ' + racer.lap + ' / ' + race.laps : Math.round(Math.max(0, racer.progress)) + ' m';
    $('time').textContent = lapClock(racer.finished ? racer.time : race.time - racer.lapStart);
@@ -35,6 +36,6 @@ export function createHud() {
     return row;
    }));
   },
-  visible(on) { hud.hidden = !on; },
+  visible(on) { hud.hidden = !on; $('driving').hidden = !on; },
  };
 }

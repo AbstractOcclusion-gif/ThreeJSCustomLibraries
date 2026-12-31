@@ -1,10 +1,15 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="data:,"><title>three-kit · Race demo</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><link rel="icon" href="data:,"><title>three-kit · Race demo</title></head>
 <body class="race">
 <div id="menu"><h1>Race</h1><p>The track tool, the vehicle tool and the kit's skies and ground.</p><div id="levels"></div>
-<p class="keys">W / S or ↑ / ↓ throttle and brake · A / D or ← / → steer · Space drift · R back on the road<br>Touch: stick to steer, Gas / Brake / Drift, ↺ back on the road</p></div>
+<p class="keys">W / S or ↑ / ↓ throttle and brake (hold the brake at rest to reverse) · A / D or ← / → steer · Space handbrake · R back on the road<br>Touch: slide the knob to steer, slide a finger up a pedal to press it harder</p></div>
 <div id="hud" hidden><div class="left"><b id="place"></b><span id="lap"></span><span id="time"></span><small id="best"></small></div>
-<div class="right"><b id="speed">0</b><small>km/h</small><small id="fps"></small></div></div>
+<div class="right"><span><b id="speed">0</b> <small>km/h</small></span><small id="gear"></small><small id="fps"></small></div></div>
+<div id="driving" hidden>
+ <div id="steering" aria-label="Steer"><span>‹</span><i id="steerKnob"></i><span>›</span></div>
+ <button id="recover" type="button" aria-label="Back on the road">↺</button>
+ <div id="pedals"><button id="park" type="button">Handbrake</button><button id="brake" type="button">Brake<br>REV</button><button id="go" type="button">Go</button></div>
+</div>
 <div id="banner" role="status" hidden></div>
 <div id="result" hidden><h2>Result</h2><ol id="result-rows"></ol><button id="again" type="button">Race again</button><button id="leave" type="button">Levels</button></div>
 <pre id="status" role="status" hidden></pre><p id="error" role="alert" hidden></p>

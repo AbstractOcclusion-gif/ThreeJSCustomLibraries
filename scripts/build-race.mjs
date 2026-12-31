@@ -4,6 +4,7 @@
 // no new dependency. A file holds one level; the other level and the cross-bench launcher are left out of it.
 import {build} from 'vite';
 import {readFile, mkdir, writeFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -45,6 +46,12 @@ function shareRepeats(code) {
  return shared.join('') + code;
 }
 
+// The private race car, when it is there (private-assets/race/sportscar.glb): its file goes into the page in place of
+// the address the dev server would serve it at. Without it the page falls back to the kit's free SUV.
+const car = resolve(root, 'private-assets/race/sportscar.glb'), carLoader = resolve(bench, 'sportscar.js');
+const CAR_ADDRESS = "import.meta.env.BASE_URL + 'race/sportscar.glb'";
+const carData = existsSync(car) ? 'data:model/gltf-binary;base64,' + (await readFile(car)).toString('base64') : null;
+
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : LEVELS;
 for (const id of wanted) {
  if (!LEVELS.includes(id)) throw Error('Unknown race level: ' + id);
@@ -56,6 +63,10 @@ for (const id of wanted) {
   transform(code, module) {
    if (module === launcher) return {code: 'export {};', map: null};
    if (others.includes(module)) return {code: 'export const level = null;', map: null};
+   if (module === carLoader && carData) {
+    if (!code.includes(CAR_ADDRESS)) throw Error('The race car loader no longer names its model as the build expects');
+    return {code: code.replace(CAR_ADDRESS, JSON.stringify(carData)), map: null};
+   }
    if (module.includes('/node_modules/') || !code.includes('import.meta.url')) return null;
    const pruned = code.replace(ASSET_URL, (whole, quote, path, href = '') => {
     if (unused.test(path)) return '""';

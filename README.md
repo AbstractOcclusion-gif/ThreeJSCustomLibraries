@@ -106,9 +106,11 @@ Run `npm run build:world-creator` to create `dist/world-creator-offline/World-Cr
 
 ### Track and race
 
-The track tool lays a road along a route and runs a race on it. `createRoute(points, {closed, bankSpeed})` cuts a centre line into frames and banks its curves; `createRoadSections()` gives the cross-sections of a road (asphalt, kerbs, walls, slab, banks) and `createRibbon(route, {section})` sweeps one along the route as triangles, for a mesh to draw (`three-kit/track/three`: `createRoadLook`, `createRoadView`) or to collide (`host.addMesh` on core's Jolt host). `createRace({route, laps})` keeps laps, sectors, places, cars that leave the road or run it backwards; `createTrackDriver({route})` answers with the vehicle tool's input. The [Track](bench/track/) page shows it alone; the [Race demo](bench/demo-race/) races three rivals on a circuit in the clouds and down a river valley.
+The track tool lays a road along a route and runs a race on it. `createRoute(points, {closed, bankSpeed})` cuts a centre line into frames and banks its curves; `createRoadSections()` gives the cross-sections of a road (asphalt, kerbs, guardrails, catch fences, walls, slab, banks) and `createRibbon(route, {section})` sweeps one along the route as triangles, for a mesh to draw (`three-kit/track/three`: `createRoadLook`, `createRoadView`) or to collide (`host.addMesh` on core's Jolt host). `createRace({route, laps})` keeps laps, sectors, places, cars that leave the road or run it backwards; `createTrackDriver({route})` answers with the vehicle tool's input. The [Track](bench/track/) page shows it alone; the [Race demo](bench/demo-race/) races three rivals on a circuit in the clouds and down a river valley.
 
-`npm run build:race` writes one offline file per level to `dist/race-offline/`, to open on a tablet without a server.
+The vehicle tool carries how a car is driven: `steering.js` shapes the stick, turns the wheels over time and limits lock at speed to what the tyres hold (`cornerGrip`), `aids.js` adds a yaw assist, downforce and drag, and `createPedals(vehicle)` is a driver's feet (progressive throttle, reverse after a hold at rest, hill hold). `VEHICLE_PRESETS` (`offRoad`, `road`, `race`) are whole set-ups to spread into `createVehicle`; the settings in `VEHICLE_FIELDS` are live through `vehicle.set(name, value)`.
+
+`npm run build:race` writes one offline file per level to `dist/race-offline/`, to open on a tablet without a server. The race car is a private model (`private-assets/race/sportscar.glb`, see `bench/demo-race/sportscar.js`); without it the demo drives the free SUV.
 
 ### Cumulus flight
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import initJolt from 'jolt-physics';
 import {createJoltHost} from '../../src/core/index.js';
 import {createVehicle} from '../../src/vehicle/index.js';
-import {createRace, createRibbon, createRoadSections, createRoute, createTrackDriver} from '../../src/track/index.js';
+import {createRace, createRibbon, createRoadPosts, createRoadSections, createRoute, createTrackDriver} from '../../src/track/index.js';
 
 // An oval with two rises, run so that every curve is a left turn.
 const OVAL = {radiusX: 70, radiusZ: 120, rise: 4, points: 16};
@@ -14,6 +14,7 @@ const ovalPoints = () => Array.from({length: OVAL.points}, (_, i) => {
   return {x: -OVAL.radiusX * Math.cos(angle), y: OVAL.rise * Math.sin(angle * 2), z: OVAL.radiusZ * Math.sin(angle)};
 });
 const length = v => Math.hypot(v.x, v.y, v.z), dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+const WALLED = {barrier: 1};   // a plain wall on each side
 
 test('a circuit is cut into even, orthonormal frames that turn and bank to the left', () => {
   const route = createRoute(ovalPoints(), {bankSpeed: 25});
@@ -60,11 +61,19 @@ test('a ribbon faces up, closes on itself and can lie on a ground', () => {
   const ground = createRibbon(route, {section: [{offset: 20, height: 0, ground: true}, {offset: 10, height: 0, ground: true}], heightAt: () => 42});
   assert.equal(ground.positions[1], 42);
   assert.throws(() => createRibbon(route, {section: [{offset: 1, height: 0, ground: true}, {offset: 0, height: 0}]}), /heightAt/);
-  // With walls, the collider runs wall, kerb, asphalt, kerb, wall.
-  assert.equal(sections.collider.length, 6);
-  assert.equal(createRoadSections({barrier: 0, kerb: 0, deck: 0}).collider.length, 2);
+  // Open, the collider runs kerb, asphalt, kerb; with walls or rails it has a wall on each guarded side.
+  assert.equal(sections.collider.length, 4);
+  assert.equal(createRoadSections({kerb: 0, deck: 0}).collider.length, 2);
+  assert.equal(createRoadSections(WALLED).collider.length, 8);
+  const guarded = createRoadSections({rail: .75, fence: 2.4, sides: -1});
+  assert.equal(guarded.rails.length, 1); assert.equal(guarded.fences.length, 1); assert.equal(guarded.posts.rail.length, 1);
+  assert.equal(guarded.collider.at(-1).height, 2.4, 'the guarded side is walled as high as its fence');
+  assert.ok(guarded.collider[0].offset > 0 && guarded.collider[0].height < 1, 'the other side is open');
+  const posts = createRoadPosts(route, guarded.posts.fence[0], guarded.posts.every);
+  assert.equal(posts.matrices.length, posts.count * 16);
+  assert.ok(posts.count > 100 && Math.abs(posts.matrices[5] - (2.4 + .5)) < 1e-3, 'a post every few metres, as tall as the fence and its foot');
   // A road on the ground: its banks end on the host's ground, and say so.
-  const banked = createRoadSections({barrier: 0, deck: 0, shoulder: 3});
+  const banked = createRoadSections({deck: 0, shoulder: 3});
   assert.ok(banked.shoulders[0][0].ground && banked.collider[0].ground && banked.collider.at(-1).ground);
   assert.throws(() => createRibbon(route, {section: banked.shoulders[0]}), /heightAt/);
 });
@@ -109,7 +118,7 @@ test('a racer that leaves the road, or runs it backwards, is told; a stage ends 
 const J = await initJolt();
 test('a driver takes the vehicle round a banked mesh circuit without leaving it', () => {
   const STEP = 1 / 60, CHASSIS = {halfExtents: [.9, .25, 2.1], mass: 1500, drop: 1};
-  const route = createRoute(ovalPoints(), {bankSpeed: 22}), sections = createRoadSections();
+  const route = createRoute(ovalPoints(), {bankSpeed: 22}), sections = createRoadSections(WALLED);
   const host = createJoltHost(J);
   host.addMesh(createRibbon(route, {section: sections.collider}));
   const race = createRace({route, laps: 1}), racer = race.add('car'), slot = race.gridSlot(racer);

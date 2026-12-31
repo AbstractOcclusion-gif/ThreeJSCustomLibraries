@@ -16,7 +16,7 @@ import {loadSuv} from '../vehicle/suv.js';
 // The circuit: an oval of `points` points (m), `rise` m higher at its two ends than on its straights, standing `lift` m
 // over the ground on its slab, banked for `bankSpeed` m/s.
 const CIRCUIT = {radiusX: 60, radiusZ: 110, lift: 1.2, rise: 5, points: 16, bankSpeed: 24, ground: 400};
-const ROAD = {width: 11, deck: 1};
+const ROAD = {width: 11, deck: 1, rail: .75};
 const LAPS = 99;   // the driver keeps going
 // The SUV, as the vehicle page sets it on its wheels (m, kg).
 const CHASSIS = {halfHeight: .25, mass: 1500, drop: .8};

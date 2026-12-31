@@ -9,7 +9,7 @@ export const CLOUD_CIRCUIT = Object.freeze({
  // Where the start line stands in the sky (m): among the tops of the cloud field.
  origin: Object.freeze([-170, 1540, 900]),
  route: Object.freeze({bankSpeed: 30, maxBank: .42, bankSmoothing: 40}),
- road: Object.freeze({width: 14, kerb: 1, barrier: 1.1, barrierWidth: .45, deck: .9}),
+ road: Object.freeze({width: 14, kerb: 1, rail: .78, fence: 2.6, deck: .9}),   // guardrails and catch fences on both sides: the sky is below
  laps: 3,
 });
 export const cloudCircuitPoints = () => CLOUD_CIRCUIT.points.map(point => point.map((value, axis) => value + CLOUD_CIRCUIT.origin[axis]));

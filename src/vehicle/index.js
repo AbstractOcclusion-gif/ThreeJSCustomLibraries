@@ -5,6 +5,14 @@
 // Hooks, so the vehicle needs no other module: subscribe(listener) hears what the wheels do to the ground
 // ('vehicle:track'), for a host that has ground to mark, grass to bend or water to splash; waterLevelAt(x, z), when
 // the host has water, makes the vehicle wade: drag on the body and an engine that drowns. Without them it just drives.
+// How it is driven is in the files beside this one: steering.js (the stick's curve, its rate, and the lock a speed
+// allows), aids.js (yaw assist, downforce, drag) and pedals.js (a driver's feet: progressive throttle, reverse, hill
+// hold). The settings of those are live: vehicle.set(name, value). VEHICLE_PRESETS holds whole set-ups.
+import {FIXED_STEP_DEFAULTS} from '../core/fixed-step.js';
+import {createSteering} from './steering.js';
+import {createAids} from './aids.js';
+
+export {createPedals, PEDAL_DEFAULTS} from './pedals.js';
 export const VEHICLE_DEFAULTS = Object.freeze({
   halfTrack: .9,          // m, wheel centre to the chassis centreline
   frontAxle: 1.3,         // m, front axle ahead of the chassis centre
@@ -18,10 +26,18 @@ export const VEHICLE_DEFAULTS = Object.freeze({
   wheelWidth: .3,         // m
   maxSteerDegrees: 32,    // front wheels at full lock
   steerFadeSpeed: 12,     // m/s at which full steer input gives half lock: keeps it from spinning out at speed; 0 = off
+  cornerGrip: 0,          // m/s2 sideways the tyres hold in a curve: lock at speed is limited to it, in place of the fade above; 0 = off
+  steerCurve: 1,          // power applied to the steer input: 1 = straight, more = finer around the centre
+  steerRate: 0,           // 1/s: full lock per second the wheels turn away from the centre; 0 = at once
+  steerReturn: 0,         // 1/s: and back toward it; 0 = at once
+  yawAssist: 0,           // 1/s: how fast the car's turn rate is drawn to what its wheels ask (the handbrake releases it); 0 = off
+  downforce: 0,           // N per (m/s)^2 pressing the car on the road while a wheel touches it
+  drag: 0,                // N per (m/s)^2 of air against it: with the engine, its top speed
   engineTorque: 500,      // N m at the crank
   brakeTorque: 2500,      // N m per wheel
   coastBrake: .12,        // share of the brakes applied with the throttle released: the car slows and stops by itself
   grip: 1,                // tyre friction against Jolt's road-tyre curves (1): higher slides and drifts less
+  rearGrip: 1,            // the rear tyres' grip against the front ones': over 1 the tail stays behind (understeer)
   handBrakeTorque: 5000,  // N m on each rear wheel
   antiRollStiffness: 2000, // N/m, resists body roll in turns; 0 = no anti-roll bars
   maxRollDegrees: 55,     // the body is not allowed to pitch or roll further: keeps it on its wheels
@@ -32,6 +48,24 @@ export const VEHICLE_DEFAULTS = Object.freeze({
   wadeDrag: 2600,         // N per (m/s)^2 at full draft: full throttle then holds about 2 m/s
   floodFrom: 1,           // m of water over the wheel bottoms where the engine starts to drown
   floodTo: 1.5,           // m where it has died
+});
+// The settings a host may change while it drives, with their ranges, for vehicle.set() and for a panel.
+const field = (label, min, max, step) => Object.freeze({label, min, max, step});
+export const VEHICLE_FIELDS = Object.freeze({
+  steerFadeSpeed: field('Lock fades by · m/s', 0, 60, .5), cornerGrip: field('Lock limited to · m/s2', 0, 40, .5),
+  steerCurve: field('Stick curve', 1, 3, .05), steerRate: field('Steering speed · 1/s', 0, 20, .1), steerReturn: field('Steering return · 1/s', 0, 20, .1),
+  yawAssist: field('Yaw assist · 1/s', 0, 30, .5), downforce: field('Downforce · N per (m/s)2', 0, 20, .1), drag: field('Drag · N per (m/s)2', 0, 5, .01),
+  engineTorque: field('Engine torque · N m', 50, 3000, 10), coastBrake: field('Coasting brake', 0, 1, .01),
+});
+// Whole set-ups, to spread into createVehicle's options. offRoad is the tool's defaults: the 4x4 of the vehicle page.
+// road: a light rear-driven road car with a driver's aids. race: a car for a circuit, quick, planted and forgiving.
+export const VEHICLE_PRESETS = Object.freeze({
+  offRoad: Object.freeze({}),
+  road: Object.freeze({fourWheelDrive: 0, engineTorque: 320, grip: 1.5, rearGrip: 1.1, cornerGrip: 8, steerCurve: 1.5, steerRate: 2.5, steerReturn: 5,
+    yawAssist: 4, suspensionFrequency: 1.65, suspensionDamping: .75, antiRollStiffness: 2800, coastBrake: .055, brakeTorque: 1750, drag: .5}),
+  race: Object.freeze({fourWheelDrive: 0, engineTorque: 820, grip: 2.2, rearGrip: 1.15, cornerGrip: 15, maxSteerDegrees: 30, steerCurve: 1.7, steerRate: 2.6,
+    steerReturn: 6, yawAssist: 8, downforce: 2.4, drag: .62, suspensionFrequency: 2.6, suspensionDamping: .8, antiRollStiffness: 12000, coastBrake: .03,
+    brakeTorque: 3800, handBrakeTorque: 6000}),
 });
 // m/s. Rolling faster than this against the requested direction means brake first, then change direction.
 const DIRECTION_CHANGE_SPEED = .5;
@@ -76,7 +110,7 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, transmission,
     wheel.mMaxBrakeTorque = o.brakeTorque;
     for (const [curve, points] of [[wheel.mLongitudinalFriction, TYRE.along], [wheel.mLateralFriction, TYRE.across]]) {
       curve.Clear();
-      for (const [slip, friction] of points) curve.AddPoint(slip, friction * o.grip);
+      for (const [slip, friction] of points) curve.AddPoint(slip, friction * o.grip * (steers ? 1 : o.rearGrip));
     }
     wheel.mMaxHandBrakeTorque = steers ? 0 : o.handBrakeTorque;
     settings.mWheels.push_back(wheel);
@@ -122,6 +156,7 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, transmission,
   // Wheel poses are given for a wheel model whose axle is its local X and whose up is its local Y.
   const axle = new J.Vec3(1, 0, 0), up = new J.Vec3(0, 1, 0);
   const listeners = new Set(), drag = new J.Vec3(0, 0, 0);
+  const wheelbase = o.frontAxle - o.rearAxle, steering = createSteering(o, wheelbase), aids = createAids({J, bodies, body, settings: o, wheelbase});
   // Per wheel: where its last 'vehicle:track' event ended, and whether it was on the ground then.
   const trails = WHEELS.map(() => ({x: 0, y: 0, z: 0, down: false, fresh: true}));
   let disposed = false, sinking = 0;   // sinking: m/s the body was coming down at on the last step
@@ -131,7 +166,10 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, transmission,
       wheel.position.x = at.GetX(); wheel.position.y = at.GetY(); wheel.position.z = at.GetZ();
       const turn = pose.GetQuaternion();
       wheel.quaternion.x = turn.GetX(); wheel.quaternion.y = turn.GetY(); wheel.quaternion.z = turn.GetZ(); wheel.quaternion.w = turn.GetW();
-      wheel.grounded = constraint.GetWheel(i).HasContact();
+      const tyre = J.castObject(constraint.GetWheel(i), J.WheelWV);
+      wheel.grounded = tyre.HasContact();
+      // How far each tyre is from rolling true: along it (spin or lock, as a ratio) and across it (rad). For smoke and sound.
+      wheel.slip.along = wheel.grounded ? tyre.mLongitudinalSlip : 0; wheel.slip.across = wheel.grounded ? tyre.mLateralSlip : 0;
     });
   }
   // m of water over the lowest wheel bottom; 0 or less when dry or when the host has no water.
@@ -146,7 +184,18 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, transmission,
     speed: 0,        // m/s along the chassis, negative in reverse
     submersion: 0,   // m of water over the wheel bottoms (0 or less = dry)
     engine: 1,       // share of the throttle the engine answers: 1 dry, 0 drowned
-    wheels: WHEELS.map(name => ({name, position: {x: 0, y: 0, z: 0}, quaternion: {x: 0, y: 0, z: 0, w: 1}, grounded: false})),
+    steer: 0,        // share of full lock the front wheels have now, -1 (left) .. 1 (right)
+    settings: o,     // as it is set up now; change the live ones (VEHICLE_FIELDS) through set()
+    wheels: WHEELS.map(name => ({name, position: {x: 0, y: 0, z: 0}, quaternion: {x: 0, y: 0, z: 0, w: 1}, grounded: false, slip: {along: 0, across: 0}})),
+    // Changes a live setting (VEHICLE_FIELDS) while it drives.
+    set(name, value) {
+      const range = VEHICLE_FIELDS[name];
+      if (!range) throw Error('Not a live vehicle setting: ' + name);
+      if (!Number.isFinite(value) || value < range.min || value > range.max) throw RangeError(`Vehicle ${name} must be within ${range.min} and ${range.max}`);
+      o[name] = value;
+      if (name === 'engineTorque') motor.mMaxTorque = value;
+      return state;
+    },
     // listener(event) hears 'vehicle:track': a wheel covered ground. {wheel, from, to (contact points {x, y, z}), width,
     // speed (m/s), landed (the wheel just came down), impact (m/s it came down at, 0 unless landed), water (m of water
     // over the contact, 0 when dry)}. Returns unsubscribe.
@@ -183,14 +232,14 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, transmission,
       return true;
     },
     // throttle: -1 (reverse) .. 1 (forward). steer: -1 (left) .. 1 (right). handBrake: locks the rear wheels.
-    update({throttle = 0, steer = 0, handBrake = false, brake: pedal = 0} = {}) {
+    // dt: s of the physics step that follows, for the steering's rate and the yaw assist.
+    update({throttle = 0, steer = 0, handBrake = false, brake: pedal = 0} = {}, dt = FIXED_STEP_DEFAULTS.step) {
       if (disposed) throw Error('Vehicle was disposed');
       const velocity = body.GetLinearVelocity(), vx = velocity.GetX(), vy = velocity.GetY(), vz = velocity.GetZ();
       const q = body.GetRotation(), qx = q.GetX(), qy = q.GetY(), qz = q.GetZ(), qw = q.GetW();
       // Chassis forward (+Z turned by its rotation) dotted with its velocity.
       state.speed = vx * 2 * (qx * qz + qw * qy) + vy * 2 * (qy * qz - qw * qx) + vz * (1 - 2 * (qx * qx + qy * qy));
       const against = throttle * state.speed < 0 && Math.abs(state.speed) > DIRECTION_CHANGE_SPEED;
-      const lock = o.steerFadeSpeed > 0 ? o.steerFadeSpeed / (o.steerFadeSpeed + Math.abs(state.speed)) : 1;
       const brake = against ? 1 : pedal > 0 ? Math.min(1, pedal) : throttle ? 0 : o.coastBrake;
       sinking = Math.max(0, -vy);
       // Water: drag against the velocity, and an engine that answers less as the water climbs over it.
@@ -199,7 +248,11 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, transmission,
       const draft = Math.min(1, Math.max(0, state.submersion / o.wadeDraft)), resistance = o.wadeDrag * draft * draft * Math.hypot(vx, vy, vz);
       state.engine = 1 - smoothstep(state.submersion, o.floodFrom, o.floodTo);
       if (resistance > 0) { drag.Set(-vx * resistance, -vy * resistance, -vz * resistance); bodies.AddForce(body.GetID(), drag, J.EActivation_Activate); }
-      controller.SetDriverInput(against || pedal > 0 ? 0 : throttle * state.engine, steer * lock, brake, handBrake ? 1 : 0);
+      state.steer = steering.update(steer, state.speed, dt);
+      let grounded = 0;
+      for (const wheel of state.wheels) if (wheel.grounded) grounded++;
+      aids.apply({steerAngle: state.steer * o.maxSteerDegrees * Math.PI / 180, grounded, speed: state.speed, handBrake, dt});
+      controller.SetDriverInput(against || pedal > 0 ? 0 : throttle * state.engine, state.steer, brake, handBrake ? 1 : 0);
       if (throttle || steer || handBrake || pedal > 0) bodies.ActivateBody(body.GetID());
       return state;
     },
@@ -230,6 +283,7 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, transmission,
       vector.Set(0, 0, 0);
       bodies.SetLinearAndAngularVelocity(body.GetID(), vector, vector);
       state.speed = 0;
+      steering.reset(); state.steer = 0;
       for (const trail of trails) { trail.down = false; trail.fresh = true; }
     },
     // Must run before the host removes the chassis body.
@@ -239,6 +293,7 @@ export function createVehicle({J, jolt, body, layer, waterLevelAt, transmission,
       system.RemoveStepListener(listener);
       system.RemoveConstraint(constraint);
       listeners.clear();
+      aids.dispose();
       for (const object of [listener, vector, place, facing, axle, up, drag]) J.destroy(object);
     },
   };
