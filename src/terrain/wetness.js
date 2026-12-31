@@ -86,16 +86,14 @@ export function applyShoreGround(material, water) {
     shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${water.glsl}
       ${WETNESS_GLSL}
       float seaWetness(vec3 p) {
-        if (uShoreOn < 0.5 || p.y > surfReachLimit() + ${GROUND_WET_BAND}) return 0.0;
-        if (p.y <= 0.0) return shoreFieldInfluence(shoreFieldUv(p.xz));   // under the still sea: wet, whatever the swash
         ShoreData shore = shoreSample(p.xz);
-        if (shore.influence <= 0.0) return 0.0;
+        if (shore.influence <= 0.0 || p.y > surfReachLimit() + ${GROUND_WET_BAND}) return 0.0;
         return shore.influence * waterWetBand(p.y, 0.0, evaluateSurfSwash(p.xz, shore.toShore, shore.slopeTan, shore.surf, uSurfBeatTime).y, ${GROUND_WET_BAND}); }
       void main() {`)
       .replace(wetness, 'float wet = max(max(surfaceWeather.x, shoreWet), seaWetness(vSurfaceWorld))')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       #ifdef COAST_CAUSTICS
-      if (vSurfaceWorld.y < 0.0) reflectedLight.directDiffuse *= causticLight(vSurfaceWorld);
+      reflectedLight.directDiffuse *= causticLight(vSurfaceWorld);
       #endif`);
   };
   material.customProgramCacheKey = function () { return key.call(this) + '|shore-ground'; };
