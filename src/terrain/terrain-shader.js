@@ -325,29 +325,16 @@ const TERRAIN_FRAGMENT = /* glsl */ `
 ${triplanarAxesGLSL({normal: 'terrainNormal', sharpness: 'terrainSharpness', axes: 'terrainAxes', sign: 'terrainSign'})}
  vec2 terrainWeightUV = (terrainGrid + .5 + (terrainEdgeBreakup > 0.0 ? terrainEdgeWarp(terrainGround.xz) : vec2(0.0))) / terrainSize;
  const float mudScale = 1.4;   // mud texture repeats per repeat of the other layers
- #ifdef TERRAIN_SAND
- float sandWeight = terrainProp ? 0.0 : textureLod(terrainSandWeight, terrainWeightUV, 0.0).r;
- #endif
  #ifdef TERRAIN_PALETTE
  float paletteWeight[TERRAIN_PALETTE_SIZE];
  vec4 paletteTexel[TERRAIN_PALETTE_SIZE];
  float paletteScale[TERRAIN_PALETTE_SIZE];
- // Snow shows the snow set wherever it lies: as a layer of the field, or as the snow of the surface weather.
- bool snowLies = (terrainSnowCover || surfaceWeather.y > 0.0) && !terrainProp;
- // Full sand hides every set whatever their relief, so they are not worked out; snow still needs its own.
- bool sandHides = false;
- #ifdef TERRAIN_SAND
- const float fullSand = 1.0 - .5 / 255.0;   // half a step of the 8-bit sand map under 1
- sandHides = sandWeight >= fullSand && !snowLies;
- #endif
- vec3 terrainColor = vec3(0.0);
- float layerRoughness = 0.0;
- terrainGroundRelief = 0.0;
- if (!sandHides) {
  for (int group = 0; group < TERRAIN_PALETTE_SIZE / 4; group++) {
   vec4 four = textureLod(terrainPaletteWeights, vec3(terrainWeightUV, float(group)), 0.0);
   paletteWeight[group * 4] = four.x; paletteWeight[group * 4 + 1] = four.y; paletteWeight[group * 4 + 2] = four.z; paletteWeight[group * 4 + 3] = four.w;
  }
+ // Snow shows the snow set wherever it lies: as a layer of the field, or as the snow of the surface weather.
+ bool snowLies = (terrainSnowCover || surfaceWeather.y > 0.0) && !terrainProp;
  float farShare = terrainFarTiling.z < 1.0 ? smoothstep(terrainFarTiling.x, terrainFarTiling.y, length(vViewPosition)) : 0.0;
  const float paletteMinShare = .012;   // a set under this share (3 of 255) is not sampled: it would not show
  float strongest = .0001;
@@ -379,6 +366,9 @@ ${triplanarAxesGLSL({normal: 'terrainNormal', sharpness: 'terrainSharpness', axe
   totalWeight += paletteWeight[i];
  }
  totalWeight = max(totalWeight, .0001);
+ vec3 terrainColor = vec3(0.0);
+ float layerRoughness = 0.0;
+ terrainGroundRelief = 0.0;
  for (int i = 0; i < TERRAIN_PALETTE_SIZE; i++) {
   paletteWeight[i] /= totalWeight;
   terrainColor += paletteTexel[i].rgb * paletteWeight[i];
@@ -392,7 +382,6 @@ ${triplanarAxesGLSL({normal: 'terrainNormal', sharpness: 'terrainSharpness', axe
   float macro = valueNoise(vec3(terrainGround.xz / macroMeters.x, 91.0)) * .45 + valueNoise(vec3(terrainGround.xz / macroMeters.y, 97.0)) * .55;
   terrainColor *= 1.0 + (macro - .5) * 2.0 * macroShade * terrainMacroVariation;
  }
- }
  if (terrainProp) {
   float seam = terrainContactBand * clamp(1.0 + (terrainGroundRelief - .5) * terrainHeightBlend, .55, 1.45);
   terrainContact = 1.0 - smoothstep(0.0, seam, aboveGround);
@@ -403,7 +392,7 @@ ${triplanarAxesGLSL({normal: 'terrainNormal', sharpness: 'terrainSharpness', axe
  #ifdef TERRAIN_LAYER_DETAIL
  // Fine normals do not show from afar: past the detail fade neither they nor the shared detail are sampled.
  terrainDetailNear = 1.0 - smoothstep(terrainDetailFade.x, terrainDetailFade.y, length(vViewPosition));
- layerDetailShare = terrainDetailNear > 0.0 && !sandHides ? terrainLayerDetail : 0.0;
+ layerDetailShare = terrainDetailNear > 0.0 ? terrainLayerDetail : 0.0;
  if (layerDetailShare > 0.0) {
   const float minShare = .02;   // a set under this share is not sampled: it would not show
   vec4 surface = vec4(0.0);
@@ -481,7 +470,7 @@ ${triplanarAxesGLSL({normal: 'terrainNormal', sharpness: 'terrainSharpness', axe
  metalnessFactor *= 1.0 - terrainContact;
  vec3 sandNormal = terrainNormal;
  #ifdef TERRAIN_SAND
- sandCover = sandWeight;
+ sandCover = terrainProp ? 0.0 : textureLod(terrainSandWeight, terrainWeightUV, 0.0).r;
  if (sandCover > 0.0) {
   // Sand fills the hollows of the ground it meets first, so its edge follows the texture instead of fading evenly.
   const float sandEdgeWidth = .25;
@@ -522,7 +511,7 @@ ${triplanarAxesGLSL({normal: 'terrainNormal', sharpness: 'terrainSharpness', axe
   roughnessFactor = mix(roughnessFactor, 1.0, crack);
  }
  #endif
- if (terrainDetailStrength > 0.0 && terrainDetailNear > 0.0 && sandCover < 1.0) {
+ if (terrainDetailStrength > 0.0 && terrainDetailNear > 0.0) {
   const float sharedDetailScale = 3.4;   // repeats of the shared detail normal per layer repeat
   vec3 detail = layerDetailShare < 1.0 ? terrainNormalDetail(TERRAIN_DETAIL, terrainP * sharedDetailScale, terrainDx * sharedDetailScale, terrainDy * sharedDetailScale, terrainSign, terrainAxes).xyz : vec3(0.0);
   detail = mix(detail, layerNormalDetail, layerDetailShare);
