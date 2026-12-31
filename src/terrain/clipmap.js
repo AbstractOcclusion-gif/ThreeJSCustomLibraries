@@ -25,6 +25,13 @@ export const CLIPMAP_DEFAULTS = Object.freeze({
 const SNAP = Object.freeze({share: 32, min: 2, max: 8});
 // A ring eases into the shape of the ring outside it over the outer `band` of its half-width (see field.morph).
 const MORPH = Object.freeze({band: .28});
+// Share of its half-width a ring may trail the focus while others are refreshed: further, it would stand in the band where
+// the ring outside eases, and the two would no longer meet.
+const TRAIL = MORPH.band / 2;
+// Two rings do not share the vertices of their border, so a pixel can fall between them. The outer one goes on this many of its
+// cells under the inner one, which has its shape there. That strip alone is drawn deeper, so the inner one shows: at a low angle
+// the push is metres, and water would show through ground that had it.
+const UNDERLAP = 1;
 const CHUNKS = 4;   // a ring is drawn as CHUNKS x CHUNKS meshes, so the parts outside the view are not drawn
 export const CLIPMAP_LIMITS = Object.freeze({levels: [1, 10], cells: [8, 512], cellSize: [.05, 8]});
 const BYTE = 255, LAYER_CHANNELS = 4, FOREST_LAYER = 4;
@@ -65,12 +72,12 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
   // fills (hole: [x, z] in cells). A ring's hole takes few places, so few buffers are ever built.
   const chunkCells = cells / CHUNKS;
   const indexCache = new Map();
-  function indexFor(hole, chunkX, chunkZ) {
-    const key = (hole ? hole.join() : 'full') + '/' + chunkX + ',' + chunkZ;
+  const inHole = (hole, x, z, margin = 0) => x >= hole[0] + margin && x < hole[0] + cells / 2 - margin && z >= hole[1] + margin && z < hole[1] + cells / 2 - margin;
+  function indexOf(key, from, to, drawn) {
     if (!indexCache.has(key)) {
       const indices = [];
-      for (let z = chunkZ * chunkCells; z < (chunkZ + 1) * chunkCells; z++) for (let x = chunkX * chunkCells; x < (chunkX + 1) * chunkCells; x++) {
-        if (hole && x >= hole[0] && x < hole[0] + cells / 2 && z >= hole[1] && z < hole[1] + cells / 2) continue;
+      for (let z = from[1]; z < to[1]; z++) for (let x = from[0]; x < to[0]; x++) {
+        if (!drawn(x, z)) continue;
         const a = z * n + x, b = a + 1, c = a + n, d = c + 1;
         indices.push(a, c, b, b, c, d);
       }
@@ -78,13 +85,16 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
     }
     return indexCache.get(key);
   }
+  const indexFor = (hole, chunkX, chunkZ) => indexOf((hole ? hole.join() : 'full') + '/' + chunkX + ',' + chunkZ,
+    [chunkX * chunkCells, chunkZ * chunkCells], [(chunkX + 1) * chunkCells, (chunkZ + 1) * chunkCells], (x, z) => !hole || !inHole(hole, x, z));
+  const underlapFor = hole => indexOf(hole.join() + '/underlap', hole, hole.map(start => start + cells / 2), (x, z) => !inHole(hole, x, z, UNDERLAP));
 
   // Gives a ring its vertex colours, the first time a tint asks for them.
   function colour(ring) {
     if (ring.colors) return;
     ring.colors = new Float32Array(count * 3);
     ring.attributes.color = new THREE.BufferAttribute(ring.colors, 3);
-    for (const {geometry} of ring.chunks) geometry.setAttribute('color', ring.attributes.color);
+    for (const {geometry} of [...ring.chunks, ...ring.underlap ? [ring.underlap] : []]) geometry.setAttribute('color', ring.attributes.color);
   }
 
   const rings = Array.from({length: levels}, (_, level) => {
@@ -106,10 +116,10 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
       heightMap: createDataTexture(heights, n, n, {format: THREE.RedFormat, type: THREE.FloatType}),
       sandMap: createDataTexture(sand, n, n, {format: THREE.RedFormat, filter: 'linear'}),
     };
-    // The easing ends before the edge wherever the focus stands inside its snap step, so the edge always has the
-    // coarse shape; the outermost ring has nothing to ease into.
+    // The easing ends before the cells that lie over the ring outside wherever the focus stands inside its snap step, so
+    // they always have the coarse shape; the outermost ring has nothing to ease into.
     if (level < levels - 1) {
-      const end = (cells / 2 - snapCells / 2 - 1) * cell;
+      const end = (cells / 2 - snapCells / 2 - 2 * UNDERLAP) * cell;
       field.morph = {value: new THREE.Vector4(0, 0, end - MORPH.band * size / 2, end)};
     }
     if (weights) field.weightMap = createDataTexture(weights, n, n, {filter: 'linear'});
@@ -149,12 +159,23 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
       ringGroup.add(mesh);
       chunks.push({chunkX, chunkZ, geometry, mesh});
     }
+    let underlap = null;
+    if (level > 0) {
+      underlap = new THREE.Mesh(new THREE.BufferGeometry(), material);
+      for (const [name, attribute] of Object.entries(attributes)) underlap.geometry.setAttribute(name, attribute);
+      underlap.receiveShadow = true; underlap.frustumCulled = false;
+      underlap.raycast = () => {};   // the inner ring is there
+      material.polygonOffsetFactor = material.polygonOffsetUnits = 1;
+      underlap.onBeforeRender = () => { material.polygonOffset = true; };
+      underlap.onAfterRender = () => { material.polygonOffset = false; };
+      ringGroup.add(underlap);
+    }
     group.add(ringGroup);
     const signals = reach && {
       slopeStride: Math.max(1, Math.round(reach.slope / cell)), hollowStride: Math.max(1, Math.round(reach.hollow / cell)),
       lattice: cell < HOLLOW_LATTICE.maxCell ? new Map() : null,
     };
-    const ring = {level, cell, size, heights, weights, forest, sand, fracture, palette, climate, signals, bake, skyBake, positions, normals, coarse, colors: null, attributes, chunks, field, material, group: ringGroup, origin: null, hole: undefined, low: 0, high: 0};
+    const ring = {level, cell, size, heights, weights, forest, sand, fracture, palette, climate, signals, bake, skyBake, positions, normals, coarse, colors: null, attributes, chunks, underlap, field, material, group: ringGroup, origin: null, hole: undefined, low: 0, high: 0};
     if (tint) colour(ring);
     return ring;
   });
@@ -286,7 +307,7 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
   return {
     group, levels, cells, cellSize,
     snapCells,
-    // meshes: the chunks a ring is drawn as, all with its material.
+    // meshes: the chunks a ring is drawn as, all with its material. The strip it goes on under the inner ring is not among them.
     rings: rings.map(({level, cell, size, chunks, material, field}) => ({level, cell, size, material, field, meshes: chunks.map(chunk => chunk.mesh)})),
     get extent() { return rings.at(-1).size; },
     // Samples generated by the last update: a measure of its cost.
@@ -298,14 +319,13 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
     originOf: level => rings[level].origin,
     heightAt: (x, z) => world.heightAt(x, z),
     // Centres the rings on a point. Returns true when a ring moved. maxRings spreads the work: at most that many
-    // rings move in one call, the outer ones first, and the others follow on the next calls.
+    // rings move in one call, the outer ones first, and the others follow on the next calls, unless they trail too far.
     update(x, z, maxRings = levels) {
       if (!(maxRings >= 1)) throw new RangeError('A clipmap update moves at least one ring');
       if (!Number.isFinite(x) || !Number.isFinite(z)) throw new RangeError('Clipmap focus must be finite');
       samplesGenerated = 0;
-      for (const {field} of rings) if (field.morph) { field.morph.value.x = x; field.morph.value.y = z; }
       let moved = false, budget = rings[0].origin ? maxRings : levels;   // the first update places every ring
-      for (let level = levels - 1; level >= 0 && budget > 0; level--) {
+      for (let level = levels - 1; level >= 0; level--) {
         const ring = rings[level];
         const snap = ring.cell * snapCells, half = ring.size / 2;
         const next = [Math.round(x / snap) * snap - half, Math.round(z / snap) * snap - half];
@@ -314,6 +334,9 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
         const dx = previous ? Math.round((next[0] - previous[0]) / ring.cell) : n;
         const dz = previous ? Math.round((next[1] - previous[1]) / ring.cell) : n;
         const all = Math.abs(dx) >= n || Math.abs(dz) >= n;
+        // Out of budget, only a ring that trails too far still moves; one left behind by a jump waits: it is made anew.
+        const trailing = Math.max(Math.abs(x - half - previous?.[0]), Math.abs(z - half - previous?.[1])) > TRAIL * half;
+        if (budget <= 0 && (all || !trailing)) continue;
         ring.origin = next;
         if (!all) {
           for (const [array, stride] of [[ring.heights, 1], [ring.weights, LAYER_CHANNELS], [ring.forest, 1], [ring.sand, 1], [ring.fracture, 1], [ring.climate, 1], [ring.normals, 3], [ring.colors, 3]]) {
@@ -332,6 +355,12 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
         moved = true;
         budget--;
       }
+      // The easing follows the focus inside the snap step of the ring, so it stays on a ring that trails.
+      for (const {field, origin, size, cell} of rings) if (field.morph) {
+        const reach = cell * snapCells / 2, middle = size / 2;
+        field.morph.value.x = THREE.MathUtils.clamp(x, origin[0] + middle - reach, origin[0] + middle + reach);
+        field.morph.value.y = THREE.MathUtils.clamp(z, origin[1] + middle - reach, origin[1] + middle + reach);
+      }
       bakeNormals(normalSamples);
       if (visibility) bakeSky(skySamples);
       if (moved) {
@@ -341,6 +370,7 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
           const key = hole ? hole.join() : 'full';
           if (ring.hole === key) return;
           ring.hole = key;
+          ring.underlap?.geometry.setIndex(underlapFor(hole));
           for (const {chunkX, chunkZ, geometry, mesh} of ring.chunks) {
             const index = indexFor(hole, chunkX, chunkZ);
             geometry.setIndex(index);
@@ -389,8 +419,8 @@ export function createTerrainClipmap({world, createMaterial, tint, ...overrides}
       }
     },
     dispose() {
-      for (const {chunks, field, material} of rings) {
-        for (const {geometry} of chunks) { geometry.setIndex(null); geometry.dispose(); }
+      for (const {chunks, underlap, field, material} of rings) {
+        for (const {geometry} of [...chunks, ...underlap ? [underlap] : []]) { geometry.setIndex(null); geometry.dispose(); }
         material.dispose();
         for (const texture of Object.values(field)) if (texture.isTexture) texture.dispose();
       }

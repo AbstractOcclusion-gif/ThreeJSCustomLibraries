@@ -35,6 +35,13 @@ test('a clipmap validates its settings and nests rings of doubling cell size aro
   assert.equal(ring.field.weightMap, undefined);   // a world with a palette needs no layer map
   assert.equal(ring.meshes.reduce((total, mesh) => total + mesh.geometry.index.count, 0), quads * 6);
   for (const mesh of ring.meshes) assert.equal(mesh.visible, mesh.geometry.index.count > 0);
+  // One row of cells goes on under the inner ring, so no pixel falls between the two, and only it is drawn deeper.
+  const [underlap] = clipmap.group.children[level].children.filter(mesh => !ring.meshes.includes(mesh)), half = CONFIG.cells / 2;
+  assert.equal(underlap?.geometry.index.count, level > 0 ? (half ** 2 - (half - 2) ** 2) * 6 : undefined);
+  underlap?.onBeforeRender();
+  assert.equal(ring.material.polygonOffset, level > 0);
+  underlap?.onAfterRender();
+  assert.equal(ring.material.polygonOffset, false);
  });
  clipmap.dispose();
 });
