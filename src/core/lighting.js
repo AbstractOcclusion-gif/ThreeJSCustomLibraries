@@ -87,11 +87,6 @@ float valueNoise(vec3 p) {
   vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hash13(i), hash13(i + vec3(1,0,0)), f.x), mix(hash13(i + vec3(0,1,0)), hash13(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(hash13(i + vec3(0,0,1)), hash13(i + vec3(1,0,1)), f.x), mix(hash13(i + vec3(0,1,1)), hash13(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
-// valueNoise(vec3(p, layer)) for a whole-number layer: the same value from half the hashes, the other half weighs nothing there.
-float valueNoiseLayer(vec2 p, float layer) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash13(vec3(i, layer)), hash13(vec3(i + vec2(1,0), layer)), f.x), mix(hash13(vec3(i + vec2(0,1), layer)), hash13(vec3(i + vec2(1,1), layer)), f.x), f.y);
 }`;
 
 // One uniform set, shared by reference between every material of a scene so sun / fog arrive once.

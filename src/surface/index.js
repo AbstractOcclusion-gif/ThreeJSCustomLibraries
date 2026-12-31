@@ -94,7 +94,7 @@ float surfaceRainStreaks(vec3 world) {
  vec2 across = world.xz * 5.5;
  float path = valueNoise(vec3(across, world.y * .27));
  float channel = smoothstep(.56, .78, path);
- float seed = valueNoiseLayer(across * .39, 4.0);
+ float seed = valueNoise(vec3(across * .39, 4.0));
  float bead = fract(world.y * .46 + surfaceTime * (.36 + .28 * seed) + seed * 4.0);
  float pulse = smoothstep(.05, .42, bead) * (1.0 - smoothstep(.48, .83, bead));
  return channel * (.32 + .68 * pulse);
@@ -205,8 +205,8 @@ export function createWeatherSurfaceMaterial(
     }
     float puddle = 0.0;
     ${weatherStage('puddleCondition')}
-     vec2 basinPosition = vSurfaceWorld.xz * .34;
-     float basin = valueNoiseLayer(basinPosition, 0.0) * .85 + valueNoiseLayer(basinPosition * 3.2, 0.0) * .15;
+     vec3 basinPosition = vec3(vSurfaceWorld.xz * .34, 0.0);
+     float basin = valueNoise(basinPosition) * .85 + valueNoise(basinPosition * 3.2) * .15;
      puddle = surfacePuddles * smoothstep(.94, .995, up) * smoothstep(.45, .92, wet) * (1.0 - smoothstep(.24, .38, basin));
      ${weatherStage('puddleDarkening')}
      roughnessFactor = mix(roughnessFactor, .055, puddle);
