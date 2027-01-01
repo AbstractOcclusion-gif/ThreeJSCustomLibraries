@@ -20,8 +20,14 @@ export function createPanel(){
 <footer><span id="hint">Drag to orbit · Pinch to zoom</span>
 <nav id="tools"><button data-action="frame">Frame</button><button data-action="spin">Turntable</button><button data-action="wire">Wireframe</button></nav>
 <button class="pbr" data-action="pbr">Relief</button><button id="next" data-action="seed">Seed <span></span> &nbsp; ↻</button></footer>`);
-  let values,target;
+  let values,target,filter='all';
   const ui={
+    filter(choices){
+      if(!Object.hasOwn(choices,filter))filter='all';
+      values.filter=filter;
+      if(Object.keys(choices).length>1)this.row('Collection','filter',choices);
+      return filter==='all'?undefined:filter;
+    },
     row(title,key,choices){
       const block=document.createElement('div'),label=document.createElement('label');
       block.className='control';label.textContent=title;
@@ -82,6 +88,6 @@ export function createPanel(){
       slider.value=highest;$('#manual').textContent=Number(slider.value).toFixed(2);
     }
   }
-  return {show,stats,stage:$('main'),file:$('#file'),
+  return {show,stats,setFilter(id){filter=id},stage:$('main'),file:$('#file'),
     report(message){$('#report').textContent=message},fps(value){$('#fps').textContent=value}};
 }

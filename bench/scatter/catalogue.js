@@ -1,0 +1,30 @@
+import {catalogue} from '../botany/catalogue.js';
+import {species} from '../hedgerow/shoot.js';
+import {finishes} from '../rocks/study/shape.js';
+
+// Identity follows the generator. Placement and membership never change a file key.
+export const sources={plants:catalogue,hedges:species,rocks:finishes};
+export const collections={
+  pebbles:{title:'Beach pebbles',types:['rocks/coast']}
+};
+const entries=Object.entries(sources).flatMap(([source,items])=>
+  Object.entries(items).map(([kind,item])=>({
+    type:source+'/'+kind,source,kind,title:item.title??item.name,
+    revision:'B02',motion:source==='rocks'?'fixed':'breeze',
+    biomes:[],habitats:[],...item.site
+  })));
+
+export function findTypes({type,source,collection,biome,habitat}={}){
+  if(collection&&!Object.hasOwn(collections,collection))return [];
+  return entries.filter(e=>(!type||e.type===type)&&(!source||e.source===source)&&
+    (!collection||collections[collection].types.includes(e.type))&&
+    (!biome||e.biomes.includes(biome))&&(!habitat||e.habitats.includes(habitat)));
+}
+
+export function prototypeKey({source,kind,seed,quality,clock,clip}){
+  const [entry]=findTypes({type:source+'/'+kind});
+  if(!entry||!Number.isSafeInteger(seed)||seed<1||!['field','fine'].includes(quality)||
+    (clock&&kind!=='dandelion')||(clip&&source!=='hedges'))throw Error('Invalid prototype');
+  const form=clock?'seed-head':clip?'clipped':'natural';
+  return [entry.type,entry.revision,seed,form,quality].join('/');
+}

@@ -8,7 +8,8 @@ import {perlin3} from '../../../src/core/noise-3d.js';
 export const finishes={
   alpine:{name:'Granite',label:'Alpine · rose feldspar',color:0xaa9383,round:.024,relief:.084},
   desert:{name:'Sandstone',label:'Desert · iron bands',color:0xc07441,round:.035,relief:.048},
-  coast:{name:'Basalt',label:'Coast · calcite veins',color:0x555d64,round:.098,relief:.032},
+  coast:{name:'Basalt',label:'Coast · calcite veins',color:0x555d64,round:.098,relief:.032,
+    site:{biomes:['island','cliffs'],habitats:['swash'],substrate:'gravel',scaleM:.15,exposure:'tidal'}},
   woodland:{name:'Greenstone',label:'Woodland · lichen',color:0x757750,round:.043,relief:.072}
 };
 export const LEVELS=6;

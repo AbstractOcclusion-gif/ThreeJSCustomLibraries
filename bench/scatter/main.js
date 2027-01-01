@@ -85,7 +85,7 @@ async function exportAsset(s){
 function action(key){
   const s=recipe();
   if(key==='bake'){
-    recipes.baker=fromSource(family,s);family='baker';rebuild();return;
+    panel.setFilter('all');recipes.baker=fromSource(family,s);family='baker';rebuild();return;
   }
   if(key==='exportAsset'){exportAsset(s);return}
   if(key==='compare'){
@@ -111,7 +111,8 @@ document.addEventListener('click',event=>{
   comparison.cancel();
   const [key,value]=Object.entries(button.dataset)[0];
   panel.report('');
-  if(key==='action')action(value);
+  if(key==='filter'){panel.setFilter(value);refresh()}
+  else if(key==='action')action(value);
   else if(key==='family'){
     if(family!==value){family=value;rebuild()}
   }else if(key==='light'){look.light=value;stage.illuminate(object,look);refresh()}
@@ -142,7 +143,7 @@ panel.file.onchange=async e=>{
     const data=binary?readAsset(await file.arrayBuffer()):null;
     loaded=data?.asset;
     const next=decode(data?data.preset:await readJsonFile(file));
-    family=next.family;recipes[family]=next.recipe;look=next.look;
+    panel.setFilter('all');family=next.family;recipes[family]=next.recipe;look=next.look;
     rebuild(loaded);panel.report(loaded?'Loaded asset · no bake':'Recipe loaded');
   }catch{loaded?.dispose();panel.report('Choose a valid .3kit asset or JSON recipe')}
 };
