@@ -1,6 +1,7 @@
 import {createBenchPanel} from '../panel.js';
 import {sandLookControls, shorelineControls, snowBodyControls, snowLookControls} from '../terrain/controls.js';
-import {grassControls} from '../vegetation/controls.js';
+import {grassControls, turfControls} from '../vegetation/controls.js';
+import {GRASS_KINDS} from '../kit/turf.js';
 import {pondWindControls, waterMaterialControls} from '../water/controls.js';
 import {TREES, UNDERGROWTH} from './layout.js';
 import {SNOW_DEPTH_SCALE} from '../../src/terrain/index.js';
@@ -12,6 +13,7 @@ export function mountMeadowControls({container, ground, plants, pond, footprints
  const grass = panel.addFolder('Vegetation').close();
  grass.add(plants.foliageSettings, 'snow').name('Snow on foliage');
  grassControls(grass, plants);
+ turfControls(grass, {settings: plants.turfSettings, kinds: GRASS_KINDS, rebuild: plants.rebuildTurf});
  const interaction = grass.addFolder('Contact').close();
  interaction.add(plants.settings, 'recoverySeconds', .25, 8, .05).name('Grass recovery · s');
  interaction.add(plants.settings, 'sweepRadius', .15, 1.5, .05).name('Foot bend radius · m');

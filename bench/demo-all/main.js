@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {createBenchPanel} from '../panel.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {createTerrainAppearance, createTerrainField, createTerrainMaterial, TERRAIN_LAYERS} from '../../src/terrain/index.js';
-import {createFreeVegetation, createGrassField} from '../../src/vegetation/index.js';
+import {createFreeVegetation, createGrassField, createGrassTurf} from '../../src/vegetation/index.js';
 import {seededRandom} from '../../src/core/hash.js';
 import {valueNoise} from '../../src/core/value-noise.js';
 import {createSurfaceWeather, createTrackMask} from '../../src/surface/index.js';
@@ -23,7 +23,8 @@ import {createDemoLife} from '../kit/life.js';
 import {createDemoStructures} from '../kit/structures.js';
 import {createShadowReceivers} from '../kit/shadow-receivers.js';
 import {createSceneFogScope} from '../kit/scene-fog.js';
-import {grassControls} from '../vegetation/controls.js';
+import {grassControls, turfControls} from '../vegetation/controls.js';
+import {GRASS_KINDS, TURF_FAR_WINDOWS, TURF_LOOK, TURF_RINGS, TURF_SHARE, turfScatter} from '../kit/turf.js';
 import {splashControls, sprayControls} from '../particles/controls.js';
 import {bindRippleGesture} from '../ripple-gesture.js';
 import '../bench.css';
@@ -197,8 +198,37 @@ const grassSettings = {
 };
 const patchNoise = valueNoise(23);
 const meadowTint = new THREE.Color();
-let terrainGrass, grassDirty = false;
+// kind: the dense turf round the camera, or the clumps. The rest is the turf's own.
+const turfSettings = {kind: 'Turf', ...TURF_LOOK, plants: true, plantDensity: 1};
+const MUD_LAYER = TERRAIN_LAYERS.indexOf('mud'), FOREST_LAYER = TERRAIN_LAYERS.indexOf('forest'), ROCK_LAYER = TERRAIN_LAYERS.indexOf('rock');
+const clumpGroup = new THREE.Group();
+scene.add(clumpGroup);
+// What the turf finds at a point: the cover and the dryness the clumps are laid by; flowers on lush ground, seed stems on
+// dry, ferns and dead leaves where the terrain paints forest, stones where it paints rock.
+function turfGround(x, z, out) {
+ out.cover = 0;
+ if (Math.max(Math.abs(x), Math.abs(z)) > half || Math.hypot(x, z) > grassSettings.radius) return;
+ out.y = field.heightAt(x, z) - .02;
+ if (controlsState.water && out.y < appearance.waterLevel.value + .04) return;
+ const patch = THREE.MathUtils.smoothstep(patchNoise(x / cover.patchSize, z / cover.patchSize), -.5, .5);
+ const dry = Math.max(patch, field.layerWeightAt(x, z, MUD_LAYER));
+ out.cover = grassCoverageAt(field, x, z, cover, patch);
+ out.dry = dry * grassSettings.tintVariation;
+ out.scatter[TURF_SHARE.flowers] = out.cover * (1 - dry);
+ out.scatter[TURF_SHARE.seed] = out.cover * dry;
+ out.scatter[TURF_SHARE.woodFloor] = field.layerWeightAt(x, z, FOREST_LAYER);
+ out.scatter[TURF_SHARE.stones] = field.layerWeightAt(x, z, ROCK_LAYER);
+}
+let terrainGrass, turf, grassDirty = false;
+function rebuildTurf() {
+ turf?.dispose();
+ const {height, width, clumping, clumpSize, plants, plantDensity} = turfSettings;
+ turf = createGrassTurf({scene, sample: turfGround, rings: TURF_RINGS.Full, windows: TURF_FAR_WINDOWS, height, width, clumping, clumpSize,
+  color: grassSettings.color, dryColor: grassSettings.soilColor, scatter: turfScatter(plants ? plantDensity : 0),
+  contactTracks: tracks, followTracks: true});
+}
 function rebuildGrass() {
+ rebuildTurf();
  terrainGrass?.dispose();
  const random = seededRandom(41), placements = [];
  const meadowGreen = new THREE.Color(grassSettings.color), meadowDry = new THREE.Color(grassSettings.soilColor);
@@ -216,7 +246,7 @@ function rebuildGrass() {
   const scale = grassSettings.size * THREE.MathUtils.lerp(1, varied, grassSettings.sizeVariation);
   placements.push({x, y: y - .02, z, yaw, scale, tint: meadowTint.toArray()});
  }
- terrainGrass = createGrassField({scene, geometries: meadow.grassGeometries, map: meadow.atlas, color: 0xffffff,
+ terrainGrass = createGrassField({scene: clumpGroup, geometries: meadow.grassGeometries, map: meadow.atlas, color: 0xffffff,
   placements, tileSize: 6, flatColorMix: .75, contactTracks: tracks, followTracks: true});
  coverStats.clumps = placements.length;
  grassDirty = false;
@@ -254,6 +284,7 @@ demoActions.add(structures, 'buildBridge').name('Rebuild the bridge');
 shots.addTo(demoActions);
 grassDensityControls(gui, {cover, defaults: defaultCover, stats: coverStats, rebuild: rebuildGrass});
 grassControls(gui, {settings: grassSettings, rebuild: rebuildGrass});
+turfControls(gui, {settings: turfSettings, kinds: GRASS_KINDS, rebuild: rebuildTurf}).close();
 // An ice break throws water by the block's energy (J): strength = clamp(energy / energyForFull, min, 1).
 const ICE_SPLASH = Object.freeze({energyForFull: 2400, minStrength: .55, radius: 1.55, amount: 1.75,
   mistLift: .5, mistRadius: 1.25, rippleGain: 2});
@@ -367,9 +398,13 @@ startFrameLoop(renderer, (dt, now) => {
  if (grassDirty && !impacts.moving) rebuildGrass();
  life.update(dt, camera);
  structures.update(dt, camera);
- terrainGrass.update(dt, {camera, environment, transmission: grassSettings.transmission * weather.system.day.daylight,
+ // One grass at a time: the turf, or the clumps it replaces.
+ const grassView = {camera, environment, transmission: grassSettings.transmission * weather.system.day.daylight,
   lodDistance: grassSettings.lodDistance, farDensity: grassSettings.farDensity,
-  shadowDistance: grassSettings.shadowDistance, density: grassSettings.density});
+  shadowDistance: grassSettings.shadowDistance, density: grassSettings.density};
+ clumpGroup.visible = turfSettings.kind === 'Clumps';
+ if (clumpGroup.visible) { turf.group.visible = false; terrainGrass.update(dt, grassView); }
+ else turf.update(dt, grassView);
  receiverScan += dt;
  if (receiverScan >= RECEIVER_SCAN_SECONDS) { receiverScan = 0; shadowReceivers.update(); }
  if (ripples.active && (bedChanged || pond.surface.position.y !== appearance.waterLevel.value)) ripples.mask(wetAt);
@@ -459,6 +494,7 @@ onLeave(() => {
  flow.dispose();
  field.dispose();
  terrainGrass.dispose();
+ turf.dispose();
  meadow.grassGeometries.forEach(geometry => geometry.dispose());
  meadow.dispose();
  tracks.dispose();

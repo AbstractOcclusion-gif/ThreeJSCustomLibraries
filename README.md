@@ -553,7 +553,17 @@ impactor, toggle the facade, and use **Rebuild** to reset. The Blender extension
 ### Vegetation
 
 `createGrassField({scene, geometries, map, color, placements, tileSize, flatColorMix})` — placements may carry `tint: [r, g, b]`
-(linear) which becomes `instanceColor`. `createSpecimens({scene, parts, atlas, atlasRects, placements, profiles})` instances one
+(linear) which becomes `instanceColor`. `createGrassTurf({scene, sample, height, width, color, dryColor, clumping, clumpSize, rings, windows})` is dense
+grass that follows the camera: blades stand in repeated tiles, one draw call per ring, and `sample(x, z, out)` tells it the
+ground height, blade length (`grow`), cover and dryness at a point. `clumping` (0 to 1) gathers the blades into clumps `clumpSize` m apart; the sun
+shines through the blades by the same light slot as the clump grass (`transmission` in `update`). `addSweep({fromX, fromZ, toX, toZ, radius})`
+lays the blades down as for the clump grass, on a mask of the turf's own over `contactArea` or on a host's `contactTracks`. `scatter: {layers: [{kind, density, channel}], reach, tile}`
+strews small plants, litter and stones on the same tiles in one draw call: a kind is a name of `GROUND_KINDS` (seedStalk, daisy,
+dandelion, clover, fern, leafLitter, stone) or your own `(random) => {position, color, sway}`, and grows by the share
+`out.scatter[channel]` that `sample` fills (0 to 3), or where the grass stands when it has no channel. `update(dt, {camera, environment, density, horizonCulling})` takes
+the wind from the environment, draws a `density` share of the blades, nearest tiles first, and leaves out the tiles behind a rise
+of the ground (`stats.hidden`); call `refresh()` after the ground has changed. `createGrassTurfQuality({mode, targetFps})` holds a frame rate by
+that `density` (`eco` / `auto` / `fine`): call `tick(now)` each frame and pass its `density` to the turf, which thins the far rings first. `createSpecimens({scene, parts, atlas, atlasRects, placements, profiles})` instances one
 batch per kind with sway / flutter / contact sweep. `createProceduralMeadowTree(reference, {width, depth, crownHeight,
 asymmetry})` and `createProceduralMeadowBush(reference)` build bark and leaf-card parts for it. The bush has several stems
 rooted at ground level and works with the specimen `bush` motion profile. `createFreeVegetation()` supplies a generated atlas,
@@ -642,7 +652,7 @@ rules above allow; a new bench page needs an entry there.
 Code by Abstract Occlusion (Bert), MIT. Techniques adapted, as reimplementations, from: Evan Wallace's WebGL Water (MIT) and
 the Abstract Occlusion WebGpuWater / WebAquarium projects for the water surfaces, ripples and spray; the Nubis / Horizon Zero
 Dawn cloud papers and the general "Enviro-style" layered sky for the volumetric clouds; [Tailfin](https://github.com/felixpy/tailfin) by Felix Yang (MIT) for the blend of the
-fly-through clouds and the rain shafts; [AllWeatherJS](https://github.com/maxliebscher/AllWeatherJS) by Max Liebscher (MIT, files in `src/weather/allweatherjs/`) for the tornado; JONSWAP spectra for the wind-wave
+fly-through clouds and the rain shafts; [AllWeatherJS](https://github.com/maxliebscher/AllWeatherJS) by Max Liebscher (MIT, files in `src/weather/allweatherjs/`) for the tornado; [WeedsJS](https://github.com/maxliebscher/WeedsJS) by Max Liebscher (MIT, files in `src/vegetation/weedsjs/`) for the grass turf; JONSWAP spectra for the wind-wave
 bank. Dependencies: [three.js](https://threejs.org) (MIT), [lil-gui](https://lil-gui.georgealways.com) (MIT, bench only),
 [cannon-es](https://pmndrs.github.io/cannon-es/) (MIT, used by cable, destruction and some benches).
 

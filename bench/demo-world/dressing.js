@@ -4,10 +4,11 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createRocks} from '../../src/rocks/index.js';
-import {createFreeVegetation, createGrassField} from '../../src/vegetation/index.js';
+import {createFreeVegetation, createGrassField, createGrassTurf} from '../../src/vegetation/index.js';
 import {TERRAIN_LAYERS} from '../../src/terrain/index.js';
 import {hash2} from '../../src/core/hash.js';
 import {loadTreeModels} from '../vegetation/conifers.js';
+import {TURF_LIGHT_WINDOWS, TURF_RINGS, TURF_SHARE, turfScatter} from '../kit/turf.js';
 import {hasTerrainTextureSet, terrainTextureUrl} from '../terrain/textures.js';
 
 const LAYER = Object.fromEntries(TERRAIN_LAYERS.map((name, index) => [name, index]));
@@ -32,6 +33,9 @@ const GRASS = {
   waterMargin: .08, sink: .02, size: [.7, 1.6], tileSize: 16, flatColorMix: .75,
   green: '#50762e', dry: '#c2aa61',
 };
+// The turf, which grows the same grass as dense blades round the camera. clumping: 0 to 1. seed: share of the stems gone to
+// seed on dry ground. shortest: blade length where the cover is thinnest.
+const TURF = {clumping: .45, seed: .7, shortest: .5};
 // Trees: candidates `spacing` m apart within `band` m of the route, kept by the forest paint, `clearance` m off the
 // route. Each biome has its density and its mix of species; a species has its range of heights (m).
 const TREES = {
@@ -54,8 +58,9 @@ export function createWorldDressing({scene, world, renderer, environment, trees 
   if (!route?.length) throw Error('World dressing needs a corridor world with a length');
   const biomeAt = z => world.biomes[route.sectionAt(THREE.MathUtils.clamp(z, 0, route.length - 1e-3)).biome];
   const paintAt = (x, z) => { const sample = world.sampleAt(x, z); return {sample, paint: world.paintAt(sample)}; };
-  const settings = {rocks: true, grass: true, trees: true, treeLod: TREES.lod, treeImpostor: TREES.impostor};
-  const stats = {rockTiles: 0, grassClumps: 0, trees: 0, treesLoading: 0, treeTiers: [0, 0, 0]};   // tiers: full models, far models, flat cards
+  // grassKind: the dense turf round the camera, or the clump chunks along the route.
+  const settings = {rocks: true, grass: true, grassKind: 'Turf', trees: true, treeLod: TREES.lod, treeImpostor: TREES.impostor};
+  const stats = {rockTiles: 0, grassClumps: 0, grassBlades: 0, trees: 0, treesLoading: 0, treeTiers: [0, 0, 0]};   // tiers: full models, far models, flat cards
 
   // ---- Rocks
   const rockGroup = new THREE.Group(), rockMaterials = new Map(), rockTextures = [];
@@ -195,6 +200,31 @@ export function createWorldDressing({scene, world, renderer, environment, trees 
     for (const {field, clumps} of grassChunks.values()) { stats.grassClumps += clumps; field?.update(dt, {camera, environment}); }
   }
 
+  // ---- Turf
+  const cleared = [];   // craters, {x, z, radius}: no grass stands there any more
+  // What the turf finds at a point: the cover the clumps are weighed by, drier where the paint is; flowers on moist ground,
+  // seed stems on dry, ferns and dead leaves on the forest floor. Stones are the rocks module's.
+  function turfGround(x, z, out) {
+    out.cover = 0;
+    if (z < 0 || z > route.length - 1 || Math.abs(x - route.routeX(z)) > GRASS.half) { out.y = world.heightAt(x, z); return; }
+    const {sample, paint} = paintAt(x, z), open = 1 - paint.sand;
+    out.y = sample.height - GRASS.sink;
+    out.scatter[TURF_SHARE.woodFloor] = paint.layers[LAYER.forest] * open;
+    const cover = Math.min(1, (paint.layers[LAYER.grass] + GRASS.underTrees * paint.layers[LAYER.forest]) * open);
+    if (cover <= GRASS.from || sample.height <= world.waterLevel + GRASS.waterMargin) return;
+    for (const hole of cleared) if (Math.hypot(hole.x - x, hole.z - z) <= hole.radius) return;
+    out.cover = Math.min(1, cover * GRASS.fill);
+    out.grow = THREE.MathUtils.lerp(TURF.shortest, 1, cover);
+    out.dry = 1 - paint.moisture;
+    out.scatter[TURF_SHARE.flowers] = out.cover * paint.moisture;
+    out.scatter[TURF_SHARE.seed] = out.cover * TURF.seed * out.dry;
+  }
+  let turf = null;
+  // shortcut: the turf lies down only on a host's track mask (followTracks); its own mask would have to follow the corridor. Upgrade when a demo sweeps the world grass without tracks.
+  const layTurf = () => createGrassTurf({scene, sample: turfGround, rings: TURF_RINGS.Light, windows: TURF_LIGHT_WINDOWS,
+    color: GRASS.green, dryColor: GRASS.dry, clumping: TURF.clumping, scatter: turfScatter(),
+    ...(contactTracks && {contactTracks, followTracks: true})});
+
   // ---- Trees
   const treeGroup = new THREE.Group(), species = [], trunks = [];
   treeGroup.name = 'trees';
@@ -244,6 +274,8 @@ export function createWorldDressing({scene, world, renderer, environment, trees 
     },
     // Hook: the ground within radius m of (x, z) was blown away (a crater): the grass that stood there is gone.
     clearGrass(x, z, radius) {
+      cleared.push({x, z, radius});
+      turf?.refresh();
       for (const [index, chunk] of grassChunks) {
         const kept = chunk.placements.filter(site => Math.hypot(site.x - x, site.z - z) > radius);
         if (kept.length === chunk.placements.length) continue;
@@ -258,14 +290,23 @@ export function createWorldDressing({scene, world, renderer, environment, trees 
     // ground is marked. The chunks already laid are laid again with it; null returns them to sweeps.
     followTracks(mask) {
       contactTracks = mask ?? null;
+      turf?.dispose();
+      turf = null;
       for (const {field} of grassChunks.values()) field?.dispose();
       grassChunks.clear();
       grassJob = null;
     },
     update(dt, camera, focus) {
-      rockGroup.visible = settings.rocks; grassGroup.visible = settings.grass; treeGroup.visible = settings.trees;
+      const turfed = settings.grass && settings.grassKind === 'Turf';
+      rockGroup.visible = settings.rocks; grassGroup.visible = settings.grass && !turfed; treeGroup.visible = settings.trees;
       if (settings.rocks) updateRocks(focus);
-      if (settings.grass) updateGrass(dt, camera, focus);
+      if (grassGroup.visible) updateGrass(dt, camera, focus);
+      stats.grassBlades = 0;
+      if (turfed) {
+        turf ??= layTurf();
+        turf.update(dt, {camera, environment});
+        stats.grassBlades = turf.stats.blades;
+      } else if (turf) turf.group.visible = false;
       if (settings.trees) {
         // The trees are sorted into their tiers again only once the camera has moved, or a species has come in.
         const moved = camera.position.distanceTo(sortedAt) >= TREES.refreshStep || sortedFor.lod !== settings.treeLod || sortedFor.impostor !== settings.treeImpostor || sortedTrees !== species.length;
@@ -285,6 +326,7 @@ export function createWorldDressing({scene, world, renderer, environment, trees 
       for (const material of rockMaterials.values()) material.dispose();
       for (const texture of rockTextures) texture.dispose();
       for (const {field} of grassChunks.values()) field?.dispose();
+      turf?.dispose();
       meadow.atlas.dispose(); for (const geometry of meadow.grassGeometries) geometry.dispose();
       for (const {plants} of species) plants.dispose();
       scene.remove(rockGroup, grassGroup, treeGroup);
