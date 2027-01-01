@@ -17,6 +17,7 @@ export function turfControls(gui, {settings, kinds, ringSets, rebuild}) {
   ft.add(settings, 'height', .1, 1.2, .01).name('Blade height · m').onFinishChange(rebuild);
   ft.add(settings, 'width', .002, .02, .0005).name('Blade half width · m').onFinishChange(rebuild);
   ft.add(settings, 'density', 0, 1, .01);
+  ft.add(settings, 'horizon').name('Hide behind hills');
 }
 
 export function plantControls(gui, {plants, interact, placeTrees, buildBushes, shapeTrees, rollBall, stress, slide}) {

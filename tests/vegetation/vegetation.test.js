@@ -96,8 +96,28 @@ test('grass turf follows the camera: tiles in view, a density share of the blade
  assert.throws(() => turf.update(.016, {camera, density: 2}), RangeError);
  camera.position.y = 100;                                           // over the ceiling: nothing is drawn
  turf.update(.016, {camera});
- assert.deepEqual(turf.stats, {tiles: 0, blades: 0});
+ assert.deepEqual(turf.stats, {tiles: 0, blades: 0, hidden: 0});
  assert.throws(() => createGrassTurf({scene, color: '#fff', colour: 'x'}), /not both/);
  turf.dispose();
  assert.equal(scene.children.length, 0);
+});
+
+test('grass turf draws its tiles nearest first and leaves out the ones behind a rise of the ground', () => {
+ const scene = new THREE.Scene();
+ const rings = [{reach: 30, density: 2, parts: 1, tile: 2}];
+ // A bank 10 m high across the view, from 8 to 16 m ahead of a walker's eye.
+ const turf = createGrassTurf({scene, rings, sample(x, z, out) { out.y = x >= 8 && x < 16 ? 10 : 0; }});
+ const camera = new THREE.PerspectiveCamera(50, 1, .1, 100);
+ camera.position.set(.5, 1.7, .5);
+ camera.lookAt(20, 1.7, .5);
+ turf.update(.016, {camera, horizonCulling: false});
+ const [mesh] = turf.group.children, open = turf.stats.tiles;
+ assert.equal(turf.stats.hidden, 0);
+ const distance = k => mesh.instanceMatrix.array[k * 16 + 12] ** 2 + mesh.instanceMatrix.array[k * 16 + 14] ** 2;   // squared, exact
+ for (let k = 1; k < mesh.count; k++) assert.ok(distance(k) >= distance(k - 1), `tile ${k} is drawn before a nearer one`);
+ turf.update(.016, {camera});
+ assert.ok(turf.stats.hidden > 0 && turf.stats.tiles + turf.stats.hidden === open);
+ for (let k = 0; k < mesh.count; k++) assert.ok(mesh.instanceMatrix.array[k * 16 + 12] < 16, 'a tile behind the bank is drawn');
+ assert.deepEqual(mesh.renderOrder, -1);
+ turf.dispose();
 });

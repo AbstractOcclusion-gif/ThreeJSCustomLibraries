@@ -9,8 +9,8 @@ const MAX_BREEZE = 1.2;         // past this the blades would fold under the gro
 const TINT = `uniform vec3 grassFresh,grassDry;
 vec3 turfColour(vec2 p,float dry){return mix(grassFresh,grassDry,dry);}`;
 
-// density: share of the blades drawn, 0 to 1 (a host's quality level).
-export const GRASS_TURF_DEFAULTS = Object.freeze({density: 1});
+// density: share of the blades drawn, 0 to 1 (a host's quality level). horizonCulling: leave out the tiles behind a rise of the ground.
+export const GRASS_TURF_DEFAULTS = Object.freeze({density: 1, horizonCulling: true});
 
 // sample(x, z, out) fills out.y (ground height, m), out.grow (blade length, 0 to 1), out.cover (share of blades that stand)
 // and out.dry; all but the height default to a lush lawn. color / dryColor tint the lush and the dry blades; a host whose
@@ -28,10 +28,14 @@ export function createGrassTurf({scene, color, dryColor, ...turf}) {
     translucency: 0,
   });
   scene.add(source.group);
+  // Before the ground (render order 0), nearest ring first: the blades then hide the ground under them and the rings behind
+  // them from the fragment shaders, and a ground material costs more than a blade.
+  source.rings.forEach((mesh, ring) => { mesh.renderOrder = ring - rings.length; });
   const bladeIndices = rings.map(ring => (2 * ring.parts - 1) * 3);
   const whole = source.rings.map(mesh => mesh.geometry.index.count);
   const drawn = whole.map((count, ring) => count / bladeIndices[ring]);   // blades of one tile
-  const wind = new THREE.Vector2(), breeze = {x: 0, z: 0}, stats = {tiles: 0, blades: 0};
+  // tiles, blades: drawn at the last update. hidden: tiles left out behind a rise of the ground.
+  const wind = new THREE.Vector2(), breeze = {x: 0, z: 0}, stats = {tiles: 0, blades: 0, hidden: 0};
   let seconds = 0, share = 1, heldEnvironment = null;
 
   function setDensity(next) {
@@ -51,16 +55,18 @@ export function createGrassTurf({scene, color, dryColor, ...turf}) {
     refresh() { source.refresh(); },
     // Only `camera` is required. Wind comes from windX/windZ, else from the environment (update's, else the held one), else calm.
     update(dt, {camera, environment = heldEnvironment, windX = environment?.wind.x ?? 0, windZ = environment?.wind.z ?? 0,
-      density = GRASS_TURF_DEFAULTS.density}) {
+      density = GRASS_TURF_DEFAULTS.density, horizonCulling = GRASS_TURF_DEFAULTS.horizonCulling}) {
       if (!(density >= 0 && density <= 1)) throw RangeError(`Grass turf density must be 0 to 1, got ${density}`);
       if (density !== share) setDensity(density);
       seconds += dt;
       wind.set(windX, windZ).multiplyScalar(BREEZE_PER_WIND).clampLength(0, MAX_BREEZE);
       breeze.x = wind.x;
       breeze.z = wind.y;
+      source.horizon = horizonCulling;
       source.update(camera, seconds, breeze);
-      stats.tiles = stats.blades = 0;
+      stats.tiles = stats.blades = stats.hidden = 0;
       if (!source.group.visible) return;
+      stats.hidden = source.hidden;
       for (let ring = 0; ring < source.rings.length; ring++) {
         stats.tiles += source.rings[ring].count;
         stats.blades += source.rings[ring].count * drawn[ring];

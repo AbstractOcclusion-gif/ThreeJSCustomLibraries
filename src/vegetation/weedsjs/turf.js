@@ -1,4 +1,5 @@
-// From WeedsJS 0.24.1 (6c603b4) by Max Liebscher, MIT licence (see LICENSE), unchanged below this line. https://github.com/maxliebscher/WeedsJS
+// From WeedsJS 0.24.1 (6c603b4) by Max Liebscher, MIT licence (see LICENSE). https://github.com/maxliebscher/WeedsJS
+// Changed: the tiles of a ring are drawn nearest first, and a tile behind a rise of the ground is left out (`horizon`, `hidden`).
 // Dense grass for the classic WebGLRenderer. Blades stand in repeated tiles, height and growth of the ground travel with
 // the viewer in two small textures, so moving costs a few texture rows instead of a new scatter. Metres, y up.
 import * as THREE from 'three'
@@ -147,7 +148,10 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
     }
     // Which tiles are bare, one place per tile of the square that follows the camera.
     const side=span*2+1
-    return{ring,mesh,span,side,atX:new Float64Array(side*side),atZ:new Float64Array(side*side),known:new Int8Array(side*side)}
+    // The tiles around the viewer's own, nearest first: blades drawn early hide the ones behind them.
+    const order=new Int16Array(side*side*2)
+    Array.from({length:side*side},(_,k)=>[k%side-span,Math.floor(k/side)-span]).sort((a,b)=>a[0]*a[0]+a[1]*a[1]-b[0]*b[0]-b[1]*b[1]).forEach(([i,j],k)=>{order[k*2]=i;order[k*2+1]=j})
+    return{ring,mesh,span,side,order,atX:new Float64Array(side*side),atZ:new Float64Array(side*side),known:new Int8Array(side*side)}
   })
   const frustum=new THREE.Frustum(),view=new THREE.Matrix4(),ball=new THREE.Sphere(),M=new THREE.Matrix4(),eye=shared.uEye.value,probe={}
   const groundAt=(x,z)=>fields[0].heightAt(x,z)??fields[1].heightAt(x,z)??0
@@ -164,8 +168,26 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
     return most
   }
   const seen=reach=>ball.center.distanceTo(eye)-ball.radius<=reach&&frustum.intersectsSphere(ball)
+  // A sight line to a point passes under the ground: it is looked at every `SIGHT_STEP` m, at `SIGHT_MOST` places at most,
+  // and the ground must stand `SIGHT_SLACK` m over it. A rise between two of them is missed, which only draws a tile too many.
+  const SIGHT_STEP=4,SIGHT_MOST=24,SIGHT_SLACK=.25
+  const blocked=(u,v,top)=>{
+    const steps=Math.min(SIGHT_MOST,Math.ceil(Math.hypot(u-eye.x,v-eye.z)/SIGHT_STEP))
+    for(let k=1;k<steps;k++){const t=k/steps;if(groundAt(eye.x+(u-eye.x)*t,eye.z+(v-eye.z)*t)>eye.y+(top-eye.y)*t+SIGHT_SLACK)return true}
+    return false
+  }
+  // A tile is behind a rise when its middle and its four corners all are, each taken as high as the tallest blade on the
+  // highest ground of the tile: a crest inside the tile then keeps it.
+  const behind=(x,z,T,y)=>{
+    const top=y+relief(x,z,T,y)+height
+    return blocked(x+T/2,z+T/2,top)&&blocked(x,z,top)&&blocked(x+T,z,top)&&blocked(x,z+T,top)&&blocked(x+T,z+T,top)
+  }
   let stale=true
   const api={group,rings:sets.map(s=>s.mesh),
+    /** Leave out the tiles behind a rise of the ground. */
+    horizon:true,
+    /** Tiles left out behind a rise at the last update. */
+    hidden:0,
     /** Call once per picture. `wind` is a world vector, its length sets the strength. `refresh()` first when the ground has changed. */
     update(camera,seconds=0,wind){
       camera.updateMatrixWorld();eye.setFromMatrixPosition(camera.matrixWorld)
@@ -173,14 +195,16 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
       let count=0;for(const f of fields)count+=f.follow(eye.x,eye.z,stale);stale=false;if(count)for(const s of sets)s.known.fill(0)
       shared.uTurf.value.w=seconds;if(wind)shared.uBreeze.value.set(wind.x,wind.z)
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem)
+      api.hidden=0
       for(const set of sets){
-        const{ring,mesh,span}=set
+        const{ring,mesh,order}=set
         const T=ring.tile,ci=Math.floor(eye.x/T),cj=Math.floor(eye.z/T);let n=0
-        for(let j=-span;j<=span;j++)for(let i=-span;i<=span;i++){
-          const x=(ci+i)*T,z=(cj+j)*T,cx=x+T/2,cz=z+T/2,y=groundAt(cx,cz)
+        for(let k=0;k<order.length;k+=2){
+          const i=order[k],j=order[k+1],x=(ci+i)*T,z=(cj+j)*T,cx=x+T/2,cz=z+T/2,y=groundAt(cx,cz)
           ball.center.set(cx,y,cz);ball.radius=T*.78+height
           if(!seen(ring.reach)){ball.radius=Math.hypot(T*.78,relief(x,z,T,y))+height;if(!seen(ring.reach))continue}
           if(isBare(set,ci+i,cj+j,x,z,T))continue
+          if(api.horizon&&behind(x,z,T,y)){api.hidden++;continue}
           mesh.setMatrixAt(n++,M.makeTranslation(x,0,z))
         }
         mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true

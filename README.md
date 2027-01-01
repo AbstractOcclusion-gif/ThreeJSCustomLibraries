@@ -555,8 +555,9 @@ impactor, toggle the facade, and use **Rebuild** to reset. The Blender extension
 `createGrassField({scene, geometries, map, color, placements, tileSize, flatColorMix})` — placements may carry `tint: [r, g, b]`
 (linear) which becomes `instanceColor`. `createGrassTurf({scene, sample, height, width, color, dryColor, rings, windows})` is dense
 grass that follows the camera: blades stand in repeated tiles, one draw call per ring, and `sample(x, z, out)` tells it the
-ground height, blade length (`grow`), cover and dryness at a point. `update(dt, {camera, environment, density})` takes the wind
-from the environment and draws a `density` share of the blades; call `refresh()` after the ground has changed. `createSpecimens({scene, parts, atlas, atlasRects, placements, profiles})` instances one
+ground height, blade length (`grow`), cover and dryness at a point. `update(dt, {camera, environment, density, horizonCulling})` takes
+the wind from the environment, draws a `density` share of the blades, nearest tiles first, and leaves out the tiles behind a rise
+of the ground (`stats.hidden`); call `refresh()` after the ground has changed. `createSpecimens({scene, parts, atlas, atlasRects, placements, profiles})` instances one
 batch per kind with sway / flutter / contact sweep. `createProceduralMeadowTree(reference, {width, depth, crownHeight,
 asymmetry})` and `createProceduralMeadowBush(reference)` build bark and leaf-card parts for it. The bush has several stems
 rooted at ground level and works with the specimen `bush` motion profile. `createFreeVegetation()` supplies a generated atlas,
