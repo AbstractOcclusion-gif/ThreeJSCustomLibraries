@@ -5,19 +5,34 @@ import {perlin3} from '../../../src/core/noise-3d.js';
 // A shared object-space outline taken from the kit's convex rock. Sample it on
 // nested octahedra. Every old vertex stays in place. Every new vertex starts
 // at the straight midpoint of its old edge, then moves out to its own sample.
+// Historical IDs are part of the shared live/bake shader contract.
+function shore(scaleM,exposure,substrate){
+  return {revision:'C03',biomes:['island','cliffs'],habitats:['swash','rock pool'],scaleM,exposure,substrate};
+}
 export const finishes={
-  alpine:{name:'Granite',label:'Alpine · rose feldspar',color:0xaa9383,round:.024,relief:.084},
-  desert:{name:'Sandstone',label:'Desert · iron bands',color:0xc07441,round:.035,relief:.048},
-  coast:{name:'Basalt',label:'Coast · calcite veins',color:0x555d64,round:.098,relief:.032,
+  alpine:{id:0,name:'Granite',label:'Alpine · rose feldspar',color:0xaa9383,round:.024,relief:.084},
+  desert:{id:1,name:'Sandstone',label:'Desert · iron bands',color:0xc07441,round:.035,relief:.048},
+  coast:{id:2,name:'Basalt',label:'Coast · calcite veins',color:0x555d64,round:.098,relief:.032,
     site:{biomes:['island','cliffs'],habitats:['swash'],substrate:'gravel',scaleM:.15,exposure:'tidal'}},
-  woodland:{name:'Greenstone',label:'Woodland · lichen',color:0x757750,round:.043,relief:.072}
+  woodland:{id:3,name:'Greenstone',label:'Woodland · lichen',color:0x757750,round:.043,relief:.072},
+  schist:{id:4,base:'coast',name:'Schist',label:'Surf polished · folded quartz',color:0x383c46,round:.076,relief:.017,
+    aspect:[1,.49,.79],wear:.48,site:shore(.16,'tidal','gravel')},
+  limestone:{id:5,base:'woodland',name:'Limestone',label:'Honey calcite · solution pits',color:0xd9ad71,round:.065,relief:.032,
+    aspect:[1,1.08,.94],wear:.67,site:shore(.22,'tidal','sand')},
+  slab:{id:6,base:'desert',name:'Shore slab',label:'Fractured beds · olive film',color:0x807369,round:.013,relief:.087,
+    aspect:[1,.42,.76],wear:0,site:shore(.78,'splash','rock')}
 };
 export const LEVELS=6;
 export const MAX_COUNT=120;
 const vec=(...a)=>new T.Vector3(...a);
 const WIDTH=1; // convert the source hull to a unit specimen before placement
 const OFFSETS=[[1,0,0],[0,0,1],[-1,0,0],[0,0,-1],[0,1,0],[0,-1,0]];
-function kernel(seed,environment){
+function baseOf(kind){
+  if(!Object.hasOwn(finishes,kind))throw RangeError('Unknown profile');
+  return finishes[kind].base??kind;
+}
+function kernel(seed,kind){
+  const environment=baseOf(kind);
   const source=createRocks({...ROCK_DEFAULTS,mode:'stone',seed,environment,burial:0});
   const g=source.group.children[0].geometry,box=g.boundingBox,centre=box.getCenter(vec()),size=box.getSize(vec());
   const scale=WIDTH/Math.max(...size.toArray()),planes=[];
@@ -28,7 +43,8 @@ function kernel(seed,environment){
     if(distance>1e-6)planes.push(norm.divideScalar(distance));
   }
   source.dispose();
-  const {round,relief}=finishes[environment];
+  const {round,relief,aspect,wear:polish}=finishes[kind];
+  const radii=size.clone().multiplyScalar(scale*.5);
   // Round the intersections of supporting planes. The coast profile is the most worn.
   function sample(direction) {
     const d=direction.clone().multiply(size).normalize();
@@ -41,14 +57,27 @@ function kernel(seed,environment){
     const n=(scale,id)=>perlin3(14+p.x*scale,9+p.y*scale,33+p.z*scale,128,seed+id);
     const fracture=Math.abs(n(4,4)+.11)-.22;
     const wear=n(2,0)*.79+fracture*.55+.33*n(9,1)+.14*n(19,2)+.066*n(42,3);
-    const ripple=environment==='desert'?.15*Math.sin(91*(p.y+.13*p.x)+n(5,2)):0;
+    const ripple=kind==='desert'?.15*Math.sin(91*(p.y+.13*p.x)+n(5,2)):0;
+    if(aspect){
+      // Blend the hull toward the bounding ellipsoid during abrasion.
+      p.lerp(direction.clone().multiply(radii),polish);
+      if(kind==='limestone'){
+        const pit=T.MathUtils.smoothstep(n(13,5),.16,.41);
+        p.multiplyScalar(1-.046*pit);
+      }
+      if(kind==='slab'){
+        const seam=p.y+.17*p.x+.021*n(6,5);
+        const chip=Math.max(0,Math.cos(61*seam))**6;
+        p.multiplyScalar(1-.082*chip);
+      }
+      p.multiply(vec(...aspect));
+    }
     return p.multiplyScalar(1+relief*(wear+ripple)/.45);
   }
   return sample;
 }
 const attribute=list=>new T.Float32BufferAttribute(list.flatMap(p=>p.toArray()),3);
 export function createStone(seed,environment){
-  if(!Object.hasOwn(ROCK_PROFILES,environment))throw RangeError('Unknown profile');
   const sample=kernel(seed,environment),levels=[];
   const dirs=OFFSETS.map(a=>vec(...a)),points=dirs.map(sample);
   let faces=[];
@@ -97,7 +126,8 @@ export function createStone(seed,environment){
 // size and mineral coordinates rather than allocating a draw call per stone.
 export const specimen=()=>({x:0,z:0,yaw:0,scale:vec(1,1,1),tint:1,phase:0});
 export function layout(seed,environment,count){
-  const {group,dispose}=createRocks({seed,environment,count:Math.max(1,count-1),mode:'scatter',span:7.8,size:.46});
+  const base=baseOf(environment);
+  const {group,dispose}=createRocks({seed,environment:base,count:Math.max(1,count-1),mode:'scatter',span:7.8,size:.46});
   const list=[specimen()];
   for(const [i,m] of group.children.entries()){
     if(list.length===count)break;
@@ -105,7 +135,7 @@ export function layout(seed,environment,count){
     const clearance=Math.max(1,.83/Math.max(r,.0001));
     let x=m.position.x*clearance,z=m.position.z*clearance;
     const w=Math.max(s.x,s.z);
-    const shape=ROCK_PROFILES[environment].size;
+    const shape=ROCK_PROFILES[base].size;
     const scale=vec(s.x,T.MathUtils.clamp(s.y/shape[1]*1.18,.52*w,1.56*w),s.z);
     // Keep the host layout, moving only samples which collide on the display table.
     // Earlier accepted sites never move when the count increases.

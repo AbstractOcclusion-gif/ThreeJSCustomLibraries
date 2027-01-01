@@ -64,7 +64,7 @@ test('all catalogues use the same generator, atlas, batch and release flow',()=>
     assert.equal(root.children.length,0);assert.equal(r.targets.size,0);
     assert.throws(()=>asset.createBatch());
   }
-  assert.equal(total,17);
+  assert.equal(total,20);
 });
 test('binary export contains independent surface maps and loads without a renderer or a rebake',async()=>{
   const r=renderer(),s=recipe('plants','dandelion'),original=bakeTemplate(r,s);

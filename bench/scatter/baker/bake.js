@@ -27,7 +27,7 @@ export function bakeObject(renderer,geometry,{rock,profile,wind,close=false}){
   const auxiliary=rock?`vec4(.5+.5*transpose(turn)*slope/${SLOPE},.5+.5*heightRelief/${HEIGHT.rock})`:
     `vec4(passColor*(1.-.82*vein),.5+.5*heightRelief/${HEIGHT.plant})`;
   const shader={
-    vertexColors:!rock,defines:rock?{KIND:Object.keys(finishes).indexOf(rock)}:{},
+    vertexColors:!rock,defines:rock?{KIND:finishes[rock].id}:{},
     uniforms:{relief:{value:1},water:{value:0},grainScale:{value:1},
       leafPass:{value:rock?null:new T.Vector3().fromArray(transmittance(profile))},
       pigment:{value:new T.Color(rock?finishes[rock].color:0xffffff)}},

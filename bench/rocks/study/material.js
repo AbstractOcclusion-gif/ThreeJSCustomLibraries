@@ -57,7 +57,15 @@ const setup=`
     float fold=depth+.021*sin(6.*p.x+2.*p.z)-.038+.019*smoothstep(-.003,.003,fissure);
     stone=vec3(.048,.059,.068)*(.51+.84*large);
     stone+=vec3(.41,.37,.31)*(band(fold,.009,.021)+.4*band(fissure,.003,.018));
-  #else
+  #elif KIND == 4
+    float traceQuartz=p.x+.27*p.z+.11*sin(8.*p.z+5.*p.y)+.046*sin(17.*p.y+4.*p.x);
+    stone+=vec3(.69,.66,.63)*band(traceQuartz+.08,.012,.028);
+  #elif KIND == 5
+    stone=mix(stone,vec3(.85,.67,.39),smoothstep(.42,.67,coarse));
+  #elif KIND == 6
+    stone*=.77+.19*cos(61.*(p.y+.071*p.x));
+    stone=mix(stone,vec3(.105,.119,.021),band(p.y+.017,.018,.036)*chips);
+  #elif KIND == 3
     stone=mix(vec3(.158,.133,.105),vec3(.144,.225,.022),smoothstep(.42,.64,.36*coarse+.32+p.y*.41));
     stone*=.69+large*.65;
   #endif
@@ -120,7 +128,38 @@ const detail=`
     paint=mix(paint,vec3(.85,.784,.641)*(.57+.59*grain),mineral);
     slope*=.54; heightRelief=.0013*mineral;
     shine=.59-.16*mineral;
-  #else
+  #elif KIND == 4
+    // Fold in solid coordinates, continuing around both sides of the hull.
+    float fold=p.x+.27*p.z+.11*sin(8.*p.z+5.*p.y)+.046*sin(17.*p.y+4.*p.x);
+    float seam=fold+.08+.46*warp;
+    float foliated=sin(214.*(p.y+.07*p.x+.38*warp));
+    float lens=band(seam,.009+.019*mid,.002+px);
+    mineral=max(lens,.82*band(seam-.056+.023*sin(14.*p.z),.0025,.001+px));
+    mineral=max(mineral,.76*band(fold-.26+.76*warp,.005,.002+px));
+    paint=mix(vec3(.016,.019,.027),vec3(.098,.122,.143),coarse);
+    paint*=.35+1.23*grain+.105*foliated;
+    paint=mix(paint,vec3(.91,.886,.788)*(.46+.72*grain+.19*chip),mineral);
+    slope*=.36;shine=.51-.19*mineral;heightRelief=.00069*mineral+.00011*foliated;
+  #elif KIND == 5
+    float pits=1.-smoothstep(.16,.33,chip*.63+grit*.28+dust*.09);
+    float rim=smoothstep(.52,.75,.49*mid+.32*chip+.19*grit);
+    paint=mix(vec3(.31,.142,.042),vec3(.88,.592,.244),coarse);
+    paint=mix(paint,vec3(.96,.834,.56),rim*.87);
+    paint*= (.57+.87*grain)*(1.-.72*pits);
+    heightRelief=.0011*rim-.0034*pits;shine=.77+.14*pits-.21*rim;
+    slope*=.57+pits;
+  #elif KIND == 6
+    float bed=p.y+.071*p.x+.24*warp;
+    float gap=band(fract(9.71*bed+.5)-.5,.026,.046+px*6.);
+    float breakage=band(p.x-.18+.32*p.z+1.2*warp,.004,.012+px);
+    float crack=max(gap,breakage);
+    float film=band(bed+.017,.016,.029)*smoothstep(.32,.68,.44*mid+.36*chip+.2*grain);
+    paint=mix(vec3(.081,.054,.042),vec3(.395,.353,.296),chip);
+    paint*=.61+.82*grain+.14*sin(278.*bed);
+    paint=mix(paint,vec3(.10,.125,.018)*(.66+grain),film);
+    paint*=1.-.78*crack;
+    shine=.82-.36*crack+.07*film;heightRelief=.0016*film-.0035*crack;
+  #elif KIND == 3
     float lich=large*.36+mid*.25+chip*.21+grit*.12+dust*.06+p.y*.41;
     float moss=smoothstep(.49,.545,lich);
     float rim=band(lich-.51,.009,.014);
@@ -145,7 +184,7 @@ export function materials(environment){
   depth.onBeforeCompile=s=>vertex(s,false);
   function rock(fine){
     const m=new T.MeshStandardMaterial({roughness:.8});
-    m.defines={KIND:Object.keys(finishes).indexOf(environment),COARSE:fine?0:1};
+    m.defines={KIND:finishes[environment].id,COARSE:fine?0:1};
     m.onBeforeCompile=s=>{
       vertex(s,true);
       Object.assign(s.uniforms,{water,relief,grainScale,pigment});

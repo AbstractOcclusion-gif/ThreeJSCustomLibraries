@@ -48,3 +48,37 @@ test('swell and current drive the common wind input, with fixed roots',()=>{
     }
   }
 });
+
+import {finishes,layout} from '../rocks/study/shape.js';
+import {materials} from '../rocks/study/material.js';
+import {bindShore} from '../rocks/study/shore.js';
+import {ShaderLib,DataTexture} from 'three';
+import {makeAsset} from './baker/runtime.js';
+
+test('shore binding follows both mineral paints and collection aliases share a prototype',()=>{
+  const sea={glsl:'// host ocean',uniforms:{tShore:{value:{}}}};
+  const check=material=>{
+    bindShore(material,sea);
+    const shader={...ShaderLib.standard,uniforms:{}};
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.tShore,sea.uniforms.tShore);
+    assert.ok(shader.fragmentShader.indexOf('roughnessFactor=mix(shine')<shader.fragmentShader.indexOf('float wet = shoreWetness'));
+    assert.match(shader.fragmentShader,/float wet = shoreWetness/);
+    assert.throws(()=>bindShore(material,sea));
+  };
+  assert.deepEqual(['alpine','desert','coast','woodland'].map(k=>finishes[k].id),[0,1,2,3]);
+  assert.equal(new Set(Object.values(finishes).map(f=>f.id)).size,Object.keys(finishes).length);
+  for(const entry of findTypes({collection:'shallows',source:'rocks'})){
+    const s={...baker.defaults,...entry};
+    const m=materials(s.kind);
+    check(m.near);check(m.far);m.dispose();
+    assert.equal(layout(41,s.kind,8).length,8);
+    const t=generateTemplate(s);
+    const a=makeAsset(t.geometry,[new DataTexture(null,256,256),new DataTexture(null,256,256)],true,t.dispose);
+    check(a.material);a.dispose();
+    if(s.kind!=='slab'){
+      const [alias]=findTypes({collection:'pebbles',type:entry.type});
+      assert.equal(prototypeKey(s),prototypeKey({...baker.defaults,...alias}));
+    }
+  }
+});
