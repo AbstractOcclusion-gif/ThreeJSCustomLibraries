@@ -1,5 +1,7 @@
 // From WeedsJS 0.24.1 (6c603b4) by Max Liebscher, MIT licence (see LICENSE). https://github.com/maxliebscher/WeedsJS
 // Changed: the tiles of a ring are drawn nearest first, and a tile behind a rise of the ground is left out (`horizon`, `hidden`).
+// Blades can stand in clumps (`clumping`, `clumpSize`), their normals round across the width and their tips dry first, and
+// `facing` hands a host the blade's own normal and height for its light through the blade.
 // Dense grass for the classic WebGLRenderer. Blades stand in repeated tiles, height and growth of the ground travel with
 // the viewer in two small textures, so moving costs a few texture rows instead of a new scatter. Metres, y up.
 import * as THREE from 'three'
@@ -43,11 +45,37 @@ export function createTurfWindow(sample,{size,cell}){
 // Rows of a blade by height. Corn keeps its rows for the ear, so that few of them still show its outline.
 const rowsAt=(rows,ear)=>Array.from({length:rows+1},(_,i)=>i===rows?1:!ear||!i?i/rows:rows<3?ear.from+(1-ear.from)*.35*i:i===rows-2?ear.from:i===rows-1?ear.from+(1-ear.from)*.5:ear.from*i/(rows-2))
 
-function tileGeometry({density,parts,tile},seed,ear){
+// Blades of a full clump: with fewer in a clump a ring is gathered less, so that a thin ring keeps the ground covered.
+const CLUMP_FULL=20
+// Of a fully gathered clump: the share of the way to its centre a blade goes (GATHER), the shares of its bearing (LEAN) and of
+// its shade and height (SHADE) it takes from the clump, the height lost one cell away from the centre (TAPER) and the height
+// share of the shortest clump (LOW).
+const CLUMP_GATHER=.7,CLUMP_LEAN=.8,CLUMP_SHADE=.7,CLUMP_TAPER=.9,CLUMP_LOW=.5
+const BLADE_ROUND=.5 // tilt of the normal at the two edges of a blade, which rounds it in the light
+const TIP_DRY=.2    // dryness added at the tip of a blade
+
+function tileGeometry({density,parts,tile},seed,ear,clump){
   const level=rowsAt(parts,ear),r=stream(seed),count=Math.round(density*tile*tile),rows=parts,verts=rows*2+1,pos=new Float32Array(count*verts*3),blade=new Float32Array(count*verts*4),up=new Int8Array(count*verts*3),index=new Uint32Array(count*(rows*2-1)*3)
+  // Clump centres, jittered on a grid that wraps round the tile. Each holds its place in the cell, its shade and its height.
+  const cells=clump?Math.max(1,Math.round(tile/clump.size)):1,cell=tile/cells,pull=clump?clump.strength*Math.min(1,density*cell*cell/CLUMP_FULL):0
+  const centres=Float32Array.from({length:pull?cells*cells*4:0},()=>r())
   let q=0
   for(let b=0;b<count;b++){
-    const x=r()*tile,z=r()*tile,side=[r(),r(),r()],first=b*verts
+    let x=r()*tile,z=r()*tile
+    const side=[r(),r(),r()],first=b*verts
+    if(pull){
+      // The nearest centre of the nine cells around: the blade goes toward it, leans away from it and stands taller near it.
+      const ci=Math.floor(x/cell),cj=Math.floor(z/cell);let best=Infinity,bx=0,bz=0,bk=0
+      for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){
+        const i=ci+di,j=cj+dj,k=(mod(j,cells)*cells+mod(i,cells))*4,dx=(i+centres[k])*cell-x,dz=(j+centres[k+1])*cell-z,d=dx*dx+dz*dz
+        if(d<best){best=d;bx=dx;bz=dz;bk=k}
+      }
+      const near=Math.max(0,1-CLUMP_TAPER*Math.sqrt(best)/cell),share=pull*CLUMP_SHADE
+      x=mod(x+bx*pull*CLUMP_GATHER,tile);z=mod(z+bz*pull*CLUMP_GATHER,tile)
+      if(best>0)side[0]=mod(Math.atan2(-bz,-bx)/(2*Math.PI)+(side[0]-.5)*(1-pull*CLUMP_LEAN),1)
+      side[1]+=(centres[bk+2]-side[1])*share
+      side[2]+=((CLUMP_LOW+(1-CLUMP_LOW)*centres[bk+3])*near-side[2])*share
+    }
     for(let v=0;v<verts;v++){
       const k=first+v,t=level[v===verts-1?rows:v>>1]
       pos.set([x,t,z],k*3);blade.set([v===verts-1?0:v&1?1:-1,...side],k*4);up[k*3+1]=127
@@ -59,6 +87,7 @@ function tileGeometry({density,parts,tile},seed,ear){
     }
   }
   const g=new THREE.BufferGeometry()
+  g.userData.gathered=pull>0
   g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(up,3,true));g.setAttribute('blade',new THREE.BufferAttribute(blade,4));g.setIndex(new THREE.BufferAttribute(index,1))
   return g
 }
@@ -74,18 +103,20 @@ const colourDefault=`vec3 turfColour(vec2 p,float dry){
  * `vec3 turfColour(vec2 p, float dry)` in linear colour, `uniforms` are the values it needs. `ear` turns the blades into standing
  * corn: `{from, width, hue, nod}` with the start of the ear as a share of the height, its half width in metres and a factor on the colour.
  */
-export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings,windows=[{size:64,cell:.25},{size:208,cell:1}],colour=colourDefault,uniforms={},ceiling=60,seed=1,ear=null,translucency=1,castShadow=false,receiveShadow=true}={}){
+export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings,windows=[{size:64,cell:.25},{size:208,cell:1}],colour=colourDefault,uniforms={},ceiling=60,seed=1,ear=null,translucency=1,castShadow=false,receiveShadow=true,clumping=0,clumpSize=.46,facing=false}={}){
   if(!(height>0)||!(width>0)||!rings.length||rings.some(r=>!(r.tile>0&&r.tile<Infinity&&r.reach>0))||windows.length!==2)throw new RangeError('Turf needs a height, a width, rings and two windows')
   if(ear&&!(ear.from>0&&ear.from<1&&ear.width>0))throw new RangeError('An ear needs a start between 0 and 1 and a width')
+  if(!(clumping>=0&&clumping<=1)||!(clumpSize>0))throw new RangeError('Clumping is 0 to 1 and a clump needs a size in metres')
+  const clump=clumping>0?{size:clumpSize,strength:clumping}:null
   const E=ear&&{hue:[1.25,1.12,.85],nod:.5,...ear},f=v=>Number(v).toFixed(5)
   const pass=new THREE.Vector3(...leafTransmittance(E?'wheat':'grass',translucency))
   const dry=new THREE.Vector3(...leafTransmittance('dry',translucency))
   const group=new THREE.Group(),fields=windows.map(w=>createTurfWindow(sample,w)),shared={uNear:{value:fields[0].texture},uWide:{value:fields[1].texture},uNearBox:{value:fields[0].box},uWideBox:{value:fields[1].box},uTurf:{value:new THREE.Vector4(height,width,0,0)},uBreeze:{value:new THREE.Vector2(.5,.2)},uEye:{value:new THREE.Vector3()},...uniforms}
   group.name='turf'
   const sets=rings.map((ring,i)=>{
-    const material=new THREE.MeshStandardMaterial({roughness:.82,side:THREE.DoubleSide}),geometry=tileGeometry(ring,seed*31+i,E),inner=i?rings[i-1].reach:0
+    const material=new THREE.MeshStandardMaterial({roughness:.82,side:THREE.DoubleSide}),geometry=tileGeometry(ring,seed*31+i,E,clump),inner=i?rings[i-1].reach:0,G=geometry.userData.gathered
     // Tile and reach are written into the shader, so they belong to its key.
-    material.customProgramCacheKey=()=>'weedsjs-turf'+i+':'+ring.tile+':'+ring.reach+(E?JSON.stringify(E):'')+colour+!!translucency
+    material.customProgramCacheKey=()=>'weedsjs-turf'+i+':'+ring.tile+':'+ring.reach+(E?JSON.stringify(E):'')+colour+!!translucency+G+!!facing
     function compile(s,depth){
       Object.assign(s.uniforms,shared)
       // Depth shaders normally construct a normal only for displacement.
@@ -105,13 +136,13 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
         vec2 tileAt=instanceMatrix[3].xz;float salt=turfHash(tileAt*.137);
         vec2 local=mod(position.xz+vec2(salt,fract(salt*7.31))*${f(ring.tile)},${f(ring.tile)}),rootAt=tileAt+local,grade=vec2(0.);
         vec4 field=turfInside(uNearBox,rootAt)?turfCell(uNear,uNearBox,rootAt,grade):turfInside(uWideBox,rootAt)?turfCell(uWide,uWideBox,rootAt,grade):vec4(0.);
-        vec3 rnd=fract(blade.yzw+salt*vec3(3.7,5.3,9.1));float away=distance(uEye,vec3(rootAt.x,field.x,rootAt.y)),t=position.y;
+        vec3 rnd=fract(blade.yzw+salt*vec3(${G?'0.,5.3,0.':'3.7,5.3,9.1'}));float away=distance(uEye,vec3(rootAt.x,field.x,rootAt.y)),t=position.y;
         float fade=1.-smoothstep(${(ring.reach*.62).toFixed(1)},${ring.reach.toFixed(1)},away+(rnd.z-.5)*${(ring.reach*.2).toFixed(1)});
         float stand=step(rnd.y,field.z)*fade*step(.02,field.y),tall=uTurf.x*field.y*(.42+.58*rnd.z)*stand,turn=rnd.x*6.2832;
         vec2 along=vec2(cos(turn),sin(turn)),across=vec2(-along.y,along.x);
         float gust=sin(uTurf.w*1.7-dot(rootAt,normalize(uBreeze+1e-4))*.55)*.5+.5,flutter=sin(uTurf.w*4.3+rnd.z*17.+rootAt.x)*.18;
         vec2 bend=along*(.18+.5*rnd.y)${E?'*.3':''}+uBreeze*(gust*.55+flutter);
-        vec3 objectNormal=normalize(vec3(-grade.x,1.,-grade.y)+.42*vec3(-along.x*(1.-t),0.,-along.y*(1.-t)));`)
+        vec3 objectNormal=normalize(vec3(-grade.x,1.,-grade.y)+.42*vec3(-along.x*(1.-t),0.,-along.y*(1.-t))+${f(BLADE_ROUND)}*blade.x*vec3(across.x,0.,across.y));`)
         .replace('#include <begin_vertex>',`
         float half_=uTurf.y*(.7+.6*rnd.y)*(1.+away*${inner?'.075':'.03'})*(1.-t*t*.85)*stand;${E?`
         // The ear: a spindle on the upper end of a stalk that thins out only a little.
@@ -120,9 +151,16 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
         vec3 transformed=vec3(local.x,field.x-.01,local.y);
         transformed.xz+=bend*tall*t*t*.8+across*blade.x*half_;transformed.y+=tall*(t-.22*t*t*length(bend));${E?`
         transformed.xz+=along*tall*${f(E.nod)}*(1.-${f(E.from)})*grain*t;transformed.y-=tall*${f(E.nod)}*.35*(1.-${f(E.from)})*grain*rnd.y;`:''}
-        vec3 hue=turfColour(rootAt,clamp(field.w,0.,1.));vBlade=hue*mix(.5,1.32,pow(t,.8))*(.8+.4*rnd.y);${E?`vBlade*=mix(vec3(1.),vec3(${E.hue.map(f).join(',')}),grain);`:''}
-        vBlade=mix(vBlade,vBlade*vec3(1.35,1.15,.8),step(.86,rnd.x)*t);`)
+        vec3 hue=turfColour(rootAt,clamp(field.w+${f(TIP_DRY)}*t*t,0.,1.));vBlade=hue*mix(.5,1.32,pow(t,.8))*(.8+.4*rnd.y);${E?`vBlade*=mix(vec3(1.),vec3(${E.hue.map(f).join(',')}),grain);`:''}
+        vBlade=mix(vBlade,vBlade*vec3(1.35,1.15,.8),step(.86,${G?'fract(rnd.y*31.)':'rnd.x'})*t);`)
       if(depth)return
+      if(facing){
+        // For a host's own light through the blade: the blade's normal in view space and the height along it, 0 at the root.
+        const own='varying vec3 vTurfFace;varying float vTurfTip;\n'
+        s.vertexShader=own+s.vertexShader.replace('#include <project_vertex>',`vTurfFace=normalize(normalMatrix*vec3(-along.x,dot(bend,along)*1.6*t,-along.y));vTurfTip=t;
+        #include <project_vertex>`)
+        s.fragmentShader=own+s.fragmentShader
+      }
       s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vBlade;').replace('#include <color_fragment>','diffuseColor.rgb*=vBlade;')
         .replace('#include <normal_fragment_begin>','vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;float faceDirection=1.;')
       if(!translucency)return

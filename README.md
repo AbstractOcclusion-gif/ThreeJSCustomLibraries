@@ -553,9 +553,10 @@ impactor, toggle the facade, and use **Rebuild** to reset. The Blender extension
 ### Vegetation
 
 `createGrassField({scene, geometries, map, color, placements, tileSize, flatColorMix})` — placements may carry `tint: [r, g, b]`
-(linear) which becomes `instanceColor`. `createGrassTurf({scene, sample, height, width, color, dryColor, rings, windows})` is dense
+(linear) which becomes `instanceColor`. `createGrassTurf({scene, sample, height, width, color, dryColor, clumping, clumpSize, rings, windows})` is dense
 grass that follows the camera: blades stand in repeated tiles, one draw call per ring, and `sample(x, z, out)` tells it the
-ground height, blade length (`grow`), cover and dryness at a point. `update(dt, {camera, environment, density, horizonCulling})` takes
+ground height, blade length (`grow`), cover and dryness at a point. `clumping` (0 to 1) gathers the blades into clumps `clumpSize` m apart; the sun
+shines through the blades by the same light slot as the clump grass (`transmission` in `update`). `update(dt, {camera, environment, density, horizonCulling})` takes
 the wind from the environment, draws a `density` share of the blades, nearest tiles first, and leaves out the tiles behind a rise
 of the ground (`stats.hidden`); call `refresh()` after the ground has changed. `createGrassTurfQuality({mode, targetFps})` holds a frame rate by
 that `density` (`eco` / `auto` / `fine`): call `tick(now)` each frame and pass its `density` to the turf, which thins the far rings first. `createSpecimens({scene, parts, atlas, atlasRects, placements, profiles})` instances one

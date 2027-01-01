@@ -39,7 +39,8 @@ let pack = null; if (syntyBase) { try { pack = await loadSyntyVegetation({baseUr
 
 const P = {
   grass: {clumps: 14000, radius: 45, size: 1, sizeVariation: .9, color: '#50762e', soilColor: '#c2aa61', tintVariation: .9, density: 1, lodDistance: 26, farDensity: .45, shadowDistance: 18, transmission: 1.45},
-  turf: {kind: 'Turf', rings: 'Full', quality: 'auto', height: .42, width: .0052, density: 1, horizon: true},   // m: tallest blade and its half width
+  // height, width: m, the tallest blade and its half width. clumping: 0 to 1. clumpSize: m between two clumps.
+  turf: {kind: 'Turf', rings: 'Full', quality: 'auto', height: .42, width: .0052, clumping: .45, clumpSize: .46, density: 1, horizon: true},
   plants: {trees: 14, bushes: 24, gust: .4, treeWidth: 1, treeCrown: 1, asymmetry: .3},
   interact: {ballSpeed: 6, ballRadius: 1.1, recoverySeconds: 3},
 };
@@ -147,6 +148,7 @@ function turfGround(x, z, out) {
 function buildTurf() {
   turf?.dispose();
   turf = createGrassTurf({scene, sample: turfGround, rings: TURF_RINGS[P.turf.rings], height: P.turf.height, width: P.turf.width,
+    clumping: P.turf.clumping, clumpSize: P.turf.clumpSize,
     color: P.grass.color, dryColor: P.grass.soilColor});
 }
 function buildGrasses() { buildGrass(); buildTurf(); }
@@ -336,7 +338,7 @@ startFrameLoop(renderer, (dt, now) => {
   if (P.turf.quality !== MANUAL_QUALITY) { turfQuality.tick(now); P.turf.density = turfQuality.density; }
   clumpGroup.visible = !hills && P.turf.kind !== 'Turf';
   if (!hills && P.turf.kind === 'Clumps') turf.group.visible = false;
-  else turf.update(dt, {camera, environment, density: P.turf.density, horizonCulling: P.turf.horizon});
+  else turf.update(dt, {camera, environment, transmission: P.grass.transmission * environment.daylight, density: P.turf.density, horizonCulling: P.turf.horizon});
   if (clumpGroup.visible) grass.update(dt, {camera, environment, transmission: P.grass.transmission * environment.daylight, lodDistance: P.grass.lodDistance, farDensity: P.grass.farDensity, shadowDistance: P.grass.shadowDistance, density: P.grass.density, recoverySeconds: P.interact.recoverySeconds});
   renderer.render(scene, camera);
   if (now - lastUI > STATUS_REFRESH_MS) {

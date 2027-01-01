@@ -68,11 +68,12 @@ vec3 bendGrass(vec3 position) {
   return position + vec3(dot(x, offset), dot(y, offset), dot(z, offset)) / dot(x, x);
 }`;
 
-// Light through the blade, added after each directional light is applied (core light slot).
-const backlight = `
-  float grassBack = max(0.0, -dot(geometryNormal, directLight.direction));
+// Light through the blade, added after each directional light is applied (core light slot). normal: the side of the blade
+// toward the viewer. thin: 0 at the root, 1 at the tip. The material gives the uniform `grassTransmission`.
+export const grassBacklight = (normal = 'geometryNormal', thin = 'vGrassBlade.x') => `
+  float grassBack = max(0.0, -dot(${normal}, directLight.direction));
   float grassForward = pow(max(0.0, dot(geometryViewDir, -directLight.direction)), 2.0);
-  float grassThin = mix(0.3, 1.0, vGrassBlade.x);
+  float grassThin = mix(0.3, 1.0, ${thin});
   reflectedLight.directDiffuse += directLight.color * sqrt(max(material.diffuseColor, vec3(0.0)))
     * vec3(0.9, 1.0, 0.46) * grassTransmission * grassThin * RECIPROCAL_PI
     * grassBack * (0.35 + 0.65 * grassForward);
@@ -96,7 +97,7 @@ function patchMaterial(material, uniforms, lit, flatColorMix) {
     }
   };
   material.customProgramCacheKey = () => lit ? `vegetation-grass-lit-${flatColorMix}` : 'vegetation-grass-depth';
-  if (lit) addLightSlot(material, {key: 'grass-backlight', directionalLit: backlight});
+  if (lit) addLightSlot(material, {key: 'grass-backlight', directionalLit: grassBacklight()});
 }
 
 // Placements are world-space {x, y, z, yaw (radians), scale (>0), tint? [r, g, b] linear}.

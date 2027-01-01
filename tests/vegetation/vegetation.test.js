@@ -141,3 +141,22 @@ test('grass turf quality thins the blades until the frame rate holds, the far ri
  assert.ok(near > .7 && near < 1);
  turf.dispose();
 });
+
+test('grass turf gathers its blades into clumps without losing one', () => {
+ const rings = [{reach: 4, density: 80, parts: 1, tile: 2}];
+ const roots = clumping => {
+  const turf = createGrassTurf({scene: new THREE.Scene(), rings, clumping, clumpSize: .5});
+  const {position, blade} = turf.group.children[0].geometry.attributes, points = [];
+  for (let k = 0; k < position.count; k += 3) points.push([position.getX(k), position.getZ(k)]);   // three corners a blade of one part
+  for (let k = 0; k < blade.count; k++) for (const value of [blade.getY(k), blade.getZ(k), blade.getW(k)]) assert.ok(value >= 0 && value <= 1);
+  turf.dispose();
+  return points;
+ };
+ // Mean distance from a blade to its nearest neighbour: shorter once the blades stand in clumps.
+ const spacing = points => points.reduce((sum, [x, z], i) => sum + Math.min(...points.map(([u, v], j) => i === j ? Infinity : Math.hypot(u - x, v - z))), 0) / points.length;
+ const even = roots(0), gathered = roots(.8);
+ assert.equal(gathered.length, even.length);
+ assert.ok(gathered.every(([x, z]) => x >= 0 && x < 2 && z >= 0 && z < 2), 'a blade left its tile');
+ assert.ok(spacing(gathered) < spacing(even) * .8);
+ assert.throws(() => createGrassTurf({scene: new THREE.Scene(), rings, clumping: 2}), RangeError);
+});
