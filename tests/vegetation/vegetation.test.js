@@ -96,7 +96,7 @@ test('grass turf follows the camera: tiles in view, a density share of the blade
  assert.throws(() => turf.update(.016, {camera, density: 2}), RangeError);
  camera.position.y = 100;                                           // over the ceiling: nothing is drawn
  turf.update(.016, {camera});
- assert.deepEqual(turf.stats, {tiles: 0, blades: 0, hidden: 0});
+ assert.deepEqual(turf.stats, {tiles: 0, blades: 0, hidden: 0, activeSweeps: 0});
  assert.throws(() => createGrassTurf({scene, color: '#fff', colour: 'x'}), /not both/);
  turf.dispose();
  assert.equal(scene.children.length, 0);
@@ -159,4 +159,23 @@ test('grass turf gathers its blades into clumps without losing one', () => {
  assert.ok(gathered.every(([x, z]) => x >= 0 && x < 2 && z >= 0 && z < 2), 'a blade left its tile');
  assert.ok(spacing(gathered) < spacing(even) * .8);
  assert.throws(() => createGrassTurf({scene: new THREE.Scene(), rings, clumping: 2}), RangeError);
+});
+
+test('grass turf lies down under a sweep and recovers, on its own mask or a host\'s', () => {
+ const rings = [{reach: 4, density: 20, parts: 1, tile: 2}], camera = new THREE.PerspectiveCamera();
+ const sweep = {fromX: 0, fromZ: 0, toX: 1, toZ: 0, radius: .5};
+ const bare = createGrassTurf({scene: new THREE.Scene(), rings});
+ assert.throws(() => bare.addSweep(sweep), /contactArea/);
+ bare.dispose();
+ const turf = createGrassTurf({scene: new THREE.Scene(), rings, contactArea: {origin: [-8, -8], size: [16, 16]}});
+ turf.addSweep(sweep);
+ turf.update(.1, {camera, recoverySeconds: 1});
+ assert.equal(turf.stats.activeSweeps, 1);
+ turf.update(1, {camera, recoverySeconds: 1});
+ assert.equal(turf.stats.activeSweeps, 0);
+ turf.addSweep(sweep);
+ turf.clear();
+ turf.update(.1, {camera});
+ assert.equal(turf.stats.activeSweeps, 0);
+ turf.dispose();
 });

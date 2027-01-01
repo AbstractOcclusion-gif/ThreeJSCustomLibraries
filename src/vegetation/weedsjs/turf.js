@@ -1,7 +1,8 @@
 // From WeedsJS 0.24.1 (6c603b4) by Max Liebscher, MIT licence (see LICENSE). https://github.com/maxliebscher/WeedsJS
 // Changed: the tiles of a ring are drawn nearest first, and a tile behind a rise of the ground is left out (`horizon`, `hidden`).
 // Blades can stand in clumps (`clumping`, `clumpSize`), their normals round across the width and their tips dry first, and
-// `facing` hands a host the blade's own normal and height for its light through the blade.
+// `facing` hands a host the blade's own normal and height for its light through the blade, and `press` lets a host lay
+// the blades down (tracks, a ball).
 // Dense grass for the classic WebGLRenderer. Blades stand in repeated tiles, height and growth of the ground travel with
 // the viewer in two small textures, so moving costs a few texture rows instead of a new scatter. Metres, y up.
 import * as THREE from 'three'
@@ -103,7 +104,7 @@ const colourDefault=`vec3 turfColour(vec2 p,float dry){
  * `vec3 turfColour(vec2 p, float dry)` in linear colour, `uniforms` are the values it needs. `ear` turns the blades into standing
  * corn: `{from, width, hue, nod}` with the start of the ear as a share of the height, its half width in metres and a factor on the colour.
  */
-export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings,windows=[{size:64,cell:.25},{size:208,cell:1}],colour=colourDefault,uniforms={},ceiling=60,seed=1,ear=null,translucency=1,castShadow=false,receiveShadow=true,clumping=0,clumpSize=.46,facing=false}={}){
+export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings,windows=[{size:64,cell:.25},{size:208,cell:1}],colour=colourDefault,uniforms={},ceiling=60,seed=1,ear=null,translucency=1,castShadow=false,receiveShadow=true,clumping=0,clumpSize=.46,facing=false,press=null}={}){
   if(!(height>0)||!(width>0)||!rings.length||rings.some(r=>!(r.tile>0&&r.tile<Infinity&&r.reach>0))||windows.length!==2)throw new RangeError('Turf needs a height, a width, rings and two windows')
   if(ear&&!(ear.from>0&&ear.from<1&&ear.width>0))throw new RangeError('An ear needs a start between 0 and 1 and a width')
   if(!(clumping>=0&&clumping<=1)||!(clumpSize>0))throw new RangeError('Clumping is 0 to 1 and a clump needs a size in metres')
@@ -116,7 +117,7 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
   const sets=rings.map((ring,i)=>{
     const material=new THREE.MeshStandardMaterial({roughness:.82,side:THREE.DoubleSide}),geometry=tileGeometry(ring,seed*31+i,E,clump),inner=i?rings[i-1].reach:0,G=geometry.userData.gathered
     // Tile and reach are written into the shader, so they belong to its key.
-    material.customProgramCacheKey=()=>'weedsjs-turf'+i+':'+ring.tile+':'+ring.reach+(E?JSON.stringify(E):'')+colour+!!translucency+G+!!facing
+    material.customProgramCacheKey=()=>'weedsjs-turf'+i+':'+ring.tile+':'+ring.reach+(E?JSON.stringify(E):'')+colour+!!translucency+G+!!facing+(press??'')
     function compile(s,depth){
       Object.assign(s.uniforms,shared)
       // Depth shaders normally construct a normal only for displacement.
@@ -126,6 +127,7 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
       s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
         attribute vec4 blade;varying vec3 vBlade;uniform highp sampler2D uNear,uWide;uniform vec4 uNearBox,uWideBox,uTurf;uniform vec2 uBreeze;uniform vec3 uEye;
         ${colour}
+        ${press??''}
         vec4 turfCell(highp sampler2D m,vec4 box,vec2 p,out vec2 grade){
           vec2 u=p/box.z,c=floor(u),f=u-c;ivec2 n=ivec2(int(box.w)),a=ivec2(mod(c,box.w)),b=(a+1)%n;
           vec4 q=texelFetch(m,a,0),r=texelFetch(m,ivec2(b.x,a.y),0),s=texelFetch(m,ivec2(a.x,b.y),0),t=texelFetch(m,b,0);
@@ -151,6 +153,9 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
         vec3 transformed=vec3(local.x,field.x-.01,local.y);
         transformed.xz+=bend*tall*t*t*.8+across*blade.x*half_;transformed.y+=tall*(t-.22*t*t*length(bend));${E?`
         transformed.xz+=along*tall*${f(E.nod)}*(1.-${f(E.from)})*grain*t;transformed.y-=tall*${f(E.nod)}*.35*(1.-${f(E.from)})*grain*rnd.y;`:''}
+        ${press?`// A host presses the blade down: it turns about its root toward where the host says.
+        vec2 lie;float pressed=turfPress(rootAt,lie),rise=transformed.y-field.x+.01;
+        transformed.xz+=lie*rise*sin(pressed);transformed.y-=rise*(1.-cos(pressed));`:''}
         vec3 hue=turfColour(rootAt,clamp(field.w+${f(TIP_DRY)}*t*t,0.,1.));vBlade=hue*mix(.5,1.32,pow(t,.8))*(.8+.4*rnd.y);${E?`vBlade*=mix(vec3(1.),vec3(${E.hue.map(f).join(',')}),grain);`:''}
         vBlade=mix(vBlade,vBlade*vec3(1.35,1.15,.8),step(.86,${G?'fract(rnd.y*31.)':'rnd.x'})*t);`)
       if(depth)return

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {createTurf, turfRings} from './weedsjs/turf.js';
 import {addLightSlot} from '../core/light-slots.js';
 import {grassBacklight, GRASS_VIEW_DEFAULTS} from './grass.js';
+import {createGrassContact, GRASS_CONTACT_GLSL, FLATTEN_FULL, FLATTEN_ANGLE} from './grass-contact.js';
 
 const BREEZE_PER_WIND = .085;   // lean of the turf per m/s of wind: the bench's 6 m/s gives its own default breeze
 const MAX_BREEZE = 1.2;         // past this the blades would fold under the ground
@@ -12,6 +13,9 @@ const NEAR_HOLD = .35;          // a density under 1 thins the farthest ring by 
 // The clump grass's light through the blade, on the turf's own blade normal turned toward the viewer.
 const BACKLIGHT = {key: 'grass-backlight', declarations: 'uniform float grassTransmission;',
   directionalLit: grassBacklight('faceforward(normalize(vTurfFace), -geometryViewDir, vTurfFace)', 'vTurfTip')};
+// The clump grass's contact, as the angle (rad) a blade of the turf is pressed down and the way it lies.
+const PRESS = `${GRASS_CONTACT_GLSL}
+float turfPress(vec2 root,out vec2 lean){return ${FLATTEN_ANGLE}*smoothstep(0.,${FLATTEN_FULL},grassContactAt(root,lean));}`;
 const TINT = `uniform vec3 grassFresh,grassDry;
 vec3 turfColour(vec2 p,float dry){return mix(grassFresh,grassDry,dry);}`;
 
@@ -21,16 +25,21 @@ export const GRASS_TURF_DEFAULTS = Object.freeze({density: 1, horizonCulling: tr
 // sample(x, z, out) fills out.y (ground height, m), out.grow (blade length, 0 to 1), out.cover (share of blades that stand)
 // and out.dry; all but the height default to a lush lawn. color / dryColor tint the lush and the dry blades; a host whose
 // ground has its own colours passes `colour` (GLSL `vec3 turfColour(vec2 p, float dry)`, linear) and its `uniforms` instead.
+// Contact: contactTracks is a host's track mask (core/track-mask.js), which it paints itself with followTracks; without one,
+// addSweep lays the blades on a mask of the turf's own over contactArea = {origin: [x, z], size: [w, d]} (m).
 // clumping (0 to 1) gathers the blades into clumps clumpSize m apart. The other options are the turf's own: height, width (m),
 // rings, windows, ceiling (m), seed, ear, castShadow, receiveShadow.
-export function createGrassTurf({scene, color, dryColor, ...turf}) {
+export function createGrassTurf({scene, color, dryColor, contactTracks, followTracks = false, contactArea, ...turf}) {
   const tinted = color !== undefined || dryColor !== undefined;
   if (tinted && turf.colour) throw Error('Grass turf takes color and dryColor, or a colour function, not both');
   const rings = turf.rings ?? turfRings;
+  const contact = createGrassContact({contactTracks, followTracks, area: () => contactArea});
   const source = createTurf({
     ...turf,
-    ...(tinted && {colour: TINT, uniforms: {...turf.uniforms,
-      grassFresh: {value: new THREE.Color(color ?? dryColor)}, grassDry: {value: new THREE.Color(dryColor ?? color)}}}),
+    ...(tinted && {colour: TINT}),
+    uniforms: {...turf.uniforms, ...contact.uniforms, ...(tinted && {
+      grassFresh: {value: new THREE.Color(color ?? dryColor)}, grassDry: {value: new THREE.Color(dryColor ?? color)}})},
+    press: PRESS,
     // The turf's own light through the blade rewrites the light loop, which the kit's light slots own (core/light-slots.js):
     // the blade hands over its normal instead (facing) and the light comes through a slot.
     translucency: 0,
@@ -45,8 +54,8 @@ export function createGrassTurf({scene, color, dryColor, ...turf}) {
   const bladeIndices = rings.map(ring => (2 * ring.parts - 1) * 3);
   const whole = source.rings.map(mesh => mesh.geometry.index.count);
   const drawn = whole.map((count, ring) => count / bladeIndices[ring]);   // blades of one tile
-  // tiles, blades: drawn at the last update. hidden: tiles left out behind a rise of the ground.
-  const wind = new THREE.Vector2(), breeze = {x: 0, z: 0}, stats = {tiles: 0, blades: 0, hidden: 0};
+  // tiles, blades: drawn at the last update. hidden: tiles left out behind a rise of the ground. activeSweeps: still fading.
+  const wind = new THREE.Vector2(), breeze = {x: 0, z: 0}, stats = {tiles: 0, blades: 0, hidden: 0, activeSweeps: 0};
   let seconds = 0, share = 1, heldEnvironment = null;
 
   function setDensity(next) {
@@ -66,14 +75,22 @@ export function createGrassTurf({scene, color, dryColor, ...turf}) {
     setEnvironment(next) { heldEnvironment = next ?? null; },
     // The ground changed (height, cover): sample it again on the next update.
     refresh() { source.refresh(); },
+    // Something passed through the turf from (fromX, fromZ) to (toX, toZ), radius m wide: the blades lie down and recover.
+    addSweep(sweep) {
+      if (!followTracks && !contactTracks && !contactArea) throw Error('Grass turf needs contactArea or contactTracks to take a sweep');
+      contact.addSweep(sweep);
+    },
+    clear() { contact.clear(); },
     // Only `camera` is required. Wind comes from windX/windZ, else from the environment (update's, else the held one), else calm.
-    // transmission: the light through the blades, as for the clump grass.
+    // transmission: the light through the blades, recoverySeconds: of a sweep, both as for the clump grass.
     update(dt, {camera, environment = heldEnvironment, windX = environment?.wind.x ?? 0, windZ = environment?.wind.z ?? 0,
       transmission: through = GRASS_VIEW_DEFAULTS.transmission * (environment?.daylight ?? 1),
-      density = GRASS_TURF_DEFAULTS.density, horizonCulling = GRASS_TURF_DEFAULTS.horizonCulling}) {
+      density = GRASS_TURF_DEFAULTS.density, horizonCulling = GRASS_TURF_DEFAULTS.horizonCulling, recoverySeconds}) {
       if (!(density >= 0 && density <= 1)) throw RangeError(`Grass turf density must be 0 to 1, got ${density}`);
       if (density !== share) setDensity(density);
       seconds += dt;
+      contact.update(dt, recoverySeconds);
+      stats.activeSweeps = contact.activeSweeps;
       transmission.value = through;
       wind.set(windX, windZ).multiplyScalar(BREEZE_PER_WIND).clampLength(0, MAX_BREEZE);
       breeze.x = wind.x;
@@ -88,6 +105,6 @@ export function createGrassTurf({scene, color, dryColor, ...turf}) {
         stats.blades += source.rings[ring].count * drawn[ring];
       }
     },
-    dispose() { source.dispose(); },
+    dispose() { contact.dispose(); source.dispose(); },
   };
 }

@@ -149,6 +149,7 @@ function buildTurf() {
   turf?.dispose();
   turf = createGrassTurf({scene, sample: turfGround, rings: TURF_RINGS[P.turf.rings], height: P.turf.height, width: P.turf.width,
     clumping: P.turf.clumping, clumpSize: P.turf.clumpSize,
+    contactArea: {origin: [-STAGE_SIZE / 2, -STAGE_SIZE / 2], size: [STAGE_SIZE, STAGE_SIZE]},   // the ball rolls on the stage
     color: P.grass.color, dryColor: P.grass.soilColor});
 }
 function buildGrasses() { buildGrass(); buildTurf(); }
@@ -190,7 +191,9 @@ const balls = createRollingBodies({scene, onContact(from, to, shape) {
   const bladeHeight = CONTACT.bladeShare * P.grass.size;
   const height = shape instanceof Sphere ? Math.min(shape.radius, bladeHeight) : 0;
   const footprint = height ? Math.sqrt(height * (2 * shape.radius - height)) : Math.max(CONTACT.minFootprint, bladeHeight);
-  grass.addSweep({fromX: from.x, fromZ: from.z, toX: to.x, toZ: to.z, radius: footprint});
+  const sweep = {fromX: from.x, fromZ: from.z, toX: to.x, toZ: to.z, radius: footprint};
+  grass.addSweep(sweep);
+  turf.addSweep(sweep);
 }});
 function launchBalls(count, box = false) {
   if (view.layout !== 'Meadow') {
@@ -338,13 +341,13 @@ startFrameLoop(renderer, (dt, now) => {
   if (P.turf.quality !== MANUAL_QUALITY) { turfQuality.tick(now); P.turf.density = turfQuality.density; }
   clumpGroup.visible = !hills && P.turf.kind !== 'Turf';
   if (!hills && P.turf.kind === 'Clumps') turf.group.visible = false;
-  else turf.update(dt, {camera, environment, transmission: P.grass.transmission * environment.daylight, density: P.turf.density, horizonCulling: P.turf.horizon});
+  else turf.update(dt, {camera, environment, transmission: P.grass.transmission * environment.daylight, density: P.turf.density, horizonCulling: P.turf.horizon, recoverySeconds: P.interact.recoverySeconds});
   if (clumpGroup.visible) grass.update(dt, {camera, environment, transmission: P.grass.transmission * environment.daylight, lodDistance: P.grass.lodDistance, farDensity: P.grass.farDensity, shadowDistance: P.grass.shadowDistance, density: P.grass.density, recoverySeconds: P.interact.recoverySeconds});
   renderer.render(scene, camera);
   if (now - lastUI > STATUS_REFRESH_MS) {
     lastUI = now;
     const s = grass.stats, t = turf.stats;
-    const turfLine = turf.group.visible ? `\n${t.blades.toLocaleString()} turf blades · ${t.tiles} tiles · ${t.hidden} hidden by hills · ${Math.round(P.turf.density * 100)}% density` : '';
+    const turfLine = turf.group.visible ? `\n${t.blades.toLocaleString()} turf blades · ${t.tiles} tiles · ${t.hidden} hidden by hills · ${Math.round(P.turf.density * 100)}% density · ${t.activeSweeps} sweeps` : '';
     const clumpLine = clumpGroup.visible ? `\n${s.visibleClumps.toLocaleString()} clumps in view · ${s.visibleTiles} tiles · ${s.shadowTiles} shadow tiles · ${s.activeSweeps} sweeps` : '';
     $('status').textContent = (pack ? 'Synty pack: private-assets' : 'Generated atlas & clumps') + `${turfLine}${clumpLine}\n${frameMs.toFixed(1)} ms/frame\nwind ${stageUI.state.windSpeed.toFixed(1)} m/s`;
     if (view.layout === DISTANCE_VIEW) {

@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import {createTrackMask} from '../core/track-mask.js';
+import {createGrassContact, GRASS_CONTACT_GLSL, RECOVERY_SECONDS, FLATTEN_FULL, FLATTEN_ANGLE} from './grass-contact.js';
 import {addLightSlot} from '../core/light-slots.js';
 
-const RECOVERY_SECONDS = 0.9;
 const MAX_BEND = 0.38;
 
 const bendSource = `
@@ -10,10 +9,7 @@ attribute float bendWeight;
 uniform float grassTime;
 uniform vec2 grassWind;
 uniform float grassGust;
-uniform sampler2D grassContact;
-uniform vec4 grassContactBounds;
-uniform bool grassContactActive;
-uniform bool grassContactDirectional;
+${GRASS_CONTACT_GLSL}
 #ifdef GRASS_LIT
 varying vec2 vGrassBlade;
 #endif
@@ -25,38 +21,15 @@ vec3 bendGrass(vec3 position) {
   float wave = sin(grassTime * 1.7 - dot(root, vec2(0.47, 0.32)));
   vec2 bend = grassWind * (0.48 + grassGust * wave * 0.32
                           + 0.12 * sin(grassTime * 4.1 + phase));
-  float contact = 0.0;
-  vec2 lean = vec2(1.0, 0.0);
-  if (grassContactActive) {
-    vec2 uv = (root - grassContactBounds.xy) / grassContactBounds.zw;
-    if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)))) {
-      vec4 track = texture2D(grassContact, uv);
-      contact = track.r;
-      if (grassContactDirectional) {
-        lean = track.gb * 2.0 - track.r;
-        if (length(lean) > 0.012) {
-          lean = normalize(lean);
-          if (contact > 0.05 && contact < 0.85) {
-            vec2 texel = 1.0 / vec2(textureSize(grassContact, 0));
-            vec2 side = vec2(-lean.y, lean.x);
-            vec2 stepUV = side * texel;
-            float falloff = texture2D(grassContact, uv - stepUV).r
-                          - texture2D(grassContact, uv + stepUV).r;
-            lean = normalize(lean + side * clamp(falloff * 1.5, -0.55, 0.55));
-          }
-        } else {
-          lean = vec2(1.0, 0.0);
-        }
-      }
-    }
-  }
+  vec2 lean;
+  float contact = grassContactAt(root, lean);
   bend *= min(1.0, ${MAX_BEND} / max(length(bend), 0.001));
-  float flatten = smoothstep(0.0, 0.8, contact);
+  float flatten = smoothstep(0.0, ${FLATTEN_FULL}, contact);
 #ifdef GRASS_LIT
   vGrassBlade = vec2(bendWeight, flatten);
 #endif
   // Rotate about the root so a flattened blade keeps its length.
-  float angle = 1.48 * flatten * bendWeight;
+  float angle = ${FLATTEN_ANGLE} * flatten * bendWeight;
   // Placement has orthogonal axes (translation, yaw and uniform scale).
   vec3 x = placement[0].xyz, y = placement[1].xyz, z = placement[2].xyz;
   vec2 localLean = normalize(vec2(dot(x.xz, lean), dot(z.xz, lean)));
@@ -108,18 +81,16 @@ export const GRASS_FIELD_DEFAULTS = Object.freeze({tileSize: 5, flatColorMix: 0,
 export function createGrassField({scene, geometries, map, color, placements, tileSize = GRASS_FIELD_DEFAULTS.tileSize,
   flatColorMix = GRASS_FIELD_DEFAULTS.flatColorMix, contactTracks, followTracks = GRASS_FIELD_DEFAULTS.followTracks}) {
   const vectors = (length, Vector) => Array.from({length}, () => new Vector());
+  // Its own sweeps lie on a mask over the placements, a metre wider on every side.
+  const contact = createGrassContact({contactTracks, followTracks, area: () => Number.isFinite(minX)
+    ? {origin: [minX - 1, minZ - 1], size: [maxX - minX + 2, maxZ - minZ + 2]} : null});
   const uniforms = {
     grassTime: {value: 0},
     grassWind: {value: new THREE.Vector2()},
     grassGust: {value: 0},
     grassTransmission: {value: 0},
-    grassContact: {value: contactTracks?.texture ?? null},
-    grassContactBounds: {value: contactTracks?.bounds ?? new THREE.Vector4()},
-    grassContactActive: {value: Boolean(followTracks && contactTracks)},
-    grassContactDirectional: {value: Boolean(contactTracks?.directional)},
+    ...contact.uniforms,
   };
-  const sweeps = [];
-  let contactMask = contactTracks;
   const cutout = {map, alphaTest: 0.5, side: THREE.DoubleSide};
   const material = new THREE.MeshStandardMaterial({...cutout, color, roughness: 1, flatShading: true});
   const depth = new THREE.MeshDepthMaterial({...cutout, depthPacking: THREE.RGBADepthPacking});
@@ -170,24 +141,9 @@ export function createGrassField({scene, geometries, map, color, placements, til
   let heldEnvironment = null;
   return {
     stats,
-    addSweep({fromX, fromZ, toX, toZ, radius}) {
-      if (followTracks) return;
-      if (!contactMask && !Number.isFinite(minX)) return;
-      if (![fromX, fromZ, toX, toZ, radius].every(Number.isFinite) || radius <= 0) return;
-      if (!contactMask) {
-        contactMask = createTrackMask({origin: [minX - 1, minZ - 1], size: [maxX - minX + 2, maxZ - minZ + 2], resolution: 512, directional: true});
-        uniforms.grassContact.value = contactMask.texture;
-        uniforms.grassContactBounds.value.copy(contactMask.bounds);
-        uniforms.grassContactDirectional.value = true;
-      }
-      sweeps.push({from: {x: fromX, z: fromZ}, to: {x: toX, z: toZ}, radius, age: 0});
-    },
+    addSweep(sweep) { contact.addSweep(sweep); },
     clear() {
-      sweeps.length = 0;
-      if (!followTracks) {
-        contactMask?.clear();
-        uniforms.grassContactActive.value = false;
-      }
+      contact.clear();
       uniforms.grassTime.value = 0;
     },
     setCutoff(value) {
@@ -203,23 +159,11 @@ export function createGrassField({scene, geometries, map, color, placements, til
       uniforms.grassWind.value.set(windX, windZ).multiplyScalar(0.035).clampLength(0, MAX_BEND);
       uniforms.grassGust.value = gust;
       uniforms.grassTransmission.value = transmission;
-      if (sweeps.length) {
-        const recovery = Math.max(.01, Number.isFinite(recoverySeconds) ? recoverySeconds : RECOVERY_SECONDS);
-        for (const sweep of sweeps) sweep.age += dt;
-        let expired = 0;
-        while (expired < sweeps.length && sweeps[expired].age >= recovery) expired++;
-        if (expired) sweeps.splice(0, expired);
-        contactMask.clear();
-        for (const sweep of sweeps) {
-          const strength = 1 - THREE.MathUtils.smoothstep(sweep.age, 0, recovery);
-          contactMask.stamp(sweep.from, sweep.to, sweep.radius, strength);
-        }
-      }
-      uniforms.grassContactActive.value = followTracks ? Boolean(contactMask) : sweeps.length > 0;
+      contact.update(dt, recoverySeconds);
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       stats.visibleTiles = stats.visibleClumps = stats.shadowTiles = 0;
-      stats.activeSweeps = sweeps.length;
+      stats.activeSweeps = contact.activeSweeps;
       for (const {meshes, count, bounds} of tiles) {
         const distance = Math.max(0, bounds.center.distanceTo(camera.position) - bounds.radius);
         const lod = distance > lodDistance ? 1 : 0;
@@ -240,10 +184,7 @@ export function createGrassField({scene, geometries, map, color, placements, til
         scene.remove(mesh);
         mesh.dispose();
       }
-      if (contactTracks) {
-        if (!followTracks) contactTracks.clear();
-      }
-      else contactMask?.dispose();
+      contact.dispose();
       material.dispose();
       depth.dispose();
     },
