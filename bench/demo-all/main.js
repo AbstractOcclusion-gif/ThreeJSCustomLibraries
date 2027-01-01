@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {createBenchPanel} from '../panel.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {createTerrainAppearance, createTerrainField, createTerrainMaterial, TERRAIN_LAYERS} from '../../src/terrain/index.js';
-import {createFreeVegetation, createGrassField, createGrassTurf} from '../../src/vegetation/index.js';
+import {createFreeVegetation, createGrassField, createGrassTurf, createGrassTurfQuality} from '../../src/vegetation/index.js';
 import {seededRandom} from '../../src/core/hash.js';
 import {valueNoise} from '../../src/core/value-noise.js';
 import {createSurfaceWeather, createTrackMask} from '../../src/surface/index.js';
@@ -24,7 +24,7 @@ import {createDemoStructures} from '../kit/structures.js';
 import {createShadowReceivers} from '../kit/shadow-receivers.js';
 import {createSceneFogScope} from '../kit/scene-fog.js';
 import {grassControls, turfControls} from '../vegetation/controls.js';
-import {GRASS_KINDS, TURF_FAR_WINDOWS, TURF_LOOK, TURF_RINGS, TURF_SHARE, turfScatter} from '../kit/turf.js';
+import {GRASS_KINDS, TURF_FAR_WINDOWS, TURF_LOOK, TURF_RINGS, TURF_SHARE, createTurfPlants} from '../kit/turf.js';
 import {splashControls, sprayControls} from '../particles/controls.js';
 import {bindRippleGesture} from '../ripple-gesture.js';
 import '../bench.css';
@@ -199,7 +199,7 @@ const grassSettings = {
 const patchNoise = valueNoise(23);
 const meadowTint = new THREE.Color();
 // kind: the dense turf round the camera, or the clumps. The rest is the turf's own.
-const turfSettings = {kind: 'Turf', ...TURF_LOOK, plants: true, plantDensity: 1};
+const turfSettings = {kind: 'Turf', ...TURF_LOOK, budget: createGrassTurfQuality(), groundPlants: createTurfPlants()};
 const MUD_LAYER = TERRAIN_LAYERS.indexOf('mud'), FOREST_LAYER = TERRAIN_LAYERS.indexOf('forest'), ROCK_LAYER = TERRAIN_LAYERS.indexOf('rock');
 const clumpGroup = new THREE.Group();
 scene.add(clumpGroup);
@@ -222,9 +222,9 @@ function turfGround(x, z, out) {
 let terrainGrass, turf, grassDirty = false;
 function rebuildTurf() {
  turf?.dispose();
- const {height, width, clumping, clumpSize, plants, plantDensity} = turfSettings;
- turf = createGrassTurf({scene, sample: turfGround, rings: TURF_RINGS.Full, windows: TURF_FAR_WINDOWS, height, width, clumping, clumpSize,
-  color: grassSettings.color, dryColor: grassSettings.soilColor, scatter: turfScatter(plants ? plantDensity : 0),
+ const {height, width, clumping, clumpSize} = turfSettings;
+ turf = createGrassTurf({quality: turfSettings.budget, scene, sample: turfGround, rings: TURF_RINGS.Full, windows: TURF_FAR_WINDOWS, height, width, clumping, clumpSize,
+  color: grassSettings.color, dryColor: grassSettings.soilColor, layers: turfSettings.groundPlants.layers(),
   contactTracks: tracks, followTracks: true});
 }
 function rebuildGrass() {
@@ -399,7 +399,7 @@ startFrameLoop(renderer, (dt, now) => {
  life.update(dt, camera);
  structures.update(dt, camera);
  // One grass at a time: the turf, or the clumps it replaces.
- const grassView = {camera, environment, transmission: grassSettings.transmission * weather.system.day.daylight,
+ const grassView = {now, camera, environment, transmission: grassSettings.transmission * weather.system.day.daylight,
   lodDistance: grassSettings.lodDistance, farDensity: grassSettings.farDensity,
   shadowDistance: grassSettings.shadowDistance, density: grassSettings.density};
  clumpGroup.visible = turfSettings.kind === 'Clumps';

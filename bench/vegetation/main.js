@@ -11,7 +11,7 @@ import {hash2, seededRandom} from '../../src/core/hash.js';
 import {benchRenderer, onLeave, bindResize, startFrameLoop, STATUS_REFRESH_MS} from '../kit/page.js';
 import {presetsFolder, stageControls} from '../kit/controls.js';
 import {detectAssets} from '../kit/assets.js';
-import {GRASS_KINDS, TURF_RINGS, TURF_SHARE, turfScatter} from '../kit/turf.js';
+import {GRASS_KINDS, TURF_RINGS, TURF_EXTENT, TURF_SHARE, SCATTER_DENSITY, createTurfPlants} from '../kit/turf.js';
 import {createRollingBodies} from './ball.js';
 import {loadTreeModels} from './conifers.js';
 import {Sphere} from 'cannon-es';
@@ -41,10 +41,11 @@ let pack = null; if (syntyBase) { try { pack = await loadSyntyVegetation({baseUr
 const P = {
   grass: {clumps: 14000, radius: 45, size: 1, sizeVariation: .9, color: '#50762e', soilColor: '#c2aa61', tintVariation: .9, density: 1, lodDistance: 26, farDensity: .45, shadowDistance: 18, transmission: 1.45},
   // height, width: m, the tallest blade and its half width. clumping: 0 to 1. clumpSize: m between two clumps.
-  turf: {kind: 'Turf', rings: 'Full', quality: 'auto', height: .42, width: .0052, clumping: .45, clumpSize: .46, plants: true, plantDensity: 1, density: 1, horizon: true},
+  turf: {kind: 'Turf', rings: 'Full', quality: 'auto', height: .42, width: .0052, clumping: .45, clumpSize: .46, groundPlants: createTurfPlants(), density: 1, horizon: true},
   plants: {trees: 14, bushes: 24, gust: .4, treeWidth: 1, treeCrown: 1, asymmetry: .3},
   interact: {ballSpeed: 6, ballRadius: 1.1, recoverySeconds: 3},
 };
+const extended = () => P.turf.rings === 'Extended';
 const BENCH_KINDS = [...GRASS_KINDS, 'Both'];
 const MANUAL_QUALITY = 'manual';   // the density slider instead of the turf's own quality
 const turfQuality = createGrassTurfQuality({mode: P.turf.quality});
@@ -137,7 +138,7 @@ function buildGrass() {
 // What the turf finds at a point: the disc and the dry patches of the clumps on the meadow, the whole ground on the hills.
 function turfGround(x, z, out) {
   out.y = heightAt(x, z);
-  const bare = view.layout === HILLS_VIEW ? Math.max(Math.abs(x), Math.abs(z)) > STAGE_SIZE / 2 : Math.hypot(x, z) > P.grass.radius;
+  const bare = view.layout === HILLS_VIEW ? Math.max(Math.abs(x), Math.abs(z)) > STAGE_SIZE / 2 : Math.hypot(x, z) > P.grass.radius * (extended() ? 2 : 1);
   if (bare) { out.cover = 0; return; }
   const dry = dryness(x, z);
   out.dry = dry * P.grass.tintVariation;
@@ -154,11 +155,17 @@ function turfGround(x, z, out) {
   for (const tree of trees.items) trunk = Math.min(trunk, Math.hypot(tree.x - x, tree.z - z));
   out.scatter[TURF_SHARE.woodFloor] = 1 - THREE.MathUtils.smoothstep(trunk, ...TREE_SHADE);
 }
+function sizeGround() {
+  const scale = Math.max(view.layout === DISTANCE_VIEW ? DISTANCE_GROUND_SCALE : 1,
+    extended() ? 2 * (TURF_EXTENT + P.grass.radius) / STAGE_SIZE : 1);
+  stage.ground.scale.set(scale, 1, scale);
+}
 function buildTurf() {
+  sizeGround();
   turf?.dispose();
   turf = createGrassTurf({scene, sample: turfGround, rings: TURF_RINGS[P.turf.rings], height: P.turf.height, width: P.turf.width,
     clumping: P.turf.clumping, clumpSize: P.turf.clumpSize,
-    scatter: turfScatter(P.turf.plants ? P.turf.plantDensity : 0),
+    layers: P.turf.groundPlants.layers(extended()),
     contactArea: {origin: [-STAGE_SIZE / 2, -STAGE_SIZE / 2], size: [STAGE_SIZE, STAGE_SIZE]},   // the ball rolls on the stage
     color: P.grass.color, dryColor: P.grass.soilColor});
 }
@@ -203,8 +210,8 @@ const balls = createRollingBodies({scene, onContact(from, to, shape) {
   const height = shape instanceof Sphere ? Math.min(shape.radius, bladeHeight) : 0;
   const footprint = height ? Math.sqrt(height * (2 * shape.radius - height)) : Math.max(CONTACT.minFootprint, bladeHeight);
   const sweep = {fromX: from.x, fromZ: from.z, toX: to.x, toZ: to.z, radius: footprint};
-  grass.addSweep(sweep);
-  turf.addSweep(sweep);
+  if (clumpGroup.visible) grass.addSweep(sweep);
+  if (turf.group.visible) turf.addSweep(sweep);
 }});
 function launchBalls(count, box = false) {
   if (view.layout !== 'Meadow') {
@@ -233,8 +240,7 @@ function syncVisibility() {
   const hills = view.layout === HILLS_VIEW;
   stage.ground.visible = !hills;
   hillGround.visible = hills;
-  const groundScale = distance ? DISTANCE_GROUND_SCALE : 1;
-  stage.ground.scale.set(groundScale, 1, groundScale);
+  sizeGround();
   trees.group.visible = bushes.group.visible = meadow;
   for (const plants of specimens) plants.group.visible = !meadow && !authored && !distance && !hills && !(showImported && imported.has(plants.profile.name));
   for (const [key, plants] of imported) {
@@ -316,9 +322,15 @@ const treeProfileUI = treeProfileControls(gui, {title: 'Tree profile', trees, on
 }});
 treeProfileControls(gui, {title: 'Bush profile', trees: bushes});
 presetsFolder(gui, {bundled: import.meta.glob('../../presets/vegetation/*.json'), name: 'vegetation',
-  getState: () => ({schema: 'three-kit.vegetation', version: 1, grass: {...P.grass}, plants: {...P.plants}}),
+  getState: () => ({schema: 'three-kit.vegetation', version: 1, grass: {...P.grass}, plants: {...P.plants}, groundPlants: {...P.turf.groundPlants.settings}}),
   apply: p => {
     Object.assign(P.grass, p.grass); Object.assign(P.plants, p.plants);
+    const ground = P.turf.groundPlants.settings;
+    for (const key of Object.keys(ground)) {
+      const value = p.groundPlants?.[key];
+      if (typeof value === 'boolean' && key !== 'plantDensity') ground[key] = value;
+      if (key === 'plantDensity' && Number.isFinite(value)) ground[key] = THREE.MathUtils.clamp(value, SCATTER_DENSITY.min, SCATTER_DENSITY.max);
+    }
     buildGrasses(); trees.place([]); shapeTrees(); placeTrees(); buildBushes();
     gui.controllersRecursive().forEach(c => c.updateDisplay());
   }});
@@ -347,12 +359,15 @@ startFrameLoop(renderer, (dt, now) => {
     }
     plants.update(dt);
   }
-  balls.update(dt);
   const hills = view.layout === HILLS_VIEW;   // the clumps stand on the flat ground: the hills are the turf's
-  if (P.turf.quality !== MANUAL_QUALITY) { turfQuality.tick(now); P.turf.density = turfQuality.density; }
-  clumpGroup.visible = !hills && P.turf.kind !== 'Turf';
-  if (!hills && P.turf.kind === 'Clumps') turf.group.visible = false;
-  else turf.update(dt, {camera, environment, transmission: P.grass.transmission * environment.daylight, density: P.turf.density, horizonCulling: P.turf.horizon, recoverySeconds: P.interact.recoverySeconds});
+  const showClumps = !hills && P.turf.kind !== 'Turf', showTurf = hills || P.turf.kind !== 'Clumps';
+  if (showTurf && P.turf.quality !== MANUAL_QUALITY) { turfQuality.tick(now); P.turf.density = turfQuality.density; }
+  if (clumpGroup.visible && !showClumps) grass.clear();
+  if (turf.group.visible && !showTurf) turf.clear();
+  clumpGroup.visible = showClumps;
+  turf.group.visible = showTurf;
+  balls.update(dt);
+  if (showTurf) turf.update(dt, {camera, environment, transmission: P.grass.transmission * environment.daylight, density: P.turf.density, horizonCulling: P.turf.horizon, recoverySeconds: P.interact.recoverySeconds});
   if (clumpGroup.visible) grass.update(dt, {camera, environment, transmission: P.grass.transmission * environment.daylight, lodDistance: P.grass.lodDistance, farDensity: P.grass.farDensity, shadowDistance: P.grass.shadowDistance, density: P.grass.density, recoverySeconds: P.interact.recoverySeconds});
   renderer.render(scene, camera);
   if (now - lastUI > STATUS_REFRESH_MS) {
@@ -360,7 +375,8 @@ startFrameLoop(renderer, (dt, now) => {
     const s = grass.stats, t = turf.stats;
     const turfLine = turf.group.visible ? `\n${t.blades.toLocaleString()} turf blades · ${t.tiles} tiles · ${t.hidden} hidden by hills · ${Math.round(P.turf.density * 100)}% density · ${t.activeSweeps} sweeps` : '';
     const clumpLine = clumpGroup.visible ? `\n${s.visibleClumps.toLocaleString()} clumps in view · ${s.visibleTiles} tiles · ${s.shadowTiles} shadow tiles · ${s.activeSweeps} sweeps` : '';
-    $('status').textContent = (pack ? 'Synty pack: private-assets' : 'Generated atlas & clumps') + `${turfLine}${clumpLine}\n${frameMs.toFixed(1)} ms/frame\nwind ${stageUI.state.windSpeed.toFixed(1)} m/s`;
+    const active = [turf.group.visible && 'Turf', clumpGroup.visible && (pack ? 'Synty clumps' : 'Generated clumps')].filter(Boolean);
+    $('status').textContent = (active.join(' + ') || 'Grass out of view') + `${turfLine}${clumpLine}\n${frameMs.toFixed(1)} ms/frame\nwind ${stageUI.state.windSpeed.toFixed(1)} m/s`;
     if (view.layout === DISTANCE_VIEW) {
       const {calls, triangles} = renderer.info.render;
       $('distance-status').textContent = `${nearTrees} animated · ${fadingTrees} fading · ${farTrees} static LOD2 · ${impostorTrees} impostors\nScene: ${calls} draws · ${triangles.toLocaleString()} triangles · ${frameMs.toFixed(1)} ms/frame`;

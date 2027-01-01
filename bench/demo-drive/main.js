@@ -304,7 +304,7 @@ startFrameLoop(renderer, (dt, now) => {
  } else { surfaceWeather.set({wetness: settings.wetness, snow: settings.snow}); surfaceWeather.update(dt, null); }
  clipmap.group.position.y = snowLift();
  clipmap.update(focus.x, focus.z, RINGS_PER_FRAME);
- dressing.update(dt, camera, focus);
+ dressing.update(dt, camera, focus, now);
  play.setSnow(surfaceWeather.levels.value.y > PLAY_SNOW_FROM);
  play.update(dt);
  chips.update(dt);

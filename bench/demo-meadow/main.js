@@ -181,7 +181,7 @@ async function start() {
   weather.view.update(dt);
   ground.update(dt, weather.system.weather, following ? walker.controller.position : inspection, quality.terrainRings);
   snowEffects.update(dt);
-  plants.update(dt, camera, walker.controller);
+  plants.update(dt, camera, walker.controller, now);
   if (now - lastShadow >= quality.shadowInterval) { renderer.shadowMap.needsUpdate = true; lastShadow = now; }
   pond.draw(dt);
   weather.view.render();

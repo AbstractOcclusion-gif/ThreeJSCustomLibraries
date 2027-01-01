@@ -301,7 +301,7 @@ startFrameLoop(renderer, (dt, now) => {
   clipmap.update(focus.x, focus.z, RINGS_PER_FRAME);
   const terrainMs = performance.now() - started;
   waterSheet.position.x = focus.x; waterSheet.position.z = focus.z;
-  dressing.update(dt, camera, focus);
+  dressing.update(dt, camera, focus, now);
   campGroup.visible = settings.camp;
   const campAway = Math.min(camera.position.distanceTo(campTarget), camera.position.distanceTo(structures.bridgeCentre));
   if (settings.camp && campAway < CAMP.awakeWithin) { life.update(dt, camera); structures.update(dt, camera); }

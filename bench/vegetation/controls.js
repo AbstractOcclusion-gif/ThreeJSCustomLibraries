@@ -1,3 +1,6 @@
+import {GRASS_TURF_QUALITY_MODES} from '../../src/vegetation/index.js';
+import {SCATTER_DENSITY} from '../kit/turf.js';
+
 export function grassControls(gui, {settings, rebuild}) {
   const fg = gui.addFolder('Grass');
   fg.add(settings, 'clumps', 500, 60000, 500).onFinishChange(rebuild); fg.add(settings, 'radius', 10, 60, 1).onFinishChange(rebuild);
@@ -11,10 +14,11 @@ export function grassControls(gui, {settings, rebuild}) {
 
 // The turf of a page. settings holds what the page lets its visitor set, and only those controls are made: kind (of kinds),
 // rings (of ringSets), quality (of qualities, setQuality(mode) applies one), density (the share the quality holds), height,
-// width, clumping, clumpSize, plants, plantDensity, horizon. rebuild: after a change that the turf is built again for.
+// width, clumping, clumpSize, groundPlants, horizon. rebuild: after a change that the turf is built again for.
 export function turfControls(gui, {settings, kinds, ringSets, qualities, setQuality, rebuild}) {
   const ft = gui.addFolder('Turf'), has = key => key in settings;
   if (has('kind')) ft.add(settings, 'kind', kinds).name('Grass kind');
+  if (settings.budget) turfQualityControl(ft, settings.budget);
   if (has('rings')) ft.add(settings, 'rings', ringSets).name('Rings').onChange(rebuild);
   if (has('quality')) ft.add(settings, 'quality', qualities).name('Quality').onChange(setQuality);
   if (has('density')) ft.add(settings, 'density', 0, 1, .01).listen();
@@ -22,10 +26,25 @@ export function turfControls(gui, {settings, kinds, ringSets, qualities, setQual
   if (has('width')) ft.add(settings, 'width', .002, .02, .0005).name('Blade half width · m').onFinishChange(rebuild);
   if (has('clumping')) ft.add(settings, 'clumping', 0, 1, .01).name('Clumping').onFinishChange(rebuild);
   if (has('clumpSize')) ft.add(settings, 'clumpSize', .2, 1.5, .01).name('Clump size · m').onFinishChange(rebuild);
-  if (has('plants')) ft.add(settings, 'plants').name('Plants, litter, stones').onChange(rebuild);
-  if (has('plantDensity')) ft.add(settings, 'plantDensity', 0, 3, .05).name('Their density').onFinishChange(rebuild);
+  if (settings.groundPlants) groundPlantControls(gui, settings.groundPlants, rebuild);
   if (has('horizon')) ft.add(settings, 'horizon').name('Hide behind hills');
   return ft;
+}
+
+export function turfQualityControl(folder, budget) {
+  return folder.add(budget, 'mode', GRASS_TURF_QUALITY_MODES).name('Turf quality');
+}
+
+const KIND_LABELS = {seedStalk: 'Seed stalks', daisy: 'Daisies', dandelion: 'Dandelions', clover: 'Clover',
+  fern: 'Ferns', leafLitter: 'Leaf litter', stone: 'Stones'};
+
+export function groundPlantControls(gui, {settings, kinds, apply}, rebuild) {
+  const folder = gui.addFolder('Ground plants').close();
+  folder.add(settings, 'plants').name('Ground scatter').onChange(rebuild);
+  const {min, max, step} = SCATTER_DENSITY;
+  folder.add(settings, 'plantDensity', min, max, step).name('Scatter density').onFinishChange(rebuild);
+  for (const kind of kinds) folder.add(settings, kind).name(KIND_LABELS[kind]).onChange(apply);
+  return folder;
 }
 
 export function plantControls(gui, {plants, interact, placeTrees, buildBushes, shapeTrees, rollBall, stress, slide}) {
