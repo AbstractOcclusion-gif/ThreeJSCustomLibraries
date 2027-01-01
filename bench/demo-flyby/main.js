@@ -1,3 +1,4 @@
+import {strip} from './airfield.js';
 import {bindFullscreen} from './fullscreen.js';
 import {createRotor} from './rotor.js';
 import {createHarbourWeather} from './shower-panel.js';
@@ -647,7 +648,7 @@ async function start() {
       say(pad.site.name + ' · Ease down or tap Land');
     } else {
       power(0);
-      landing.startRunway();
+      landing.startRunway(strip);
       orbit = 0.24;
       lift = 0.21;
       say('Runway 36 · Power up and pitch up at rotation speed');

@@ -6,7 +6,7 @@ import * as C from 'cannon-es';
 import {createCable, createThreeCableView} from '../../src/cable/index.js';
 import {createBoundaries, makeRun} from '../../src/boundaries/index.js';
 import {createThreeStructureView} from '../../src/destruction/three.js';
-import {createDemolition} from '../destruction/physics.js';
+import {createDemolition} from './demolition.js';
 import {createFixedStep} from '../../src/core/fixed-step.js';
 
 // Metres, relative to the camp.

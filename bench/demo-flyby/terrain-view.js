@@ -203,7 +203,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   // Depth-test land first so inland pixels skip expensive water shading.
   for (const ring of clip.rings) for (const mesh of ring.meshes) mesh.renderOrder = -2;
   const buildings = landing ? createBuildings() : null;
-  const village = createVillage(new Int16Array(roofs), world, shared, illumination, buildings, colours);
+  const village = (colours?.createVillage ?? createVillage)(new Int16Array(roofs), world, shared, illumination, buildings, colours);
   const markings = landing ? createMarkings(scene, buildings.pads, shared, illumination) : null;
   const landmarks = createLandmarks(world, shared, illumination, buildings);
   const forest = createForest(world, shared, illumination, water);

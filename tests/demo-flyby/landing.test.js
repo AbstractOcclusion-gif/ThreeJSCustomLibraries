@@ -13,7 +13,7 @@ import {Biplane, STEP} from '../../bench/demo-flyby/physics.mjs';
 import {makeDetector} from '../../bench/demo-flyby/crash/airframe.js';
 import {simulateWreck} from '../../bench/demo-flyby/crash/dynamics.js';
 import {profileFor} from '../../bench/demo-flyby/crash/vehicle.js';
-import {makeLanding} from '../../bench/demo-flyby/landing.js';
+import {makeContactShadow, makeLanding} from '../../bench/demo-flyby/landing.js';
 import {makeHoverPilot, prepareVehicle, sources, jetSource} from '../../bench/demo-flyby/fleet.js';
 import {splitSkin} from '../../bench/demo-flyby/crash/skin.js';
 
@@ -178,9 +178,30 @@ for (const [id, path] of [
 test('rolling off the end of a ledge releases the wheels without snapping to the seabed', () => {
   const sim = new Biplane();
   const landing = makeLanding(sim, {clearance: (x, z) => (z > strip.z + 460 ? strip.y : -20)});
-  landing.startRunway();
+  landing.startRunway(strip);
   const y = sim.pos.y;
   for (let i = 0; i < 360 && landing.grounded; i++) landing.advance(STEP, {...neutral, power: 1});
   assert.ok(!landing.grounded);
   assert.equal(sim.pos.y, y);
+});
+
+test('contact can only attenuate a receiver and preserves its depth', () => {
+  const scene = new T.Scene();
+  const patch = makeContactShadow(scene, {clearance: () => 10});
+  const sim = {pos: new T.Vector3()};
+  patch.update(sim, 'helicopter', 0, false);
+  const [mesh] = scene.children;
+  const {uniforms, fragmentShader, transparent, depthWrite, depthTest} = mesh.material;
+  assert.ok(transparent && depthTest && !depthWrite);
+  assert.match(fragmentShader, /vec4\(0\.,0\.,0\.,contactGain\*opacity\*pow/);
+  const gain = uniforms.contactGain.value;
+  assert.ok(gain > 0 && gain <= 1);
+  const near = uniforms.opacity.value * gain;
+  assert.ok(near > 0 && near <= 1);
+  patch.update(sim, 'helicopter', 12, false);
+  assert.ok(uniforms.opacity.value * gain < near);
+  patch.update(sim, 'helicopter', 26, false);
+  assert.equal(mesh.visible, false);
+  patch.dispose();
+  assert.equal(scene.children.length, 0);
 });

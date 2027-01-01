@@ -229,6 +229,7 @@ export async function createScenery(scene, view, volume, wind, weather, fog, net
     heights,
     dispose() {
       terrain.dispose();
+      sea.mesh.removeFromParent();
       sea.dispose();
       slopes.dispose();
       light.texture.dispose();
