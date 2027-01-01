@@ -1,3 +1,4 @@
+import {cove,coveControls,createCove,validCove} from './cove.js';
 import * as T from 'three';
 import {seededRandom} from '../../src/core/hash.js';
 import {createEnvironment,setEnvironmentWind} from '../../src/core/environment.js';
@@ -13,6 +14,7 @@ import basalt from '../rocks/study/Basalt-041.json' with {type:'json'};
 const RADIUS=1.65;
 const views={garden:'Whole scene',flowers:'Flowers',stones:'Stones'};
 const settings={
+  shallows:{name:'Mediterranean Shallows',tab:'Shallows',label:'Ribbon meadow · quartz strand'},
   meadow:{name:'Rose bank',label:'Dog rose · basalt · meadow flowers',shrub:'rose'},
   berries:{name:'Berry bank',label:'Firethorn · basalt · woodland edge',shrub:'fire'}
 };
@@ -106,16 +108,23 @@ export const diorama={
   title:'Diorama',items:settings,
   defaults:{kind:'meadow',view:'garden',seed:41,wind:false,quality:'field'},
   controls(s,ui){
+    if(s.kind===cove.kind)return coveControls(s,ui);
     ui.row('View','view',views);
     ui.row('Detail','quality',{field:'Field',fine:'Fine'});
     ui.row('Motion','wind',{false:'Still',true:'Breeze'});
   },
   change(s,key){
+    if(key==='kind'){
+      s.view='garden';
+      if(s.kind===cove.kind)Object.assign(s,{scope:cove.scope,mode:cove.mode,wet:cove.wet,caustics:cove.caustics,wind:true});
+    }
+    if(s.kind===cove.kind&&['mode','scope','wet'].includes(key))return 'update';
     if(key==='view')return 'frame';
     if(key==='wind')return 'update';
   },
-  validate:s=>Object.hasOwn(views,s.view)&&['field','fine'].includes(s.quality)&&typeof s.wind==='boolean',
+  validate:s=>s.kind===cove.kind?validCove(s):Object.hasOwn(views,s.view)&&['field','fine'].includes(s.quality)&&typeof s.wind==='boolean',
   create(s){
+    if(s.kind===cove.kind)return createCove(s);
     const root=new T.Group(),env=createEnvironment(),random=seededRandom(s.seed);
     const fine=s.quality==='fine';
     const stones=createRockBatch(basalt,[{x:-.1,y:-.024,z:.21,yaw:.14,scale:.43}],fine?3:2);

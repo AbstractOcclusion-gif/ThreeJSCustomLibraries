@@ -55,3 +55,17 @@ footer{gap:4px;flex-wrap:wrap}.pbr{font-size:11px;margin:0 5px}
 [data-action=bake],[data-action=exportAsset]{color:var(--gold);border-color:#b69a64}
 @media(min-width:721px) and (max-width:980px){header .species{gap:10px}.species button{font-size:12px}header b{font-size:10px;letter-spacing:1px}}
 @media(max-width:405px){.species button{font-size:11px}}
+/* Keep the canvas steady when the collection filters or library rows wrap. */
+@media(min-width:721px){
+  body{height:100dvh;grid-template-rows:auto minmax(0,1fr) auto}
+  section,main{min-height:0}
+  aside{max-height:100%;overflow:auto;scrollbar-width:thin}
+  h1{font-size:clamp(34px,3.5vw,54px)}
+}
+@media(min-width:721px) and (max-height:680px){
+  .control{display:flex;align-items:center;margin-top:7px;gap:4px}
+  .control label{flex:0 0 64px;margin:0;font-size:10px;letter-spacing:1px}
+  .control nav{flex:1}
+  h1{font-size:31px}
+  nav button{padding:5px 7px;font-size:12px}
+}

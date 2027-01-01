@@ -4,6 +4,7 @@ import './panel.css';
 import {downloadJson,readJsonFile} from '../../src/core/presets.js';
 import {onLeave} from '../kit/page-lifecycle.js';
 import {families,defaultLook,encode,decode} from './library.js';
+import {cove} from './cove.js';
 import {fromSource} from './baker/index.js';
 import {MAX_BYTES,readAsset,writeAsset} from './baker/file.js';
 import {createPanel} from './panel.js';
@@ -15,6 +16,9 @@ const comparison=createComparison(stage,panel,invalidate);
 const recipes=Object.fromEntries(Object.entries(families).map(([id,f])=>[id,structuredClone(f.defaults)]));
 const query=new URLSearchParams(location.search).get('family');
 let family=Object.hasOwn(families,query)?query:document.body.dataset.family;
+if(document.body.dataset.preset===cove.kind||new URLSearchParams(location.search).get('preset')===cove.kind){
+  family='diorama';recipes.diorama={...cove};
+}
 let look={...defaultLook},object,spin=false,dirty=true,pending=0,previous=0,epoch=0,frames=0,closed=false;
 const recipe=()=>recipes[family],owner=()=>families[family];
 function invalidate(){

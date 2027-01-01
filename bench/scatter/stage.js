@@ -66,6 +66,7 @@ export function studioStage(host,invalidate){
         if(node.isMesh&&node.material.isShaderMaterial)node.visible=!wire;
         else if(node.isMesh)node.material.wireframe=wire;
       });
+      object.beforeRender?.(renderer,camera,key);
       renderer.render(scene,camera);
     },
     dispose(){

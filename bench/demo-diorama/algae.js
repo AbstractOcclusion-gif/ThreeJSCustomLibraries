@@ -1,13 +1,14 @@
 // Sea plants from the kit's grass: posidonia where the ground is smooth (sand), algae where it is not (rock), swayed by the swell.
 import * as THREE from 'three';
 import {hash2} from '../../src/core/hash.js';
-import {valueNoise} from '../../src/core/value-noise.js';
+import {sow} from './sow.js';
+export {sow};
 import {applyShoreWetness} from '../../src/terrain/index.js';
 import {createGrassClumpGeometries, createGrassField} from '../../src/vegetation/index.js';
 import {ALGAE, seaFlow} from './sea-plants.js';
 
 const ATLAS_URL = new URL('../../assets/diorama/algae.webp', import.meta.url).href;
-const GOLDEN_ANGLE = 2.39996, TRIES = 14;   // rad between two blades; places looked at for each plant asked for
+const GOLDEN_ANGLE = 2.39996;   // rad between two blades
 const column = index => [index / 4, 0, 1 / 4, 1];   // of the atlas
 
 // A tuft of ribbons that rise and lean out, near and far.
@@ -35,20 +36,6 @@ export function ribbonTuft({blades, rows, height, halfWidth, lean, root}, rect) 
     return geometry;
   };
   return [build(blades, rows), build(Math.ceil(blades / 2), 2)];
-}
-
-// Where one kind grows: under `depth[0]` m of water, over ground as smooth or as rough as it likes, in patches.
-export function sow({count, on, depth, patch, scale}, ground, {minX, maxX, minZ, maxZ}, seed) {
-  const places = [], {reach, sand} = ALGAE.ground, patches = valueNoise(seed);
-  for (let i = 0; i < count * TRIES && places.length < count; i++) {
-    const x = THREE.MathUtils.lerp(minX, maxX, hash2(i, 1, seed)), z = THREE.MathUtils.lerp(minZ, maxZ, hash2(i, 2, seed)), y = ground(x, z);
-    if (-y < depth[0] || -y > depth[1] || patches(x / patch.size, z / patch.size) < patch.bare) continue;
-    const around = [[reach, 0], [-reach, 0], [0, reach], [0, -reach]].map(([u, v]) => ground(x + u, z + v)), rough = Math.max(y, ...around) - Math.min(y, ...around);
-    if (on === 'sand' ? rough > sand : rough < sand || rough > ALGAE.ground.cliff) continue;
-    const shade = .75 + .45 * hash2(i, 4, seed);
-    places.push({x, y: y - ALGAE.ground.sunk, z, yaw: hash2(i, 5, seed) * Math.PI * 2, scale: scale[0] + scale[1] * hash2(i, 6, seed), tint: [shade, shade, shade]});
-  }
-  return places;
 }
 
 // bounds: of the drawn sea.
