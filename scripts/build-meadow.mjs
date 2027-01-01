@@ -38,5 +38,9 @@ async function bundle(page, name, credits) {
 }
 
 await mkdir(destination, {recursive: true});
-await bundle('botany', 'Meadow-P03.html', notices);
-await bundle('vegetation', 'Turf-T02.html', [...notices, license('cannon-es'), license('lil-gui', 'LICENSE.md')]);
+if(process.argv.includes('--hedgerow')){
+  await bundle('hedgerow','Hedgerow-B01.html',notices);
+}else{
+  await bundle('botany', 'Meadow-P03.html', notices);
+  await bundle('vegetation', 'Turf-T02.html', [...notices, license('cannon-es'), license('lil-gui', 'LICENSE.md')]);
+}

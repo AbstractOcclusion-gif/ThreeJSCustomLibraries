@@ -28,6 +28,7 @@ const LIBRARY_ALLOWED = {
 // pond->waterfall spray, ocean->storm spray, terrain->surface, vegetation->leaved trees.
 const PAGES = {
   botany: ['vegetation'],
+  hedgerow: ['boundaries', 'trees', 'vegetation'],
   boundaries: ['boundaries', 'trees'], cable: ['cable'], camera: ['camera'], destruction: ['destruction', 'capture'],
   fire: ['fire', 'particles', 'capture'], flocking: ['flocking'], ocean: ['water', 'particles'], particles: ['particles'],
   'particles-webgpu': ['particles'],   // the WebGPU puffs experiment next to today's sprites

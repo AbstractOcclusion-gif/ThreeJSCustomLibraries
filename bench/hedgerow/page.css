@@ -1,0 +1,11 @@
+main{overflow:hidden}canvas{mask-image:linear-gradient(transparent,#000 6%,#000 92%,transparent)}
+main nav,#status{position:absolute;bottom:2%;right:0}#status{left:0;right:auto;pointer-events:none;color:var(--gold);font:12px monospace;text-shadow:0 1px 3px #000;padding:9px}
+main nav button{min-height:32px;font-size:12px;background:#102722de}
+#levels{line-height:2;color:#b1ccad;font-size:11px}
+section{grid-template-columns:clamp(345px,34vw,460px) 1fr}
+nav button{padding:7px 10px}
+@media(max-width:1090px){nav button{padding:7px 8px}label{margin-top:14px}}
+@media(max-width:875px){section{grid-template-columns:297px 1fr}nav button{padding:6px 6px;font-size:12px}nav{gap:4px}}
+@media(max-width:720px){section{grid-template-columns:1fr}label{flex-basis:60px}main{min-height:320px}#status{font-size:11px}aside{padding-top:2px}}
+@media(max-width:386px){nav button{font-size:11px;padding:4px}label{flex-basis:51px}}
+.pbr:disabled{opacity:.42;cursor:default}
