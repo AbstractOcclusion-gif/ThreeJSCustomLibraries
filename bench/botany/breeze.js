@@ -16,3 +16,10 @@ export function breeze(material,time){
       transformed += transpose(mat3(instanceMatrix))*vec3(bend.x,0.,bend.y);`);
   };
 }
+
+// Feed the same anchored shader as land plants, including the depth pass.
+import {seaFlow,ALGAE} from '../demo-diorama/sea-plants.js';
+export function currentWind(wind,elapsed,enabled=true,current,period){
+  const flow=seaFlow(wind.value,elapsed,current,period);
+  wind.value.set(enabled?flow.x:0,enabled?flow.z:0,elapsed*ALGAE.sway.pace);
+}

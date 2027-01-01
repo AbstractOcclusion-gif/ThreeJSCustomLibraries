@@ -5,7 +5,7 @@ export const move=([x,y,z],a,r,h,w=0)=>[x+Math.cos(a)*r-Math.sin(a)*w,y+h,z+Math
 export const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 export const bell=t=>Math.max(0,Math.sin(Math.PI*t));
 export const leaf=[.074,.211,.021],stem=[.24,.375,.047],sun=[1,.72,.012],honey=[.92,.293,.003];
-export const tissue={stalk:0,blade:1,petal:2,pollen:3,clover:4,dry:5,husk:6,silk:7};
+export const tissue={stalk:0,blade:1,petal:2,pollen:3,clover:4,dry:5,husk:6,silk:7,ribbon:8,sheet:9,fan:10};
 export function build(){
   const position=[],color=[],surface=[],joins=[];
   let joined=0;

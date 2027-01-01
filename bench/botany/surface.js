@@ -53,6 +53,16 @@ if(id==1.||id==4.||id==5.){
   albedo*=.83+.39*grain;gloss=.87;passColor=albedo*.13;
 }else if(id==7.){
   passColor=albedo*.69;gloss=.39;heightRelief=0.;
+}else if(id>=8.){
+  // Parallel fibres in the grass, a mottled film on Ulva, a red cortex on the fan.
+  float rib=.5+.5*cos(23.*u+spot*.52);
+  float lip=smoothstep(.72,1.,across);
+  vein=id==8.?(.24*rib+.36*veinLine(u,.03,ua)):id==10.?.32*(1.-across):.05*spot;
+  albedo*=.62+.23*grain+.28*mottle+.23*spot+.12*lip;
+  albedo+=vein*vec3(.069,.048,.009);
+  heightRelief+=.000047*vein+.000021*mottle;
+  passColor=id==8.?leafPass:albedo*(id==9.?1.48:.9);
+  gloss=.34+.13*grain;
 }else passColor=leafPass*.34;
 diffuseColor.rgb=mix(diffuseColor.rgb,albedo,relief);
 roughnessFactor=mix(roughnessFactor,gloss,relief);

@@ -5,6 +5,7 @@ import {finishes} from '../rocks/study/shape.js';
 // Identity follows the generator. Placement and membership never change a file key.
 export const sources={plants:catalogue,hedges:species,rocks:finishes};
 export const collections={
+  shallows:{title:'Mediterranean Shallows',types:['plants/posidonia','plants/lettuce','plants/redFan']},
   pebbles:{title:'Beach pebbles',types:['rocks/coast']}
 };
 const entries=Object.entries(sources).flatMap(([source,items])=>

@@ -9,6 +9,7 @@ import {createStone,finishes} from '../../rocks/study/shape.js';
 import {bakeObject} from './bake.js';
 
 import {sources,findTypes,collections} from '../catalogue.js';
+const marine=s=>s.source==='plants'&&catalogue[s.kind].site?.motion==='current';
 const labels={plants:'Plants',hedges:'Shrubs',rocks:'Rocks'};
 const quality={field:'Field',fine:'Fine'};
 const inspectionBudget=160000,maxSide=10;
@@ -53,7 +54,7 @@ export const baker={
     const views={single:'Single'};
     if(object.capacity>1)views.group='Batch ×'+object.capacity;
     ui.row('Preview','view',views);
-    if(s.source!=='rocks')ui.action('wind','Breeze',s.wind);
+    if(s.source!=='rocks')ui.action('wind',marine(s)?'Current':'Breeze',s.wind);
     if(s.source==='rocks')ui.range('Wetness','wet',0,100,1);
     ui.row('Library file','file',{});
     ui.action('exportAsset','Export asset',undefined,!object.asset);
@@ -97,7 +98,9 @@ export const baker={
       mesh.computeBoundingBox();mesh.computeBoundingSphere();bounds.copy(mesh.boundingBox);
     }
     function wind(dt){
-      time+=dt;asset?.setWind(env.wind,time);
+      time+=dt;
+      if(marine(s)&&s.wind)asset?.setCurrent(time);
+      else asset?.setWind(env.wind,time);
     }
     place();
     return {root:mesh,bounds,asset,capacity:side*side,ground:'shadow',

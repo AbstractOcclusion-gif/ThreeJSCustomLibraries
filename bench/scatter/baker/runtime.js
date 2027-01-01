@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {breeze} from '../../botany/breeze.js';
+import {breeze,currentWind} from '../../botany/breeze.js';
 import {bump,leafLight} from '../../botany/optics.js';
 import {bump as mineralBump,finish} from '../../rocks/study/optics.js';
 
@@ -69,6 +69,7 @@ export function makeAsset(geometry,textures,rock,release,wind={value:new T.Vecto
       uniforms.relief.value=+detail;
       uniforms.water.value=T.MathUtils.clamp(wetness,0,1);
     },
+    setCurrent(elapsed,current,period){currentWind(wind,elapsed,true,current,period)},
     setWind({x,z},elapsed){wind.value.set(x,z,elapsed)},
     dispose(){
       if(disposed)return;

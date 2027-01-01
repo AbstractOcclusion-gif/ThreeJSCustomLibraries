@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {catalogue,generate} from './catalogue.js';
 import {plantMaterial} from './surface.js';
+import {breeze,currentWind} from './breeze.js';
 import {prepare} from './studio.js';
 
 export const plants={
@@ -14,21 +15,36 @@ export const plants={
       ui.row('View','view',views);
       if(s.view==='clock')ui.action('blow',object.spent?'Restore':'Blow seeds');
     }
-    ui.row('Detail','quality',{old:'Original',field:'Field',macro:'Close-up'});
+    if(info.site?.motion==='current'){
+      ui.row('Detail','quality',{field:'Field',macro:'Fine'});
+      ui.action('wind','Current',s.wind);
+    }else ui.row('Detail','quality',{old:'Original',field:'Field',macro:'Close-up'});
   },
   change(s,key){
     if(key==='kind')s.view=['clover','fern','leafLitter'].includes(s.kind)?'whole':'bloom';
+    if(catalogue[s.kind].site?.motion==='current'&&key==='kind'){
+      s.view='whole';s.wind=true;
+      if(s.quality==='old')s.quality='field';
+    }
     if(s.quality==='old')s.view='whole';
     if(s.kind!=='dandelion'&&s.view==='clock')s.view='bloom';
   },
   validate(s){
+    if(catalogue[s.kind].site?.motion==='current'&&(s.quality==='old'||typeof s.wind!=='boolean'))return false;
     return ['whole','bloom','clock'].includes(s.view)&&['old','field','macro'].includes(s.quality)&&
       (s.view!=='clock'||s.kind==='dandelion')&&(s.quality!=='old'||s.view==='whole');
   },
   create(s){
     const model=generate(s.kind,s.seed,s.quality,s.view==='clock');
     const material=plantMaterial(),geometry=prepare(model);
-    const root=new T.Mesh(geometry,material.mat);
+    const current=catalogue[s.kind].site?.motion==='current';
+    const wind={value:new T.Vector3()};
+    let elapsed=0;
+    const root=current?new T.InstancedMesh(geometry,material.mat,1):new T.Mesh(geometry,material.mat);
+    if(current){
+      root.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
+      breeze(material.mat,wind);breeze(root.customDepthMaterial,wind);
+    }
     root.castShadow=root.receiveShadow=true;
     const bounds=geometry.boundingBox,info=catalogue[s.kind];
     let flight;
@@ -43,21 +59,24 @@ export const plants={
           radius:close?model.radius*1.17:null,points:close?null:model.position};
       },
       action(key){
+        if(current&&key==='wind')s.wind=!s.wind;
         if(key!=='blow'||!model.fruits)return;
         if(this.spent)return 'rebuild';
         this.spent=true;flight=gust(geometry,model);
       },
       animate(dt){
+        if(current){elapsed+=dt;currentWind(wind,elapsed,s.wind)}
         if(!flight)return false;
         if(!flight(dt))flight=null;
         return true;
       },
-      get active(){return !!flight},
+      get active(){return !!flight||current&&s.wind},
       update({pbr}){
+        if(current)currentWind(wind,elapsed,s.wind);
         material.configure(info.profile,pbr&&s.quality!=='old');
         return {count:1,triangles:model.position.length/9,draws:1,detail:s.quality!=='old'};
       },
-      dispose(){flight=null;geometry.dispose();material.mat.dispose()}
+      dispose(){flight=null;root.customDepthMaterial?.dispose();root.dispose?.();geometry.dispose();material.mat.dispose()}
     };
   }
 };

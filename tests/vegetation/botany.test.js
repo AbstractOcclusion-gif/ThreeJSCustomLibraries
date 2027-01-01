@@ -6,7 +6,8 @@ import {seededRandom} from '../../src/core/hash.js';
 
 for(const kind of Object.keys(catalogue)) test('Botany preserves the original and generates repeatable, indexable '+kind,()=>{
   const counts=[];
-  for(const mode of ['old','field','macro']){
+  const aquatic=catalogue[kind].site?.motion==='current';
+  for(const mode of aquatic?['field','macro']:['old','field','macro']){
     const model=generate(kind,41,mode);
     if(mode==='old'){const original=GROUND_KINDS[kind](seededRandom(41));for(const key of ['position','color','sway'])assert.deepEqual(model[key],original[key]);}
     if(mode!=='old')assert.deepEqual(model,generate(kind,41,mode));
@@ -29,7 +30,7 @@ for(const kind of Object.keys(catalogue)) test('Botany preserves the original an
       });
     }
   }
-  assert.ok(counts[0]<counts[1]&&counts[1]<counts[2]);
+  assert.ok(counts[0]<counts[1]&&(aquatic||counts[1]<counts[2]));
 });
 
 for(const mode of ['field','macro']) test('Botany seed ranges and lucky leaflet in '+mode,()=>{

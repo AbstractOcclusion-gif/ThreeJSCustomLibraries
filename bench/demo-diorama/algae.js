@@ -4,7 +4,7 @@ import {hash2} from '../../src/core/hash.js';
 import {valueNoise} from '../../src/core/value-noise.js';
 import {applyShoreWetness} from '../../src/terrain/index.js';
 import {createGrassClumpGeometries, createGrassField} from '../../src/vegetation/index.js';
-import {ALGAE, SURF} from './layout.js';
+import {ALGAE, seaFlow} from './sea-plants.js';
 
 const ATLAS_URL = new URL('../../assets/diorama/algae.webp', import.meta.url).href;
 const GOLDEN_ANGLE = 2.39996, TRIES = 14;   // rad between two blades; places looked at for each plant asked for
@@ -65,6 +65,7 @@ export async function createAlgae({scene, ocean, ground, bounds}) {
   group.traverse(({material}) => { if (material) materials.add(material); });
   for (const material of materials) applyShoreWetness(material, ocean.shoreBinding, {bounds, darken: 0});
   scene.add(group);
+  const flow = {};
   let time = 0;
   return {
     group, get count() { return kinds.reduce((sum, kind) => sum + kind.count, 0); },
@@ -73,8 +74,9 @@ export async function createAlgae({scene, ocean, ground, bounds}) {
     update(dt, camera) {
       time += dt;
       // The water goes to and fro under each wave, mostly along the way they run.
-      const {pace, push, across, gust, view} = ALGAE.sway, swell = Math.sin(time * 2 * Math.PI / SURF.period);
-      for (const {field} of kinds) field.update(dt * pace, {camera, windX: push * across * Math.sin(time * 2 * Math.PI / (SURF.period * 1.7)), windZ: -push * swell, gust, ...view});
+      const {pace, gust, view} = ALGAE.sway;
+      seaFlow(flow, time);
+      for (const {field} of kinds) field.update(dt * pace, {camera, windX: flow.x, windZ: flow.z, gust, ...view});
     },
     dispose() {
       for (const {field, geometries} of kinds) { field.dispose(); for (const geometry of geometries) geometry.dispose(); }
