@@ -552,6 +552,10 @@ impactor, toggle the facade, and use **Rebuild** to reset. The Blender extension
 
 ### Vegetation
 
+[Botanical study](bench/botany/README.md) shows the original scatter plants alongside more detailed procedural
+models. Open **Botanical study** from the bench to inspect the six specimens and try the dandelion seed head.
+The standard grass demos retain their existing field models.
+
 `createGrassField({scene, geometries, map, color, placements, tileSize, flatColorMix})` — placements may carry `tint: [r, g, b]`
 (linear) which becomes `instanceColor`. `createGrassTurf({scene, sample, height, width, color, dryColor, clumping, clumpSize, rings, windows})` is dense
 grass that follows the camera: blades stand in repeated tiles, one draw call per ring, and `sample(x, z, out)` tells it the
