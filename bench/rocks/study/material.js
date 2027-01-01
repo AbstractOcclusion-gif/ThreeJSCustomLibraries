@@ -169,3 +169,6 @@ export function materials(environment){
   const near=rock(true),far=rock(false);
   return {near,far,depth,water,grainScale,relief,dispose(){near.dispose();far.dispose();depth.dispose()}};
 }
+
+// Export the colour calculation without the lighting or view-space normal.
+export const mineralPaint={declarations:noise,shading:setup+detail+finish};

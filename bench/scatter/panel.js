@@ -51,6 +51,12 @@ export function createPanel(){
     $('#options').replaceChildren();
     ui.row('Library','kind',Object.fromEntries(Object.entries(owner.items).map(([id,item])=>[id,item.tab??item.title??item.name])));
     owner.controls(s,ui,object);
+    if(family==='terrain'){
+      const hint=document.createElement('small');
+      hint.className='explain';
+      hint.textContent='Hybrid bakes the soil and keeps plants and rocks live.';
+      $('#options').append(hint);
+    }
     ui.row('Light','light',{day:'Daylight',sunset:'Sunset',rim:'Backlight',side:'Raking'});
     for(const [key,value] of Object.entries({wire:look.wire,pbr:look.pbr,spin}))$('[data-action='+key+']').setAttribute('aria-pressed',value);
     $('#next span').textContent=String(s.seed).padStart(3,'0');

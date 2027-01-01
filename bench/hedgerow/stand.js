@@ -36,7 +36,7 @@ export function roots(plan,clipped){
 
 // Add one common displacement to the lit and depth passes. Every vertex
 // on a junction follows the same wave, including the adjoining branch.
-function breeze(material,time){
+export function breeze(material,time){
   const original=material.onBeforeCompile,cache=material.customProgramCacheKey();
   material.customProgramCacheKey=()=>cache+'-hedgerow';
   material.onBeforeCompile=(shader,renderer)=>{

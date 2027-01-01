@@ -59,7 +59,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,albedo,relief);
 roughnessFactor=mix(roughnessFactor,gloss,relief);
 `;
 // Convert the procedural height (metres) into a view-space surface gradient.
-const bump=`
+export const bump=`
 vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
 vec3 rx=cross(sy,normal),ry=cross(normal,sx);
 float det=dot(sx,rx);
@@ -84,3 +84,6 @@ export function plantMaterial(){
     uniforms.relief.value=+enabled;
   }};
 }
+
+// Same tissue calculation for a light-independent bake in material space.
+export const tissuePaint={declarations,shading};

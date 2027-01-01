@@ -22,4 +22,7 @@ export async function buildScatter(file='dist/Scatter-S01.html',family='diorama'
   await mkdir(resolve(file,'..'),{recursive:true});
   await writeFile(file,html+'\n<!--\n'+notices.join('\n').replaceAll('--','—')+'\n-->\n');
 }
-if(import.meta.url===pathToFileURL(process.argv[1]).href)await buildScatter();
+if(import.meta.url===pathToFileURL(process.argv[1]).href){
+  if(process.argv.includes('--terrain'))await buildScatter('dist/Scatter-T01.html','terrain');
+  else await buildScatter();
+}

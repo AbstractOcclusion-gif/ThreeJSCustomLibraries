@@ -32,3 +32,50 @@ At 1050 × 670 CSS pixels the Rose bank test in software Chromium reported eight
 draws with 101,558 triangles in Field and 198,762 in Fine. These are submitted geometry
 counts, including turf blades before shader rejection and excluding the shadow pass.
 Check the 30 FPS target on the Galaxy Tab A9 with motion enabled.
+
+## T01 · Terrain and cost comparison
+
+Open **Terrain** in Scatter Studio or visit `/bench/scatter/?family=terrain`. Build the offline
+entry with `node scripts/build-scatter.mjs --terrain`. Open `dist/Scatter-T01.html` in a WebGL 2
+browser. Moss trail, Dune crest and Dry creek are seeded 2.4 m soil samples. Tile, Path and Low
+are camera bookmarks. The familiar Frame, lighting, Relief, Save and Load all use Studio's owners.
+
+Mesh and Surface change independently. Auto switches a whole sample at a time with hysteresis.
+For a fixed grid use Far, Field or Fine (32, 64 or 128 cells across). Terrain's
+`createTerrainField` owns the grid and the height queries for both scatter batches.
+Far uses the original ground plants. Field and Fine use the field botanical template and
+different stone and terrain resolutions. No library or production world materials change.
+
+| Surface | Soil | Plants and rocks |
+| --- | --- | --- |
+| Plain | Uniform standard material | Standard shading with existing tint or vertex colour |
+| Live | Evaluate soil pigment and micro-height per fragment | Procedural tissue and mineral materials |
+| Baked | One mipmapped RGBA8 colour and height map | One colour and roughness atlas per template |
+| Hybrid | Baked | Live |
+
+Baked uses the Studio renderer once per requested texture. The 1024² ground map costs about
+5.33 MiB including mips. Each 512² atlas adds 1 MiB. The on-screen counter shows retained
+texture bytes, excluding shadow maps and geometry. Reusing the ground map across LOD changes
+avoids baking it again. Object atlases follow the active mesh level. Each triangle has its own
+island with a padded border, so the vertex count grows even for the same triangle count.
+There are no atlas mips. Leaf transmission and fine object bump are only present in Live and
+Hybrid. This is a quality tradeoff. The bake contains no directional lighting. All three plant
+materials continue to use Hedgerow's anchored vertex displacement in the single Studio loop.
+As in the shrub study, wind alone does not refresh the shadow map.
+
+### Measurement
+
+1. Choose Scene, Soil, Plants or Rocks. Set Mesh, lighting and Breeze before starting.
+2. With Relief on and wireframe off, press Compare. Orbit pauses. Each mode warms up for
+   at least 850 ms and four frames, then samples at least four seconds and ten intervals.
+   Scene includes Hybrid. Each isolated batch skips the redundant Hybrid measurement.
+3. Save results writes JSON with the seed, camera, canvas, draw counts, frame distribution,
+   CPU submission and GPU samples. Switching views, resizing or hiding the tab cancels the run.
+
+Results exclude creation, shader warmup and the initial bake as far as the warmup allows.
+The GPU timer and percentiles come from the existing browser performance tool. GPU time is
+sampled every fourth measured frame when supported. A dash means no valid GPU data. CPU time
+covers the Studio frame through render submission. `vertices` counts position entries times
+instances, not measured GPU invocations. Compare at the same canvas size and repeat runs.
+At 30 FPS the frame interval is 33.3 ms. Check the slow frames (p95) as well as mean FPS.
+A refresh cap can hide differences. Software WebGL timings are not tablet results.

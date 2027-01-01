@@ -40,3 +40,15 @@ nav{flex:1}.data{margin:10px 0 0;font-size:11px}
 nav button{min-height:32px;font-size:11px;padding:5px 7px}
 footer{gap:4px;flex-wrap:wrap}.pbr{font-size:11px;margin:0 5px}
 }
+#comparison{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);border:1px solid #72896e;background:#0b1c1bf5;color:var(--paper);border-radius:11px;padding:12px}
+#comparison pre{font:clamp(10px,1.3vw,13px)/1.65 ui-monospace,monospace;margin:0 0 8px}
+#comparison button,[data-action=compare]{color:var(--gold);border:1px solid #b69a64;border-radius:7px;padding:7px 10px}
+#comparison button+button{margin-left:10px}
+#report{max-width:76%;background:#102722de;border-radius:4px}
+#report:not(:empty){padding:6px}
+@media(min-width:721px) and (max-width:930px){header .species{gap:12px}.species button{font-size:12px}}
+@media(max-width:720px){header .species{gap:4px}.species button{font-size:12px}#comparison pre{font-size:11px}}
+
+.explain{display:block;color:var(--mute);font:11px/1.35 system-ui;margin-top:5px}
+[data-mode],#options [data-action=compare]{padding-inline:6px;font-size:12px}
+@media(max-width:1040px){[data-mode],#options [data-action=compare]{padding-inline:5px;font-size:11px}}

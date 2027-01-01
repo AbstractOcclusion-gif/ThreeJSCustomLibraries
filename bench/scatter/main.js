@@ -5,9 +5,11 @@ import {downloadJson,readJsonFile} from '../../src/core/presets.js';
 import {onLeave} from '../kit/page-lifecycle.js';
 import {families,defaultLook,encode,decode} from './library.js';
 import {createPanel} from './panel.js';
+import {createComparison} from './compare.js';
 import {studioStage} from './stage.js';
 
 const panel=createPanel(),stage=studioStage(panel.stage,invalidate);
+const comparison=createComparison(stage,panel,invalidate);
 const recipes=Object.fromEntries(Object.entries(families).map(([id,f])=>[id,structuredClone(f.defaults)]));
 const query=new URLSearchParams(location.search).get('family');
 let family=Object.hasOwn(families,query)?query:document.body.dataset.family;
@@ -20,17 +22,20 @@ function invalidate(){
 function paint(now){
   const dt=previous?Math.min(.05,(now-previous)/1000):0;
   previous=now;
-  if(spin)stage.orbit.update(dt);
+  comparison.begin(now);
+  let counters;
+  if(spin&&!comparison.active)stage.orbit.update(dt);
   if(object.active&&object.animate(dt))dirty=true;
   if(dirty){
     dirty=false;
-    const counters=object.update({camera:stage.camera,height:panel.stage.clientHeight,pbr:look.pbr});
+    counters=object.update({override:comparison.mode,camera:stage.camera,renderer:stage.renderer,distance:stage.orbit.getDistance(),height:panel.stage.clientHeight,pbr:look.pbr});
     if(counters.shadow)stage.renderer.shadowMap.needsUpdate=true;
     panel.stats(counters,recipe());
   }
   stage.render(object,look.wire);
+  comparison.end(counters);
   pending=0;
-  if(spin||object.active){
+  if(spin||object.active||comparison.active||dirty){
     if(!epoch)epoch=now;
     else frames++;
     if(now-epoch>=1000){panel.fps(Math.round(frames*1000/(now-epoch))+' FPS');epoch=now;frames=0}
@@ -44,6 +49,7 @@ function refresh(){
   invalidate();
 }
 function rebuild(){
+  comparison.cancel();
   if(object){object.root.removeFromParent();object.dispose()}
   object=owner().create(recipe(),refresh);
   stage.scene.add(object.root);
@@ -59,6 +65,10 @@ function change(key,value){
 }
 function action(key){
   const s=recipe();
+  if(key==='compare'){
+    if(look.wire||!look.pbr){panel.report('Enable Relief and turn off Wireframe first');return}
+    comparison.start(s,look);return;
+  }
   if(key==='load'){panel.file.click();return}
   if(key==='save'){
     if(object.canSave!==false)downloadJson('Scatter-'+s.kind+'-'+s.seed+'.json',encode(family,s,look));
@@ -74,7 +84,8 @@ function action(key){
 }
 document.addEventListener('click',event=>{
   const button=event.target.closest('button');
-  if(!button||button.disabled)return;
+  if(!button||button.disabled||button.closest('#comparison'))return;
+  comparison.cancel();
   const [key,value]=Object.entries(button.dataset)[0];
   panel.report('');
   if(key==='action')action(value);
@@ -108,10 +119,10 @@ panel.file.onchange=async e=>{
     rebuild();panel.report('Recipe loaded');
   }catch{panel.report('Invalid recipe · Choose a Scatter, Stone or Hedge JSON file')}
 };
-const resize=new ResizeObserver(()=>{stage.resize();stage.frame(object);invalidate()});
+const resize=new ResizeObserver(()=>{comparison.cancel();stage.resize();stage.frame(object);invalidate()});
 rebuild();resize.observe(panel.stage);
-document.addEventListener('visibilitychange',()=>{previous=frames=epoch=0});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)comparison.cancel();previous=frames=epoch=0});
 onLeave(()=>{
-  closed=true;resize.disconnect();cancelAnimationFrame(pending);
+  closed=true;comparison.dispose();resize.disconnect();cancelAnimationFrame(pending);
   object.root.removeFromParent();object.dispose();stage.dispose();
 });

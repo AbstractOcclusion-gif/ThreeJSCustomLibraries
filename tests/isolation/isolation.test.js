@@ -27,7 +27,7 @@ const LIBRARY_ALLOWED = {
 // bench chrome (bench/ui-demo.js) mounts on every page. Built on by design: boundaries->trees, fire->particle flames,
 // pond->waterfall spray, ocean->storm spray, terrain->surface, vegetation->leaved trees.
 const PAGES = {
-  scatter: ['vegetation', 'trees', 'boundaries', 'rocks'],
+  scatter: ['vegetation', 'trees', 'boundaries', 'rocks', 'terrain'],
   botany: ['vegetation'],
   hedgerow: ['boundaries', 'trees', 'vegetation'],
   boundaries: ['boundaries', 'trees'], cable: ['cable'], camera: ['camera'], destruction: ['destruction', 'capture'],

@@ -48,7 +48,7 @@ export function studioStage(host,invalidate){
     }
     const size=object.bounds.getSize(new T.Vector3()).length();
     camera.near=Math.max(.00005,Math.min(.01,range*.001));
-    orbit.maxPolarAngle=object.ground?Math.PI*.492:Math.PI;
+    orbit.maxPolarAngle=object.ground||object.aboveGround?Math.PI*.492:Math.PI;
     orbit.minDistance=range*.035;orbit.maxDistance=Math.max(2,range*6,size*3);
     camera.far=orbit.maxDistance+size*3;
     camera.updateProjectionMatrix();
