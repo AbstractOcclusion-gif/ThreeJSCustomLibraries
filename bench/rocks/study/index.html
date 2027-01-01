@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stone · R01</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eae6d9;background:#171b1b;font:14px system-ui,sans-serif;--gold:#ffcb84;--edge:#ffffff26;display:grid;grid-template-rows:auto 1fr auto;height:100dvh;min-height:490px}button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+header,footer,.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header,footer{margin:0 3.8vw;border-bottom:1px solid var(--edge);padding:17px 0}
+b,small,.tag,label,.stats em{font:600 11px/1.35 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.55px}
+b:before{content:'';display:inline-block;background:var(--gold);width:10px;height:10px;border-radius:20px;margin-right:10px}
+header small,label,.stats em,footer{color:#abaea8}header nav{display:flex;gap:3vw}header button{position:relative;padding:7px 0;font-weight:500;color:#c1c4bf}header button[aria-pressed=true]{color:var(--gold)}header button[aria-pressed=true]:after{content:'';position:absolute;bottom:-18px;height:2px;left:0;right:0;background:var(--gold)}
+section{display:grid;grid-template-columns:clamp(280px,28vw,380px) 1fr;margin:0 3.8vw;gap:1vw;align-items:center}
+aside{padding:18px 0;z-index:1}.tag{color:var(--gold)}h1{font:normal clamp(40px,5vw,85px)/1.07 Georgia,serif;letter-spacing:-.05em;margin:10px 0 6px}
+i{font:italic 19px/1.3 Georgia,serif;color:#b9bcae}aside nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.block{margin-top:22px}
+aside button,footer button{border:1px solid #68716b;border-radius:7px;min-height:37px;padding:8px 11px;font:550 13px system-ui}
+button:hover{color:white;border-color:white}aside button[aria-pressed=true],footer button[aria-pressed=true]{color:#19201e;background:#eae6d9;border-color:#eae6d9}
+output{color:var(--gold);font:500 13px ui-monospace,monospace;font-variant-numeric:tabular-nums}input{width:100%;margin:7px 0 0;accent-color:var(--gold);cursor:pointer;height:22px}
+#auto{padding:4px 11px;min-height:28px;font-size:12px}#auto[aria-pressed=true]{background:var(--gold);border-color:var(--gold)}.scale{color:#acada7;font:11px ui-monospace,monospace}
+main{align-self:stretch;min-height:285px;min-width:0;position:relative;overflow:hidden}canvas{position:absolute;inset:0;cursor:grab;mask-image:linear-gradient(to right,transparent,#000 7%,#000 93%,transparent),linear-gradient(to bottom,transparent,#000 11%,#000 81%,transparent);mask-composite:intersect}canvas:active{cursor:grabbing}
+.stats{position:absolute;left:0;right:0;bottom:4%;display:flex;justify-content:center;gap:3vw;text-align:center;pointer-events:none}
+.stats em{font-size:10px;display:block;margin-top:4px}.stats span{font:500 20px ui-monospace,monospace}
+footer{padding:14px 0;font-size:12px;border-top:1px solid var(--edge);border-bottom:0}footer button{color:#eae6d9;white-space:nowrap}footer nav{display:flex;gap:7px}#seed{color:var(--gold)}
+[hidden]{display:none!important}.wire{border-color:transparent}.note{position:absolute;top:44%;left:0;right:0;color:#babbaf;text-align:center;pointer-events:none}
+@media(max-height:650px){header,footer{padding:8px 0}header button[aria-pressed=true]:after{bottom:-9px}h1{font-size:41px;margin:6px 0}.block{margin-top:13px}aside{padding:12px 0}aside nav{margin-top:6px}.stats{bottom:4%}aside button,footer button{min-height:34px;padding:6px 10px}}
+@media(max-width:890px){header small{display:none}.stats{gap:16px}.stats span{font-size:17px}.stats em{font-size:9px}footer{gap:4px}aside button{padding:7px 9px}}
+@media(max-width:740px){body{min-height:670px;height:auto;min-height:100dvh}header,footer{padding:10px 0}header{display:block}header nav{justify-content:space-between}header button{font-size:13px;padding:10px 0 0}header button[aria-pressed=true]:after{bottom:-11px}section{grid-template-columns:1fr;grid-template-rows:1fr auto;gap:0}main{grid-row:1;min-height:300px}aside{padding:6px 0 14px}h1{display:inline-block;margin:2px 9px 0 0;font-size:34px}i{font-size:15px}.block{margin-top:9px}.tag{display:block;font-size:9px}.stats{bottom:4%}.stats span{font-size:16px}.stats em{font-size:9px}footer{font-size:11px}aside nav{display:inline-flex;margin:0}aside button,footer button{padding:6px 9px;min-height:34px;font-size:12px}.block>label{display:inline-block;width:64px}footer nav{gap:3px}input{margin-top:4px}label{font-size:10px}footer small{display:none}.wire{padding:6px}}
+</style></head>
+<body>
+<header><b>Three-kit</b><nav aria-label="Rock environment"><button data-profile="alpine">Alpine</button><button data-profile="desert">Desert</button><button data-profile="coast">Coast</button><button data-profile="woodland">Woodland</button></nav><small>Geology study &nbsp; / &nbsp; 01</small></header>
+<section><aside><span class="tag">Stone &nbsp; / &nbsp; R01</span><h1></h1><i></i>
+<div class="block"><label>Mode</label><nav><button data-mode="stone">Stone</button><button data-mode="scatter">Scatter</button></nav></div>
+<div class="block" id="population" hidden><div class="row"><label for="count">Scatter count</label><output id="quantity">120</output></div><input id="count" type="range" min="1" max="120" value="120"></div>
+<div class="block"><div class="row"><label for="lod">Detail</label><output id="value"></output><button id="auto">Auto</button></div><input id="lod" type="range" min="0" max="6" step=".01" value="6"><div class="row scale"><span>Off</span><span>Field</span><span>Close-up</span></div></div>
+<div class="block"><label>Light</label><nav><button data-sun="day">Daylight</button><button data-sun="gold">Sunset</button><button data-sun="side">Raking</button></nav></div>
+<div class="block"><div class="row"><label for="wet">Wetness</label><output id="moisture"></output></div><input id="wet" type="range" min="0" max="100" step="1" value="26"></div>
+</aside>
+<main><div class="note" hidden>Stones hidden · Increase detail or zoom in</div><div class="stats">
+<div><span id="stones"></span><em>Stones</em></div><div><span id="triangles"></span><em>Triangles</em></div><div><span id="calls"></span><em>Rock draws</em></div>
+</div></main></section>
+<footer><span>Drag to rotate · Pinch to zoom</span><nav><button class="wire">Wireframe</button><button id="fit">Frame rocks</button><button id="seed">Seed <span></span> &nbsp; ↻</button></nav></footer>
+<script type="module" src="./main.js"></script></body></html>
