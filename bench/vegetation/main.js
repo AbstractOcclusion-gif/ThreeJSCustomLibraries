@@ -11,6 +11,7 @@ import {hash2, seededRandom} from '../../src/core/hash.js';
 import {benchRenderer, onLeave, bindResize, startFrameLoop, STATUS_REFRESH_MS} from '../kit/page.js';
 import {presetsFolder, stageControls} from '../kit/controls.js';
 import {detectAssets} from '../kit/assets.js';
+import {GRASS_KINDS, TURF_RINGS, TURF_SHARE, turfScatter} from '../kit/turf.js';
 import {createRollingBodies} from './ball.js';
 import {loadTreeModels} from './conifers.js';
 import {Sphere} from 'cannon-es';
@@ -44,24 +45,9 @@ const P = {
   plants: {trees: 14, bushes: 24, gust: .4, treeWidth: 1, treeCrown: 1, asymmetry: .3},
   interact: {ballSpeed: 6, ballRadius: 1.1, recoverySeconds: 3},
 };
-const GRASS_KINDS = ['Turf', 'Clumps', 'Both'];
+const BENCH_KINDS = [...GRASS_KINDS, 'Both'];
 const MANUAL_QUALITY = 'manual';   // the density slider instead of the turf's own quality
 const turfQuality = createGrassTurfQuality({mode: P.turf.quality});
-// Ring sets of the turf, nearest first: the tool's own, and the lighter one that Flyby draws on a tablet.
-// reach: m. density: blades per square metre. parts: pieces of a blade. tile: m.
-const TURF_RINGS = {
-  Full: undefined,
-  Light: [{reach: 9, density: 230, parts: 3, tile: 3}, {reach: 24, density: 60, parts: 2, tile: 6}, {reach: 50, density: 6, parts: 1, tile: 12}],
-};
-// What the turf strews besides blades, by the four shares the ground gives it (turfGround).
-// density: per square metre where the share is full.
-const SHARE = {flowers: 0, woodFloor: 1, stones: 2, seed: 3};
-const TURF_SCATTER = [
-  {kind: 'seedStalk', density: 2.5, channel: SHARE.seed},
-  {kind: 'daisy', density: .5, channel: SHARE.flowers}, {kind: 'dandelion', density: .35, channel: SHARE.flowers}, {kind: 'clover', density: .8, channel: SHARE.flowers},
-  {kind: 'fern', density: .5, channel: SHARE.woodFloor}, {kind: 'leafLitter', density: 1.5, channel: SHARE.woodFloor},
-  {kind: 'stone', density: .35, channel: SHARE.stones},
-];
 const TREE_SHADE = [1, 6];       // m from a trunk: ferns and dead leaves lie thick within the first, none past the second
 const SEED_LEAST = .35;          // share of the stems gone to seed where the meadow is lush
 const STONY = {dry: .5, slope: [.25, .6], step: 1};   // stones on dry ground; on the hills from the first slope (rise per m) to the second, measured over step m
@@ -156,23 +142,23 @@ function turfGround(x, z, out) {
   const dry = dryness(x, z);
   out.dry = dry * P.grass.tintVariation;
   out.grow = 1 - TURF_DRY_SHORTENING * dry * P.grass.sizeVariation;
-  out.scatter[SHARE.flowers] = (1 - dry) ** 2;
-  out.scatter[SHARE.seed] = SEED_LEAST + (1 - SEED_LEAST) * dry;
+  out.scatter[TURF_SHARE.flowers] = (1 - dry) ** 2;
+  out.scatter[TURF_SHARE.seed] = SEED_LEAST + (1 - SEED_LEAST) * dry;
   if (view.layout === HILLS_VIEW) {
     const slope = Math.hypot(hillHeight(x + STONY.step, z) - out.y, hillHeight(x, z + STONY.step) - out.y) / STONY.step;
-    out.scatter[SHARE.stones] = THREE.MathUtils.smoothstep(slope, ...STONY.slope);
+    out.scatter[TURF_SHARE.stones] = THREE.MathUtils.smoothstep(slope, ...STONY.slope);
     return;
   }
-  out.scatter[SHARE.stones] = STONY.dry * dry;
+  out.scatter[TURF_SHARE.stones] = STONY.dry * dry;
   let trunk = Infinity;
   for (const tree of trees.items) trunk = Math.min(trunk, Math.hypot(tree.x - x, tree.z - z));
-  out.scatter[SHARE.woodFloor] = 1 - THREE.MathUtils.smoothstep(trunk, ...TREE_SHADE);
+  out.scatter[TURF_SHARE.woodFloor] = 1 - THREE.MathUtils.smoothstep(trunk, ...TREE_SHADE);
 }
 function buildTurf() {
   turf?.dispose();
   turf = createGrassTurf({scene, sample: turfGround, rings: TURF_RINGS[P.turf.rings], height: P.turf.height, width: P.turf.width,
     clumping: P.turf.clumping, clumpSize: P.turf.clumpSize,
-    scatter: P.turf.plants ? {layers: TURF_SCATTER.map(layer => ({...layer, density: layer.density * P.turf.plantDensity}))} : undefined,
+    scatter: turfScatter(P.turf.plants ? P.turf.plantDensity : 0),
     contactArea: {origin: [-STAGE_SIZE / 2, -STAGE_SIZE / 2], size: [STAGE_SIZE, STAGE_SIZE]},   // the ball rolls on the stage
     color: P.grass.color, dryColor: P.grass.soilColor});
 }
@@ -319,7 +305,7 @@ Object.assign(stageUI.state, {windSpeed: START_WIND, gust: P.plants.gust}); stag
 stageUI.folder.controllersRecursive().forEach(c => c.updateDisplay());
 stageUI.folder.controllers.find(c => c.property === 'gust').hide();   // Plants > gust drives it (saved in the presets)
 grassControls(gui, {settings: P.grass, rebuild: buildGrasses});
-turfControls(gui, {settings: P.turf, kinds: GRASS_KINDS, ringSets: Object.keys(TURF_RINGS), qualities: [...GRASS_TURF_QUALITY_MODES, MANUAL_QUALITY], rebuild: buildTurf,
+turfControls(gui, {settings: P.turf, kinds: BENCH_KINDS, ringSets: Object.keys(TURF_RINGS), qualities: [...GRASS_TURF_QUALITY_MODES, MANUAL_QUALITY], rebuild: buildTurf,
   setQuality(mode) { if (mode !== MANUAL_QUALITY) turfQuality.mode = mode; }});
 plantControls(gui, {plants: P.plants, interact: P.interact, placeTrees, buildBushes, shapeTrees, rollBall,
   stress: () => launchBalls(BALL_LAUNCH.stress), slide: () => launchBalls(1, true)});

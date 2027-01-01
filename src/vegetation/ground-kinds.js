@@ -63,7 +63,7 @@ export const GROUND_KINDS = Object.freeze({
   // Arching fronds for the floor of a wood.
   fern(random) {
     const b = builder(), turn = random() * TURN;
-    for (let k = 0; k < 6; k++) leaf(b, [0, 0, 0], turn + (k + .3 * random()) * TURN / 6, .35 + .15 * random(), .12, .22, .1, shade(LEAF, .85 + .3 * random()));
+    for (let k = 0; k < 6; k++) leaf(b, [0, 0, 0], turn + (k + .3 * random()) * TURN / 6, .35 + .15 * random(), .09, .22, .1, shade(LEAF, .6 + .25 * random()));
     return {...b, sway: .5};
   },
   // A few dead leaves lying on the ground.

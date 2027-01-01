@@ -9,21 +9,23 @@ export function grassControls(gui, {settings, rebuild}) {
   fg.add(settings, 'density', 0, 1, .01); fg.add(settings, 'lodDistance', 5, 80, 1); fg.add(settings, 'farDensity', 0, 1, .01); fg.add(settings, 'shadowDistance', 0, 60, 1); fg.add(settings, 'transmission', 0, 2, .01).name('backlight');
 }
 
-// kinds: the grass kinds the page can show. ringSets: names of its ring sets. qualities: the quality modes, setQuality(mode)
-// applies one. rebuild: after a change of rings, blade size or clumps. The density slider shows the share the quality holds.
+// The turf of a page. settings holds what the page lets its visitor set, and only those controls are made: kind (of kinds),
+// rings (of ringSets), quality (of qualities, setQuality(mode) applies one), density (the share the quality holds), height,
+// width, clumping, clumpSize, plants, plantDensity, horizon. rebuild: after a change that the turf is built again for.
 export function turfControls(gui, {settings, kinds, ringSets, qualities, setQuality, rebuild}) {
-  const ft = gui.addFolder('Turf');
-  ft.add(settings, 'kind', kinds).name('Grass kind');
-  ft.add(settings, 'rings', ringSets).name('Rings').onChange(rebuild);
-  ft.add(settings, 'quality', qualities).name('Quality').onChange(setQuality);
-  ft.add(settings, 'density', 0, 1, .01).listen();
-  ft.add(settings, 'height', .1, 1.2, .01).name('Blade height · m').onFinishChange(rebuild);
-  ft.add(settings, 'width', .002, .02, .0005).name('Blade half width · m').onFinishChange(rebuild);
-  ft.add(settings, 'clumping', 0, 1, .01).name('Clumping').onFinishChange(rebuild);
-  ft.add(settings, 'clumpSize', .2, 1.5, .01).name('Clump size · m').onFinishChange(rebuild);
-  ft.add(settings, 'plants').name('Plants, litter, stones').onChange(rebuild);
-  ft.add(settings, 'plantDensity', 0, 3, .05).name('Their density').onFinishChange(rebuild);
-  ft.add(settings, 'horizon').name('Hide behind hills');
+  const ft = gui.addFolder('Turf'), has = key => key in settings;
+  if (has('kind')) ft.add(settings, 'kind', kinds).name('Grass kind');
+  if (has('rings')) ft.add(settings, 'rings', ringSets).name('Rings').onChange(rebuild);
+  if (has('quality')) ft.add(settings, 'quality', qualities).name('Quality').onChange(setQuality);
+  if (has('density')) ft.add(settings, 'density', 0, 1, .01).listen();
+  if (has('height')) ft.add(settings, 'height', .1, 1.2, .01).name('Blade height · m').onFinishChange(rebuild);
+  if (has('width')) ft.add(settings, 'width', .002, .02, .0005).name('Blade half width · m').onFinishChange(rebuild);
+  if (has('clumping')) ft.add(settings, 'clumping', 0, 1, .01).name('Clumping').onFinishChange(rebuild);
+  if (has('clumpSize')) ft.add(settings, 'clumpSize', .2, 1.5, .01).name('Clump size · m').onFinishChange(rebuild);
+  if (has('plants')) ft.add(settings, 'plants').name('Plants, litter, stones').onChange(rebuild);
+  if (has('plantDensity')) ft.add(settings, 'plantDensity', 0, 3, .05).name('Their density').onFinishChange(rebuild);
+  if (has('horizon')) ft.add(settings, 'horizon').name('Hide behind hills');
+  return ft;
 }
 
 export function plantControls(gui, {plants, interact, placeTrees, buildBushes, shapeTrees, rollBall, stress, slide}) {

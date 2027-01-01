@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import {seededRandom} from '../../src/core/hash.js';
-import {createFreeVegetation, createGrassField, createProceduralMeadowBush, createSpecimens, GRASS_VIEW_DEFAULTS} from '../../src/vegetation/index.js';
+import {createFreeVegetation, createGrassField, createGrassTurf, createProceduralMeadowBush, createSpecimens, GRASS_VIEW_DEFAULTS} from '../../src/vegetation/index.js';
 import {loadTreeModels} from '../vegetation/conifers.js';
 import {SITE, TREES, UNDERGROWTH} from './layout.js';
-import {createGrassPlacements, nearGrassPatch} from './grass-patches.js';
+import {createGrassPlacements, createTurfGround, nearGrassPatch} from './grass-patches.js';
+import {TURF_LIGHT_WINDOWS, TURF_LOOK, TURF_RINGS, turfScatter} from '../kit/turf.js';
 import {createMeadowFoliageSnow} from './foliage-snow.js';
 
 const GRASS = {
@@ -18,14 +19,24 @@ export function createMeadowPlants({renderer, scene, field, environment, report}
   farDensity: GRASS.farDensity, recoverySeconds: GRASS.recovery, sweepRadius: GRASS.sweepRadius,
   clumps: GRASS.clumps, radius: GRASS.radius, size: 1, sizeVariation: 1, tintVariation: 1,
   color: GRASS.color[0], soilColor: GRASS.color[1]};
+ // kind: the dense turf or the clumps of the patches. The rest is the turf's own.
+ const turfSettings = {kind: 'Turf', ...TURF_LOOK, plants: true, plantDensity: 1};
  const treeSettings = {lodDistance: WOODS.lodDistance, impostorDistance: WOODS.impostorDistance, impostors: true, shadows: true,
   'ez-birch': TREES['ez-birch'].length, 'ez-spruce': TREES['ez-spruce'].length, shrubs: UNDERGROWTH.length};
  const grassGroup = new THREE.Group();
  scene.add(grassGroup);
  const foliage = createMeadowFoliageSnow(field, environment);
- let grass, grassDirty = false;
+ let grass, turf, grassDirty = false;
+ function rebuildTurf() {
+  turf?.dispose();
+  const {height, width, clumping, clumpSize, plants, plantDensity} = turfSettings, half = SITE.span / 2;
+  turf = createGrassTurf({scene: grassGroup, sample: createTurfGround(field), rings: TURF_RINGS.Light, windows: TURF_LIGHT_WINDOWS,
+   height, width, clumping, clumpSize, color: settings.color, dryColor: settings.soilColor,
+   scatter: turfScatter(plants ? plantDensity : 0), contactArea: {origin: [-half, -half], size: [SITE.span, SITE.span]}});
+ }
  function rebuild() {
   grassDirty = true;
+  if (!field.snowCover.value && settings.density) rebuildTurf();
   if (field.snowCover.value || !settings.density) return;
   const placements = createGrassPlacements(field, settings);
   grass?.dispose();
@@ -63,12 +74,14 @@ export function createMeadowPlants({renderer, scene, field, environment, report}
  const sweep = {x: 0, z: 0, radius: 0, speed: 0};
  let shrubCount = bushes.length, shadows = treeSettings.shadows;
  return {
-  settings, treeSettings, foliageSettings: foliage.settings, rebuild,
+  settings, turfSettings, treeSettings, foliageSettings: foliage.settings, rebuild, rebuildTurf,
   contact(point) {
    if (field.snowCover.value || !settings.density || !nearGrassPatch(point, settings.sweepRadius)) return;
-   grass.addSweep({fromX: point.x, fromZ: point.z, toX: point.x, toZ: point.z, radius: settings.sweepRadius});
+   const sweep = {fromX: point.x, fromZ: point.z, toX: point.x, toZ: point.z, radius: settings.sweepRadius};
+   grass.addSweep(sweep);
+   turf.addSweep(sweep);
   },
-  clear() { grass?.clear(); shrubs.clear(); },
+  clear() { grass?.clear(); turf?.clear(); shrubs.clear(); },
   update(dt, camera, walker) {
    foliage.update(dt);
    const showGrass = !field.snowCover.value && settings.density > 0;
@@ -76,7 +89,11 @@ export function createMeadowPlants({renderer, scene, field, environment, report}
    grassGroup.visible = showGrass;
    if (showGrass) {
     if (grassDirty) rebuild();
-    grass.update(dt, {...settings, camera, environment, transmission: settings.transmission * environment.daylight});
+    // One grass at a time: the turf, or the clumps it replaces.
+    const clumps = turfSettings.kind === 'Clumps', view = {...settings, camera, environment, transmission: settings.transmission * environment.daylight};
+    for (const mesh of grassGroup.children) if (mesh !== turf.group) mesh.visible &&= clumps;
+    if (clumps) { turf.group.visible = false; grass.update(dt, view); }
+    else turf.update(dt, view);
    }
    sweep.x = walker.position.x;
    sweep.z = walker.position.z;
@@ -104,6 +121,7 @@ export function createMeadowPlants({renderer, scene, field, environment, report}
    foliage.dispose();
    for (const {trees} of woods) trees.dispose();
    grass?.dispose();
+   turf?.dispose();
    grassGroup.removeFromParent();
    shrubs.dispose();
    shrubGroup.removeFromParent();

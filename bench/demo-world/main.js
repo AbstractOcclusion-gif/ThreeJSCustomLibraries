@@ -329,7 +329,7 @@ startFrameLoop(renderer, (dt, now) => {
     $status.textContent = `${frameMs ? Math.round(1000 / frameMs) : 0} fps · ${frameMs.toFixed(1)} ms · ${drawn.calls} draw calls · ${(drawn.triangles / 1e6).toFixed(2)} M triangles`
       + `\n${world.biomes[section.biome].label} · ${Math.round(z)} m of ${route.length} m`
       + `\nwetness ${settings.wetness.toFixed(2)} · snow ${settings.snow.toFixed(2)} · terrain ${terrainMs.toFixed(1)} ms`
-      + `\n${dressing.stats.rockTiles} rock tiles · ${dressing.stats.grassClumps} grass clumps · ${dressing.stats.trees} trees`
+      + `\n${dressing.stats.rockTiles} rock tiles · ${dressing.stats.grassBlades ? dressing.stats.grassBlades.toLocaleString() + ' turf blades' : dressing.stats.grassClumps + ' grass clumps'} · ${dressing.stats.trees} trees`
       + ` (${dressing.stats.treeTiers[0]} full, ${dressing.stats.treeTiers[1]} far, ${dressing.stats.treeTiers[2]} cards)`
       + (dressing.stats.treesLoading ? ` (${dressing.stats.treesLoading} species loading)` : '')
       + (probes.pending ? `\n${probes.pending} light probe columns to measure` : '')

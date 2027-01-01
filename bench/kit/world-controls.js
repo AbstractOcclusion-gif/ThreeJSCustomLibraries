@@ -1,5 +1,6 @@
 // The panel folders the demos built on the terrain world share (World, Drive): light, cost, the ground's weather and
 // the dressing. One copy, so the two pages offer the same controls. Each returns its folder, for a page to add its own.
+import {GRASS_KINDS} from './turf.js';
 
 // settings: {volumetric}. sunShadows, volumetric, probes: the lighting tool's. appearance: the terrain's.
 export function worldLightControls(gui, {settings, sunShadows, volumetric, probes, appearance}) {
@@ -43,6 +44,7 @@ export function worldDressingControls(gui, dressing) {
   const folder = gui.addFolder('Rocks, grass, trees');
   folder.add(dressing.settings, 'rocks').name('Rocks and cliffs');
   folder.add(dressing.settings, 'grass').name('Grass');
+  if ('grassKind' in dressing.settings) folder.add(dressing.settings, 'grassKind', GRASS_KINDS).name('Grass kind');
   folder.add(dressing.settings, 'trees').name('Trees');
   folder.add(dressing.settings, 'treeLod', 20, 200, 1).name('Trees: far model from · m');
   folder.add(dressing.settings, 'treeImpostor', 40, 400, 1).name('Trees: flat cards from · m');
