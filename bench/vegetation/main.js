@@ -1,9 +1,9 @@
-import {grassControls, plantControls} from './controls.js';
+import {grassControls, plantControls, turfControls} from './controls.js';
 import {treeProfileControls} from '../trees/controls.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {createBenchPanel} from '../panel.js';
-import {createGrassField, createFreeVegetation, loadSyntyVegetation} from '../../src/vegetation/index.js';
+import {createGrassField, createGrassTurf, createFreeVegetation, loadSyntyVegetation} from '../../src/vegetation/index.js';
 import {LeavedTrees, TREE_PROFILE} from '../../src/trees/index.js';
 import {valueNoise} from '../../src/core/value-noise.js';
 import {createBasicStage} from '../../src/stage/index.js';
@@ -33,10 +33,21 @@ let pack = null; if (syntyBase) { try { pack = await loadSyntyVegetation({baseUr
 
 const P = {
   grass: {clumps: 14000, radius: 45, size: 1, sizeVariation: .9, color: '#50762e', soilColor: '#c2aa61', tintVariation: .9, density: 1, lodDistance: 26, farDensity: .45, shadowDistance: 18, transmission: 1.45},
+  turf: {kind: 'Turf', rings: 'Full', height: .42, width: .0052, density: 1},   // m: tallest blade and its half width
   plants: {trees: 14, bushes: 24, gust: .4, treeWidth: 1, treeCrown: 1, asymmetry: .3},
   interact: {ballSpeed: 6, ballRadius: 1.1, recoverySeconds: 3},
 };
-let grass;
+const GRASS_KINDS = ['Turf', 'Clumps', 'Both'];
+// Ring sets of the turf, nearest first: the tool's own, and the lighter one that Flyby draws on a tablet.
+// reach: m. density: blades per square metre. parts: pieces of a blade. tile: m.
+const TURF_RINGS = {
+  Full: undefined,
+  Light: [{reach: 9, density: 230, parts: 3, tile: 3}, {reach: 24, density: 60, parts: 2, tile: 6}, {reach: 50, density: 6, parts: 1, tile: 12}],
+};
+const TURF_DRY_SHORTENING = .55;   // share of their length that the blades of a fully dry patch lose
+let grass, turf;
+const clumpGroup = new THREE.Group();
+scene.add(clumpGroup);
 const lighting = stage.lighting;
 const trees = new LeavedTrees({scene, lighting, sampleGround: heightAt, leafTexture: free.atlas, leafRect: free.atlasRects.leaf});
 const bushes = new LeavedTrees({scene, profile: 'bush', lighting, sampleGround: heightAt, leafTexture: free.atlas, leafRect: free.atlasRects.leaf});
@@ -84,13 +95,13 @@ const distanceItems = authoredItems.map(({profile, items: [item]}) => ({
   }),
 }));
 const meadowNoise = valueNoise(23);
+const dryness = (x, z) => THREE.MathUtils.smoothstep(meadowNoise(x / 4, z / 4), -.45, .45);   // dry patches, 0 to 1
 function placements() {
   const random = seededRandom(7), out = [];
   const green = new THREE.Color(P.grass.color), muted = new THREE.Color(P.grass.soilColor), tint = new THREE.Color();
   for (let i = 0; i < P.grass.clumps; i++) {
     const a = random() * Math.PI * 2, r = Math.sqrt(random()) * P.grass.radius, x = Math.cos(a) * r, z = Math.sin(a) * r;
-    const patch = THREE.MathUtils.smoothstep(meadowNoise(x / 4, z / 4), -.45, .45);
-    const dry = patch;
+    const dry = dryness(x, z);
     const brightness = 1 + (hash2(x, z, 3) - .5) * P.grass.tintVariation * .35;
     tint.lerpColors(green, muted, dry * P.grass.tintVariation).multiplyScalar(brightness);
     const yaw = random() * Math.PI * 2, individual = random();
@@ -104,9 +115,23 @@ function buildGrass() {
   grass?.dispose();
   const source = pack ?? free;
   const items = placements();
-  grass = createGrassField({scene, geometries: source.grassGeometries, map: source.atlas, color: 0xffffff,
+  grass = createGrassField({scene: clumpGroup, geometries: source.grassGeometries, map: source.atlas, color: 0xffffff,
     placements: items, tileSize: 6, flatColorMix: .75});
 }
+// What the turf finds at a point of the meadow: the same disc and the same dry patches as the clumps.
+function turfGround(x, z, out) {
+  out.y = heightAt(x, z);
+  if (Math.hypot(x, z) > P.grass.radius) { out.cover = 0; return; }
+  const dry = dryness(x, z);
+  out.dry = dry * P.grass.tintVariation;
+  out.grow = 1 - TURF_DRY_SHORTENING * dry * P.grass.sizeVariation;
+}
+function buildTurf() {
+  turf?.dispose();
+  turf = createGrassTurf({scene, sample: turfGround, rings: TURF_RINGS[P.turf.rings], height: P.turf.height, width: P.turf.width,
+    color: P.grass.color, dryColor: P.grass.soilColor});
+}
+function buildGrasses() { buildGrass(); buildTurf(); }
 function plantSites(count, seed) {
   const random = seededRandom(seed);
   return Array.from({length: count}, () => {
@@ -136,7 +161,7 @@ function buildBushes() {
     return {x, z, yaw, h, r: h * .8, tint: treeTint.toArray()};
   }));
 }
-buildGrass(); placeTrees(); buildBushes();
+buildGrasses(); placeTrees(); buildBushes();
 
 // Grass flattening under a rolling ball: blades are bladeShare x clump size tall; a box sweeps at least minFootprint m wide.
 const CONTACT = Object.freeze({bladeShare: .35, minFootprint: .2});
@@ -235,7 +260,8 @@ const stageUI = stageControls(gui, stage);
 Object.assign(stageUI.state, {windSpeed: START_WIND, gust: P.plants.gust}); stageUI.apply();
 stageUI.folder.controllersRecursive().forEach(c => c.updateDisplay());
 stageUI.folder.controllers.find(c => c.property === 'gust').hide();   // Plants > gust drives it (saved in the presets)
-grassControls(gui, {settings: P.grass, rebuild: buildGrass});
+grassControls(gui, {settings: P.grass, rebuild: buildGrasses});
+turfControls(gui, {settings: P.turf, kinds: GRASS_KINDS, ringSets: Object.keys(TURF_RINGS), rebuild: buildTurf});
 plantControls(gui, {plants: P.plants, interact: P.interact, placeTrees, buildBushes, shapeTrees, rollBall,
   stress: () => launchBalls(BALL_LAUNCH.stress), slide: () => launchBalls(1, true)});
 const treeProfileUI = treeProfileControls(gui, {title: 'Tree profile', trees, onChange(profile) {
@@ -248,7 +274,7 @@ presetsFolder(gui, {bundled: import.meta.glob('../../presets/vegetation/*.json')
   getState: () => ({schema: 'three-kit.vegetation', version: 1, grass: {...P.grass}, plants: {...P.plants}}),
   apply: p => {
     Object.assign(P.grass, p.grass); Object.assign(P.plants, p.plants);
-    buildGrass(); trees.place([]); shapeTrees(); placeTrees(); buildBushes();
+    buildGrasses(); trees.place([]); shapeTrees(); placeTrees(); buildBushes();
     gui.controllersRecursive().forEach(c => c.updateDisplay());
   }});
 
@@ -277,12 +303,17 @@ startFrameLoop(renderer, (dt, now) => {
     plants.update(dt);
   }
   balls.update(dt);
-  grass.update(dt, {camera, environment, transmission: P.grass.transmission * environment.daylight, lodDistance: P.grass.lodDistance, farDensity: P.grass.farDensity, shadowDistance: P.grass.shadowDistance, density: P.grass.density, recoverySeconds: P.interact.recoverySeconds});
+  clumpGroup.visible = P.turf.kind !== 'Turf';
+  if (P.turf.kind === 'Clumps') turf.group.visible = false;
+  else turf.update(dt, {camera, environment, density: P.turf.density});
+  if (clumpGroup.visible) grass.update(dt, {camera, environment, transmission: P.grass.transmission * environment.daylight, lodDistance: P.grass.lodDistance, farDensity: P.grass.farDensity, shadowDistance: P.grass.shadowDistance, density: P.grass.density, recoverySeconds: P.interact.recoverySeconds});
   renderer.render(scene, camera);
   if (now - lastUI > STATUS_REFRESH_MS) {
     lastUI = now;
-    const s = grass.stats;
-    $('status').textContent = (pack ? 'Synty pack: private-assets' : 'Generated atlas & clumps') + `\n${s.visibleClumps.toLocaleString()} clumps in view · ${s.visibleTiles} tiles · ${s.shadowTiles} shadow tiles · ${s.activeSweeps} sweeps\nwind ${stageUI.state.windSpeed.toFixed(1)} m/s`;
+    const s = grass.stats, t = turf.stats;
+    const turfLine = turf.group.visible ? `\n${t.blades.toLocaleString()} turf blades · ${t.tiles} tiles` : '';
+    const clumpLine = clumpGroup.visible ? `\n${s.visibleClumps.toLocaleString()} clumps in view · ${s.visibleTiles} tiles · ${s.shadowTiles} shadow tiles · ${s.activeSweeps} sweeps` : '';
+    $('status').textContent = (pack ? 'Synty pack: private-assets' : 'Generated atlas & clumps') + `${turfLine}${clumpLine}\n${frameMs.toFixed(1)} ms/frame\nwind ${stageUI.state.windSpeed.toFixed(1)} m/s`;
     if (view.layout === DISTANCE_VIEW) {
       const {calls, triangles} = renderer.info.render;
       $('distance-status').textContent = `${nearTrees} animated · ${fadingTrees} fading · ${farTrees} static LOD2 · ${impostorTrees} impostors\nScene: ${calls} draws · ${triangles.toLocaleString()} triangles · ${frameMs.toFixed(1)} ms/frame`;
@@ -293,9 +324,9 @@ document.body.dataset.ready = 'true';
 onLeave(() => {
   leaving = true;
   renderer.setAnimationLoop(null); unbindResize();
-  grass?.dispose(); trees.dispose(); bushes.dispose(); free.grassGeometries.forEach(geometry => geometry.dispose()); free.dispose();
+  grass?.dispose(); turf?.dispose(); trees.dispose(); bushes.dispose(); free.grassGeometries.forEach(geometry => geometry.dispose()); free.dispose();
   for (const plants of specimens) plants.dispose();
   for (const plants of imported.values()) plants.dispose();
   stage.dispose(); controls.dispose(); gui.destroy(); renderer.dispose();
 });
-window.vegetationBench = {get grass() { return grass; }, trees, bushes, rollBall, bodies: balls, stage, scene, camera, renderer, pack};
+window.vegetationBench = {get grass() { return grass; }, get turf() { return turf; }, trees, bushes, rollBall, bodies: balls, stage, scene, camera, renderer, pack};

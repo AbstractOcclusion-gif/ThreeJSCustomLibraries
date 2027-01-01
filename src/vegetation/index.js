@@ -1,4 +1,5 @@
 export {createGrassField, GRASS_FIELD_DEFAULTS, GRASS_VIEW_DEFAULTS} from './grass.js';
+export {createGrassTurf, GRASS_TURF_DEFAULTS} from './turf.js';
 export {createSpecimens} from './specimens.js';
 export {createProceduralMeadowTree, createProceduralMeadowBush} from './procedural-tree.js';
 export {

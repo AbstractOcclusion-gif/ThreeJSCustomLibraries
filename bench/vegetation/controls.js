@@ -9,6 +9,16 @@ export function grassControls(gui, {settings, rebuild}) {
   fg.add(settings, 'density', 0, 1, .01); fg.add(settings, 'lodDistance', 5, 80, 1); fg.add(settings, 'farDensity', 0, 1, .01); fg.add(settings, 'shadowDistance', 0, 60, 1); fg.add(settings, 'transmission', 0, 2, .01).name('backlight');
 }
 
+// kinds: the grass kinds the page can show. ringSets: names of its ring sets. rebuild: after a change of rings or blade size.
+export function turfControls(gui, {settings, kinds, ringSets, rebuild}) {
+  const ft = gui.addFolder('Turf');
+  ft.add(settings, 'kind', kinds).name('Grass kind');
+  ft.add(settings, 'rings', ringSets).name('Rings').onChange(rebuild);
+  ft.add(settings, 'height', .1, 1.2, .01).name('Blade height · m').onFinishChange(rebuild);
+  ft.add(settings, 'width', .002, .02, .0005).name('Blade half width · m').onFinishChange(rebuild);
+  ft.add(settings, 'density', 0, 1, .01);
+}
+
 export function plantControls(gui, {plants, interact, placeTrees, buildBushes, shapeTrees, rollBall, stress, slide}) {
   const fp = gui.addFolder('Plants');
   fp.add(plants, 'trees', 0, 60, 1).onFinishChange(placeTrees); fp.add(plants, 'bushes', 0, 120, 1).onFinishChange(buildBushes); fp.add(plants, 'gust', 0, 1, .01);

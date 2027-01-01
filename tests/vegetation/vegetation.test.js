@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {createGrassField, createSpecimens, createProceduralMeadowTree, createFreeVegetation, createGrassClumpGeometries, loadSyntyVegetation, createSyntyVariantLoader} from '../../src/vegetation/index.js';
+import {createGrassField, createGrassTurf, createSpecimens, createProceduralMeadowTree, createFreeVegetation, createGrassClumpGeometries, loadSyntyVegetation, createSyntyVariantLoader} from '../../src/vegetation/index.js';
 
 test('free vegetation assets: atlas, clump LODs with bendWeight, procedural tree parts', () => {
  const free = createFreeVegetation();
@@ -77,4 +77,27 @@ test('synty loaders resolve every file from baseUrl through injected fetch and l
  await assert.rejects(variants.load('nope'), /Unknown/);
  assert.ok(requested.every(u => u.startsWith('https://example.test/veg/')));
  variants.dispose(); pack.dispose();
+});
+
+test('grass turf follows the camera: tiles in view, a density share of the blades, wind from the environment', () => {
+ const scene = new THREE.Scene();
+ const rings = [{reach: 6, density: 20, parts: 2, tile: 2}];
+ const turf = createGrassTurf({scene, rings, color: '#50762e', dryColor: '#c2aa61', sample(x, z, out) { out.y = 1; out.cover = x < 0 ? 0 : 1; }});
+ const camera = new THREE.PerspectiveCamera(50, 1, .1, 100);
+ camera.position.set(0, 2.5, 0);
+ camera.lookAt(5, 1, 0);
+ turf.update(.016, {camera, environment: {wind: {x: 6, z: 0}}});
+ const [mesh] = turf.group.children, perTile = 20 * 2 * 2;
+ assert.ok(turf.stats.tiles > 0 && turf.stats.tiles === mesh.count);
+ assert.equal(turf.stats.blades, mesh.count * perTile);
+ turf.update(.016, {camera, density: .5});
+ assert.equal(turf.stats.blades, mesh.count * perTile / 2);
+ assert.equal(mesh.geometry.drawRange.count, perTile / 2 * 9);   // 9 indices a blade of two parts
+ assert.throws(() => turf.update(.016, {camera, density: 2}), RangeError);
+ camera.position.y = 100;                                           // over the ceiling: nothing is drawn
+ turf.update(.016, {camera});
+ assert.deepEqual(turf.stats, {tiles: 0, blades: 0});
+ assert.throws(() => createGrassTurf({scene, color: '#fff', colour: 'x'}), /not both/);
+ turf.dispose();
+ assert.equal(scene.children.length, 0);
 });
