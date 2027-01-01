@@ -60,3 +60,45 @@ test('saved boundary routes reproduce all 100 placements and use the ground samp
   stand.dispose();assert.equal(disposed,count);
   assert.equal(stand.group.children.length,0);
 });
+
+test('garden upgrades the facing row even when a closer bush is behind the camera',()=>{
+  const stand=createStand({plan:runs('garden'),kind:'box',seed:41,clipped:true});
+  const camera=new T.PerspectiveCamera(33,1.5,.005,300),matrix=new T.Matrix4();
+  const here=new T.Vector3(),forward=new T.Vector3();
+  function look(z,angle){
+    camera.position.set(.225,.8,z);
+    forward.set(Math.sin(angle),0,Math.cos(angle));
+    camera.lookAt(here.copy(camera.position).add(forward));
+    stand.update(camera,590,'auto');
+    let front;
+    for(const mesh of stand.group.children){
+      if(!mesh.visible||mesh.name.startsWith('far'))continue;
+      for(let j=0;j<mesh.count;j++){
+        mesh.getMatrixAt(j,matrix);
+        here.setFromMatrixPosition(matrix);
+        if(mesh.name.startsWith('fine'))front=here.z;
+        assert.ok(here.sub(camera.position).dot(forward)>0,'rear row received an upgrade');
+      }
+    }
+    assert.ok(stand.stats.fine<=1&&stand.stats.fine+stand.stats.field<=10);
+    return front;
+  }
+  for(const [z,angle,expected] of [[2.77,Math.PI,1.2],[2.77,0,3.6],[1.92,0,3.6],[1.92,Math.PI,1.2],[-2.77,0,-1.2],[-2.77,Math.PI,-3.6]]){
+    assert.ok(Math.abs(look(z,angle)-expected)<1e-5);
+  }
+  for(let i=0;i<72;i++)look(2.77,i*Math.PI/36);
+  stand.dispose();
+});
+
+test('a small change around the projected-size threshold does not alternate LOD',()=>{
+  const stand=createStand({plan:runs('bush'),kind:'rose',seed:41,clipped:true});
+  const camera=new T.PerspectiveCamera(33,1,.005,300);
+  const levels=[];
+  for(const pixels of [290,282,288,278,240,279,290]){
+    const z=1.6*590*camera.projectionMatrix.elements[5]/(2*pixels);
+    camera.position.set(0,.8,z);camera.lookAt(0,.8,0);
+    stand.update(camera,590,'auto');levels.push(stand.stats.fine);
+  }
+  assert.deepEqual(levels,[1,1,1,1,0,0,1]);
+  stand.dispose();
+});

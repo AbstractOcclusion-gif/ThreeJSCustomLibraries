@@ -1,4 +1,5 @@
 // Bundle the production bench entries for file:// playtests, including their original licence notices.
+import {buildScatter} from './build-scatter.mjs';
 import {build} from 'vite';
 import {readFile, mkdir, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -39,8 +40,8 @@ async function bundle(page, name, credits) {
 
 await mkdir(destination, {recursive: true});
 if(process.argv.includes('--hedgerow')){
-  await bundle('hedgerow','Hedgerow-B01.html',notices);
+  await buildScatter(resolve(destination,'Hedgerow-B01.html'),'hedges');
 }else{
-  await bundle('botany', 'Meadow-P03.html', notices);
+  await buildScatter(resolve(destination,'Meadow-P03.html'),'plants');
   await bundle('vegetation', 'Turf-T02.html', [...notices, license('cannon-es'), license('lil-gui', 'LICENSE.md')]);
 }

@@ -1,5 +1,7 @@
 # Hedgerow B01
 
+This study now opens in [Scatter Studio](../scatter/README.md). The measurements below describe the original study.
+
 Open /bench/hedgerow/ with the kit dev server or run `node scripts/build-meadow.mjs --hedgerow` to make dist/meadow-offline/Hedgerow-B01.html. The single file works offline with WebGL 2.
 
 ## Inspection

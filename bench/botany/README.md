@@ -1,5 +1,7 @@
 # Meadow P03
 
+This study now opens in [Scatter Studio](../scatter/README.md). The measurements below describe the original study.
+
 Open [Botanical study](./index.html) on the bench. This standalone viewer uses the kit's existing
 ground kinds, random stream, light slots and WeedsJS leaf optics. The detailed models load only here.
 Run `node --test tests/vegetation/botany.test.js` from the repository root to check the generators.

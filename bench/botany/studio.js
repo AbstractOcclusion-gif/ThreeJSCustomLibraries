@@ -3,7 +3,8 @@ import * as T from 'three';
 export const lights={
   day:[[-2,5,3],0xfff2d6,2.38,0xe6f1ff,1.15,1.33,'#365343'],
   sunset:[[-4,1.6,1],0xffb05a,3.8,0xffdb9c,1.1,.94,'#604533'],
-  rim:[[1,1,-3],0xffe6ae,4.7,0xf6f8ff,.46,1.17,'#244553']
+  rim:[[1,1,-3],0xffe6ae,4.7,0xf6f8ff,.46,1.17,'#244553'],
+  side:[[4,1,-1.8],0xffedcc,3.12,0xffefd7,.59,.93,'#424b40'],
 };
 
 export function prepare(model){

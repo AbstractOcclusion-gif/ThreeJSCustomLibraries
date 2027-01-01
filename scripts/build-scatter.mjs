@@ -1,0 +1,25 @@
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import {build} from 'esbuild';
+import {pathToFileURL} from 'node:url';
+
+const require=createRequire(import.meta.url);
+const dir='bench/scatter';
+export async function buildScatter(file='dist/Scatter-S01.html',family='diorama'){
+  const entry='<script type="module" src="./main.js"></script>';
+  const template=await readFile(dir+'/index.html','utf8');
+  if(!template.includes(entry))throw Error('Missing Scatter Studio entry');
+  const worker=await build({entryPoints:['bench/rocks/study/fall-worker.js'],bundle:true,minify:true,format:'iife',write:false});
+  const define={__ROCK_WORKER__:JSON.stringify(worker.outputFiles[0].text)};
+  const result=await build({define,entryPoints:[dir+'/main.js'],outdir:'dist',bundle:true,minify:true,format:'esm',write:false});
+  const js=result.outputFiles.find(f=>f.path.endsWith('.js')).text.replace(/<\/script/gi,'<\\/script');
+  const css=result.outputFiles.find(f=>f.path.endsWith('.css')).text;
+  const paths=['LICENSE','src/vegetation/weedsjs/LICENSE',...['three','cannon-es'].map(name=>resolve(require.resolve(name),'../../LICENSE'))];
+  const notices=await Promise.all(paths.map(path=>readFile(path,'utf8')));
+  const html=template.replace('data-family="plants"','data-family="'+family+'"')
+    .replace(entry,()=>'<style>'+css+'</style><script type="module">'+js+'</script>');
+  await mkdir(resolve(file,'..'),{recursive:true});
+  await writeFile(file,html+'\n<!--\n'+notices.join('\n').replaceAll('--','—')+'\n-->\n');
+}
+if(import.meta.url===pathToFileURL(process.argv[1]).href)await buildScatter();

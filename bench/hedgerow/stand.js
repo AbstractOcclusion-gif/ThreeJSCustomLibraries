@@ -4,9 +4,10 @@ import {hash2} from '../../src/core/hash.js';
 import {plantMaterial} from '../botany/surface.js';
 import {species} from './shoot.js';
 import {crown} from './crown.js';
+import {crownEnvelope,visibilityBudget} from './visibility.js';
 
 const {spacingM,heightM,widthM,tintJitter}=HEDGE_DEFAULTS;
-const MAX_FIELD=10,FIELD_PX=54,FINE_PX=285,VARIANTS=2;
+const VARIANTS=2;
 const up=new T.Vector3(0,1,0);
 export function runs(view){
   const n=10,length=(n-.5)*spacingM;
@@ -53,7 +54,7 @@ function breeze(material,time){
 }
 
 // A tile owns its templates. No object or draw is allocated per bush.
-export function createStand({kind,seed,clipped,plan,sampleGround=()=>0}){
+export function createStand({kind,seed,clipped,plan,sampleGround=()=>0,variants=VARIANTS,fineLimit=1}){
   const items=roots(plan,clipped),group=new T.Group(),batches=new Map(),bounds=new T.Box3();
   const fine=plantMaterial();
   const plain=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
@@ -78,9 +79,10 @@ export function createStand({kind,seed,clipped,plan,sampleGround=()=>0}){
   for(const mat of [fine.mat,plain,distant,depth])breeze(mat,wind);
   for(const [i,s] of items.entries()){
     const y=sampleGround(s.x,s.z);
-    s.variant=i%VARIANTS;s.center=new T.Vector3(s.x,y+heightM*s.height*.5,s.z);
+    s.variant=i%variants;s.center=new T.Vector3(s.x,y+heightM*s.height*.5,s.z);
     s.transform=new T.Matrix4().compose(new T.Vector3(s.x,y,s.z),new T.Quaternion().setFromAxisAngle(up,s.yaw),new T.Vector3(1,s.height,1));
     s.sphere=new T.Sphere(s.center,1.21*s.height);
+    s.envelope=crownEnvelope(s);
     s.colour=new T.Color().setScalar(s.tint);
     bounds.expandByPoint(s.center);
   }
@@ -96,28 +98,10 @@ export function createStand({kind,seed,clipped,plan,sampleGround=()=>0}){
     }
     return batches.get(key);
   }
-  const visible=[],projected=new T.Vector3(),clip=new T.Matrix4(),frustum=new T.Frustum();
+  const select=visibilityBudget(fineLimit);
   const stats={count:0,triangles:0,draws:0,far:0,field:0,fine:0};
   function update(camera,viewport,quality){
-    camera.updateMatrixWorld();
-    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    visible.length=0;
-    for(const s of items){
-      s.next=null;
-      if(!frustum.intersectsSphere(s.sphere))continue;
-      projected.copy(s.center).applyMatrix4(camera.matrixWorldInverse);
-      const px=heightM*s.height*viewport*camera.projectionMatrix.elements[5]/(2*Math.max(.05,-projected.z));
-      s.score=px/(1+.24*Math.hypot(projected.x,projected.y));
-      s.pixels=px;
-      visible.push(s);
-    }
-    visible.sort((a,b)=>b.score-a.score);
-    for(const [i,s] of visible.entries()){
-      const auto=quality==='auto';
-      const near=quality==='fine'||(auto&&s.pixels>FINE_PX);
-      const medium=quality!=='far'&&(!auto||s.pixels>FIELD_PX);
-      s.next=i===0&&near?'fine':i<MAX_FIELD&&medium?'field':'far';
-    }
+    const visible=select(items,camera,viewport,quality);
     if(!items.some(s=>s.next!==s.level))return false;
     for(const mesh of batches.values()){mesh.count=0;mesh.visible=false}
     stats.triangles=stats.draws=stats.far=stats.field=stats.fine=0;

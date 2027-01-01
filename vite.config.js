@@ -22,6 +22,7 @@ export default defineConfig(({command}) => ({
   worker: {format: 'es'},
   build: {target: 'esnext', outDir: 'dist', rollupOptions: {input: {
     root: resolve('index.html'), bench: resolve('bench/index.html'), ...benchPages,
+    stoneStudy: resolve('bench/rocks/study/index.html'),
     structureCatalogue: resolve('bench/destruction/parts.html'),
   }}},
   server: {open: '/bench/'},
