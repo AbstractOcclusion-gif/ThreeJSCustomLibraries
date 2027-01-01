@@ -19,7 +19,7 @@ export function meshLevel(distance,current){
 }
 export const terrain={
   title:'Terrain',items:profiles,
-  defaults:{kind:'glade',seed:41,view:'tile',quality:'auto',mode:'live',scope:'all',wind:true},
+  defaults:{kind:'glade',seed:41,view:'tile',quality:'auto',mode:'hybrid',scope:'all',wind:true},
   controls(s,ui){
     ui.row('View','view',views);ui.action('wind','Breeze',s.wind);
     ui.row('Mesh','quality',detail);

@@ -1,3 +1,4 @@
+import {baker} from './baker/index.js';
 import {terrain} from './terrain/index.js';
 import {diorama} from './diorama.js';
 import {plants} from '../botany/main.js';
@@ -6,7 +7,7 @@ import {rocks} from '../rocks/study/main.js';
 import {lights} from '../botany/studio.js';
 import {assertPreset,presetFile} from '../../src/core/presets.js';
 
-export const families={plants,hedges,rocks,diorama,terrain};
+export const families={plants,hedges,rocks,diorama,terrain,baker};
 export const SCHEMA='three-kit/scatter';
 export const defaultLook={light:'day',pbr:true,wire:false};
 export function encode(family,recipe,look){

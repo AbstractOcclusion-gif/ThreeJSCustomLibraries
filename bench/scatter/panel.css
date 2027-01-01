@@ -52,3 +52,6 @@ footer{gap:4px;flex-wrap:wrap}.pbr{font-size:11px;margin:0 5px}
 .explain{display:block;color:var(--mute);font:11px/1.35 system-ui;margin-top:5px}
 [data-mode],#options [data-action=compare]{padding-inline:6px;font-size:12px}
 @media(max-width:1040px){[data-mode],#options [data-action=compare]{padding-inline:5px;font-size:11px}}
+[data-action=bake],[data-action=exportAsset]{color:var(--gold);border-color:#b69a64}
+@media(min-width:721px) and (max-width:980px){header .species{gap:10px}.species button{font-size:12px}header b{font-size:10px;letter-spacing:1px}}
+@media(max-width:405px){.species button{font-size:11px}}

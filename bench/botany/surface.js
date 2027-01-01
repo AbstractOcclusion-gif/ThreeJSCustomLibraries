@@ -1,6 +1,5 @@
 import * as T from 'three';
-import {addLightSlot} from '../../src/core/light-slots.js';
-import {leafTransmissionGLSL,leafTransmittance} from '../../src/vegetation/weedsjs/transmission.js';
+import {bump,leafLight,transmittance} from './optics.js';
 
 // Material coordinates follow the bend of each leaf and petal. No UV atlas, texture fetch or extra mesh.
 const declarations=`
@@ -58,14 +57,6 @@ if(id==1.||id==4.||id==5.){
 diffuseColor.rgb=mix(diffuseColor.rgb,albedo,relief);
 roughnessFactor=mix(roughnessFactor,gloss,relief);
 `;
-// Convert the procedural height (metres) into a view-space surface gradient.
-export const bump=`
-vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
-vec3 rx=cross(sy,normal),ry=cross(normal,sx);
-float det=dot(sx,rx);
-vec3 grad=(rx*dFdx(heightRelief)+ry*dFdy(heightRelief))*sign(det)/max(1.e-14,abs(det));
-normal=normalize(normal-relief*grad/max(1.,length(grad)*2.8));
-`;
 export function plantMaterial(){
   const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.82});
   const uniforms={leafPass:{value:new T.Vector3()},relief:{value:1}};
@@ -76,11 +67,9 @@ export function plantMaterial(){
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+shading)
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+bump);
   };
-  addLightSlot(mat,{key:'specimen-tissue',uniforms,declarations:declarations+leafTransmissionGLSL,
-    directionalLit:`reflectedLight.directDiffuse+=relief*weedsLeafTransmission(geometryNormal,geometryViewDir,
-      directLight.direction,directLight.color,diffuseColor.rgb,passColor,vein);`});
+  leafLight(mat,'specimen-tissue',uniforms,declarations);
   return {mat,configure(profile,enabled){
-    uniforms.leafPass.value.fromArray(leafTransmittance(profile,1,profile==='oak'?'autumn':'summer'));
+    uniforms.leafPass.value.fromArray(transmittance(profile));
     uniforms.relief.value=+enabled;
   }};
 }

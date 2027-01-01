@@ -4,6 +4,8 @@ import './panel.css';
 import {downloadJson,readJsonFile} from '../../src/core/presets.js';
 import {onLeave} from '../kit/page-lifecycle.js';
 import {families,defaultLook,encode,decode} from './library.js';
+import {fromSource} from './baker/index.js';
+import {MAX_BYTES,readAsset,writeAsset} from './baker/file.js';
 import {createPanel} from './panel.js';
 import {createComparison} from './compare.js';
 import {studioStage} from './stage.js';
@@ -48,10 +50,11 @@ function refresh(){
   panel.show(family,recipe(),object,look,spin);
   invalidate();
 }
-function rebuild(){
+function rebuild(loaded){
   comparison.cancel();
+  const next=owner().create(recipe(),refresh,stage.renderer,loaded);
   if(object){object.root.removeFromParent();object.dispose()}
-  object=owner().create(recipe(),refresh);
+  object=next;
   stage.scene.add(object.root);
   refresh();stage.resize();stage.illuminate(object,look);stage.frame(object);
 }
@@ -59,12 +62,32 @@ function change(key,value){
   const s=recipe(),old=s[key];
   s[key]=value;
   const result=owner().change(s,key,old);
-  if(result==='frame'){refresh();stage.frame(object)}
+  if(result==='frame'){refresh();stage.frame(object);stage.illuminate(object,look)}
   else if(result==='update')refresh();
   else rebuild();
 }
+let exporting=false;
+async function exportAsset(s){
+  if(exporting||!object.asset)return;
+  exporting=true;
+  const source=object,variant=s.clip?'-clipped':s.clock?'-seed-head':'';
+  const name='Scatter-'+s.kind+variant+'-'+s.seed+'-'+s.quality+'.3kit';
+  panel.report('Reading baked maps…');
+  try{
+    const blob=await writeAsset(stage.renderer,source.asset,encode(family,s,look));
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=name;a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    if(object===source)panel.report('Exported · '+(blob.size/1048576).toFixed(2)+' MiB');
+  }catch{panel.report('Could not export the baked maps')}
+  finally{exporting=false}
+}
 function action(key){
   const s=recipe();
+  if(key==='bake'){
+    recipes.baker=fromSource(family,s);family='baker';rebuild();return;
+  }
+  if(key==='exportAsset'){exportAsset(s);return}
   if(key==='compare'){
     if(look.wire||!look.pbr){panel.report('Enable Relief and turn off Wireframe first');return}
     comparison.start(s,look);return;
@@ -112,12 +135,16 @@ document.addEventListener('change',e=>{
 panel.file.onchange=async e=>{
   const file=e.target.files[0];e.target.value='';
   if(!file)return;
+  let loaded;
   try{
-    if(file.size>192*1024)throw Error('Oversized file');
-    const next=decode(await readJsonFile(file));
+    const binary=!file.name.toLowerCase().endsWith('.json');
+    if(file.size>(binary?MAX_BYTES:192*1024))throw Error('Oversized file');
+    const data=binary?readAsset(await file.arrayBuffer()):null;
+    loaded=data?.asset;
+    const next=decode(data?data.preset:await readJsonFile(file));
     family=next.family;recipes[family]=next.recipe;look=next.look;
-    rebuild();panel.report('Recipe loaded');
-  }catch{panel.report('Invalid recipe · Choose a Scatter, Stone or Hedge JSON file')}
+    rebuild(loaded);panel.report(loaded?'Loaded asset · no bake':'Recipe loaded');
+  }catch{loaded?.dispose();panel.report('Choose a valid .3kit asset or JSON recipe')}
 };
 const resize=new ResizeObserver(()=>{comparison.cancel();stage.resize();stage.frame(object);invalidate()});
 rebuild();resize.observe(panel.stage);

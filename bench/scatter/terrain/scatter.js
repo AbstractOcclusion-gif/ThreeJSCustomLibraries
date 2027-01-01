@@ -3,11 +3,11 @@ import {seededRandom} from '../../../src/core/hash.js';
 import {prepare} from '../../botany/studio.js';
 import {catalogue,generate} from '../../botany/catalogue.js';
 import {plantMaterial} from '../../botany/surface.js';
-import {breeze} from '../../hedgerow/stand.js';
+import {breeze} from '../../botany/breeze.js';
 import {createStone,finishes} from '../../rocks/study/shape.js';
 import {stoneMesh} from '../../rocks/study/formation.js';
 import {materials} from '../../rocks/study/material.js';
-import {bakeObject} from './bake.js';
+import {bakeObject} from '../baker/bake.js';
 import {HALF,profiles,pathX} from './land.js';
 
 const counts={plants:92,rocks:54};
@@ -55,11 +55,11 @@ export function createPatch({seed,kind},field,lod,isStone,wind){
   return {mesh,
     select(renderer,mode,detail){
       if(mode==='baked'&&!baked&&renderer){
-        baked=bakeObject(renderer,original,isStone?rock:null);
-        if(!isStone)breeze(baked.material,wind);
+        baked=bakeObject(renderer,original,{rock:isStone?rock:null,profile:catalogue[plant].profile,wind});
       }
       if(isStone)surface.relief.value=+detail;
       else surface.configure(catalogue[plant].profile,detail);
+      baked?.configure(detail);
       const atlas=mode==='baked'&&baked;
       mesh.geometry=atlas?baked.geometry:original;
       mesh.material=atlas?baked.material:mode==='plain'?plain:live;

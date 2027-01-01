@@ -1,3 +1,4 @@
+import {ShaderLib} from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {terrain,meshLevel} from '../../bench/scatter/terrain/index.js';
@@ -50,14 +51,14 @@ test('bakes once per template, preserves draw topology and releases every render
   }
   assert.equal(live.vertices,mixed.vertices);
   assert.ok(baked.vertices>mixed.vertices);
-  assert.equal(baked.bytes-mixed.bytes,2*512*512*4);
+  assert.equal(baked.bytes-mixed.bytes,2*256*256*8);
   const [, ,flowers,stones]=object.root.children;
   assert.ok(stones.geometry.attributes.stage.isInstancedBufferAttribute);
   for(const mesh of [flowers,stones]){
     for(const a of Object.values(mesh.geometry.attributes))assert.ok(a.array.every(Number.isFinite));
     assert.ok(mesh.geometry.attributes.uv.array.every(v=>v>0&&v<1));
   }
-  const compile={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:''};
+  const compile={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};
   flowers.material.onBeforeCompile(compile);
   assert.ok(compile.vertexShader.includes('bushWind'));
   object.animate(.25);

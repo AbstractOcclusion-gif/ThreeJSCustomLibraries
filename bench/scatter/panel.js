@@ -11,7 +11,7 @@ export function createPanel(){
   document.body.insertAdjacentHTML('afterbegin',`
 <header><b>Scatter Studio</b><div class="species" aria-label="Object families"></div>
 <nav id="files"><button data-action="save">Save</button><button data-action="load">Load</button></nav>
-<input hidden id="file" type="file" accept=".json,application/json"></header>
+<input hidden id="file" type="file"></header>
 <section><aside>
 <span class="tag"></span><h1></h1><i></i>
 <div id="options"></div>
@@ -49,8 +49,18 @@ export function createPanel(){
     $('.tag').textContent='Three-kit   /   '+owner.title;
     $('h1').textContent=entry.title;$('i').textContent=entry.subtitle;
     $('#options').replaceChildren();
-    ui.row('Library','kind',Object.fromEntries(Object.entries(owner.items).map(([id,item])=>[id,item.tab??item.title??item.name])));
+    if(family!=='baker')ui.row('Library','kind',Object.fromEntries(Object.entries(owner.items).map(([id,item])=>[id,item.tab??item.title??item.name])));
     owner.controls(s,ui,object);
+    if(['plants','hedges','rocks'].includes(family)){
+      ui.row('Asset','asset',{});
+      ui.action('bake','Bake asset');
+    }
+    if(family==='baker'){
+      const hint=document.createElement('small');
+      hint.className='explain';
+      hint.textContent='Save keeps the recipe. Export stores one finished mesh and its maps. Load accepts both.';
+      $('#options').append(hint);
+    }
     if(family==='terrain'){
       const hint=document.createElement('small');
       hint.className='explain';
