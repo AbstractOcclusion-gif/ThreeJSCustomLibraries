@@ -27,6 +27,7 @@ const LIBRARY_ALLOWED = {
 // bench chrome (bench/ui-demo.js) mounts on every page. Built on by design: boundaries->trees, fire->particle flames,
 // pond->waterfall spray, ocean->storm spray, terrain->surface, vegetation->leaved trees.
 const PAGES = {
+  botany: ['vegetation'],
   boundaries: ['boundaries', 'trees'], cable: ['cable'], camera: ['camera'], destruction: ['destruction', 'capture'],
   fire: ['fire', 'particles', 'capture'], flocking: ['flocking'], ocean: ['water', 'particles'], particles: ['particles'],
   'particles-webgpu': ['particles'],   // the WebGPU puffs experiment next to today's sprites

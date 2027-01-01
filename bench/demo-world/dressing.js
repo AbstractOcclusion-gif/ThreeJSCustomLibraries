@@ -4,11 +4,11 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createRocks} from '../../src/rocks/index.js';
-import {createFreeVegetation, createGrassField, createGrassTurf} from '../../src/vegetation/index.js';
+import {createFreeVegetation, createGrassField, createGrassTurf, createGrassTurfQuality} from '../../src/vegetation/index.js';
 import {TERRAIN_LAYERS} from '../../src/terrain/index.js';
 import {hash2} from '../../src/core/hash.js';
 import {loadTreeModels} from '../vegetation/conifers.js';
-import {TURF_LIGHT_WINDOWS, TURF_RINGS, TURF_SHARE, turfScatter} from '../kit/turf.js';
+import {TURF_LIGHT_WINDOWS, TURF_RINGS, TURF_SHARE, createTurfPlants} from '../kit/turf.js';
 import {hasTerrainTextureSet, terrainTextureUrl} from '../terrain/textures.js';
 
 const LAYER = Object.fromEntries(TERRAIN_LAYERS.map((name, index) => [name, index]));
@@ -196,7 +196,6 @@ export function createWorldDressing({scene, world, renderer, environment, trees 
       if (wanted !== undefined) grassJob = weighChunk(wanted);
     }
     if (grassJob?.next().done) grassJob = null;
-    stats.grassClumps = 0;
     for (const {field, clumps} of grassChunks.values()) { stats.grassClumps += clumps; field?.update(dt, {camera, environment}); }
   }
 
@@ -219,10 +218,12 @@ export function createWorldDressing({scene, world, renderer, environment, trees 
     out.scatter[TURF_SHARE.flowers] = out.cover * paint.moisture;
     out.scatter[TURF_SHARE.seed] = out.cover * TURF.seed * out.dry;
   }
+  const budget = createGrassTurfQuality(), groundPlants = createTurfPlants({stones: false});
   let turf = null;
+  function resetTurf() { turf?.dispose(); turf = null; }
   // shortcut: the turf lies down only on a host's track mask (followTracks); its own mask would have to follow the corridor. Upgrade when a demo sweeps the world grass without tracks.
-  const layTurf = () => createGrassTurf({scene, sample: turfGround, rings: TURF_RINGS.Light, windows: TURF_LIGHT_WINDOWS,
-    color: GRASS.green, dryColor: GRASS.dry, clumping: TURF.clumping, scatter: turfScatter(),
+  const layTurf = () => createGrassTurf({scene, quality: budget, sample: turfGround, rings: TURF_RINGS.Light, windows: TURF_LIGHT_WINDOWS,
+    color: GRASS.green, dryColor: GRASS.dry, clumping: TURF.clumping, layers: groundPlants.layers(),
     ...(contactTracks && {contactTracks, followTracks: true})});
 
   // ---- Trees
@@ -262,7 +263,7 @@ export function createWorldDressing({scene, world, renderer, environment, trees 
   let disposed = false, sortedTrees = false;
   const sortedAt = new THREE.Vector3(Infinity, Infinity, Infinity), sortedFor = {lod: 0, impostor: 0};
   return {
-    settings, stats,
+    settings, stats, groundPlants, resetTurf, budget,
     // Hooks for a host with physics. trunks: where the trees stand, [{x, y, z, h, radius}] (m). subscribe(listener) hears
     // 'dressing:rocks' ({tile, rocks: [{position, halfExtents, quaternion}]}: the boxes of a tile's larger rocks) as each
     // tile is laid, the tiles already laid first, and 'dressing:rocks-removed' ({tile}); it returns unsubscribe.
@@ -285,26 +286,31 @@ export function createWorldDressing({scene, world, renderer, environment, trees 
     },
     probed: [rockGroup, treeGroup],   // what the light probes are meant for: the things that stand on the ground
     // Hook: something passed through the grass. The grass tool lays its blades along the sweep and lets them recover.
-    sweep(stretch) { for (const {field} of grassChunks.values()) field?.addSweep(stretch); },
+    sweep(stretch) {
+      if (!settings.grass || settings.grassKind !== 'Clumps' || contactTracks) return;
+      for (const {field} of grassChunks.values()) field?.addSweep(stretch);
+    },
     // Hook: the grass follows a ground's track mask (the All tools demo's recipe), so its blades stay down wherever the
     // ground is marked. The chunks already laid are laid again with it; null returns them to sweeps.
     followTracks(mask) {
       contactTracks = mask ?? null;
-      turf?.dispose();
-      turf = null;
+      resetTurf();
       for (const {field} of grassChunks.values()) field?.dispose();
       grassChunks.clear();
       grassJob = null;
     },
-    update(dt, camera, focus) {
+    update(dt, camera, focus, now) {
       const turfed = settings.grass && settings.grassKind === 'Turf';
-      rockGroup.visible = settings.rocks; grassGroup.visible = settings.grass && !turfed; treeGroup.visible = settings.trees;
+      const clumps = settings.grass && !turfed;
+      if (grassGroup.visible && !clumps) for (const {field} of grassChunks.values()) field?.clear();
+      rockGroup.visible = settings.rocks; grassGroup.visible = clumps; treeGroup.visible = settings.trees;
+      stats.grassClumps = 0;
       if (settings.rocks) updateRocks(focus);
       if (grassGroup.visible) updateGrass(dt, camera, focus);
       stats.grassBlades = 0;
       if (turfed) {
         turf ??= layTurf();
-        turf.update(dt, {camera, environment});
+        turf.update(dt, {now, camera, environment});
         stats.grassBlades = turf.stats.blades;
       } else if (turf) turf.group.visible = false;
       if (settings.trees) {

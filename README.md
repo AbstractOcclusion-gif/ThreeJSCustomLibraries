@@ -552,18 +552,31 @@ impactor, toggle the facade, and use **Rebuild** to reset. The Blender extension
 
 ### Vegetation
 
+[Botanical study](bench/botany/README.md) shows the original scatter plants alongside more detailed procedural
+models. Open **Botanical study** from the bench to inspect the six specimens and try the dandelion seed head.
+The standard grass demos retain their existing field models.
+
+Open the [plant viewer](https://abstractocclusion-gif.github.io/ThreeJSCustomLibraries/bench/botany/) or
+[Extended turf](https://abstractocclusion-gif.github.io/ThreeJSCustomLibraries/bench/vegetation/?turf) directly.
+Run `node scripts/build-meadow.mjs` to recreate both single-file tablet demos in `dist/meadow-offline/`.
+
 `createGrassField({scene, geometries, map, color, placements, tileSize, flatColorMix})` — placements may carry `tint: [r, g, b]`
 (linear) which becomes `instanceColor`. `createGrassTurf({scene, sample, height, width, color, dryColor, clumping, clumpSize, rings, windows})` is dense
 grass that follows the camera: blades stand in repeated tiles, one draw call per ring, and `sample(x, z, out)` tells it the
 ground height, blade length (`grow`), cover and dryness at a point. `clumping` (0 to 1) gathers the blades into clumps `clumpSize` m apart; the sun
 shines through the blades by the same light slot as the clump grass (`transmission` in `update`). `addSweep({fromX, fromZ, toX, toZ, radius})`
 lays the blades down as for the clump grass, on a mask of the turf's own over `contactArea` or on a host's `contactTracks`. `scatter: {layers: [{kind, density, channel}], reach, tile}`
-strews small plants, litter and stones on the same tiles in one draw call: a kind is a name of `GROUND_KINDS` (seedStalk, daisy,
+strews small plants, litter and stones on the same tiles in one draw per occupied detail level. A kind is a name of `GROUND_KINDS` (seedStalk, daisy,
 dandelion, clover, fern, leafLitter, stone) or your own `(random) => {position, color, sway}`, and grows by the share
 `out.scatter[channel]` that `sample` fills (0 to 3), or where the grass stands when it has no channel. `update(dt, {camera, environment, density, horizonCulling})` takes
 the wind from the environment, draws a `density` share of the blades, nearest tiles first, and leaves out the tiles behind a rise
 of the ground (`stats.hidden`); call `refresh()` after the ground has changed. `createGrassTurfQuality({mode, targetFps})` holds a frame rate by
-that `density` (`eco` / `auto` / `fine`): call `tick(now)` each frame and pass its `density` to the turf, which thins the far rings first. `createSpecimens({scene, parts, atlas, atlasRects, placements, profiles})` instances one
+that `density` (`eco` / `auto` / `fine`). Pass it as `quality` to `createGrassTurf` and supply the animation timestamp
+`now` in ms to `update`. The host density caps the result. A host that already calls `tick(now)` can keep passing just
+`density`. Both paths thin the far rings first and adjust the detail distance of clover and leaf litter without moving roots.
+Set `scatter.lod` to false for full geometry throughout. On the Vegetation bench, Ground plants controls the scatter
+independently of clumps. Extended adds a sparse 90 m band to Light and continues flower tips and seed stalks to 45 m.
+ `createSpecimens({scene, parts, atlas, atlasRects, placements, profiles})` instances one
 batch per kind with sway / flutter / contact sweep. `createProceduralMeadowTree(reference, {width, depth, crownHeight,
 asymmetry})` and `createProceduralMeadowBush(reference)` build bark and leaf-card parts for it. The bush has several stems
 rooted at ground level and works with the specimen `bush` motion profile. `createFreeVegetation()` supplies a generated atlas,

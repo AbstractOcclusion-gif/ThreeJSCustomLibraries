@@ -28,11 +28,12 @@ export const GRASS_TURF_DEFAULTS = Object.freeze({density: 1, horizonCulling: tr
 // ground has its own colours passes `colour` (GLSL `vec3 turfColour(vec2 p, float dry)`, linear) and its `uniforms` instead.
 // Contact: contactTracks is a host's track mask (core/track-mask.js), which it paints itself with followTracks; without one,
 // addSweep lays the blades on a mask of the turf's own over contactArea = {origin: [x, z], size: [w, d]} (m).
-// scatter: {layers, reach, tile, seed} strews plants, litter and stones on the same ground (ground-scatter.js); the sample
+// quality: optional createGrassTurfQuality() kept by the host across rebuilds. Pass the animation timestamp to update.
+// scatter: {layers, reach, tile, seed, lod} strews plants, litter and stones on the same ground (ground-scatter.js); the sample
 // then also fills out.scatter, the four shares those layers grow by.
 // clumping (0 to 1) gathers the blades into clumps clumpSize m apart. The other options are the turf's own: height, width (m),
 // rings, windows, ceiling (m), seed, ear, castShadow, receiveShadow.
-export function createGrassTurf({scene, color, dryColor, contactTracks, followTracks = false, contactArea, scatter, ...turf}) {
+export function createGrassTurf({scene, quality, color, dryColor, contactTracks, followTracks = false, contactArea, scatter, ...turf}) {
   const tinted = color !== undefined || dryColor !== undefined;
   if (tinted && turf.colour) throw Error('Grass turf takes color and dryColor, or a colour function, not both');
   const rings = turf.rings ?? turfRings;
@@ -55,6 +56,8 @@ export function createGrassTurf({scene, color, dryColor, contactTracks, followTr
   // Before the ground (render order 0), nearest ring first: the blades then hide the ground under them and the rings behind
   // them from the fragment shaders, and a ground material costs more than a blade.
   source.rings.forEach((mesh, ring) => { mesh.renderOrder = ring - rings.length; });
+  // Adding a separate outer band must leave the inner rings unchanged at every quality level.
+  const baseRings = rings.filter(ring => ring.from === undefined).length;
   const bladeIndices = rings.map(ring => (2 * ring.parts - 1) * 3);
   const whole = source.rings.map(mesh => mesh.geometry.index.count);
   const drawn = whole.map((count, ring) => count / bladeIndices[ring]);   // blades of one tile
@@ -66,7 +69,7 @@ export function createGrassTurf({scene, color, dryColor, contactTracks, followTr
     share = next;
     source.rings.forEach((mesh, ring) => {
       // Thin blades are missed least far away, where they are under a pixel wide.
-      const hold = rings.length > 1 ? THREE.MathUtils.lerp(NEAR_HOLD, 1, ring / (rings.length - 1)) : 1;
+      const hold = baseRings > 1 ? THREE.MathUtils.lerp(NEAR_HOLD, 1, Math.min(1, ring / (baseRings - 1))) : 1;
       drawn[ring] = Math.round(whole[ring] / bladeIndices[ring] * share ** hold);
       mesh.geometry.setDrawRange(0, drawn[ring] * bladeIndices[ring]);
     });
@@ -87,10 +90,15 @@ export function createGrassTurf({scene, color, dryColor, contactTracks, followTr
     clear() { contact.clear(); },
     // Only `camera` is required. Wind comes from windX/windZ, else from the environment (update's, else the held one), else calm.
     // transmission: the light through the blades, recoverySeconds: of a sweep, both as for the clump grass.
-    update(dt, {camera, environment = heldEnvironment, windX = environment?.wind.x ?? 0, windZ = environment?.wind.z ?? 0,
+    update(dt, {camera, now, environment = heldEnvironment, windX = environment?.wind.x ?? 0, windZ = environment?.wind.z ?? 0,
       transmission: through = GRASS_VIEW_DEFAULTS.transmission * (environment?.daylight ?? 1),
       density = GRASS_TURF_DEFAULTS.density, horizonCulling = GRASS_TURF_DEFAULTS.horizonCulling, recoverySeconds}) {
       if (!(density >= 0 && density <= 1)) throw RangeError(`Grass turf density must be 0 to 1, got ${density}`);
+      // Share a single measured level between blade rings and ground scatter. Presets and manual density are ceilings.
+      if (quality) {
+        if (Number.isFinite(now)) quality.tick(now);
+        density = Math.min(density, quality.density);
+      }
       if (density !== share) setDensity(density);
       seconds += dt;
       contact.update(dt, recoverySeconds);
@@ -100,7 +108,7 @@ export function createGrassTurf({scene, color, dryColor, contactTracks, followTr
       breeze.x = wind.x;
       breeze.z = wind.y;
       source.horizon = horizonCulling;
-      source.update(camera, seconds, breeze);
+      source.update(camera, seconds, breeze, density);
       stats.tiles = stats.blades = stats.hidden = 0;
       if (!source.group.visible) return;
       stats.hidden = source.hidden;

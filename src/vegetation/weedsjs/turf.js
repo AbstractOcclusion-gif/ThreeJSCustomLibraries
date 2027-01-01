@@ -37,6 +37,22 @@ export function createTurfWindow(sample,{size,cell,scatter=false}){
     ci=a;cj=b;box.set(a*cell,b*cell,cell,n);texture.needsUpdate=true;if(spread)spread.needsUpdate=true
     return count
   }
+  // Conservative bounds for all texels the shader may sample. Include the wide window when
+  // a tile straddles the near window's inset. Height/cover are bilinear, scatter is nearest.
+  function measure(x,z,side,bounds){
+    const i0=Math.floor(x/cell),j0=Math.floor(z/cell),i1=Math.ceil((x+side)/cell),j1=Math.ceil((z+side)/cell)
+    const endI=Math.min(i1,ci+n-1),endJ=Math.min(j1,cj+n-1)
+    for(let j=Math.max(j0,cj);j<=endJ;j++){
+      const row=mod(j,n)*n
+      for(let i=Math.max(i0,ci);i<=endI;i++){
+        const k=(row+mod(i,n))*4
+        bounds.min=Math.min(bounds.min,data[k]);bounds.max=Math.max(bounds.max,data[k])
+        if(data[k+2]>0)bounds.mask|=1
+        if(kinds)for(let channel=0;channel<4;channel++)if(kinds[k+channel]>0)bounds.mask|=2<<channel
+      }
+    }
+    return i0>ci+1&&j0>cj+1&&i1<ci+n-2&&j1<cj+n-2
+  }
   /** Whether nothing grows in a square: `true` or `false` for the part inside the window, `null` when some of it lies outside and the rest is bare. */
   function bareAt(x,z,side){
     if(ci===null)return null
@@ -44,7 +60,7 @@ export function createTurfWindow(sample,{size,cell,scatter=false}){
     for(let j=Math.max(j0,cj);j<=Math.min(j1,cj+n-1);j++)for(let i=Math.max(i0,ci);i<=Math.min(i1,ci+n-1);i++){const k=(mod(j,n)*n+mod(i,n))*4;if(data[k+2]>0&&data[k+1]>0)return false}
     return i0<ci||j0<cj||i1>=ci+n||j1>=cj+n?null:true
   }
-  return{texture,scatter:spread,box,follow,bareAt,heightAt(x,z){const i=Math.round(x/cell),j=Math.round(z/cell);return ci===null||i<ci||j<cj||i>=ci+n||j>=cj+n?null:data[(mod(j,n)*n+mod(i,n))*4]}}
+  return{texture,scatter:spread,box,follow,bareAt,measure,heightAt(x,z){const i=Math.round(x/cell),j=Math.round(z/cell);return ci===null||i<ci||j<cj||i>=ci+n||j>=cj+n?null:data[(mod(j,n)*n+mod(i,n))*4]}}
 }
 
 // Rows of a blade by height. Corn keeps its rows for the ear, so that few of them still show its outline.
@@ -60,7 +76,7 @@ const BLADE_ROUND=.5 // tilt of the normal at the two edges of a blade, which ro
 const TIP_DRY=.2    // dryness added at the tip of a blade
 
 function tileGeometry({density,parts,tile},seed,ear,clump){
-  const level=rowsAt(parts,ear),r=stream(seed),count=Math.round(density*tile*tile),rows=parts,verts=rows*2+1,pos=new Float32Array(count*verts*3),blade=new Float32Array(count*verts*4),up=new Int8Array(count*verts*3),index=new Uint32Array(count*(rows*2-1)*3)
+  const level=rowsAt(parts,ear),r=stream(seed),count=Math.round(density*tile*tile),rows=parts,verts=rows*2+1,pos=new Float32Array(count*verts*3),blade=new Float32Array(count*verts*4),up=new Int8Array(count*verts*3),index=new (count*verts<=65535?Uint16Array:Uint32Array)(count*(rows*2-1)*3)
   // Clump centres, jittered on a grid that wraps round the tile. Each holds its place in the cell, its shade and its height.
   const cells=clump?Math.max(1,Math.round(tile/clump.size)):1,cell=tile/cells,pull=clump?clump.strength*Math.min(1,density*cell*cell/CLUMP_FULL):0
   const centres=Float32Array.from({length:pull?cells*cells*4:0},()=>r())
@@ -142,10 +158,16 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
           if(turfInside(uNearBox,p))return texelFetch(uNearScatter,ivec2(mod(floor(p/uNearBox.z+.5),uNearBox.w)),0);
           if(turfInside(uWideBox,p))return texelFetch(uWideScatter,ivec2(mod(floor(p/uWideBox.z+.5),uWideBox.w)),0);
           return vec4(0.);}`:''}`
+  // The cache belongs to one ring and follows its integer tile coordinates. A window move invalidates it.
+  function tileCache(side){
+    return Array.from({length:side*side},()=>({valid:false,x:NaN,z:NaN,min:0,max:0,mask:0,far:false}))
+  }
   const sets=rings.map((ring,i)=>{
     const material=new THREE.MeshStandardMaterial({roughness:.82,side:THREE.DoubleSide}),geometry=tileGeometry(ring,seed*31+i,E,clump),inner=i?rings[i-1].reach:0,G=geometry.userData.gathered
+    const band=ring.from!==undefined
+    if(band&&!(ring.from>=0&&ring.full>ring.from&&ring.full<ring.reach&&ring.widthScale>0))throw new RangeError('Outer turf band needs increasing distances and positive width')
     // Tile and reach are written into the shader, so they belong to its key.
-    material.customProgramCacheKey=()=>'weedsjs-turf'+i+':'+ring.tile+':'+ring.reach+(E?JSON.stringify(E):'')+colour+!!translucency+G+!!facing+(press??'')
+    material.customProgramCacheKey=()=>'weedsjs-turf'+i+':'+ring.tile+':'+ring.reach+(band?JSON.stringify(ring):'')+(E?JSON.stringify(E):'')+colour+!!translucency+G+!!facing+(press??'')
     function compile(s,depth){
       Object.assign(s.uniforms,shared)
       // Depth shaders normally construct a normal only for displacement.
@@ -162,12 +184,15 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
         vec4 field=turfInside(uNearBox,rootAt)?turfCell(uNear,uNearBox,rootAt,grade):turfInside(uWideBox,rootAt)?turfCell(uWide,uWideBox,rootAt,grade):vec4(0.);
         vec3 rnd=fract(blade.yzw+salt*vec3(${G?'0.,5.3,0.':'3.7,5.3,9.1'}));float away=distance(uEye,vec3(rootAt.x,field.x,rootAt.y)),t=position.y;
         float fade=1.-smoothstep(${(ring.reach*.62).toFixed(1)},${ring.reach.toFixed(1)},away+(rnd.z-.5)*${(ring.reach*.2).toFixed(1)});
+        ${band?`fade*=smoothstep(${f(ring.from)},${f(ring.full)},away);`:''}
         float stand=step(rnd.y,field.z)*fade*step(.02,field.y),tall=uTurf.x*field.y*(.42+.58*rnd.z)*stand,turn=rnd.x*6.2832;
+        // A whole blade with zero coverage or fade collapses at the root. Skip its bend, contact and lighting.
+        if(stand<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
         vec2 along=vec2(cos(turn),sin(turn)),across=vec2(-along.y,along.x);
         vec2 bend=along*(.18+.5*rnd.y)${E?'*.3':''}+turfWind(rootAt,rnd.z);
         vec3 objectNormal=normalize(vec3(-grade.x,1.,-grade.y)+.42*vec3(-along.x*(1.-t),0.,-along.y*(1.-t))+${f(BLADE_ROUND)}*blade.x*vec3(across.x,0.,across.y));`)
         .replace('#include <begin_vertex>',`
-        float half_=uTurf.y*(.7+.6*rnd.y)*(1.+away*${inner?'.075':'.03'})*(1.-t*t*.85)*stand;${E?`
+        float half_=uTurf.y*(.7+.6*rnd.y)*(1.+away*${inner?'.075':'.03'})*(1.-t*t*.85)*stand${band?'*'+f(ring.widthScale):''};${E?`
         // The ear: a spindle on the upper end of a stalk that thins out only a little.
         float grain=smoothstep(${f(E.from-.02)},${f(E.from+(1-E.from)*.3)},t)*(1.-smoothstep(${f(E.from+(1-E.from)*.55)},1.,t)*.75);
         half_=(uTurf.y*.42+${f(E.width)}*grain*(.75+.5*rnd.z))*(1.+away*${inner?'.05':'.02'})*stand;`:''}
@@ -214,15 +239,30 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
     const side=span*2+1
     // The tiles around the viewer's own, nearest first: blades drawn early hide the ones behind them.
     const order=nearestFirst(span)
-    return{ring,mesh,span,side,order,atX:new Float64Array(side*side),atZ:new Float64Array(side*side),known:new Int8Array(side*side)}
+    return{ring,mesh,span,side,order,cache:tileCache(side)}
   })
   const frustum=new THREE.Frustum(),view=new THREE.Matrix4(),ball=new THREE.Sphere(),M=new THREE.Matrix4(),eye=shared.uEye.value,probe={scatter:new Float32Array(4)}
   const groundAt=(x,z)=>fields[0].heightAt(x,z)??fields[1].heightAt(x,z)??0
-  // Tiles without a blade would cost their vertices all the same. The answer holds until a window moves.
-  const isBare=({side,atX,atZ,known},i,j,x,z,T)=>{
-    const k=mod(j,side)*side+mod(i,side)
-    if(!known[k]||atX[k]!==x||atZ[k]!==z){atX[k]=x;atZ[k]=z;known[k]=(fields[0].bareAt(x,z,T)??fields[1].bareAt(x,z,T))===true?2:1}
-    return known[k]===2
+  const boundsAt=(set,i,j,x,z,T)=>{
+    const entry=set.cache[mod(j,set.side)*set.side+mod(i,set.side)]
+    if(!entry.valid||entry.x!==x||entry.z!==z){
+      if(entry.x!==x||entry.z!==z)entry.far=false
+      entry.valid=true
+      entry.x=x;entry.z=z;entry.min=Infinity;entry.max=-Infinity;entry.mask=0
+      if(!fields[0].measure(x,z,T,entry))fields[1].measure(x,z,T,entry)
+    }
+    return entry
+  }
+  // The sphere is broad on flat ground. Check a tighter box too, padded for wind, tracks and blade width.
+  const box=new THREE.Box3()
+  const detailHysteresis=.1 // keep the previous model within ten percent of its switch
+  function finishTiles(mesh,count){
+    mesh.count=count;mesh.visible=count>0
+    if(count){
+      mesh.instanceMatrix.clearUpdateRanges()
+      mesh.instanceMatrix.addUpdateRange(0,count*mesh.instanceMatrix.itemSize)
+      mesh.instanceMatrix.needsUpdate=true
+    }
   }
   // How far the ground of a tile rises or falls from its middle, for slopes that leave the plain ball.
   const relief=(x,z,T,y)=>{
@@ -248,10 +288,15 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
   let stale=true
   // A host's own meshes, one to a tile like the blades: `make({uniforms, glsl})` gives `{ring: {reach, tile}, geometry, material}`.
   const own=layers.map((make,i)=>{
-    const{ring,geometry,material}=make({uniforms:shared,glsl:ground}),span=Math.ceil(ring.reach/ring.tile)+1,side=span*2+1,mesh=new THREE.InstancedMesh(geometry,material,side*side)
-    mesh.frustumCulled=false;mesh.receiveShadow=receiveShadow;mesh.count=0;mesh.name='turf-layer-'+i;group.add(mesh)
-    const order=nearestFirst(span)
-    return{ring,mesh,span,side,order,layer:true}
+    const{ring,geometry,material,distant,detailRange,channels}=make({uniforms:shared,glsl:ground})
+    const span=Math.ceil(ring.reach/ring.tile)+1,side=span*2+1
+    function attach(g,suffix){
+      const mesh=new THREE.InstancedMesh(g,material,side*side)
+      mesh.frustumCulled=false;mesh.receiveShadow=receiveShadow;mesh.count=0;mesh.name='turf-layer-'+i+suffix;group.add(mesh)
+      return mesh
+    }
+    const far=distant?attach(distant,'-far'):null,mesh=attach(geometry,'')
+    return{ring,mesh,far,detailRange,channels,span,side,order:nearestFirst(span),layer:true,cache:tileCache(side)}
   })
   const blades=sets.map(s=>s.mesh)
   sets.push(...own)
@@ -261,30 +306,59 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
     /** Tiles left out behind a rise at the last update. */
     hidden:0,
     /** Call once per picture. `wind` is a world vector, its length sets the strength. `refresh()` first when the ground has changed. */
-    update(camera,seconds=0,wind){
+    update(camera,seconds=0,wind,density=1){
       camera.updateMatrixWorld();eye.setFromMatrixPosition(camera.matrixWorld)
       probe.scatter.fill(0);sample(eye.x,eye.z,probe);group.visible=eye.y-(probe.y??0)<ceiling;if(!group.visible)return 0
-      let count=0;for(const f of fields)count+=f.follow(eye.x,eye.z,stale);stale=false;if(count)for(const s of sets)s.known?.fill(0)
+      let count=0;for(const f of fields)count+=f.follow(eye.x,eye.z,stale);stale=false;if(count)for(const s of sets)for(const entry of s.cache)entry.valid=false
       shared.uTurf.value.w=seconds;if(wind)shared.uBreeze.value.set(wind.x,wind.z)
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem)
+      // Shader bounds: blade lean + gust + flutter, then full flattening by contact.
+      const maxLean=.18+.5+(.55+.18)*shared.uBreeze.value.length()
+      const bladePad=height*(1+.8*maxLean)
       api.hidden=0
       for(const set of sets){
-        const{ring,mesh,order}=set
-        const T=ring.tile,ci=Math.floor(eye.x/T),cj=Math.floor(eye.z/T);let n=0
+        const{ring,mesh,order,far}=set
+        const mask=set.channels?.()??(set.layer?null:1)
+        if(mask===0||!mesh.geometry.drawRange.count){finishTiles(mesh,0);if(far)finishTiles(far,0);continue}
+        const range=far?set.detailRange(camera,density):Infinity
+        // Hysteresis is for camera travel. A new quality or zoom must immediately restore its intended range.
+        const travelling=range===set.previousRange
+        set.previousRange=range
+        const pad=bladePad+width*(ring.widthScale??1)*1.3*(1+ring.reach*.1)
+        const tighten=!set.layer&&!E
+        const T=ring.tile,ci=Math.floor(eye.x/T),cj=Math.floor(eye.z/T);let n=0,farthest=0
         for(let k=0;k<order.length;k+=2){
           const i=order[k],j=order[k+1],x=(ci+i)*T,z=(cj+j)*T,cx=x+T/2,cz=z+T/2,y=groundAt(cx,cz)
           ball.center.set(cx,y,cz);ball.radius=T*.78+height
           if(!seen(ring.reach)){ball.radius=Math.hypot(T*.78,relief(x,z,T,y))+height;if(!seen(ring.reach))continue}
-          if(!set.layer&&isBare(set,ci+i,cj+j,x,z,T))continue
+          const bounds=boundsAt(set,ci+i,cj+j,x,z,T)
+          if(mask!==null&&!(bounds.mask&mask))continue
+          if(ring.from!==undefined){
+            // The whole tile lies inside the empty centre of a distant-only ring.
+            const dx=Math.abs(eye.x-cx)+T/2,dz=Math.abs(eye.z-cz)+T/2
+            const dy=Math.max(Math.abs(eye.y-bounds.min),Math.abs(eye.y-bounds.max))
+            if(dx*dx+dy*dy+dz*dz<ring.from*ring.from)continue
+          }
+          if(tighten){
+            box.min.set(x-pad,bounds.min-height,z-pad);box.max.set(x+T+pad,bounds.max+height,z+T+pad)
+            if(!frustum.intersectsBox(box))continue
+          }
           if(api.horizon&&behind(x,z,T,y)){api.hidden++;continue}
-          mesh.setMatrixAt(n++,M.makeTranslation(x,0,z))
+          M.makeTranslation(x,0,z)
+          if(far){
+            const dx=Math.max(0,Math.abs(eye.x-cx)-T/2),dz=Math.max(0,Math.abs(eye.z-cz)-T/2)
+            const limit=range*(travelling&&bounds.far?1-detailHysteresis:1)
+            bounds.far=dx*dx+dz*dz>limit*limit
+            if(bounds.far){far.setMatrixAt(farthest++,M);continue}
+          }
+          mesh.setMatrixAt(n++,M)
         }
-        mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true
+        finishTiles(mesh,n);if(far)finishTiles(far,farthest)
       }
       return count
     },
     refresh(){stale=true},
-    dispose(){group.removeFromParent();for(const{mesh}of sets){mesh.geometry.dispose();mesh.material.dispose();mesh.customDepthMaterial?.dispose();mesh.dispose()}for(const f of fields){f.texture.dispose();f.scatter?.dispose()}}
+    dispose(){group.removeFromParent();for(const{mesh,far}of sets){far?.geometry.dispose();far?.dispose();mesh.geometry.dispose();mesh.material.dispose();mesh.customDepthMaterial?.dispose();mesh.dispose()}for(const f of fields){f.texture.dispose();f.scatter?.dispose()}}
   }
   return api
 }
