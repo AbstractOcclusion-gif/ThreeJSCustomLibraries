@@ -1,0 +1,19 @@
+body.race{--gold:#ffb567;--ink:rgba(9,19,34,.79);--edge:1px solid #dceaff40}
+#top{inset:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) auto max(12px,env(safe-area-inset-left))}
+.bar{gap:4px}#top .bar button{font:600 12px system-ui;letter-spacing:.03em;border-radius:12px;padding:0 clamp(8px,1.15vw,19px);box-shadow:none}
+#top #clock{font-size:11px;letter-spacing:1px}
+#meter{border-radius:13px;background:var(--ink);height:46px;min-height:0}#speed{font-size:27px}
+#top #gear{color:#ffcb86}#fps{font-size:9px}
+#skyMenu #presets{grid-template-columns:1.15fr 1fr 1fr;padding-bottom:10px;border-bottom:1px solid #f3fbff24;margin-bottom:10px}
+#skyMenu #blue{background:#96c5ff;color:#0c1a34}
+#skyMenu,article{background:rgba(12,23,41,.975);border:1px solid #d1e4ff40}
+#skyMenu h3,article h2{font-family:Georgia,serif;font-weight:400;font-style:italic}
+#status{background:linear-gradient(180deg,#09132f 0%,#1a3865 51%,#e0a591 90%,#463a51 100%);color:#ffc57f}
+#status h1{font-size:clamp(35px,6.6vw,86px);font-weight:normal;text-shadow:0 6px 32px #07122f9e}
+#status #load{text-transform:uppercase;letter-spacing:.15em;font-size:11px;color:#e3efff}
+#driving{opacity:.79}#driving #go,#steerKnob{background:#ffc17e}#pedals{background:#07122594}
+#driving #brake{background:#4f2335de}
+@media(max-width:750px){#top{inset:5px 5px auto}#top .bar button{font-size:11px;padding:0 6px}#meter{height:42px;padding:4px 7px}}
+#guide{position:fixed;z-index:6;left:50%;bottom:16px;transform:translateX(-50%);background:#102443ec;border:1px solid #aacfff87;color:#e0f3ff;font:600 13px system-ui;display:flex;align-items:center;padding:0 6px 0 16px;gap:8px;border-radius:22px;white-space:nowrap;box-shadow:0 4px 12px #01051945}
+#guide[hidden]{display:none}#guide.success{background:#105344}#guide button{border:0;background:transparent;color:inherit;font:22px Arial;min-height:40px;padding:2px 6px}
+@media(max-width:768px){#guide{bottom:141px;font-size:12px}}

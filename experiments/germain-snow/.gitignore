@@ -1,0 +1,4 @@
+/out/
+*.html
+*.glb
+__pycache__/
