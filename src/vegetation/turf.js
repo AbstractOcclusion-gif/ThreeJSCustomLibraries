@@ -6,10 +6,11 @@ import {createTurf, turfRings} from './weedsjs/turf.js';
 
 const BREEZE_PER_WIND = .085;   // lean of the turf per m/s of wind: the bench's 6 m/s gives its own default breeze
 const MAX_BREEZE = 1.2;         // past this the blades would fold under the ground
+const NEAR_HOLD = .35;          // a density under 1 thins the farthest ring by its full share, the nearest by the share to this power
 const TINT = `uniform vec3 grassFresh,grassDry;
 vec3 turfColour(vec2 p,float dry){return mix(grassFresh,grassDry,dry);}`;
 
-// density: share of the blades drawn, 0 to 1 (a host's quality level). horizonCulling: leave out the tiles behind a rise of the ground.
+// density: share of the blades drawn, 0 to 1, far rings thinned first (a host's quality level, see turf-quality.js). horizonCulling: leave out the tiles behind a rise of the ground.
 export const GRASS_TURF_DEFAULTS = Object.freeze({density: 1, horizonCulling: true});
 
 // sample(x, z, out) fills out.y (ground height, m), out.grow (blade length, 0 to 1), out.cover (share of blades that stand)
@@ -41,7 +42,9 @@ export function createGrassTurf({scene, color, dryColor, ...turf}) {
   function setDensity(next) {
     share = next;
     source.rings.forEach((mesh, ring) => {
-      drawn[ring] = Math.round(whole[ring] / bladeIndices[ring] * share);
+      // Thin blades are missed least far away, where they are under a pixel wide.
+      const hold = rings.length > 1 ? THREE.MathUtils.lerp(NEAR_HOLD, 1, ring / (rings.length - 1)) : 1;
+      drawn[ring] = Math.round(whole[ring] / bladeIndices[ring] * share ** hold);
       mesh.geometry.setDrawRange(0, drawn[ring] * bladeIndices[ring]);
     });
   }

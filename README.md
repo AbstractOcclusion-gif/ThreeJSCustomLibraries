@@ -557,7 +557,8 @@ impactor, toggle the facade, and use **Rebuild** to reset. The Blender extension
 grass that follows the camera: blades stand in repeated tiles, one draw call per ring, and `sample(x, z, out)` tells it the
 ground height, blade length (`grow`), cover and dryness at a point. `update(dt, {camera, environment, density, horizonCulling})` takes
 the wind from the environment, draws a `density` share of the blades, nearest tiles first, and leaves out the tiles behind a rise
-of the ground (`stats.hidden`); call `refresh()` after the ground has changed. `createSpecimens({scene, parts, atlas, atlasRects, placements, profiles})` instances one
+of the ground (`stats.hidden`); call `refresh()` after the ground has changed. `createGrassTurfQuality({mode, targetFps})` holds a frame rate by
+that `density` (`eco` / `auto` / `fine`): call `tick(now)` each frame and pass its `density` to the turf, which thins the far rings first. `createSpecimens({scene, parts, atlas, atlasRects, placements, profiles})` instances one
 batch per kind with sway / flutter / contact sweep. `createProceduralMeadowTree(reference, {width, depth, crownHeight,
 asymmetry})` and `createProceduralMeadowBush(reference)` build bark and leaf-card parts for it. The bush has several stems
 rooted at ground level and works with the specimen `bush` motion profile. `createFreeVegetation()` supplies a generated atlas,

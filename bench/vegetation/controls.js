@@ -9,14 +9,16 @@ export function grassControls(gui, {settings, rebuild}) {
   fg.add(settings, 'density', 0, 1, .01); fg.add(settings, 'lodDistance', 5, 80, 1); fg.add(settings, 'farDensity', 0, 1, .01); fg.add(settings, 'shadowDistance', 0, 60, 1); fg.add(settings, 'transmission', 0, 2, .01).name('backlight');
 }
 
-// kinds: the grass kinds the page can show. ringSets: names of its ring sets. rebuild: after a change of rings or blade size.
-export function turfControls(gui, {settings, kinds, ringSets, rebuild}) {
+// kinds: the grass kinds the page can show. ringSets: names of its ring sets. qualities: the quality modes, setQuality(mode)
+// applies one. rebuild: after a change of rings or blade size. The density slider shows the share the quality holds.
+export function turfControls(gui, {settings, kinds, ringSets, qualities, setQuality, rebuild}) {
   const ft = gui.addFolder('Turf');
   ft.add(settings, 'kind', kinds).name('Grass kind');
   ft.add(settings, 'rings', ringSets).name('Rings').onChange(rebuild);
+  ft.add(settings, 'quality', qualities).name('Quality').onChange(setQuality);
+  ft.add(settings, 'density', 0, 1, .01).listen();
   ft.add(settings, 'height', .1, 1.2, .01).name('Blade height · m').onFinishChange(rebuild);
   ft.add(settings, 'width', .002, .02, .0005).name('Blade half width · m').onFinishChange(rebuild);
-  ft.add(settings, 'density', 0, 1, .01);
   ft.add(settings, 'horizon').name('Hide behind hills');
 }
 

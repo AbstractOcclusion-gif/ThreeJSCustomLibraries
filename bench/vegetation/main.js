@@ -3,7 +3,7 @@ import {treeProfileControls} from '../trees/controls.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {createBenchPanel} from '../panel.js';
-import {createGrassField, createGrassTurf, createFreeVegetation, loadSyntyVegetation} from '../../src/vegetation/index.js';
+import {createGrassField, createGrassTurf, createGrassTurfQuality, GRASS_TURF_QUALITY_MODES, createFreeVegetation, loadSyntyVegetation} from '../../src/vegetation/index.js';
 import {LeavedTrees, TREE_PROFILE} from '../../src/trees/index.js';
 import {valueNoise} from '../../src/core/value-noise.js';
 import {createBasicStage} from '../../src/stage/index.js';
@@ -39,11 +39,13 @@ let pack = null; if (syntyBase) { try { pack = await loadSyntyVegetation({baseUr
 
 const P = {
   grass: {clumps: 14000, radius: 45, size: 1, sizeVariation: .9, color: '#50762e', soilColor: '#c2aa61', tintVariation: .9, density: 1, lodDistance: 26, farDensity: .45, shadowDistance: 18, transmission: 1.45},
-  turf: {kind: 'Turf', rings: 'Full', height: .42, width: .0052, density: 1, horizon: true},   // m: tallest blade and its half width
+  turf: {kind: 'Turf', rings: 'Full', quality: 'auto', height: .42, width: .0052, density: 1, horizon: true},   // m: tallest blade and its half width
   plants: {trees: 14, bushes: 24, gust: .4, treeWidth: 1, treeCrown: 1, asymmetry: .3},
   interact: {ballSpeed: 6, ballRadius: 1.1, recoverySeconds: 3},
 };
 const GRASS_KINDS = ['Turf', 'Clumps', 'Both'];
+const MANUAL_QUALITY = 'manual';   // the density slider instead of the turf's own quality
+const turfQuality = createGrassTurfQuality({mode: P.turf.quality});
 // Ring sets of the turf, nearest first: the tool's own, and the lighter one that Flyby draws on a tablet.
 // reach: m. density: blades per square metre. parts: pieces of a blade. tile: m.
 const TURF_RINGS = {
@@ -287,7 +289,8 @@ Object.assign(stageUI.state, {windSpeed: START_WIND, gust: P.plants.gust}); stag
 stageUI.folder.controllersRecursive().forEach(c => c.updateDisplay());
 stageUI.folder.controllers.find(c => c.property === 'gust').hide();   // Plants > gust drives it (saved in the presets)
 grassControls(gui, {settings: P.grass, rebuild: buildGrasses});
-turfControls(gui, {settings: P.turf, kinds: GRASS_KINDS, ringSets: Object.keys(TURF_RINGS), rebuild: buildTurf});
+turfControls(gui, {settings: P.turf, kinds: GRASS_KINDS, ringSets: Object.keys(TURF_RINGS), qualities: [...GRASS_TURF_QUALITY_MODES, MANUAL_QUALITY], rebuild: buildTurf,
+  setQuality(mode) { if (mode !== MANUAL_QUALITY) turfQuality.mode = mode; }});
 plantControls(gui, {plants: P.plants, interact: P.interact, placeTrees, buildBushes, shapeTrees, rollBall,
   stress: () => launchBalls(BALL_LAUNCH.stress), slide: () => launchBalls(1, true)});
 const treeProfileUI = treeProfileControls(gui, {title: 'Tree profile', trees, onChange(profile) {
@@ -330,6 +333,7 @@ startFrameLoop(renderer, (dt, now) => {
   }
   balls.update(dt);
   const hills = view.layout === HILLS_VIEW;   // the clumps stand on the flat ground: the hills are the turf's
+  if (P.turf.quality !== MANUAL_QUALITY) { turfQuality.tick(now); P.turf.density = turfQuality.density; }
   clumpGroup.visible = !hills && P.turf.kind !== 'Turf';
   if (!hills && P.turf.kind === 'Clumps') turf.group.visible = false;
   else turf.update(dt, {camera, environment, density: P.turf.density, horizonCulling: P.turf.horizon});
@@ -338,7 +342,7 @@ startFrameLoop(renderer, (dt, now) => {
   if (now - lastUI > STATUS_REFRESH_MS) {
     lastUI = now;
     const s = grass.stats, t = turf.stats;
-    const turfLine = turf.group.visible ? `\n${t.blades.toLocaleString()} turf blades · ${t.tiles} tiles · ${t.hidden} hidden by hills` : '';
+    const turfLine = turf.group.visible ? `\n${t.blades.toLocaleString()} turf blades · ${t.tiles} tiles · ${t.hidden} hidden by hills · ${Math.round(P.turf.density * 100)}% density` : '';
     const clumpLine = clumpGroup.visible ? `\n${s.visibleClumps.toLocaleString()} clumps in view · ${s.visibleTiles} tiles · ${s.shadowTiles} shadow tiles · ${s.activeSweeps} sweeps` : '';
     $('status').textContent = (pack ? 'Synty pack: private-assets' : 'Generated atlas & clumps') + `${turfLine}${clumpLine}\n${frameMs.toFixed(1)} ms/frame\nwind ${stageUI.state.windSpeed.toFixed(1)} m/s`;
     if (view.layout === DISTANCE_VIEW) {

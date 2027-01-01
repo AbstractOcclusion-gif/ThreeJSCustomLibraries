@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {createGrassField, createGrassTurf, createSpecimens, createProceduralMeadowTree, createFreeVegetation, createGrassClumpGeometries, loadSyntyVegetation, createSyntyVariantLoader} from '../../src/vegetation/index.js';
+import {createGrassField, createGrassTurf, createGrassTurfQuality, GRASS_TURF_QUALITY_LEVELS, createSpecimens, createProceduralMeadowTree, createFreeVegetation, createGrassClumpGeometries, loadSyntyVegetation, createSyntyVariantLoader} from '../../src/vegetation/index.js';
 
 test('free vegetation assets: atlas, clump LODs with bendWeight, procedural tree parts', () => {
  const free = createFreeVegetation();
@@ -119,5 +119,25 @@ test('grass turf draws its tiles nearest first and leaves out the ones behind a 
  assert.ok(turf.stats.hidden > 0 && turf.stats.tiles + turf.stats.hidden === open);
  for (let k = 0; k < mesh.count; k++) assert.ok(mesh.instanceMatrix.array[k * 16 + 12] < 16, 'a tile behind the bank is drawn');
  assert.deepEqual(mesh.renderOrder, -1);
+ turf.dispose();
+});
+
+test('grass turf quality thins the blades until the frame rate holds, the far ring first', () => {
+ const quality = createGrassTurfQuality();
+ assert.equal(quality.density, 1);
+ let now = 0;
+ for (; now < 8000; now += 50) quality.tick(now);                    // 20 frames a second: under the target of 30
+ const slow = quality.density;
+ assert.ok(slow < 1 && GRASS_TURF_QUALITY_LEVELS.includes(slow));
+ quality.mode = 'fine';
+ assert.equal(quality.density, 1);
+ assert.throws(() => createGrassTurfQuality({targetFps: 60}), RangeError);
+ const scene = new THREE.Scene();
+ const rings = [{reach: 4, density: 20, parts: 1, tile: 2}, {reach: 8, density: 20, parts: 1, tile: 2}];
+ const turf = createGrassTurf({scene, rings});
+ turf.update(.016, {camera: new THREE.PerspectiveCamera(), density: .5});
+ const [near, far] = turf.group.children.map(mesh => mesh.geometry.drawRange.count / mesh.geometry.index.count);
+ assert.equal(far, .5);
+ assert.ok(near > .7 && near < 1);
  turf.dispose();
 });
