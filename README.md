@@ -556,6 +556,10 @@ impactor, toggle the facade, and use **Rebuild** to reset. The Blender extension
 models. Open **Botanical study** from the bench to inspect the six specimens and try the dandelion seed head.
 The standard grass demos retain their existing field models.
 
+Open the [plant viewer](https://abstractocclusion-gif.github.io/ThreeJSCustomLibraries/bench/botany/) or
+[Extended turf](https://abstractocclusion-gif.github.io/ThreeJSCustomLibraries/bench/vegetation/?turf) directly.
+Run `node scripts/build-meadow.mjs` to recreate both single-file tablet demos in `dist/meadow-offline/`.
+
 `createGrassField({scene, geometries, map, color, placements, tileSize, flatColorMix})` — placements may carry `tint: [r, g, b]`
 (linear) which becomes `instanceColor`. `createGrassTurf({scene, sample, height, width, color, dryColor, clumping, clumpSize, rings, windows})` is dense
 grass that follows the camera: blades stand in repeated tiles, one draw call per ring, and `sample(x, z, out)` tells it the

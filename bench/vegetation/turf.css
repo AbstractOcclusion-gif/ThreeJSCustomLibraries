@@ -1,0 +1,15 @@
+/* Compact tablet layout for the direct turf link and the single-file build. */
+.turf-only header, .turf-only aside .intro, .turf-only .footnote, .turf-only .ui-launcher { display: none; }
+.turf-only aside {
+  top: 12px; left: 12px; bottom: auto; width: fit-content; padding: 9px 13px;
+  border-radius: 10px; pointer-events: none; background: #142717d9; font-size: 11px;
+  max-width: 45vw; max-height: 34vh;
+}
+.turf-only #status { line-height: 1.55; }
+.turf-only .lil-gui.autoPlace {
+  top: 12px; right: 12px; max-height: calc(100dvh - 24px); --widget-height: 25px; --title-height: 30px;
+}
+@media (max-width: 600px) {
+  .turf-only aside { top: auto; bottom: 10px; left: 10px; max-width: 95vw; }
+  .turf-only .lil-gui.autoPlace { max-height: calc(100dvh - 136px); }
+}
