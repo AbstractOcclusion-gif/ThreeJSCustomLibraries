@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stone · R01</title>
+<title>Stone · R02</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#eae6d9;background:#171b1b;font:14px system-ui,sans-serif;--gold:#ffcb84;--edge:#ffffff26;display:grid;grid-template-rows:auto 1fr auto;height:100dvh;min-height:490px}button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
 header,footer,.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
@@ -23,17 +23,30 @@ footer{padding:14px 0;font-size:12px;border-top:1px solid var(--edge);border-bot
 @media(max-height:650px){header,footer{padding:8px 0}header button[aria-pressed=true]:after{bottom:-9px}h1{font-size:41px;margin:6px 0}.block{margin-top:13px}aside{padding:12px 0}aside nav{margin-top:6px}.stats{bottom:4%}aside button,footer button{min-height:34px;padding:6px 10px}}
 @media(max-width:890px){header small{display:none}.stats{gap:16px}.stats span{font-size:17px}.stats em{font-size:9px}footer{gap:4px}aside button{padding:7px 9px}}
 @media(max-width:740px){body{min-height:670px;height:auto;min-height:100dvh}header,footer{padding:10px 0}header{display:block}header nav{justify-content:space-between}header button{font-size:13px;padding:10px 0 0}header button[aria-pressed=true]:after{bottom:-11px}section{grid-template-columns:1fr;grid-template-rows:1fr auto;gap:0}main{grid-row:1;min-height:300px}aside{padding:6px 0 14px}h1{display:inline-block;margin:2px 9px 0 0;font-size:34px}i{font-size:15px}.block{margin-top:9px}.tag{display:block;font-size:9px}.stats{bottom:4%}.stats span{font-size:16px}.stats em{font-size:9px}footer{font-size:11px}aside nav{display:inline-flex;margin:0}aside button,footer button{padding:6px 9px;min-height:34px;font-size:12px}.block>label{display:inline-block;width:64px}footer nav{gap:3px}input{margin-top:4px}label{font-size:10px}footer small{display:none}.wire{padding:6px}}
+#tools{position:absolute;top:2%;left:0;right:0;text-align:center;pointer-events:none}
+#tools nav{display:flex;flex-wrap:wrap;justify-content:center;gap:5px}
+#tools button{background:#1b201fdd;pointer-events:auto;font:550 12px system-ui;padding:8px 11px;border:1px solid #68716b;border-radius:7px}
+#tools button:hover{border-color:white}#tools [aria-pressed=true],#tools #drop{background:var(--gold);color:#171b1b;border-color:var(--gold)}
+#tools output{display:inline-block;margin-top:8px;font-size:12px;text-shadow:0 1px 3px #000}
+button:disabled{opacity:.5;cursor:default}
+@media(max-width:980px){#tools button{padding:7px 8px}#tools nav{gap:4px}}
+@media(max-width:830px){#tools button{padding:6px 5px;font-size:11px}}
+@media(max-width:740px){main{min-height:345px}#tools button{padding:7px 6px}#tools nav{gap:3px}#tools output{margin-top:5px;font-size:11px}}
+@media(max-width:420px){#tools button{font-size:10px;padding:7px 4px}#tools nav{gap:2px}}
 </style></head>
 <body>
-<header><b>Three-kit</b><nav aria-label="Rock environment"><button data-profile="alpine">Alpine</button><button data-profile="desert">Desert</button><button data-profile="coast">Coast</button><button data-profile="woodland">Woodland</button></nav><small>Geology study &nbsp; / &nbsp; 01</small></header>
-<section><aside><span class="tag">Stone &nbsp; / &nbsp; R01</span><h1></h1><i></i>
-<div class="block"><label>Mode</label><nav><button data-mode="stone">Stone</button><button data-mode="scatter">Scatter</button></nav></div>
-<div class="block" id="population" hidden><div class="row"><label for="count">Scatter count</label><output id="quantity">120</output></div><input id="count" type="range" min="1" max="120" value="120"></div>
+<header><b>Three-kit</b><nav aria-label="Rock environment"><button data-profile="alpine">Alpine</button><button data-profile="desert">Desert</button><button data-profile="coast">Coast</button><button data-profile="woodland">Woodland</button></nav><small>Geology study &nbsp; / &nbsp; 02</small></header>
+<section><aside><span class="tag">Stone &nbsp; / &nbsp; R02</span><h1></h1><i></i>
+<div class="block"><label>Mode</label><nav><button data-mode="stone">Stone</button><button data-mode="scatter">Scatter</button><button data-mode="piles">Groups</button></nav></div>
+<div class="block" id="population" hidden><div class="row"><label for="count">Scatter count</label><output id="quantity">120</output></div><input id="count" type="range" min="1" max="120" value="36"></div>
 <div class="block"><div class="row"><label for="lod">Detail</label><output id="value"></output><button id="auto">Auto</button></div><input id="lod" type="range" min="0" max="6" step=".01" value="6"><div class="row scale"><span>Off</span><span>Field</span><span>Close-up</span></div></div>
 <div class="block"><label>Light</label><nav><button data-sun="day">Daylight</button><button data-sun="gold">Sunset</button><button data-sun="side">Raking</button></nav></div>
 <div class="block"><div class="row"><label for="wet">Wetness</label><output id="moisture"></output></div><input id="wet" type="range" min="0" max="100" step="1" value="26"></div>
 </aside>
-<main><div class="note" hidden>Stones hidden · Increase detail or zoom in</div><div class="stats">
+<main><div id="tools" hidden>
+<nav><button data-clusters="1">1 pile</button><button data-clusters="3">3 piles</button><button id="drop">Drop</button><button id="field">×25</button><button id="save">Save group</button><button id="load">Load group</button></nav>
+<input hidden id="file" type="file" accept=".json,application/json"><output id="status" role="status"></output>
+</div><div class="note" hidden>Stones hidden · Increase detail or zoom in</div><div class="stats">
 <div><span id="stones"></span><em>Stones</em></div><div><span id="triangles"></span><em>Triangles</em></div><div><span id="calls"></span><em>Rock draws</em></div>
 </div></main></section>
 <footer><span>Drag to rotate · Pinch to zoom</span><nav><button class="wire">Wireframe</button><button id="fit">Frame rocks</button><button id="seed">Seed <span></span> &nbsp; ↻</button></nav></footer>
