@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {createTurf, turfRings} from './weedsjs/turf.js';
 import {addLightSlot} from '../core/light-slots.js';
 import {grassBacklight, GRASS_VIEW_DEFAULTS} from './grass.js';
+import {groundScatterLayer} from './ground-scatter.js';
 import {createGrassContact, GRASS_CONTACT_GLSL, FLATTEN_FULL, FLATTEN_ANGLE} from './grass-contact.js';
 
 const BREEZE_PER_WIND = .085;   // lean of the turf per m/s of wind: the bench's 6 m/s gives its own default breeze
@@ -27,9 +28,11 @@ export const GRASS_TURF_DEFAULTS = Object.freeze({density: 1, horizonCulling: tr
 // ground has its own colours passes `colour` (GLSL `vec3 turfColour(vec2 p, float dry)`, linear) and its `uniforms` instead.
 // Contact: contactTracks is a host's track mask (core/track-mask.js), which it paints itself with followTracks; without one,
 // addSweep lays the blades on a mask of the turf's own over contactArea = {origin: [x, z], size: [w, d]} (m).
+// scatter: {layers, reach, tile, seed} strews plants, litter and stones on the same ground (ground-scatter.js); the sample
+// then also fills out.scatter, the four shares those layers grow by.
 // clumping (0 to 1) gathers the blades into clumps clumpSize m apart. The other options are the turf's own: height, width (m),
 // rings, windows, ceiling (m), seed, ear, castShadow, receiveShadow.
-export function createGrassTurf({scene, color, dryColor, contactTracks, followTracks = false, contactArea, ...turf}) {
+export function createGrassTurf({scene, color, dryColor, contactTracks, followTracks = false, contactArea, scatter, ...turf}) {
   const tinted = color !== undefined || dryColor !== undefined;
   if (tinted && turf.colour) throw Error('Grass turf takes color and dryColor, or a colour function, not both');
   const rings = turf.rings ?? turfRings;
@@ -40,6 +43,7 @@ export function createGrassTurf({scene, color, dryColor, contactTracks, followTr
     uniforms: {...turf.uniforms, ...contact.uniforms, ...(tinted && {
       grassFresh: {value: new THREE.Color(color ?? dryColor)}, grassDry: {value: new THREE.Color(dryColor ?? color)}})},
     press: PRESS,
+    ...(scatter && {layers: [groundScatterLayer(scatter)]}),
     // The turf's own light through the blade rewrites the light loop, which the kit's light slots own (core/light-slots.js):
     // the blade hands over its normal instead (facing) and the light comes through a slot.
     translucency: 0,

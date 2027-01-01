@@ -2,7 +2,8 @@
 // Changed: the tiles of a ring are drawn nearest first, and a tile behind a rise of the ground is left out (`horizon`, `hidden`).
 // Blades can stand in clumps (`clumping`, `clumpSize`), their normals round across the width and their tips dry first, and
 // `facing` hands a host the blade's own normal and height for its light through the blade, and `press` lets a host lay
-// the blades down (tracks, a ball).
+// the blades down (tracks, a ball). `layers` draws a host's own meshes on the same tiles and the same ground (plants, stones),
+// with four more shares of the ground for them (`out.scatter` of `sample`).
 // Dense grass for the classic WebGLRenderer. Blades stand in repeated tiles, height and growth of the ground travel with
 // the viewer in two small textures, so moving costs a few texture rows instead of a new scatter. Metres, y up.
 import * as THREE from 'three'
@@ -19,18 +20,21 @@ export const turfRings=Object.freeze([
 ])
 
 /** Square window over the ground that wraps round. Each texel holds height, growth, cover and dryness. */
-export function createTurfWindow(sample,{size,cell}){
-  const n=Math.round(size/cell),data=new Float32Array(n*n*4),texture=new THREE.DataTexture(data,n,n,THREE.RGBAFormat,THREE.FloatType),out={y:0,grow:1,cover:1,dry:0}
+export function createTurfWindow(sample,{size,cell,scatter=false}){
+  const n=Math.round(size/cell),data=new Float32Array(n*n*4),texture=new THREE.DataTexture(data,n,n,THREE.RGBAFormat,THREE.FloatType),out={y:0,grow:1,cover:1,dry:0,scatter:new Float32Array(4)}
+  // With `scatter`, a second picture holds the four shares a host scatters its own things by.
+  const kinds=scatter?new Float32Array(n*n*4):null,spread=kinds&&new THREE.DataTexture(kinds,n,n,THREE.RGBAFormat,THREE.FloatType)
+  if(spread){spread.minFilter=spread.magFilter=THREE.NearestFilter;spread.needsUpdate=true}
   const box=new THREE.Vector4(1e9,1e9,cell,n);let ci=null,cj=null
   texture.minFilter=texture.magFilter=THREE.NearestFilter;texture.needsUpdate=true
-  const put=(i,j)=>{out.y=0;out.grow=out.cover=1;out.dry=0;sample(i*cell,j*cell,out);const k=(mod(j,n)*n+mod(i,n))*4;data[k]=out.y;data[k+1]=out.grow;data[k+2]=out.cover;data[k+3]=out.dry}
+  const put=(i,j)=>{out.y=0;out.grow=out.cover=1;out.dry=0;out.scatter.fill(0);sample(i*cell,j*cell,out);const k=(mod(j,n)*n+mod(i,n))*4;data[k]=out.y;data[k+1]=out.grow;data[k+2]=out.cover;data[k+3]=out.dry;kinds?.set(out.scatter,k)}
   /** Moves the window. Returns how many texels were sampled again. */
   function follow(x,z,force=false){
     const a=Math.round(x/cell)-(n>>1),b=Math.round(z/cell)-(n>>1),fresh=force||ci===null
     if(!fresh&&Math.abs(a-ci)<n/16&&Math.abs(b-cj)<n/16)return 0
     let count=0
     for(let j=b;j<b+n;j++)for(let i=a;i<a+n;i++)if(fresh||i<ci||i>=ci+n||j<cj||j>=cj+n){put(i,j);count++}
-    ci=a;cj=b;box.set(a*cell,b*cell,cell,n);texture.needsUpdate=true
+    ci=a;cj=b;box.set(a*cell,b*cell,cell,n);texture.needsUpdate=true;if(spread)spread.needsUpdate=true
     return count
   }
   /** Whether nothing grows in a square: `true` or `false` for the part inside the window, `null` when some of it lies outside and the rest is bare. */
@@ -40,7 +44,7 @@ export function createTurfWindow(sample,{size,cell}){
     for(let j=Math.max(j0,cj);j<=Math.min(j1,cj+n-1);j++)for(let i=Math.max(i0,ci);i<=Math.min(i1,ci+n-1);i++){const k=(mod(j,n)*n+mod(i,n))*4;if(data[k+2]>0&&data[k+1]>0)return false}
     return i0<ci||j0<cj||i1>=ci+n||j1>=cj+n?null:true
   }
-  return{texture,box,follow,bareAt,heightAt(x,z){const i=Math.round(x/cell),j=Math.round(z/cell);return ci===null||i<ci||j<cj||i>=ci+n||j>=cj+n?null:data[(mod(j,n)*n+mod(i,n))*4]}}
+  return{texture,scatter:spread,box,follow,bareAt,heightAt(x,z){const i=Math.round(x/cell),j=Math.round(z/cell);return ci===null||i<ci||j<cj||i>=ci+n||j>=cj+n?null:data[(mod(j,n)*n+mod(i,n))*4]}}
 }
 
 // Rows of a blade by height. Corn keeps its rows for the ear, so that few of them still show its outline.
@@ -93,6 +97,13 @@ function tileGeometry({density,parts,tile},seed,ear,clump){
   return g
 }
 
+// The tiles around the viewer's own, as pairs of steps from it, nearest first.
+function nearestFirst(span){
+  const side=span*2+1,order=new Int16Array(side*side*2)
+  Array.from({length:side*side},(_,k)=>[k%side-span,Math.floor(k/side)-span]).sort((a,b)=>a[0]*a[0]+a[1]*a[1]-b[0]*b[0]-b[1]*b[1]).forEach(([i,j],k)=>{order[k*2]=i;order[k*2+1]=j})
+  return order
+}
+
 const colourDefault=`vec3 turfColour(vec2 p,float dry){
   float a=sin(p.x*.31+sin(p.y*.23)*1.7)*sin(p.y*.27+1.3)*.5+.5,b=sin(p.x*1.13+p.y*.71)*sin(p.y*1.37-p.x*.4)*.5+.5;
   return mix(mix(vec3(.075,.13,.03),vec3(.16,.21,.06),a*.7+b*.3),vec3(.31,.27,.12),dry);}`
@@ -104,7 +115,7 @@ const colourDefault=`vec3 turfColour(vec2 p,float dry){
  * `vec3 turfColour(vec2 p, float dry)` in linear colour, `uniforms` are the values it needs. `ear` turns the blades into standing
  * corn: `{from, width, hue, nod}` with the start of the ear as a share of the height, its half width in metres and a factor on the colour.
  */
-export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings,windows=[{size:64,cell:.25},{size:208,cell:1}],colour=colourDefault,uniforms={},ceiling=60,seed=1,ear=null,translucency=1,castShadow=false,receiveShadow=true,clumping=0,clumpSize=.46,facing=false,press=null}={}){
+export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings,windows=[{size:64,cell:.25},{size:208,cell:1}],colour=colourDefault,uniforms={},ceiling=60,seed=1,ear=null,translucency=1,castShadow=false,receiveShadow=true,clumping=0,clumpSize=.46,facing=false,press=null,layers=[]}={}){
   if(!(height>0)||!(width>0)||!rings.length||rings.some(r=>!(r.tile>0&&r.tile<Infinity&&r.reach>0))||windows.length!==2)throw new RangeError('Turf needs a height, a width, rings and two windows')
   if(ear&&!(ear.from>0&&ear.from<1&&ear.width>0))throw new RangeError('An ear needs a start between 0 and 1 and a width')
   if(!(clumping>=0&&clumping<=1)||!(clumpSize>0))throw new RangeError('Clumping is 0 to 1 and a clump needs a size in metres')
@@ -112,8 +123,25 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
   const E=ear&&{hue:[1.25,1.12,.85],nod:.5,...ear},f=v=>Number(v).toFixed(5)
   const pass=new THREE.Vector3(...leafTransmittance(E?'wheat':'grass',translucency))
   const dry=new THREE.Vector3(...leafTransmittance('dry',translucency))
-  const group=new THREE.Group(),fields=windows.map(w=>createTurfWindow(sample,w)),shared={uNear:{value:fields[0].texture},uWide:{value:fields[1].texture},uNearBox:{value:fields[0].box},uWideBox:{value:fields[1].box},uTurf:{value:new THREE.Vector4(height,width,0,0)},uBreeze:{value:new THREE.Vector2(.5,.2)},uEye:{value:new THREE.Vector3()},...uniforms}
+  const group=new THREE.Group(),fields=windows.map(w=>createTurfWindow(sample,{...w,scatter:layers.length>0})),shared={uNearScatter:{value:fields[0].scatter},uWideScatter:{value:fields[1].scatter},uNear:{value:fields[0].texture},uWide:{value:fields[1].texture},uNearBox:{value:fields[0].box},uWideBox:{value:fields[1].box},uTurf:{value:new THREE.Vector4(height,width,0,0)},uBreeze:{value:new THREE.Vector2(.5,.2)},uEye:{value:new THREE.Vector3()},...uniforms}
   group.name='turf'
+  // The ground as a shader reads it, for the blades and for a host's layers.
+  const ground=`uniform highp sampler2D uNear,uWide;uniform vec4 uNearBox,uWideBox,uTurf;uniform vec2 uBreeze;uniform vec3 uEye;
+        ${colour}
+        vec4 turfCell(highp sampler2D m,vec4 box,vec2 p,out vec2 grade){
+          vec2 u=p/box.z,c=floor(u),f=u-c;ivec2 n=ivec2(int(box.w)),a=ivec2(mod(c,box.w)),b=(a+1)%n;
+          vec4 q=texelFetch(m,a,0),r=texelFetch(m,ivec2(b.x,a.y),0),s=texelFetch(m,ivec2(a.x,b.y),0),t=texelFetch(m,b,0);
+          grade=vec2(mix(r.x-q.x,t.x-s.x,f.y),mix(s.x-q.x,t.x-r.x,f.x))/box.z;return mix(mix(q,r,f.x),mix(s,t,f.x),f.y);}
+        bool turfInside(vec4 box,vec2 p){vec2 d=p-box.xy;return min(d.x,d.y)>box.z&&max(d.x,d.y)<box.z*(box.w-2.);}
+        float turfHash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+        // The push of the wind on what stands at a point: a gust that travels and a flutter of its own (r: 0 to 1).
+        vec2 turfWind(vec2 p,float r){return uBreeze*((sin(uTurf.w*1.7-dot(p,normalize(uBreeze+1e-4))*.55)*.5+.5)*.55+sin(uTurf.w*4.3+r*17.+p.x)*.18);}
+        ${layers.length?`uniform highp sampler2D uNearScatter,uWideScatter;
+        // The four shares a host scatters by at a point, from the nearest place of a window.
+        vec4 turfScatter(vec2 p){
+          if(turfInside(uNearBox,p))return texelFetch(uNearScatter,ivec2(mod(floor(p/uNearBox.z+.5),uNearBox.w)),0);
+          if(turfInside(uWideBox,p))return texelFetch(uWideScatter,ivec2(mod(floor(p/uWideBox.z+.5),uWideBox.w)),0);
+          return vec4(0.);}`:''}`
   const sets=rings.map((ring,i)=>{
     const material=new THREE.MeshStandardMaterial({roughness:.82,side:THREE.DoubleSide}),geometry=tileGeometry(ring,seed*31+i,E,clump),inner=i?rings[i-1].reach:0,G=geometry.userData.gathered
     // Tile and reach are written into the shader, so they belong to its key.
@@ -125,15 +153,9 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
       if(depth)s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','')
         .replace('#include <begin_vertex>','#include <beginnormal_vertex>\n#include <begin_vertex>')
       s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
-        attribute vec4 blade;varying vec3 vBlade;uniform highp sampler2D uNear,uWide;uniform vec4 uNearBox,uWideBox,uTurf;uniform vec2 uBreeze;uniform vec3 uEye;
-        ${colour}
-        ${press??''}
-        vec4 turfCell(highp sampler2D m,vec4 box,vec2 p,out vec2 grade){
-          vec2 u=p/box.z,c=floor(u),f=u-c;ivec2 n=ivec2(int(box.w)),a=ivec2(mod(c,box.w)),b=(a+1)%n;
-          vec4 q=texelFetch(m,a,0),r=texelFetch(m,ivec2(b.x,a.y),0),s=texelFetch(m,ivec2(a.x,b.y),0),t=texelFetch(m,b,0);
-          grade=vec2(mix(r.x-q.x,t.x-s.x,f.y),mix(s.x-q.x,t.x-r.x,f.x))/box.z;return mix(mix(q,r,f.x),mix(s,t,f.x),f.y);}
-        bool turfInside(vec4 box,vec2 p){vec2 d=p-box.xy;return min(d.x,d.y)>box.z&&max(d.x,d.y)<box.z*(box.w-2.);}
-        float turfHash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
+        attribute vec4 blade;varying vec3 vBlade;
+        ${ground}
+        ${press??''}`)
         .replace('#include <beginnormal_vertex>',`
         vec2 tileAt=instanceMatrix[3].xz;float salt=turfHash(tileAt*.137);
         vec2 local=mod(position.xz+vec2(salt,fract(salt*7.31))*${f(ring.tile)},${f(ring.tile)}),rootAt=tileAt+local,grade=vec2(0.);
@@ -142,8 +164,7 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
         float fade=1.-smoothstep(${(ring.reach*.62).toFixed(1)},${ring.reach.toFixed(1)},away+(rnd.z-.5)*${(ring.reach*.2).toFixed(1)});
         float stand=step(rnd.y,field.z)*fade*step(.02,field.y),tall=uTurf.x*field.y*(.42+.58*rnd.z)*stand,turn=rnd.x*6.2832;
         vec2 along=vec2(cos(turn),sin(turn)),across=vec2(-along.y,along.x);
-        float gust=sin(uTurf.w*1.7-dot(rootAt,normalize(uBreeze+1e-4))*.55)*.5+.5,flutter=sin(uTurf.w*4.3+rnd.z*17.+rootAt.x)*.18;
-        vec2 bend=along*(.18+.5*rnd.y)${E?'*.3':''}+uBreeze*(gust*.55+flutter);
+        vec2 bend=along*(.18+.5*rnd.y)${E?'*.3':''}+turfWind(rootAt,rnd.z);
         vec3 objectNormal=normalize(vec3(-grade.x,1.,-grade.y)+.42*vec3(-along.x*(1.-t),0.,-along.y*(1.-t))+${f(BLADE_ROUND)}*blade.x*vec3(across.x,0.,across.y));`)
         .replace('#include <begin_vertex>',`
         float half_=uTurf.y*(.7+.6*rnd.y)*(1.+away*${inner?'.075':'.03'})*(1.-t*t*.85)*stand;${E?`
@@ -192,11 +213,10 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
     // Which tiles are bare, one place per tile of the square that follows the camera.
     const side=span*2+1
     // The tiles around the viewer's own, nearest first: blades drawn early hide the ones behind them.
-    const order=new Int16Array(side*side*2)
-    Array.from({length:side*side},(_,k)=>[k%side-span,Math.floor(k/side)-span]).sort((a,b)=>a[0]*a[0]+a[1]*a[1]-b[0]*b[0]-b[1]*b[1]).forEach(([i,j],k)=>{order[k*2]=i;order[k*2+1]=j})
+    const order=nearestFirst(span)
     return{ring,mesh,span,side,order,atX:new Float64Array(side*side),atZ:new Float64Array(side*side),known:new Int8Array(side*side)}
   })
-  const frustum=new THREE.Frustum(),view=new THREE.Matrix4(),ball=new THREE.Sphere(),M=new THREE.Matrix4(),eye=shared.uEye.value,probe={}
+  const frustum=new THREE.Frustum(),view=new THREE.Matrix4(),ball=new THREE.Sphere(),M=new THREE.Matrix4(),eye=shared.uEye.value,probe={scatter:new Float32Array(4)}
   const groundAt=(x,z)=>fields[0].heightAt(x,z)??fields[1].heightAt(x,z)??0
   // Tiles without a blade would cost their vertices all the same. The answer holds until a window moves.
   const isBare=({side,atX,atZ,known},i,j,x,z,T)=>{
@@ -226,7 +246,16 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
     return blocked(x+T/2,z+T/2,top)&&blocked(x,z,top)&&blocked(x+T,z,top)&&blocked(x,z+T,top)&&blocked(x+T,z+T,top)
   }
   let stale=true
-  const api={group,rings:sets.map(s=>s.mesh),
+  // A host's own meshes, one to a tile like the blades: `make({uniforms, glsl})` gives `{ring: {reach, tile}, geometry, material}`.
+  const own=layers.map((make,i)=>{
+    const{ring,geometry,material}=make({uniforms:shared,glsl:ground}),span=Math.ceil(ring.reach/ring.tile)+1,side=span*2+1,mesh=new THREE.InstancedMesh(geometry,material,side*side)
+    mesh.frustumCulled=false;mesh.receiveShadow=receiveShadow;mesh.count=0;mesh.name='turf-layer-'+i;group.add(mesh)
+    const order=nearestFirst(span)
+    return{ring,mesh,span,side,order,layer:true}
+  })
+  const blades=sets.map(s=>s.mesh)
+  sets.push(...own)
+  const api={group,rings:blades,layers:own.map(s=>s.mesh),
     /** Leave out the tiles behind a rise of the ground. */
     horizon:true,
     /** Tiles left out behind a rise at the last update. */
@@ -234,8 +263,8 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
     /** Call once per picture. `wind` is a world vector, its length sets the strength. `refresh()` first when the ground has changed. */
     update(camera,seconds=0,wind){
       camera.updateMatrixWorld();eye.setFromMatrixPosition(camera.matrixWorld)
-      sample(eye.x,eye.z,probe);group.visible=eye.y-(probe.y??0)<ceiling;if(!group.visible)return 0
-      let count=0;for(const f of fields)count+=f.follow(eye.x,eye.z,stale);stale=false;if(count)for(const s of sets)s.known.fill(0)
+      probe.scatter.fill(0);sample(eye.x,eye.z,probe);group.visible=eye.y-(probe.y??0)<ceiling;if(!group.visible)return 0
+      let count=0;for(const f of fields)count+=f.follow(eye.x,eye.z,stale);stale=false;if(count)for(const s of sets)s.known?.fill(0)
       shared.uTurf.value.w=seconds;if(wind)shared.uBreeze.value.set(wind.x,wind.z)
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem)
       api.hidden=0
@@ -246,7 +275,7 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
           const i=order[k],j=order[k+1],x=(ci+i)*T,z=(cj+j)*T,cx=x+T/2,cz=z+T/2,y=groundAt(cx,cz)
           ball.center.set(cx,y,cz);ball.radius=T*.78+height
           if(!seen(ring.reach)){ball.radius=Math.hypot(T*.78,relief(x,z,T,y))+height;if(!seen(ring.reach))continue}
-          if(isBare(set,ci+i,cj+j,x,z,T))continue
+          if(!set.layer&&isBare(set,ci+i,cj+j,x,z,T))continue
           if(api.horizon&&behind(x,z,T,y)){api.hidden++;continue}
           mesh.setMatrixAt(n++,M.makeTranslation(x,0,z))
         }
@@ -255,7 +284,7 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
       return count
     },
     refresh(){stale=true},
-    dispose(){group.removeFromParent();for(const{mesh}of sets){mesh.geometry.dispose();mesh.material.dispose();mesh.customDepthMaterial?.dispose();mesh.dispose()}for(const f of fields)f.texture.dispose()}
+    dispose(){group.removeFromParent();for(const{mesh}of sets){mesh.geometry.dispose();mesh.material.dispose();mesh.customDepthMaterial?.dispose();mesh.dispose()}for(const f of fields){f.texture.dispose();f.scatter?.dispose()}}
   }
   return api
 }

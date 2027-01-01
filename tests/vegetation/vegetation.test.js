@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {createGrassField, createGrassTurf, createGrassTurfQuality, GRASS_TURF_QUALITY_LEVELS, createSpecimens, createProceduralMeadowTree, createFreeVegetation, createGrassClumpGeometries, loadSyntyVegetation, createSyntyVariantLoader} from '../../src/vegetation/index.js';
+import {createGrassField, createGrassTurf, createGrassTurfQuality, GRASS_TURF_QUALITY_LEVELS, GROUND_KINDS, createSpecimens, createProceduralMeadowTree, createFreeVegetation, createGrassClumpGeometries, loadSyntyVegetation, createSyntyVariantLoader} from '../../src/vegetation/index.js';
 
 test('free vegetation assets: atlas, clump LODs with bendWeight, procedural tree parts', () => {
  const free = createFreeVegetation();
@@ -177,5 +177,32 @@ test('grass turf lies down under a sweep and recovers, on its own mask or a host
  turf.clear();
  turf.update(.1, {camera});
  assert.equal(turf.stats.activeSweeps, 0);
+ turf.dispose();
+});
+
+test('ground scatter strews every kind on the turf\'s tiles and hands the sample its four shares', () => {
+ const random = () => .5;
+ for (const [name, kind] of Object.entries(GROUND_KINDS)) {
+  const part = kind(random);
+  assert.ok(part.position.length > 0 && part.position.length % 9 === 0 && part.color.length === part.position.length, name);
+  assert.ok(part.position.every(Number.isFinite) && part.sway >= 0 && part.sway <= 1, name);
+ }
+ const shares = [];
+ const rings = [{reach: 4, density: 20, parts: 1, tile: 2}];
+ const layers = Object.keys(GROUND_KINDS).map((kind, k) => ({kind, density: 1, channel: k % 4}));
+ const turf = createGrassTurf({scene: new THREE.Scene(), rings, scatter: {layers, reach: 8, tile: 4},
+  sample(x, z, out) { shares.push(out.scatter.join()); out.scatter[2] = 1; }});
+ const camera = new THREE.PerspectiveCamera(50, 1, .1, 100);
+ camera.position.set(0, 1.7, 0);
+ turf.update(.016, {camera});
+ assert.ok(shares.every(share => share === '0,0,0,0'), 'the shares are not cleared between two places');
+ const layer = turf.group.children.at(-1);
+ assert.equal(layer.name, 'turf-layer-0');
+ assert.ok(layer.count > 0);
+ const {root, position, sway} = layer.geometry.attributes;
+ assert.equal(root.count, position.count);
+ assert.equal(sway.count, position.count);
+ for (let k = 0; k < root.count; k++) assert.ok(root.getX(k) >= 0 && root.getX(k) < 4 && root.getW(k) >= 0 && root.getW(k) <= 3);
+ assert.throws(() => createGrassTurf({scene: new THREE.Scene(), rings, scatter: {layers: [{kind: 'palm', density: 1}]}}), RangeError);
  turf.dispose();
 });

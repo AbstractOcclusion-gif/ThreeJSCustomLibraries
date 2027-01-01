@@ -21,6 +21,8 @@ export function turfControls(gui, {settings, kinds, ringSets, qualities, setQual
   ft.add(settings, 'width', .002, .02, .0005).name('Blade half width · m').onFinishChange(rebuild);
   ft.add(settings, 'clumping', 0, 1, .01).name('Clumping').onFinishChange(rebuild);
   ft.add(settings, 'clumpSize', .2, 1.5, .01).name('Clump size · m').onFinishChange(rebuild);
+  ft.add(settings, 'plants').name('Plants, litter, stones').onChange(rebuild);
+  ft.add(settings, 'plantDensity', 0, 3, .05).name('Their density').onFinishChange(rebuild);
   ft.add(settings, 'horizon').name('Hide behind hills');
 }
 

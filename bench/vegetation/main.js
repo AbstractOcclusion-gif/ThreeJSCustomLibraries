@@ -40,7 +40,7 @@ let pack = null; if (syntyBase) { try { pack = await loadSyntyVegetation({baseUr
 const P = {
   grass: {clumps: 14000, radius: 45, size: 1, sizeVariation: .9, color: '#50762e', soilColor: '#c2aa61', tintVariation: .9, density: 1, lodDistance: 26, farDensity: .45, shadowDistance: 18, transmission: 1.45},
   // height, width: m, the tallest blade and its half width. clumping: 0 to 1. clumpSize: m between two clumps.
-  turf: {kind: 'Turf', rings: 'Full', quality: 'auto', height: .42, width: .0052, clumping: .45, clumpSize: .46, density: 1, horizon: true},
+  turf: {kind: 'Turf', rings: 'Full', quality: 'auto', height: .42, width: .0052, clumping: .45, clumpSize: .46, plants: true, plantDensity: 1, density: 1, horizon: true},
   plants: {trees: 14, bushes: 24, gust: .4, treeWidth: 1, treeCrown: 1, asymmetry: .3},
   interact: {ballSpeed: 6, ballRadius: 1.1, recoverySeconds: 3},
 };
@@ -53,6 +53,18 @@ const TURF_RINGS = {
   Full: undefined,
   Light: [{reach: 9, density: 230, parts: 3, tile: 3}, {reach: 24, density: 60, parts: 2, tile: 6}, {reach: 50, density: 6, parts: 1, tile: 12}],
 };
+// What the turf strews besides blades, by the four shares the ground gives it (turfGround).
+// density: per square metre where the share is full.
+const SHARE = {flowers: 0, woodFloor: 1, stones: 2, seed: 3};
+const TURF_SCATTER = [
+  {kind: 'seedStalk', density: 2.5, channel: SHARE.seed},
+  {kind: 'daisy', density: .5, channel: SHARE.flowers}, {kind: 'dandelion', density: .35, channel: SHARE.flowers}, {kind: 'clover', density: .8, channel: SHARE.flowers},
+  {kind: 'fern', density: .5, channel: SHARE.woodFloor}, {kind: 'leafLitter', density: 1.5, channel: SHARE.woodFloor},
+  {kind: 'stone', density: .35, channel: SHARE.stones},
+];
+const TREE_SHADE = [1, 6];       // m from a trunk: ferns and dead leaves lie thick within the first, none past the second
+const SEED_LEAST = .35;          // share of the stems gone to seed where the meadow is lush
+const STONY = {dry: .5, slope: [.25, .6], step: 1};   // stones on dry ground; on the hills from the first slope (rise per m) to the second, measured over step m
 const TURF_DRY_SHORTENING = .55;   // share of their length that the blades of a fully dry patch lose
 let grass, turf;
 const clumpGroup = new THREE.Group();
@@ -144,11 +156,23 @@ function turfGround(x, z, out) {
   const dry = dryness(x, z);
   out.dry = dry * P.grass.tintVariation;
   out.grow = 1 - TURF_DRY_SHORTENING * dry * P.grass.sizeVariation;
+  out.scatter[SHARE.flowers] = (1 - dry) ** 2;
+  out.scatter[SHARE.seed] = SEED_LEAST + (1 - SEED_LEAST) * dry;
+  if (view.layout === HILLS_VIEW) {
+    const slope = Math.hypot(hillHeight(x + STONY.step, z) - out.y, hillHeight(x, z + STONY.step) - out.y) / STONY.step;
+    out.scatter[SHARE.stones] = THREE.MathUtils.smoothstep(slope, ...STONY.slope);
+    return;
+  }
+  out.scatter[SHARE.stones] = STONY.dry * dry;
+  let trunk = Infinity;
+  for (const tree of trees.items) trunk = Math.min(trunk, Math.hypot(tree.x - x, tree.z - z));
+  out.scatter[SHARE.woodFloor] = 1 - THREE.MathUtils.smoothstep(trunk, ...TREE_SHADE);
 }
 function buildTurf() {
   turf?.dispose();
   turf = createGrassTurf({scene, sample: turfGround, rings: TURF_RINGS[P.turf.rings], height: P.turf.height, width: P.turf.width,
     clumping: P.turf.clumping, clumpSize: P.turf.clumpSize,
+    scatter: P.turf.plants ? {layers: TURF_SCATTER.map(layer => ({...layer, density: layer.density * P.turf.plantDensity}))} : undefined,
     contactArea: {origin: [-STAGE_SIZE / 2, -STAGE_SIZE / 2], size: [STAGE_SIZE, STAGE_SIZE]},   // the ball rolls on the stage
     color: P.grass.color, dryColor: P.grass.soilColor});
 }
@@ -166,6 +190,7 @@ function placeTrees() {
     treeTint.lerpColors(shade, highlight, hash2(x, z, 7));
     return {x, z, yaw, h, r: h * .34 * P.plants.treeWidth, tint: treeTint.toArray()};
   }));
+  turf?.refresh();   // ferns and dead leaves lie under the trees
 }
 function shapeTrees() {
   trees.setProfile({
