@@ -10,6 +10,7 @@ export const woodRect=[left/atlasWidth,0,W/atlasWidth,1];
 export const barkTypes={
   furrowed:{title:'Furrowed',seed:126,cells:[22,10],warp:1,depth:5.2,base:[133,119,99],heart:[56,40,31]},
   plated:{title:'Plated',seed:191,cells:[14,21],warp:.72,depth:4.7,base:[128,113,102],heart:[62,42,33]},
+  paper:{title:'Paper',seed:683,depth:2.4,base:[221,216,205],heart:[52,43,38]},
   scaly:{title:'Scaly',seed:337,cells:[23,43],warp:.48,depth:3.2,base:[138,103,81],heart:[67,40,31]}
 };
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -39,10 +40,10 @@ function plates(random,w,h){
     return Math.sqrt(next)-Math.sqrt(first);
   };
 }
-function paint(data,type){
+function fissures(data,relief,type){
   const {seed,cells,warp,depth,base,heart}=barkTypes[type],random=seededRandom(seed);
   const lichen=[164,166,130];
-  const relief=new Float32Array(W*H),block=plates(random,...cells),plate={};
+  const block=plates(random,...cells),plate={};
   const drift=field(random,7,9),bend=field(random,19,32),chip=field(random,69,117);
   const weather=field(random,8,21),fibre=field(random,142,58),grit=field(random,219,371);
   const fine=plates(random,cells[0]*2,cells[1]*3),fleck={};
@@ -65,6 +66,39 @@ function paint(data,type){
     }
     data[i+3]=255;
   }
+}
+
+// Papery bands cross the stem. Broken horizontal lenticels and lifted
+// margins deform the same field used for the normal tile.
+function paper(data,relief,{seed,depth,base,heart}){
+  const random=seededRandom(seed);
+  const clouds=field(random,7,17),curl=field(random,6,40),bands=field(random,4,162);
+  const scars=field(random,14,192),flecks=field(random,53,460),rough=field(random,97,181);
+  const knots=field(random,6,26),rust=[167,116,76],fibres=field(random,19,664);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const u=x/W,v=y/H,grain=random()-.5,weather=clouds(u,v),noise=rough(u,v);
+    const t=v+.008*curl(u,v)+.0015*noise+.0006*grain;
+    const line=bands(u,t),cut=scars(u,t),fine=flecks(u,t);
+    const mark=smooth(clamp((cut+.18*fine+.06*grain-.27)*10));
+    const wound=smooth(clamp((knots(u,t)+.25*noise+.13*grain+.17*line-.37)*7));
+    const peeling=smooth(clamp((line+.25*cut+.08*fine-.32)*9));
+    const hair=fibres(u,t),scratch=clamp((hair+.23*noise-.24)*6);
+    const dark=clamp(.91*mark+.99*wound+.4*peeling+.44*scratch);
+    const pale=1+.14*weather+.12*line+.11*grain+.09*fine+.08*noise+.09*hair;
+    const i=4*(y*atlasWidth+left+x);
+    for(let c=0;c<3;c++){
+      const pigment=mix(base[c]*pale,rust[c],peeling);
+      data[i+c]=mix(pigment,heart[c]*(1+.8*noise),dark);
+    }
+    data[i+3]=255;
+    relief[y*W+x]=depth*(.13*line+.085*fine+.063*grain-.15*scratch-.55*mark-.65*wound+.62*peeling);
+  }
+}
+
+function paint(data,type){
+  const relief=new Float32Array(W*H);
+  if(type==='paper')paper(data,relief,barkTypes[type]);
+  else fissures(data,relief,type);
   // Wrap the horizontal gutter before mip generation. V wraps in the sampler.
   const normals=new Uint8Array(W*H*4);
   for(let y=0;y<H;y++){

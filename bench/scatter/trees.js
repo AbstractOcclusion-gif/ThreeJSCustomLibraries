@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {blueCedar,greenSpruce} from './cedar.js';
+import {silverBirch} from './birch.js';
 import {commonOak} from './oak.js';
 import {barkTypes} from './bark.js';
 
@@ -9,6 +10,7 @@ export const trees={
   title:'Trees',items:{
     blueCedar:{title:'Blue Atlas cedar',latin:"Cedrus atlantica ‘Glauca’",bark:'plated',grow:blueCedar},
     oak:{title:'Common oak',latin:'Quercus robur',bark:'furrowed',grow:commonOak},
+    birch:{title:'Silver birch',latin:'Betula pendula · Bouleau',bark:'paper',grow:silverBirch},
     greenSpruce:{title:'Green spruce',latin:'Picea abies',bark:'scaly',grow:greenSpruce},
   },
   defaults:{kind:'blueCedar',seed:41,view:'tree',bark:'auto',strength:100},
@@ -43,6 +45,10 @@ export const trees={
         }
         if(s.view==='trunk'||s.view==='fork'){
           return {centre:target,dir:new T.Vector3(.44,.02,1),distance:radius*3.85};
+        }
+        if(s.kind==='birch'){
+          if(s.view==='under')return {centre:new T.Vector3(.12,4.7,0),dir:new T.Vector3(.4,-1,.46),distance:4.15};
+          if(s.view==='branch')return {centre:new T.Vector3(.15,5,2.2),dir:new T.Vector3(.25,.06,1),distance:3.26};
         }
         if(s.kind==='oak'){
           if(s.view==='under')return {centre:new T.Vector3(.16,3.55,0),dir:new T.Vector3(.47,-1,.54),distance:3.37};

@@ -42,7 +42,7 @@ export function finishWood(g,trunk,limbs){
   const onStem=i=>i>=trunk.start&&i<stemEnd;
   const limbsByRoot=limbs.map(info=>({...info,path:rings(info)}));
   const wraps=trunk.conifer?4:2,span=trunk.sides/wraps;
-  const stemLength=trunk.conifer?stem.at(-1).distance*.085:trunkTile;
+  const stemLength=trunk.tileLength??(trunk.conifer?stem.at(-1).distance*.085:trunkTile);
   const limbLength=path=>Math.min(trunkTile,TAU*point(path[0].ids[0]).distanceTo(path[0].centre)*2.65);
   // Keep the density of long grain independent of the number of segments.
   // Split the circumference into wraps with coincident borders.

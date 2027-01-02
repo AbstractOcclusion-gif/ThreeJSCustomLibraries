@@ -206,3 +206,23 @@ the 30 FPS target. These counts do not measure frame time.
 The Baker still filters Plants, Shrubs and Rocks by collection. Biome and
 habitat queries are available through findTypes. The tree picker uses the
 Trees family and exports GLB. It does not create an opaque .3kit asset.
+
+## D07 · Silver birch (Bouleau)
+
+Open `/bench/scatter/?family=trees&preset=birch` or build the offline file
+with `node scripts/build-scatter.mjs --birch`. Open `dist/Scatter-Birch-D07.html`.
+Select Trunk and Raking to see broken horizontal marks and raised papery edges.
+Fork follows a low joint on each seed. Bough shows the drooping sprays.
+Species selects Paper on birch. Pick Paper explicitly to try it on another tree.
+
+The existing birch profile supplies crown and branch settings. Oak and birch
+share the Botany sweep, closed ends, card placement, leaf rasterizer and atlas
+layout in broadleaf.js and broadleaf-atlas.js. Each species defines its own
+skeleton and leaf margins. The common bark generator derives paper colour and
+normals from the same height field. Tree materials, controls, GLB export,
+recipe loading and disposal remain shared.
+
+Birch 041 has 22 scaffold limbs, 137 secondary shoots and 1,507 leaf cards.
+The 9,748 triangles use one colour draw. At Whole tree, Fork and Trunk, check
+Turntable on the tablet against 30 FPS. The standard GLB keeps the shaped
+collars and normal map. The additional grain crossfade runs inside Studio.

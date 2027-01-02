@@ -199,7 +199,8 @@ test('D06 collars follow the trunk, leave the cards alone and close their UV sea
   const {finishWood}=await import('./tree-wood.js');
   const {oakGeometry}=await import('./oak.js');
   const {cedarGeometry,spruceGeometry}=await import('./cedar.js');
-  for(const grow of [oakGeometry,cedarGeometry,spruceGeometry]){
+  const {birchGeometry}=await import('./birch.js');
+  for(const grow of [oakGeometry,cedarGeometry,spruceGeometry,birchGeometry]){
     for(const seed of [1,2,3,7,17,40,41,42,99,124,800,8192]){
       const detail={limbs:[]},g=grow(seed,detail);
       const cards=geometry=>{
@@ -210,7 +211,7 @@ test('D06 collars follow the trunk, leave the cards alone and close their UV sea
       const {joints,joint}=finishWood(g,detail.trunk,detail.limbs);
       assert.deepEqual(cards(g),before);
       assert.ok(joint&&joints.length>=detail.limbs.length-1);
-      if(seed===41)assert.equal(joints.length,detail.limbs.length);
+      if(seed===41||grow===birchGeometry)assert.equal(joints.length,detail.limbs.length);
       assert.ok(g.index.count/3<11000);
       for(const attr of Object.values(g.attributes))assert.ok(attr.array.every(Number.isFinite));
       const {position,normal,uv1,collar}=g.attributes;
@@ -235,4 +236,65 @@ test('D06 collars follow the trunk, leave the cards alone and close their UV sea
       g.dispose();
     }
   }
+});
+
+test('D07 birch places each hanging shoot on a bough and every leaf spray on its shoot',async()=>{
+  const {birchGeometry}=await import('./birch.js');
+  const {shootStem}=await import('./broadleaf-atlas.js');
+  for(const seed of [1,3,41,42]){
+    const detail={limbs:[]},g=birchGeometry(seed,detail);
+    const {position,leaf}=g.attributes,point=i=>new T.Vector3().fromBufferAttribute(position,i);
+    let cursor=0;
+    function sweep(sides,count){
+      return Array.from({length:count},()=>{
+        const centre=new T.Vector3();
+        for(let i=0;i<sides;i++)centre.add(point(cursor++));
+        cursor++; // repeated UV edge
+        return centre.divideScalar(sides);
+      });
+    }
+    const leader=sweep(detail.trunk.sides,detail.trunk.count),shoots=[];
+    function checkShoot(parent){
+      const [a,b,c]=sweep(4,3);
+      assert.ok(a.distanceTo(parent)<1e-5);
+      shoots.push([new T.Line3(a,b),new T.Line3(b,c)]);
+    }
+    for(const limb of detail.limbs){
+      assert.equal(cursor,limb.start);
+      const bough=sweep(limb.sides,limb.count);
+      assert.ok(leader.some(p=>p.distanceTo(bough[0])<1e-5));
+      for(const ring of [2,2,3,3,4,5])checkShoot(bough[ring]);
+    }
+    for(let i=0;i<5;i++)checkShoot(leader.at(-1));
+    assert.equal(leaf.getX(cursor),1);
+    for(const lines of shoots)for(let k=0;k<11;k++,cursor+=4){
+      const anchor=point(cursor).lerp(point(cursor+1),.5)
+        .lerp(point(cursor+2).lerp(point(cursor+3),.5),shootStem);
+      assert.ok(lines.some(line=>line.closestPointToPoint(anchor,true,new T.Vector3()).distanceTo(anchor)<1e-5));
+    }
+    assert.equal(cursor,position.count);
+    g.dispose();
+  }
+});
+
+test('silver birch keeps its paper bark through recipe reload, seed changes and disposal',()=>{
+  const recipe={...families.trees.defaults,kind:'birch',view:'fork'};
+  const data=decode(JSON.parse(JSON.stringify(encode('trees',recipe,defaultLook))));
+  const tree=families.trees.create(data.recipe),stats=tree.update(view);
+  assert.equal(stats.draws,1);
+  assert.equal(stats.note,'Paper bark');
+  assert.equal(stats.triangles,9748);
+  assert.equal(tree.root.wood.joints.length,22);
+  assert.ok(tree.frame().distance>0);
+  const {map,normalMap}=tree.root.material;
+  const next=families.trees.create({...recipe,seed:42});
+  assert.equal(normalMap.image.data,next.root.material.normalMap.image.data);
+  assert.notEqual(normalMap,next.root.material.normalMap);
+  assert.ok(normalMap.image.data.some((v,i)=>i%4===0&&Math.abs(v-128)>35));
+  const released=new Set();
+  for(const item of [map,normalMap])item.addEventListener('dispose',()=>released.add(item));
+  tree.dispose();
+  assert.equal(released.size,2);
+  assert.equal(next.update(view).draws,1);
+  next.dispose();
 });
