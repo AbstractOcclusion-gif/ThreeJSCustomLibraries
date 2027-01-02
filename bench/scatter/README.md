@@ -171,3 +171,38 @@ the same ring count. The tips, 884 sprays and atlas remain unchanged.
 The mesh test checks actual triangle contact at all 64 joints on twelve
 seeds in addition to the centreline and card checks. Seed 041 has a
 maximum successive main-limb turn of 22° after smoothing, down from 59°.
+
+## D06 · Close bark and branch collars
+
+Open `/bench/scatter/?family=trees&preset=oak&view=fork` or run
+`node scripts/build-scatter.mjs --bark` and open `dist/Scatter-Bark-D06.html`.
+The offline file starts at the lower fork of common oak 041. Select Trunk for a
+straight section. Fork follows a low joint on the current seed. Select Raking,
+toggle Relief and move Normals to compare the same grain in different light.
+
+Species selects furrowed oak, plated cedar or scaly spruce. An explicit Bark
+choice carries across species. Save keeps Bark and Normals in the existing
+recipe. Older tree recipes default to Species and 100 percent strength.
+
+The Studio tree uses a mipmapped sRGB shoot and bark atlas plus a linear
+tangent-space normal tile on UV1. Both derive from the same periodic relief.
+A seed change reuses the active bark pixels. The two textures occupy about
+10.3 MiB including mips. Leaving Trees releases both. No wind or texture
+generation runs per frame. The static tree shadow refreshes with the light
+or model. One colour draw covers wood and foliage.
+
+Each major limb meets the actual trunk triangles along a flared collar.
+The collar interpolates the parent normals and samples both wood directions
+in Studio. An unusually steep joint without enough space before the first
+elbow keeps its connected base. The smaller oak twigs keep their old sweeps.
+The GLB contains the shaped wood, both UV sets, colour and normal images,
+normal scale and _COLLAR data. A standard GLB viewer does not run Studio's
+custom crossfade. Use the JSON to recover the full Studio preview.
+
+On seed 041 the oak has 5,234 triangles, cedar 10,094 and spruce 10,208.
+Compare Turntable at Whole tree and Fork on the Galaxy Tab A9 against
+the 30 FPS target. These counts do not measure frame time.
+
+The Baker still filters Plants, Shrubs and Rocks by collection. Biome and
+habitat queries are available through findTypes. The tree picker uses the
+Trees family and exports GLB. It does not create an opaque .3kit asset.

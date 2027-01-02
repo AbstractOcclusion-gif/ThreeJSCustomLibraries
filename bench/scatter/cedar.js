@@ -1,3 +1,4 @@
+import {BufferAttribute} from 'three';
 import {treeMesh} from './tree-mesh.js';
 import {leavedTreeGeometry} from '../../src/trees/index.js';
 import {sprayRect,barkRect,cedarAtlas} from './cedar-spray.js';
@@ -36,11 +37,44 @@ const spruce={
       taper:.55,tipReduction:.69,rise:[-1.1,.64],lift:1.9,sweep:1.68}},
   branches:{...profile.branches,radius:.009,bend:-.033},
 };
+// Divide the existing taper into shorter bands. A single 17 m triangle
+// stretches the same strip at radically different rates on its two sides.
+function trunkBands(g,detail){
+  const {start,sides}=detail.trunk,stride=sides+1,bands=12;
+  for(const [key,attr] of Object.entries(g.attributes)){
+    const size=attr.itemSize,values=new Float32Array((start+(bands+1)*stride)*size);
+    values.set(attr.array.subarray(0,start*size));
+    for(let i=0;i<=bands;i++)for(let j=0;j<stride;j++)for(let k=0;k<size;k++){
+      const index=(start+2*j)*size+k,a=attr.array[index],b=attr.array[index+size];
+      values[(start+i*stride+j)*size+k]=a+(b-a)*i/bands;
+    }
+    g.setAttribute(key,new BufferAttribute(values,size));
+  }
+  const faces=Array.from(g.index.array.subarray(0,g.index.count-6*sides));
+  for(let i=0;i<bands;i++)for(let j=0;j<sides;j++){
+    const a=start+i*stride+j,b=a+stride;
+    faces.push(a,b,a+1,a+1,b,b+1);
+  }
+  g.setIndex(faces);
+  detail.trunk.count=bands+1;
+}
+
 export const cedarCut=.35;
-function coniferGeometry(seed,species,reach,height,[red,green,blue]){
+function coniferGeometry(seed,species,reach,height,[red,green,blue],detail){
+  if(detail)species={...species,trunk:{...species.trunk,sides:12}};
   const g=leavedTreeGeometry(species,seed,sprayRect);
   const {position:p,leaf,color,uv}=g.attributes;
   const [u,v,w,h]=barkRect;
+  if(detail){
+    const sides=species.trunk.sides,stride=sides+1,start=p.count-2*stride;
+    detail.trunk={start,sides,conifer:true};
+    for(let i=0;i<start;){
+      if(leaf.getX(i)<0){
+        detail.limbs.push({start:i,sides,count:3});
+        i+=3*stride;
+      }else i+=4;
+    }
+  }
   for(let i=0;i<p.count;i++){
     if(leaf.getX(i)<0){
       uv.setXY(i,u+w*uv.getX(i),v+h*uv.getY(i));
@@ -52,10 +86,15 @@ function coniferGeometry(seed,species,reach,height,[red,green,blue]){
   }
   g.scale(reach,height,reach);
   g.deleteAttribute('sway');
+  if(detail)trunkBands(g,detail);
   g.computeBoundingBox();
   return g;
 }
-export const cedarGeometry=seed=>coniferGeometry(seed,profile,REACH,HEIGHT,[.72,.86,.86]);
-export const spruceGeometry=seed=>coniferGeometry(seed,spruce,spruceReach,spruceHeight,[.84,.86,.32]);
-export const blueCedar=seed=>treeMesh(cedarGeometry(seed),cedarAtlas(),'Blue Atlas cedar',cedarCut);
-export const greenSpruce=seed=>treeMesh(spruceGeometry(seed),cedarAtlas(),'Green spruce',cedarCut);
+export const cedarGeometry=(seed,detail)=>coniferGeometry(seed,profile,REACH,HEIGHT,[.72,.86,.86],detail);
+export const spruceGeometry=(seed,detail)=>coniferGeometry(seed,spruce,spruceReach,spruceHeight,[.84,.86,.32],detail);
+function conifer(make,seed,type,title){
+  const detail={limbs:[]};
+  return treeMesh(make(seed,detail),cedarAtlas(type),title,cedarCut,detail);
+}
+export const blueCedar=(seed,bark)=>conifer(cedarGeometry,seed,bark,'Blue Atlas cedar');
+export const greenSpruce=(seed,bark='scaly')=>conifer(spruceGeometry,seed,bark,'Green spruce');

@@ -1,16 +1,15 @@
 // One reusable shoot and a separate strip of fissured bark. The first row
 // of the texture is the root of the spray. UVs include a clear gutter.
-import * as T from 'three';
+import {atlasWidth as WIDTH,atlasHeight,barkAtlas} from './bark.js';
 import {seededRandom} from '../../src/core/hash.js';
-import {createDataTexture} from '../../src/core/data-texture.js';
+export {woodRect as barkRect} from './bark.js';
 
-const SIDE=512, BARK=128, GAP=48, WIDTH=SIDE+GAP+BARK, EDGE=6;
-export const sprayRect=[0,0,SIDE/WIDTH,1];
-export const barkRect=[(SIDE+GAP+EDGE)/WIDTH,EDGE/SIDE,(BARK-2*EDGE)/WIDTH,1-2*EDGE/SIDE];
-const BARK_SEED=191, BUD_SEED=71;
+const SIDE=512, EDGE=6;
+export const sprayRect=[0,0,SIDE/WIDTH,SIDE/atlasHeight];
+const BUD_SEED=71;
 const pairs=11, buds=12, needles=10;
-export function cedarAtlas(){
-  const data=new Uint8Array(WIDTH*SIDE*4);
+export function cedarAtlas(type='plated'){
+  const data=new Uint8ClampedArray(WIDTH*atlasHeight*4);
   const random=seededRandom(BUD_SEED);
   function put(x,y,r,g,b,a){
     const i=4*(y*WIDTH+x);
@@ -60,12 +59,5 @@ export function cedarAtlas(){
   for(let y=42;y<SIDE-27;y+=10)tuft(base-4,y,Math.PI/2,24,.92);
   // Colour in the transparent border texels keeps silhouettes clean at low mip levels.
   for(let y=0;y<SIDE;y++)for(let x=0;x<SIDE;x++)if(!data[(y*WIDTH+x)*4+3])put(x,y,105,143,148,0);
-  const grain=seededRandom(BARK_SEED);
-  for(let y=0;y<SIDE;y++)for(let i=0;i<BARK;i++){
-    const u=i+2*Math.sin(y*.045+i*.13)+Math.sin(y*.11+i*.32);
-    const furrow=Math.abs(Math.sin(u*.39+Math.cos(u*.18)));
-    const s=(.42+.54*furrow)*(.65+.44*grain())+.06*Math.sin(y*.17);
-    put(SIDE+GAP+i,y,140*s,112*s,91*s,255);
-  }
-  return createDataTexture(data,WIDTH,SIDE,{filter:'mipmap',colorSpace:T.SRGBColorSpace,flipY:false});
+  return barkAtlas(data,type);
 }

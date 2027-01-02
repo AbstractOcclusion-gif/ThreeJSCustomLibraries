@@ -157,21 +157,82 @@ test('oak branch surfaces meet the parent wood at all 64 joints',async()=>{
   }
 });
 
-test('one oak atlas and one draw survive Seed and recipe reload and dispose on exit',()=>{
+test('paired oak maps and one draw survive Seed and recipe reload and dispose on exit',()=>{
   const recipe={...families.trees.defaults,kind:'oak'};
   const data=decode(JSON.parse(JSON.stringify(encode('trees',recipe,defaultLook))));
   const object=families.trees.create(data.recipe);
   const {geometry,material}=object.root;
   assert.equal(object.update(view).draws,1);
-  assert.equal(geometry.index.count/3,3513);
+  assert.equal(geometry.index.count/3,5234);
+  assert.equal(object.root.wood.joints.length,12);
+  assert.equal(material.normalMap.channel,1);
+  assert.equal(material.normalMap.colorSpace,T.NoColorSpace);
   const {data:pixels,width,height}=material.map.image;
   let coverage=0;
   for(let i=3;i<pixels.length;i+=4)coverage+=pixels[i];
   assert.ok(coverage/(width*height*255)<material.alphaTest,'no opaque last mip across a grazing card');
   const released=new Set();
-  for(const item of [geometry,material,material.map])item.addEventListener('dispose',()=>released.add(item));
+  for(const item of [geometry,material,material.map,material.normalMap])item.addEventListener('dispose',()=>released.add(item));
   const next=families.trees.create({...recipe,seed:42});
   assert.notDeepEqual(next.root.geometry.attributes.position.array,geometry.attributes.position.array);
   next.dispose();object.dispose();
-  assert.equal(released.size,3);
+  assert.equal(released.size,4);
+});
+
+test('D06 accepts old tree recipes and rejects bad bark settings before rendering',()=>{
+  const legacy={seed:41,kind:'oak',view:'tree'};
+  const load=changes=>decode(encode('trees',{...legacy,...changes},defaultLook)).recipe;
+  assert.deepEqual(load({}),legacy);
+  for(const bad of [{strength:161},{strength:-1},{strength:'0'},{bark:'constructor'},{bark:null}]){
+    assert.throws(()=>load(bad));
+  }
+  const s=load({view:'trunk',bark:'plated',strength:65});
+  const tree=families.trees.create(s);
+  tree.update(view);
+  assert.equal(tree.root.material.normalScale.x,.65);
+  tree.update({...view,pbr:false});
+  assert.equal(tree.root.material.normalScale.x,0);
+  tree.dispose();
+});
+
+test('D06 collars follow the trunk, leave the cards alone and close their UV seams',async()=>{
+  const {finishWood}=await import('./tree-wood.js');
+  const {oakGeometry}=await import('./oak.js');
+  const {cedarGeometry,spruceGeometry}=await import('./cedar.js');
+  for(const grow of [oakGeometry,cedarGeometry,spruceGeometry]){
+    for(const seed of [1,2,3,7,17,40,41,42,99,124,800,8192]){
+      const detail={limbs:[]},g=grow(seed,detail);
+      const cards=geometry=>{
+        const {position,leaf}=geometry.attributes;
+        return position.array.filter((_,i)=>leaf.getX(Math.floor(i/3))>0);
+      };
+      const before=cards(g);
+      const {joints,joint}=finishWood(g,detail.trunk,detail.limbs);
+      assert.deepEqual(cards(g),before);
+      assert.ok(joint&&joints.length>=detail.limbs.length-1);
+      if(seed===41)assert.equal(joints.length,detail.limbs.length);
+      assert.ok(g.index.count/3<11000);
+      for(const attr of Object.values(g.attributes))assert.ok(attr.array.every(Number.isFinite));
+      const {position,normal,uv1,collar}=g.attributes;
+      const read=(attr,i)=>new T.Vector3().fromBufferAttribute(attr,i);
+      for(const {rows,axis} of joints){
+        for(const [k,row] of rows.entries()){
+          const a=row[0],b=row.at(-1);
+          assert.ok(read(position,a).distanceTo(read(position,b))<1e-5);
+          assert.ok(read(normal,a).dot(read(normal,b))>.999);
+          assert.equal(uv1.getX(a),0);assert.equal(uv1.getX(b),1);
+          for(const i of row){
+            assert.ok(Math.abs(read(normal,i).length()-1)<1e-5);
+            if(k===0)assert.equal(collar.getZ(i),1);
+            if(k===2)assert.equal(collar.getZ(i),0);
+          }
+        }
+        for(const [j,i] of rows[0].entries()){
+          const neck=read(position,rows[2][j]);
+          assert.ok(neck.sub(read(position,i)).dot(axis)>0);
+        }
+      }
+      g.dispose();
+    }
+  }
 });
