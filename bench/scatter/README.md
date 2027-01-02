@@ -111,3 +111,25 @@ quality or family releases the tile. The same transform buffers survive mode cha
 
 Run the additional checks with
 `node --test bench/scatter/*mjs bench/rocks/study/check.mjs tests/vegetation/*.test.js tests/demo-diorama/*.test.js`.
+
+## D03 · Blue Atlas cedar
+
+Open `/bench/scatter/?family=trees` or run `node scripts/build-scatter.mjs --cedar`
+and open `dist/Scatter-Blue-Cedar-D03.html`. Use Whole tree, Underneath,
+Above or Bough, then drag or use Turntable. Lighting, Wireframe, Seed and
+JSON Save/Load use the ordinary studio controls. Export GLB writes a static
+mesh in metres, with its vertex tint, UVs and embedded sRGB bark and needle
+atlas. Keep the JSON for editing. A GLB is for another viewer, not a
+Scatter recipe or an opaque Baker asset.
+
+Seed 041 uses 48 tapered limbs and 2023 cutout sprays in one mesh, 5016
+triangles including the trunk. The new optional cards.onBranches profile
+in leavedTreeGeometry places sprays along the centreline of each segment.
+The trunk tapers above each joint. Limit the attachment ring to a share
+of the inscribed polygon radius at the top of the joint. Tip rosettes sit
+on the leader, with remaining secondary wood painted on each needle card.
+The generated atlas keeps a transparent gap between needles and bark.
+The family releases geometry, texture and material on rebuild or exit.
+
+Run `node --test bench/scatter/check.mjs tests/trees/*.test.js tests/isolation/*.test.js`.
+The joint test checks every branch base and spray anchor for twelve seeds.

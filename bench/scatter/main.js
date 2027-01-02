@@ -73,19 +73,19 @@ function change(key,value){
   else rebuild();
 }
 let exporting=false;
-async function exportAsset(s){
-  if(exporting||!object.asset)return;
+async function exportAsset(s,glb=false){
+  if(exporting||!(glb?object.exportGLB:object.asset))return;
   exporting=true;
   const source=object,variant=s.clip?'-clipped':s.clock?'-seed-head':'';
-  const name='Scatter-'+s.kind+variant+'-'+s.seed+'-'+s.quality+'.3kit';
-  panel.report('Reading baked maps…');
+  const name='Scatter-'+s.kind+variant+'-'+s.seed+(glb?'.glb':'-'+s.quality+'.3kit');
+  panel.report(glb?'Packing tree…':'Reading baked maps…');
   try{
-    const blob=await writeAsset(stage.renderer,source.asset,encode(family,s,look));
+    const blob=glb?new Blob([await source.exportGLB()],{type:'model/gltf-binary'}):await writeAsset(stage.renderer,source.asset,encode(family,s,look));
     const url=URL.createObjectURL(blob),a=document.createElement('a');
     a.href=url;a.download=name;a.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
     if(object===source)panel.report('Exported · '+(blob.size/1048576).toFixed(2)+' MiB');
-  }catch{panel.report('Could not export the baked maps')}
+  }catch{panel.report('Could not export asset')}
   finally{exporting=false}
 }
 function action(key){
@@ -93,7 +93,7 @@ function action(key){
   if(key==='bake'){
     panel.setFilter('all');recipes.baker=fromSource(family,s);family='baker';rebuild();return;
   }
-  if(key==='exportAsset'){exportAsset(s);return}
+  if(key==='exportAsset'||key==='glb'){exportAsset(s,key==='glb');return}
   if(key==='compare'){
     if(look.wire||!look.pbr){panel.report('Enable Relief and turn off Wireframe first');return}
     comparison.start(s,look);return;

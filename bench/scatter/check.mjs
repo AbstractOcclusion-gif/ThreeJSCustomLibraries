@@ -37,3 +37,41 @@ test('bad files are rejected before creating meshes',()=>{
     assert.throws(()=>decode({...data,...bad}));
   }
 });
+
+test('cedar wood seats within the taper and every needle card starts on its supporting stem', async()=>{
+  const {cedarGeometry}=await import('./cedar.js');
+  const vec=()=>new T.Vector3(),a=vec(),b=vec(),anchor=vec(),closest=vec();
+  const stride=6; // pentagonal ring and UV seam
+  for(const seed of [1,2,3,7,17,40,41,42,99,124,800,8192]){
+    const g=cedarGeometry(seed),{position:p,leaf}=g.attributes;
+    const trunk=p.count-2*stride;
+    const bottom=p.getY(trunk),top=p.getY(trunk+1);
+    const low=p.getX(trunk),high=p.getX(trunk+1);
+    const centre=start=>{
+      const c=vec();
+      for(let j=0;j<stride-1;j++)c.add(a.fromBufferAttribute(p,start+j));
+      return c.divideScalar(stride-1);
+    };
+    let path=[new T.Line3(new T.Vector3(0,bottom,0),new T.Vector3(0,top,0))],limbs=0,cards=0;
+    for(let i=0;i<trunk;){
+      if(leaf.getX(i)<0){
+        for(let j=i;j<i+stride;j++){
+          const v=a.fromBufferAttribute(p,j),r=T.MathUtils.lerp(low,high,(v.y-bottom)/(top-bottom));
+          assert.ok(v.y>bottom&&v.y<top&&Math.hypot(v.x,v.z)<r*Math.cos(Math.PI/(stride-1)), 'seat '+seed);
+        }
+        const start=centre(i),bend=centre(i+stride),tip=centre(i+2*stride);
+        path=[new T.Line3(start,bend),new T.Line3(bend,tip)];
+        i+=3*stride;limbs++;
+      }else{
+        a.fromBufferAttribute(p,i).lerp(b.fromBufferAttribute(p,i+1),.5);
+        b.fromBufferAttribute(p,i+2).lerp(closest.fromBufferAttribute(p,i+3),.5);
+        anchor.lerpVectors(a,b,.034);
+        assert.ok(path.some(line=>line.closestPointToPoint(anchor,true,closest).distanceTo(anchor)<1e-5),'spray '+seed);
+        i+=4;cards++;
+      }
+    }
+    assert.ok(limbs>35&&cards>1500);
+    if(seed===41)assert.deepEqual([limbs,cards],[48,2023]);
+    g.dispose();
+  }
+});

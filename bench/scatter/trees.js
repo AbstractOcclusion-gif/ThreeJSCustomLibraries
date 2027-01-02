@@ -1,0 +1,38 @@
+import * as T from 'three';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import {blueCedar} from './cedar.js';
+
+const views={tree:'Whole tree',under:'Underneath',above:'Above',branch:'Bough'};
+export const trees={
+  title:'Trees',items:{blueCedar:{title:'Blue Atlas cedar',latin:"Cedrus atlantica ‘Glauca’"}},
+  defaults:{kind:'blueCedar',seed:41,view:'tree'},
+  controls(s,ui){
+    ui.row('View','view',views);
+    ui.row('Asset','asset',{});
+    ui.action('glb','Export GLB');
+  },
+  change(s,key){if(key==='view')return 'frame'},
+  validate(s){return Object.hasOwn(views,s.view)},
+  create(s){
+    const root=blueCedar(s.seed),{geometry,material}=root,bounds=geometry.boundingBox;
+    const centre=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
+    return {
+      root,bounds,
+      get ground(){return s.view==='tree'||s.view==='above'?'shadow':false},
+      frame(){
+        if(s.view==='under')return {centre:new T.Vector3(1.7,4.5,1.3),dir:new T.Vector3(-.25,-1,-.28),distance:4.65};
+        if(s.view==='branch')return {centre:new T.Vector3(0,4,6),dir:new T.Vector3(.2,.07,1),distance:7};
+        const dir=new T.Vector3(...(s.view==='above'?[.08,1,.1]:[.40,.08,1]));
+        return {centre,dir,radius:size.y*.56,points:geometry.attributes.position.array};
+      },
+      update(){return {triangles:geometry.index.count/3,count:1,draws:1,note:'Seed '+s.seed,shadow:true}},
+      async exportGLB(){
+        const model=root.clone();
+        model.material=material.clone();model.material.wireframe=false;
+        try{return await new GLTFExporter().parseAsync(model,{binary:true})}
+        finally{model.material.dispose()}
+      },
+      dispose(){geometry.dispose();material.map.dispose();material.dispose()}
+    };
+  }
+};
