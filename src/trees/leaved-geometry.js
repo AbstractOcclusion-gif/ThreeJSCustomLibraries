@@ -2,6 +2,7 @@
 // InvestorsJourney's baked-crown recipe; every constant now comes from a profile (profiles.js).
 import * as THREE from 'three';
 import {hash2} from '../core/hash.js';
+import {branchCards, jointScale} from './branch-cards.js';
 import {resolveProfile} from './profiles.js';
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
@@ -154,14 +155,22 @@ export function leavedTreeGeometry(profile, variant, leafRect = [0, 0, 1, 1]) {
     }
   }
   if (P.core.radiusShare > 0) for (const lobe of lobes) appendCore(out, P, noise, lobe.centre, lobe.radius, squash, lobe.seed, band);
-  for (const lobe of lobes) appendCards(out, P, noise, lobe.centre, lobe.radius, squash, lobe.seed, lobe.tint, band, leafRect);
+  const sprays = P.cards.onBranches, trunkTop = crownBottomY + depth * P.trunk.topIntoCrown;
+  if (sprays) {
+    const root = new THREE.Vector3(0, sprays.leaderBase, 0), tip = new THREE.Vector3(0, trunkTop, 0);
+    branchCards(out, push, P, [root, root.clone().lerp(tip,.5), tip], seed, band, leafRect, true);
+  } else for (const lobe of lobes) appendCards(out, P, noise, lobe.centre, lobe.radius, squash, lobe.seed, lobe.tint, band, leafRect);
   if (P.branches) {
     const limbLobes = lobes.slice(P.trunk.enabled ? 1 : 0);
     const count = Math.min(P.branches.count ?? limbLobes.length, limbLobes.length);
     for (let i = 0; i < count; i++) {
       const lobe = limbLobes[Math.floor(i * limbLobes.length / count)];
       const path = branchPath(P, lobe);
-      appendBranch(out, P, path, band);
+      appendBranch(out, P, path, band, sprays ? jointScale(P, path[0], trunkTop) : 1);
+      if (sprays) {
+        branchCards(out, push, P, path, lobe.seed, band, leafRect);
+        continue;
+      }
       for (const [index, {along, spread, lift, size}] of (P.branches.shoots ?? []).entries()) {
         const [, elbow, tip] = path;
         const root = elbow.clone().lerp(tip, along);
@@ -174,7 +183,7 @@ export function leavedTreeGeometry(profile, variant, leafRect = [0, 0, 1, 1]) {
       }
     }
   }
-  if (P.trunk.enabled) appendTrunk(out, P.trunk, crownBottomY + depth * P.trunk.topIntoCrown, Boolean(P.branches));
+  if (P.trunk.enabled) appendTrunk(out, P.trunk, trunkTop, Boolean(P.branches));
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(out.positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(out.normals, 3));

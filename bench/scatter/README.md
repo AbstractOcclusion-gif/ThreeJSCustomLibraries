@@ -82,3 +82,63 @@ covers the Studio frame through render submission. `vertices` counts position en
 instances, not measured GPU invocations. Compare at the same canvas size and repeat runs.
 At 30 FPS the frame interval is 33.3 ms. Check the slow frames (p95) as well as mean FPS.
 A refresh cap can hide differences. Software WebGL timings are not tablet results.
+
+## D03 · Blue Atlas cedar
+
+Open `/bench/scatter/?family=trees` or run `node scripts/build-scatter.mjs --cedar`
+and open `dist/Scatter-Blue-Cedar-D03.html`. Use Whole tree, Underneath,
+Above or Bough, then drag or use Turntable. Lighting, Wireframe, Seed and
+JSON Save/Load use the ordinary studio controls. Export GLB writes a static
+mesh in metres, with its vertex tint, UVs and embedded sRGB bark and needle
+atlas. Keep the JSON for editing. A GLB is for another viewer, not a
+Scatter recipe or an opaque Baker asset.
+
+Seed 041 uses 48 tapered limbs and 2023 cutout sprays in one mesh, 5016
+triangles including the trunk. The new optional cards.onBranches profile
+in leavedTreeGeometry places sprays along the centreline of each segment.
+The trunk tapers above each joint. Limit the attachment ring to a share
+of the inscribed polygon radius at the top of the joint. Tip rosettes sit
+on the leader, with remaining secondary wood painted on each needle card.
+The generated atlas keeps a transparent gap between needles and bark.
+The family releases geometry, texture and material on rebuild or exit.
+
+Run `node --test bench/scatter/check.mjs tests/trees/*.test.js tests/isolation/*.test.js`.
+The joint test checks every branch base and spray anchor for twelve seeds.
+
+## D04 · Green spruce
+
+Select Green spruce in Trees or run `node scripts/build-scatter.mjs --spruce`
+and open `dist/Scatter-Green-Spruce-D04.html`. The two trees use the same
+bark and shoot atlas. The spruce has a slimmer profile with ten tiers and
+downward-bending limbs. The green comes from vertex colours. At seed 041
+it has 53 limbs, 1780 sprays and 4630 triangles in a single draw. The
+Underneath and Bough viewpoints are framed for the smaller tree.
+
+## D05 · Common oak
+
+Open `/bench/scatter/?family=trees&preset=oak` or run
+`node scripts/build-scatter.mjs --oak` and open `dist/Scatter-Oak-D05.1.html`.
+The Trees library, inspection views, Seed, Save/Load, Turntable and GLB
+export are shared with the two conifers. The recipe is editable. The GLB
+contains one static mesh in metres with vertex shade, UVs and a _LEAF flag.
+
+The oak uses the botany tube sweep for its curved trunk, 12 scaffold limbs
+and 52 forks. Each fork carries 17 cards attached with branchCards along
+the actual wood segments. Four procedural shoot cutouts carry lobed leaves,
+twigs and veins on the same texture as the bark. The material uses a 0.42
+alpha cutoff. The 884 cards and wood total 3513 triangles in one draw.
+
+`node --test bench/scatter/check.mjs` checks the placement of every joint
+and card against the generated mesh for twelve seeds, the triangle budget,
+seed variation, recipe reload and resource disposal.
+
+### D05.1 · Closed joints and smoother limbs
+
+The leader and twelve main limbs end in triangle fans sharing the last
+ring of vertices. These 43 triangles give the narrow continuations a
+surface to meet even when their first ring fits inside the parent's rim.
+A three-point smoothing pass rounds the main limbs and side forks using
+the same ring count. The tips, 884 sprays and atlas remain unchanged.
+The mesh test checks actual triangle contact at all 64 joints on twelve
+seeds in addition to the centreline and card checks. Seed 041 has a
+maximum successive main-limb turn of 22° after smoothing, down from 59°.
