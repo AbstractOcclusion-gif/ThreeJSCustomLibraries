@@ -1,4 +1,5 @@
 import {catalogue} from '../botany/catalogue.js';
+import {validAge} from '../botany/lifecycle.js';
 import {species} from '../hedgerow/shoot.js';
 import {finishes} from '../rocks/study/shape.js';
 
@@ -22,10 +23,14 @@ export function findTypes({type,source,collection,biome,habitat}={}){
     (!biome||e.biomes.includes(biome))&&(!habitat||e.habitats.includes(habitat)));
 }
 
-export function prototypeKey({source,kind,seed,quality,clock,clip}){
+export function validSnapshot({source,kind,age,clock}){
+  return age===undefined||(!clock&&validAge(age)&&source==='plants'&&!!catalogue[kind]?.life);
+}
+
+export function prototypeKey({source,kind,seed,quality,clock,clip,age}){
   const [entry]=findTypes({type:source+'/'+kind});
-  if(!entry||!Number.isSafeInteger(seed)||seed<1||!['field','fine'].includes(quality)||
+  if(!entry||!validSnapshot({source,kind,age,clock})||!Number.isSafeInteger(seed)||seed<1||!['field','fine'].includes(quality)||
     (clock&&kind!=='dandelion')||(clip&&source!=='hedges'))throw Error('Invalid prototype');
-  const form=clock?'seed-head':clip?'clipped':'natural';
+  const form=age!==undefined?'age-'+age:clock?'seed-head':clip?'clipped':'natural';
   return [entry.type,entry.revision,seed,form,quality].join('/');
 }

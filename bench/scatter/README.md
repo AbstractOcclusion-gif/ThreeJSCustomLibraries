@@ -2,6 +2,39 @@
 
 See the [B02 library workflow](baker/README.md) for asset creation, batch previews, the .3kit reader and resource lifetimes.
 
+## L01 · Living Dandelion
+
+Open **Plants → Dandelion** from the library or visit
+`/bench/scatter/?family=plants&view=life`. Run `node scripts/build-scatter.mjs --life`
+to create `dist/Scatter-Living-Dandelion-L01.html` with the full library and a paused seed.
+
+**Play** follows one shoot through germination, serrated leaves, bud, bloom,
+a white seed head, dispersal, wilting and death. At 1× the cycle takes 30 seconds
+of Studio time. This is an artistic time-lapse. Drag **Age** to pause and inspect
+any point. **Replay** starts the same seed again. **New variation** changes
+the seed and retains the selected age. **Follow growth** moves the focal point
+and preserves relative zoom and orbit. **Fixed** frames the plant at its mature size.
+
+**Save recipe** keeps the age, speed, camera mode, detail, seed and Studio look.
+Reopening a recipe or returning from Library starts paused. **Bake this age (.3kit)**
+prepares a static mesh of the visible pose, including any flying seeds. Use
+**Export .3kit** to save it. The original Plant, Bloom and Seed head views
+remain available, including Blow seeds and Restore in Seed head.
+
+The botanical catalogue registers a life profile on the original dandelion.
+`lifecycle.js` owns the species-independent clock and controls. `growth.js` reuses
+one dynamic mesh and exposes its active vertices to the existing Baker.
+`dandelion-life.js` poses the organs recorded by `dandelion.js`.
+`seed-flight.js` supplies the same trajectory to Blow seeds and playback.
+Studio supplies the only renderer, frame loop, camera, light rig and file controls.
+No other species or production scatter layer pays for animated geometry.
+
+Run `node --test bench/scatter/life-check.mjs` for the clock, recipes, playback,
+scrubbing, resource disposal and bake checks. In a full cycle with seed 041
+the mesh peaks at 1,206 triangles in Field and 10,378 in Close-up. Both submit
+one colour draw. On the Tab A9 check the 30 FPS target while playing through
+the seed head and dispersal (76–90%) with Rotate on.
+
 ## D08 · Library
 
 Open `/bench/?tool=scatter` or `/bench/scatter/`. For a single offline file run

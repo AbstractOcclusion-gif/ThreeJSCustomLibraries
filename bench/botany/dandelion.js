@@ -1,10 +1,14 @@
 import * as T from 'three';
 import {TAU,GOLDEN,O,move,tint,mix,leaf,stem,sun,honey,build,tissue} from './shape.js';
-export function dandelion(random,detail,clock=false){
+export function dandelion(random,detail,clock=false,parts){
   const {tri,strip,set,model}=build();
   const theta=TAU*random(),height=.12+random()*.08;
   const tip=move(O,theta,.015,height);
   const tilt=.3;
+  // Optional organ boundaries for the living preview. Record the original vertices
+  // without changing the random stream, geometry or static scatter templates.
+  const {position}=model(.6);
+  if(parts)Object.assign(parts,{tip,tilt,theta,leaves:[],rays:[]});
   function head(a,r,h,w=0){
     const [x,y,z]=move(O,a,r,h,w);
     return [tip[0]+x,tip[1]+y*Math.cos(tilt)-z*Math.sin(tilt),tip[2]+z*Math.cos(tilt)+y*Math.sin(tilt)];
@@ -24,6 +28,7 @@ export function dandelion(random,detail,clock=false){
   for(let j=0;j<10;j++){
     const a=theta+GOLDEN*j+.15*random(),length=.071+.068*random(),arch=.011+.021*random(),lift=.004+random()**3*.04;
     const curl=(random()-.5)*.043,phase=random(),width=.009+.008*random(),shade=.63+.52*random();
+    if(parts)parts.leaves.push({start:position.length/3,angle:a,length});
     const spine=t=>move(O,a,t*length,arch*Math.sin(t*Math.PI)+lift*t,curl*t*t);
     const ribs=detail?23:4;
     for(const sign of [-1,1]){
@@ -45,10 +50,10 @@ export function dandelion(random,detail,clock=false){
       strip(vein);
     }
   }
+  if(parts)parts.head=position.length/3;
   if(clock){
     set(tissue.silk);
     // One seed, beak and radial crown of filaments per attachment point on the seed head.
-    const {position}=model(.6);
     const headCentre=new T.Vector3(...tip).add(new T.Vector3(0,.004,0)),fruits=[];
     const scale=.0036,core=new T.IcosahedronGeometry(scale,2);
     const v=core.attributes.position;
@@ -100,6 +105,7 @@ export function dandelion(random,detail,clock=false){
   const count=detail?186:30;
   for(let i=0;i<count;i++){
     const t=Math.sqrt((i+.4)/count),a=GOLDEN*i+theta+.09*random(),spread=t**1.8;
+    if(parts)parts.rays.push({start:position.length/3,spread});
     const length=(.005+.019*spread)*(.9+.16*random()),width=(.00046+.00065*t)*(detail?1:2.55);
     const bend=(random()-.5)*.003, rise=(.012-.009*spread)*(.87+.25*random());
     const hue=mix(honey,sun,.18+.78*t),light=.83+.31*random();
@@ -117,6 +123,7 @@ export function dandelion(random,detail,clock=false){
       tri(move(base,a,0,0,-.00015),end,move(base,a,0,0,.00015),honey,[1,.86,.16],honey);
     }
   }
+  if(parts)parts.pollen=position.length/3;
   set(tissue.pollen);
   // The tightly rolled florets in the centre are much shorter than the outer rays.
   const centreCount=detail?86:10;

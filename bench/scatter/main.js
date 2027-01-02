@@ -34,6 +34,7 @@ function paint(now){
   if(dirty){
     dirty=false;
     counters=object.update({override:comparison.mode,camera:stage.camera,renderer:stage.renderer,distance:stage.orbit.getDistance(),height:panel.stage.clientHeight,pbr:look.pbr});
+    if(counters.track)stage.frame(object,true);
     if(counters.shadow)stage.renderer.shadowMap.needsUpdate=true;
     panel.stats(counters,current);
   }
@@ -102,7 +103,8 @@ async function exportAsset(s,glb=false){
   if(exporting||!(glb?object.exportGLB:object.asset))return;
   exporting=true;
   const source=object,variant=s.clip?'-clipped':s.clock?'-seed-head':'';
-  const name='Scatter-'+s.kind+variant+'-'+s.seed+(glb?'.glb':'-'+s.quality+'.3kit');
+  const phase=family==='baker'&&s.age!==undefined?'-age-'+s.age:'';
+  const name='Scatter-'+s.kind+variant+phase+'-'+s.seed+(glb?'.glb':'-'+s.quality+'.3kit');
   panel.report(glb?'Packing tree…':'Reading baked maps…');
   try{
     const blob=glb?new Blob([await source.exportGLB()],{type:'model/gltf-binary'}):await writeAsset(stage.renderer,source.asset,encode(family,s,look));
@@ -157,6 +159,7 @@ document.addEventListener('input',e=>{
   const value=Number(e.target.value);
   document.getElementById(key).textContent=e.target.value;
   if(key==='count')return;
+  if(key==='age')object.life?.pause();
   current[key]=value;owner().change(current,key);invalidate();
   if(key==='manual')document.querySelector('[data-action=auto]').setAttribute('aria-pressed','false');
 });
@@ -192,9 +195,12 @@ function start(){
   const id=Object.hasOwn(families,query)?query:data.family;
   if(!id)return browse();
   const s=structuredClone(families[id].defaults);
+  const view=params.get('view')??data.view;
+  if(id==='plants'&&view==='life'){
+    s.view=view;families.plants.change(s,'view');
+  }
   if(id==='trees'){
     if(Object.hasOwn(families.trees.items,preset))s.kind=preset;
-    const view=params.get('view')??data.view;
     if(view&&families.trees.validate({...s,view}))s.view=view;
   }
   openEditor(id,s);

@@ -51,6 +51,9 @@ export function cardRecipe({family,kind}){
     recipe.kind=kind;
     owner.change(recipe,'kind',previous);
   }
+  if(owner.items[kind].life){
+    recipe.view='life';owner.change(recipe,'view');
+  }
   if(family==='rocks')recipe.view='stone';
   return recipe;
 }

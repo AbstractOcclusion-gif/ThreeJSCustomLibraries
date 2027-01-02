@@ -33,7 +33,8 @@ export function studioStage(host,invalidate){
     ground.position.set(centre.x,object.ground==='stone'?0:-.012,centre.z);
     renderer.shadowMap.needsUpdate=true;
   }
-  function frame(object){
+  let framedDistance;
+  function frame(object,track=false){
     const {dir,centre,radius,width=radius,points,distance,fit=1}=object.frame();
     dir.normalize();
     const slope=Math.tan(T.MathUtils.degToRad(camera.fov*.5));
@@ -52,7 +53,14 @@ export function studioStage(host,invalidate){
     orbit.minDistance=range*.035;orbit.maxDistance=Math.max(2,range*6,size*3);
     camera.far=orbit.maxDistance+size*3;
     camera.updateProjectionMatrix();
-    orbit.target.copy(centre);camera.position.copy(centre).addScaledVector(dir,range);orbit.update();
+    if(track&&framedDistance){
+      // Move the focal point and preserve user orbit and relative pinch zoom.
+      camera.position.sub(orbit.target).multiplyScalar(range/framedDistance).add(centre);
+    }else camera.position.copy(centre).addScaledVector(dir,range);
+    framedDistance=range;
+    orbit.target.copy(centre);
+    if(!track)orbit.update();
+    else camera.lookAt(centre);
   }
   function resize(){
     const w=host.clientWidth,h=host.clientHeight;

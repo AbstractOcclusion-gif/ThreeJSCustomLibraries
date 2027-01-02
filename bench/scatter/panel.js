@@ -2,6 +2,10 @@ import {families,describe} from './library.js';
 import {sources} from './catalogue.js';
 
 const $=s=>document.querySelector(s);
+function text(selector,value){
+  const element=$(selector);
+  if(element.textContent!==value)element.textContent=value;
+}
 function makeButton(field,value,title,pressed){
   const el=document.createElement('button');
   el.dataset[field]=value;el.textContent=title;
@@ -41,6 +45,12 @@ export function createPanel(){
       slider.setAttribute('aria-label',title);slider.dataset.range=key;
       out.id=key;out.textContent=slider.value;
       target.className='slider';target.append(slider,out);
+      if(key==='age'){
+        const block=target.parentElement;
+        const phase=document.createElement('span');
+        phase.id='phase';block.querySelector('label').append(phase);
+        block.classList.add('age');
+      }
     }
   };
   function show(family,s,object,look,spin){
@@ -52,7 +62,7 @@ export function createPanel(){
     owner.controls(s,ui,object);
     if(Object.hasOwn(sources,family)){
       ui.row('Export','asset',{});
-      ui.action('bake','Prepare .3kit export');
+      ui.action('bake',object.life?'Bake this age (.3kit)':'Prepare .3kit export');
     }
     if(family==='baker'){
       const hint=document.createElement('small');
@@ -76,11 +86,22 @@ export function createPanel(){
     $('.data').style.visibility='hidden';
     $('#report').textContent='';
   }
-  function stats({count,triangles,draws,note,detail,highest},s){
+  function stats({count,triangles,draws,note,detail,highest,life},s){
+    if(life){
+      const age=s.age.toFixed(1),slider=$('[data-range=age]');
+      if(slider.valueAsNumber!==Number(age))slider.value=age;
+      const stage=life.stage;
+      text('#age',age+'%');text('#phase',stage);
+      slider.setAttribute('aria-valuetext',age+'% · '+stage);
+      const play=$('[data-action=play]'),label=life.playing?'Pause':s.age===100?'Replay':'Play';
+      if(play.textContent!==label){
+        play.textContent=label;play.setAttribute('aria-pressed',String(life.playing));
+      }
+    }
     $('.data').style.visibility='';
-    $('strong').textContent=triangles.toLocaleString('en-US');
-    $('#draws').textContent=draws+' draw'+(draws===1?'':'s');
-    $('#levels').textContent=count+' visible'+(note?' · '+note:'');
+    text('strong',triangles.toLocaleString('en-US'));
+    text('#draws',draws+' draw'+(draws===1?'':'s'));
+    text('#levels',count+' visible'+(note?' · '+note:''));
     $('.pbr').disabled=!detail;
     if(s.auto&&highest!==undefined&&$('#manual')){
       const slider=$('[data-range=manual]');

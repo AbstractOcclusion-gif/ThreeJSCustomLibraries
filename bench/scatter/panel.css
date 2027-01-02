@@ -65,3 +65,11 @@ footer{gap:4px;flex-wrap:wrap}.pbr{font-size:11px;margin:0 5px}
 #options [data-action=glb],#options [data-action=bake],#options [data-action=exportAsset]{background:var(--gold);color:#17261f;border:none;padding-inline:15px}
 #options .control label{font-size:10px;letter-spacing:1px}
 @media(max-width:535px){#backToLibrary{font-size:12px;padding:0 8px}#tools{flex:auto}}
+#options .control.age{display:block;margin:12px 0}
+#options .age label{display:flex;align-items:center;gap:12px;margin:0}
+#phase{color:var(--gold);font:550 14px system-ui;letter-spacing:0;text-transform:none}
+#age{width:7ch;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.age input{height:34px}
+#options [data-action=play]{background:var(--gold);color:#182a1f;min-width:76px;border-color:var(--gold)}
+#options [data-speed="0.5"]{order:-1}
+#options [data-view=life],#options [data-view=life]~button{padding-inline:6px}
