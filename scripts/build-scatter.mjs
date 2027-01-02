@@ -1,4 +1,4 @@
-import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,readdir,readFile,writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {build} from 'esbuild';
@@ -11,19 +11,26 @@ export async function buildScatter(file='dist/Scatter-S01.html',family='diorama'
   const template=await readFile(dir+'/index.html','utf8');
   if(!template.includes(entry))throw Error('Missing Scatter Studio entry');
   const worker=await build({entryPoints:['bench/rocks/study/fall-worker.js'],bundle:true,minify:true,format:'iife',write:false});
-  const define={__ROCK_WORKER__:JSON.stringify(worker.outputFiles[0].text)};
+  const previews={};
+  for(const file of await readdir(dir+'/thumb')){
+    if(!file.endsWith('.webp'))continue;
+    const bytes=await readFile(dir+'/thumb/'+file);
+    previews[file]='data:image/webp;base64,'+bytes.toString('base64');
+  }
+  const define={__ROCK_WORKER__:JSON.stringify(worker.outputFiles[0].text),__SCATTER_PREVIEWS__:JSON.stringify(previews)};
   const result=await build({define,entryPoints:[dir+'/main.js'],outdir:'dist',bundle:true,minify:true,format:'esm',write:false});
   const js=result.outputFiles.find(f=>f.path.endsWith('.js')).text.replace(/<\/script/gi,'<\\/script');
   const css=result.outputFiles.find(f=>f.path.endsWith('.css')).text;
   const paths=['LICENSE','src/vegetation/weedsjs/LICENSE',...['three','cannon-es'].map(name=>resolve(require.resolve(name),'../../LICENSE'))];
   const notices=await Promise.all(paths.map(path=>readFile(path,'utf8')));
-  const html=template.replace('data-family="plants"','data-family="'+family+'" data-preset="'+preset+'" data-view="'+view+'"')
+  const html=template.replace('data-family=""','data-family="'+family+'" data-preset="'+preset+'" data-view="'+view+'"')
     .replace(entry,()=>'<style>'+css+'</style><script type="module">'+js+'</script>');
   await mkdir(resolve(file,'..'),{recursive:true});
   await writeFile(file,html+'\n<!--\n'+notices.join('\n').replaceAll('--','—')+'\n-->\n');
 }
 if(import.meta.url===pathToFileURL(process.argv[1]).href){
-  if(process.argv.includes('--birch'))await buildScatter('dist/Scatter-Birch-D07.html','trees','birch');
+  if(process.argv.includes('--library'))await buildScatter('dist/Scatter-Library-D08.html','');
+  else if(process.argv.includes('--birch'))await buildScatter('dist/Scatter-Birch-D07.html','trees','birch');
   else if(process.argv.includes('--bark'))await buildScatter('dist/Scatter-Bark-D06.html','trees','oak','fork');
   else if(process.argv.includes('--oak'))await buildScatter('dist/Scatter-Oak-D05.1.html','trees','oak');
   else if(process.argv.includes('--spruce'))await buildScatter('dist/Scatter-Green-Spruce-D04.html','trees','greenSpruce');

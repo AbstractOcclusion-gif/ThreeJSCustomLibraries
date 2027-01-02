@@ -1,22 +1,22 @@
 # Scatter library workflow · B02
 
-Open **Scatter Studio → Baker** or visit `/bench/scatter/?family=baker`.
+Choose **Prepare .3kit export** on a specimen or visit `/bench/scatter/?family=baker`.
 For a single offline file run `node scripts/build-scatter.mjs --baker` and open
 `dist/Scatter-Baker-B02.html` in a WebGL 2 browser. No asset server is required.
 
 ## Make a reusable specimen
 
 1. Start in Plants, Shrubs or Rocks. Choose a species or mineral, seed and form. Select
-   **Bake asset**. The Baker also offers direct access to every catalogue.
+   **Prepare .3kit export**. Use **Library** to choose another specimen.
 2. Use **Field** for scatter and **Fine** to inspect a hero specimen. Bake each required
    level independently. A stone group contributes its mineral and seed. Preserve the
-   actual pile poses separately using **Save** in Rocks. A hedge contributes one shrub.
+   actual pile poses separately using **Save recipe** in Rocks. A hedge contributes one shrub.
 3. Inspect with **Raking**, **Backlight**, **Relief**, **Breeze** or rock **Wetness**.
    **Batch** previews the same asset at different rotations and scales in a single draw.
    The preview caps its square grid at 100 specimens and 160,000 triangles. Very large
    meshes only offer Single. The batch arrangement is a preview and consumes no file space.
-4. Use **Save** to keep an editable recipe and **Export asset** to keep the runtime file.
-   Use **Load** with either file. A loaded mesh displays **Loaded**. Changing its generator,
+4. Use **Save recipe** to keep an editable recipe and **Export .3kit** to keep the runtime file.
+   Use **Open file** with either file. A loaded mesh displays **Loaded**. Changing its generator,
    form, seed or mesh quality builds a new template. Light, wind, wetness, orientation,
    preview count and Relief leave the baked maps intact.
 5. Keep the two files together under a stable key such as
@@ -99,11 +99,10 @@ predate the two-map baker and cannot establish B02 frame times.
 
 ## Mediterranean Shallows · C01–C05
 
-Start at **Diorama → Shallows**, or run `node scripts/build-scatter.mjs --shallows`.
-For a single asset, select **Baker → Plants** or **Baker → Rocks**, then the **Mediterranean Shallows**
-collection. **Beach pebbles** shares the quartz and limestone entries. Choosing a collection
-narrows the list for that source. Switching source clears the filter. Loading a finished
-file clears the filter too. Saving a recipe keeps the current settings independently.
+Open **Dioramas → Mediterranean Shallows** or run `node scripts/build-scatter.mjs --shallows`.
+For a single asset select **Collections → Mediterranean Shallows**, then a plant or rock.
+**Beach pebbles** shares the schist and limestone entries. Either collection opens
+the same recipe. Returning from the export preview keeps the current library filter.
 
 Import `findTypes`, `prototypeKey` and `collections` from `bench/scatter/catalogue.js` in
 authoring tools. Use the exported pack index in a runtime that should not import generators.

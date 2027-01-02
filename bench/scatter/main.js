@@ -4,7 +4,8 @@ import './panel.css';
 import {downloadJson,readJsonFile} from '../../src/core/presets.js';
 import {onLeave} from '../kit/page-lifecycle.js';
 import {families,defaultLook,encode,decode} from './library.js';
-import {findTypes} from './catalogue.js';
+import {cardRecipe} from './shelf.js';
+import {createGallery} from './gallery.js';
 import {cove} from './cove.js';
 import {fromSource} from './baker/index.js';
 import {MAX_BYTES,readAsset,writeAsset} from './baker/file.js';
@@ -12,25 +13,16 @@ import {createPanel} from './panel.js';
 import {createComparison} from './compare.js';
 import {studioStage} from './stage.js';
 
-const panel=createPanel(),stage=studioStage(panel.stage,invalidate);
-const comparison=createComparison(stage,panel,invalidate);
-const recipes=Object.fromEntries(Object.entries(families).map(([id,f])=>[id,structuredClone(f.defaults)]));
-const query=new URLSearchParams(location.search).get('family');
-let family=Object.hasOwn(families,query)?query:document.body.dataset.family;
-const treePreset=new URLSearchParams(location.search).get('preset')??document.body.dataset.preset;
-if(family==='trees'&&Object.hasOwn(families.trees.items,treePreset))recipes.trees.kind=treePreset;
-if(family==='trees'){
-  const view=new URLSearchParams(location.search).get('view')??document.body.dataset.view;
-  if(view&&families.trees.validate({...recipes.trees,view}))recipes.trees.view=view;
-}
-if(document.body.dataset.preset===cove.kind||new URLSearchParams(location.search).get('preset')===cove.kind){
-  family='diorama';recipes.diorama={...cove};
-}
+const panel=createPanel(),edits=new Map();
+const gallery=createGallery(card=>{
+  openEditor(card.family,edits.get(card.id)??cardRecipe(card));
+},()=>panel.file.click());
+let stage,comparison,family,current;
 let look={...defaultLook},object,spin=false,dirty=true,pending=0,previous=0,epoch=0,frames=0,closed=false;
-const recipe=()=>recipes[family],owner=()=>families[family];
+const owner=()=>families[family];
 function invalidate(){
   dirty=true;
-  if(!closed&&!pending)pending=requestAnimationFrame(paint);
+  if(object&&!closed&&!pending)pending=requestAnimationFrame(paint);
 }
 function paint(now){
   const dt=previous?Math.min(.05,(now-previous)/1000):0;
@@ -43,7 +35,7 @@ function paint(now){
     dirty=false;
     counters=object.update({override:comparison.mode,camera:stage.camera,renderer:stage.renderer,distance:stage.orbit.getDistance(),height:panel.stage.clientHeight,pbr:look.pbr});
     if(counters.shadow)stage.renderer.shadowMap.needsUpdate=true;
-    panel.stats(counters,recipe());
+    panel.stats(counters,current);
   }
   stage.render(object,look.wire);
   comparison.end(counters);
@@ -58,20 +50,47 @@ function paint(now){
   }
 }
 function refresh(){
-  panel.show(family,recipe(),object,look,spin);
+  if(!object)return;
+  panel.show(family,current,object,look,spin);
   invalidate();
 }
-function rebuild(loaded){
+function release(){
+  if(!object)return;
+  object.root.removeFromParent();
+  object.dispose();
+  object=null;current=null;
+}
+function browse(){
+  comparison?.cancel();
+  release();
+  if(stage){
+    stage.renderer.renderLists.dispose();
+    spin=stage.orbit.autoRotate=false;
+  }
+  cancelAnimationFrame(pending);
+  previous=frames=epoch=pending=0;
+  panel.fps('');
+  gallery.show();
+}
+function openEditor(id,settings,nextLook=look,loaded){
+  if(!stage){
+    stage=studioStage(panel.stage,invalidate);
+    comparison=createComparison(stage,panel,invalidate);
+    resize.observe(panel.stage);
+  }
   comparison.cancel();
-  const next=owner().create(recipe(),refresh,stage.renderer,loaded);
-  if(object){object.root.removeFromParent();object.dispose()}
-  object=next;
+  const next=families[id].create(settings,refresh,stage.renderer,loaded);
+  if(current!==settings)panel.reset();
+  release();
+  object=next;family=id;current=settings;look=nextLook;
+  if(id!=='baker')edits.set(id+'/'+settings.kind,settings);
   stage.scene.add(object.root);
+  gallery.hide();
   refresh();stage.resize();stage.illuminate(object,look);stage.frame(object);
 }
+function rebuild(){openEditor(family,current)}
 function change(key,value){
-  const s=recipe(),old=s[key];
-  if(key==='source')panel.setFilter('all');
+  const s=current,old=s[key];
   s[key]=value;
   const result=owner().change(s,key,old);
   if(result==='frame'){refresh();stage.frame(object);stage.illuminate(object,look)}
@@ -91,13 +110,14 @@ async function exportAsset(s,glb=false){
     a.href=url;a.download=name;a.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
     if(object===source)panel.report('Exported · '+(blob.size/1048576).toFixed(2)+' MiB');
-  }catch{panel.report('Could not export asset')}
+  }catch{if(object===source)panel.report('Could not export asset')}
   finally{exporting=false}
 }
 function action(key){
-  const s=recipe();
+  const s=current;
+  if(key==='library'){browse();return}
   if(key==='bake'){
-    panel.setFilter('all');recipes.baker=fromSource(family,s);family='baker';rebuild();return;
+    openEditor('baker',fromSource(family,s));return;
   }
   if(key==='exportAsset'||key==='glb'){exportAsset(s,key==='glb');return}
   if(key==='compare'){
@@ -119,22 +139,14 @@ function action(key){
 }
 document.addEventListener('click',event=>{
   const button=event.target.closest('button');
-  if(!button||button.disabled||button.closest('#comparison'))return;
+  if(!object||!button||button.disabled||button.closest('#comparison, #library'))return;
   comparison.cancel();
   const [key,value]=Object.entries(button.dataset)[0];
   panel.report('');
-  if(key==='filter'){
-    panel.setFilter(value);
-    const items=findTypes({source:recipe().source,collection:value==='all'?undefined:value});
-    if(items.length&&!items.some(item=>item.kind===recipe().kind))change('kind',items[0].kind);
-    else refresh();
-  }
-  else if(key==='action')action(value);
-  else if(key==='family'){
-    if(family!==value){family=value;rebuild()}
-  }else if(key==='light'){look.light=value;stage.illuminate(object,look);refresh()}
+  if(key==='action')action(value);
+  else if(key==='light'){look.light=value;stage.illuminate(object,look);refresh()}
   else{
-    const type=typeof recipe()[key];
+    const type=typeof current[key];
     change(key,type==='boolean'?value==='true':type==='number'?Number(value):value);
   }
 });
@@ -145,7 +157,7 @@ document.addEventListener('input',e=>{
   const value=Number(e.target.value);
   document.getElementById(key).textContent=e.target.value;
   if(key==='count')return;
-  recipe()[key]=value;owner().change(recipe(),key);invalidate();
+  current[key]=value;owner().change(current,key);invalidate();
   if(key==='manual')document.querySelector('[data-action=auto]').setAttribute('aria-pressed','false');
 });
 document.addEventListener('change',e=>{
@@ -161,14 +173,35 @@ panel.file.onchange=async e=>{
     const data=binary?readAsset(await file.arrayBuffer()):null;
     loaded=data?.asset;
     const next=decode(data?data.preset:await readJsonFile(file));
-    panel.setFilter('all');family=next.family;recipes[family]=next.recipe;look=next.look;
-    rebuild(loaded);panel.report(loaded?'Loaded asset · no bake':'Recipe loaded');
-  }catch{loaded?.dispose();panel.report('Choose a valid .3kit asset or JSON recipe')}
+    if(closed){loaded?.dispose();return}
+    openEditor(next.family,next.recipe,next.look,loaded);
+    panel.report(loaded?'Loaded asset · no bake':'Recipe loaded');
+  }catch{
+    loaded?.dispose();
+    (object?panel:gallery).report('Choose a valid .3kit asset or JSON recipe');
+  }
 };
-const resize=new ResizeObserver(()=>{comparison.cancel();stage.resize();stage.frame(object);invalidate()});
-rebuild();resize.observe(panel.stage);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)comparison.cancel();previous=frames=epoch=0});
+const resize=new ResizeObserver(()=>{
+  if(!object)return;
+  comparison.cancel();stage.resize();stage.frame(object);invalidate();
+});
+function start(){
+  const params=new URLSearchParams(location.search),data=document.body.dataset;
+  const query=params.get('family'),preset=params.get('preset')??data.preset;
+  if(preset===cove.kind)return openEditor('diorama',{...cove});
+  const id=Object.hasOwn(families,query)?query:data.family;
+  if(!id)return browse();
+  const s=structuredClone(families[id].defaults);
+  if(id==='trees'){
+    if(Object.hasOwn(families.trees.items,preset))s.kind=preset;
+    const view=params.get('view')??data.view;
+    if(view&&families.trees.validate({...s,view}))s.view=view;
+  }
+  openEditor(id,s);
+}
+start();
+document.addEventListener('visibilitychange',()=>{if(document.hidden)comparison?.cancel();previous=frames=epoch=0});
 onLeave(()=>{
-  closed=true;comparison.dispose();resize.disconnect();cancelAnimationFrame(pending);
-  object.root.removeFromParent();object.dispose();stage.dispose();
+  closed=true;comparison?.dispose();resize.disconnect();cancelAnimationFrame(pending);
+  release();stage?.dispose();
 });

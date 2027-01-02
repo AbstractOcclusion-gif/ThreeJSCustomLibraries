@@ -2,22 +2,46 @@
 
 See the [B02 library workflow](baker/README.md) for asset creation, batch previews, the .3kit reader and resource lifetimes.
 
+## D08 · Library
+
+Open `/bench/?tool=scatter` or `/bench/scatter/`. For a single offline file run
+`node scripts/build-scatter.mjs --library` and open `dist/Scatter-Library-D08.html`.
+The existing family links and offline study builds open directly in the editor.
+
+- **All assets** lists trees, shrubs, plants and rocks. **Dioramas** and **Terrain** contain scenes.
+  A collection points to the same items. On narrow screens swipe across the categories.
+- Search looks across assets and scenes, including collection names and scientific names.
+  Try **bouleau**. Clear the search to restore your filter. Sort by type or name.
+- Tap a star for **Favourites**. Only item IDs are saved in browser storage when available.
+  **Library** returns to the current results and scroll position. Edits to each item last
+  for this session. Use **Save recipe** for a JSON copy, then **Open file** to edit it again.
+- Trees offer **Export GLB**. Use **Prepare .3kit export** on a plant, shrub or rock
+  to open the existing Baker for that specimen. A recipe saved there restores the export settings.
+
+The grid uses lazy 384 × 288 WebP previews rendered from the Studio models.
+When adding an item, include its preview at `thumb/<family>-<kind>.webp`.
+Run `node --test bench/scatter/library-check.mjs` to check coverage and recipes.
+Browsing starts without WebGL. Opening the first item creates one Studio stage.
+Returning to Library cancels comparisons, stops rotation and frame requests,
+and releases the model, including its textures and any running rock simulation.
+The stage is reused until the page closes.
+
 ## S01 · Diorama
 
-Open Scatter Studio from the bench, or visit `/bench/scatter/?family=diorama`. Run
+Select **Dioramas → Rose bank**, or visit `/bench/scatter/?family=diorama`. Run
 `node scripts/build-scatter.mjs` to build `dist/Scatter-S01.html` for offline WebGL 2.
 The offline showcase starts at Rose bank in Field. Try Berry bank, Flowers and Stones,
-then use Backlight and Breeze to examine the leaves. Turntable gives a continuous FPS sample.
+then use Backlight and Breeze to examine the leaves. Rotate gives a continuous FPS sample.
 
 ## Shared ownership
 
-- `main.js`, `stage.js` and `panel.js` own the frame loop, renderer, camera, shared light rig and controls. Switching families disposes the previous object and keeps each family's recipe. An idle view stops requesting frames.
-- `library.js` registers the families and validates version 1 of `three-kit/scatter`. Save writes the current recipe and look. Load also accepts the existing hedgerow and rock-group files. Settled poses load without a physics worker. Drop requests a new simulation.
+- `main.js`, `stage.js` and `panel.js` own the frame loop, renderer, camera, shared light rig and controls. The session keeps one recipe per item. An idle view stops requesting frames.
+- `library.js` registers the families and validates version 1 of `three-kit/scatter`. **Save recipe** writes the current recipe and look. **Open file** also accepts the existing hedgerow and rock-group files. Settled poses load without a physics worker. Drop requests a new simulation.
 - Botany, Hedgerow and Stone supply generators and family controls. Their old URLs open the corresponding Studio section. The diorama combines kit turf, the botanical library, a shrub stand and the saved basalt group. Production terrain and vegetation are unchanged.
 
 ## Shrub visibility
 
-In Shrubs choose Boxwood, ×100, Auto and Turntable. Zoom into the row and orbit through it.
+In Shrubs choose Boxwood, ×100, Auto and Rotate. Zoom into the row and orbit through it.
 The stand uses a conservative frustum test for drawing. Detail ranking estimates the nearest
 crowns on a 9 × 5 screen grid, weights the centre and retains a small preference for the
 current tier. In a group a rear centre cannot take an upgrade. Up to ten shrubs get upgrades,
@@ -29,7 +53,7 @@ can still overlap. No depth readback is needed.
 Run from the kit root in Bash.
 
 ```sh
-node --test bench/{scatter,rocks/study}/check.mjs tests/vegetation/*.test.js tests/{boundaries,trees,isolation}/*.test.js
+node --test bench/scatter/*mjs bench/rocks/study/check.mjs tests/{vegetation,boundaries,trees,isolation,demo-diorama}/*.test.js
 ```
 
 At 1050 × 670 CSS pixels the Rose bank test in software Chromium reported eight colour
@@ -42,7 +66,7 @@ Check the 30 FPS target on the Galaxy Tab A9 with motion enabled.
 Open **Terrain** in Scatter Studio or visit `/bench/scatter/?family=terrain`. Build the offline
 entry with `node scripts/build-scatter.mjs --terrain`. Open `dist/Scatter-T01.html` in a WebGL 2
 browser. Moss trail, Dune crest and Dry creek are seeded 2.4 m soil samples. Tile, Path and Low
-are camera bookmarks. The familiar Frame, lighting, Relief, Save and Load all use Studio's owners.
+are camera bookmarks. Recenter, lighting, Relief, Save recipe and Open file all use Studio's owners.
 
 Hybrid is the new default for Terrain. Mesh and Surface change independently. Auto switches a whole sample at a time with hysteresis.
 For a fixed grid use Far, Field or Fine (32, 64 or 128 cells across). Terrain's
@@ -85,7 +109,7 @@ A refresh cap can hide differences. Software WebGL timings are not tablet result
 
 ## C04 · Mediterranean Shallows
 
-Use **Diorama → Shallows**, `/bench/scatter/?preset=shallows`, or build the single file
+Use **Dioramas → Mediterranean Shallows**, `/bench/scatter/?preset=shallows`, or build the single file
 with `node scripts/build-scatter.mjs --shallows`. Open `dist/Mediterranean-Shallows.html`.
 The original offline options and Rose bank entry still work. The
 [coastal workflow](baker/README.md#mediterranean-shallows--c01c05) describes the library,
@@ -102,7 +126,7 @@ The cut walls receive no projected light. Camera, light, wetness and caustics st
 outside the exported specimens.
 
 Start with Field and Hybrid. Fine applies full specimen meshes even to the background.
-Use the Baker to inspect a single Fine asset at lower total cost. Isolate Plants or
+Select a specimen in **Collections → Mediterranean Shallows** to inspect it separately. Isolate Plants or
 Rocks and press Compare for the original timer and downloadable results. The caustic
 pass is disabled in isolation. For Scene, counters include the projection pass when
 active. Renderer submission fields describe the final colour render. The bytes field
@@ -116,8 +140,8 @@ Run the additional checks with
 
 Open `/bench/scatter/?family=trees` or run `node scripts/build-scatter.mjs --cedar`
 and open `dist/Scatter-Blue-Cedar-D03.html`. Use Whole tree, Underneath,
-Above or Bough, then drag or use Turntable. Lighting, Wireframe, Seed and
-JSON Save/Load use the ordinary studio controls. Export GLB writes a static
+Above or Bough, then drag or use Rotate. Lighting, Wireframe, New variation and
+JSON file controls use the ordinary studio controls. Export GLB writes a static
 mesh in metres, with its vertex tint, UVs and embedded sRGB bark and needle
 atlas. Keep the JSON for editing. A GLB is for another viewer, not a
 Scatter recipe or an opaque Baker asset.
@@ -147,7 +171,7 @@ Underneath and Bough viewpoints are framed for the smaller tree.
 
 Open `/bench/scatter/?family=trees&preset=oak` or run
 `node scripts/build-scatter.mjs --oak` and open `dist/Scatter-Oak-D05.1.html`.
-The Trees library, inspection views, Seed, Save/Load, Turntable and GLB
+The Trees library, inspection views, New variation, file controls, Rotate and GLB
 export are shared with the two conifers. The recipe is editable. The GLB
 contains one static mesh in metres with vertex shade, UVs and a _LEAF flag.
 
@@ -180,8 +204,8 @@ The offline file starts at the lower fork of common oak 041. Select Trunk for a
 straight section. Fork follows a low joint on the current seed. Select Raking,
 toggle Relief and move Normals to compare the same grain in different light.
 
-Species selects furrowed oak, plated cedar or scaly spruce. An explicit Bark
-choice carries across species. Save keeps Bark and Normals in the existing
+Species selects furrowed oak, plated cedar or scaly spruce. Each tree keeps its own Bark
+choice. **Save recipe** keeps Bark and Normals in the existing
 recipe. Older tree recipes default to Species and 100 percent strength.
 
 The Studio tree uses a mipmapped sRGB shoot and bark atlas plus a linear
@@ -200,12 +224,11 @@ normal scale and _COLLAR data. A standard GLB viewer does not run Studio's
 custom crossfade. Use the JSON to recover the full Studio preview.
 
 On seed 041 the oak has 5,234 triangles, cedar 10,094 and spruce 10,208.
-Compare Turntable at Whole tree and Fork on the Galaxy Tab A9 against
+Compare Rotate at Whole tree and Fork on the Galaxy Tab A9 against
 the 30 FPS target. These counts do not measure frame time.
 
-The Baker still filters Plants, Shrubs and Rocks by collection. Biome and
-habitat queries are available through findTypes. The tree picker uses the
-Trees family and exports GLB. It does not create an opaque .3kit asset.
+The Library filters items by collection. Biome and habitat queries are available
+through `findTypes`. Trees export GLB.
 
 ## D07 · Silver birch (Bouleau)
 
@@ -224,5 +247,5 @@ recipe loading and disposal remain shared.
 
 Birch 041 has 22 scaffold limbs, 137 secondary shoots and 1,507 leaf cards.
 The 9,748 triangles use one colour draw. At Whole tree, Fork and Trunk, check
-Turntable on the tablet against 30 FPS. The standard GLB keeps the shaped
+Rotate on the tablet against 30 FPS. The standard GLB keeps the shaped
 collars and normal map. The additional grain crossfade runs inside Studio.

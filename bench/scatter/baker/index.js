@@ -8,9 +8,8 @@ import {crown} from '../../hedgerow/crown.js';
 import {createStone,finishes} from '../../rocks/study/shape.js';
 import {bakeObject} from './bake.js';
 
-import {sources,findTypes,collections} from '../catalogue.js';
+import {sources} from '../catalogue.js';
 const marine=s=>s.source==='plants'&&catalogue[s.kind].site?.motion==='current';
-const labels={plants:'Plants',hedges:'Shrubs',rocks:'Rocks'};
 const quality={field:'Field',fine:'Fine'};
 const inspectionBudget=160000,maxSide=10;
 const defaults={source:'plants',kind:'dandelion',seed:41,quality:'fine',view:'single',wind:true,wet:0,clip:false,clock:false};
@@ -40,14 +39,6 @@ export function bakeTemplate(renderer,s){
 export const baker={
   title:'Baker',defaults,items:{...catalogue,...species,...finishes},
   controls(s,ui,object){
-    ui.row('Source','source',labels);
-    const filters={all:'All'};
-    for(const [id,c] of Object.entries(collections)){
-      if(findTypes({source:s.source,collection:id}).length)filters[id]=c.title;
-    }
-    const collection=ui.filter(filters);
-    const items=findTypes({source:s.source,collection});
-    ui.row('Library','kind',Object.fromEntries(items.map(({kind,title})=>[kind,sources[s.source][kind].tab??title])));
     ui.row('Mesh','quality',quality);
     if(s.kind==='dandelion')ui.action('clock','Seed head',s.clock);
     if(s.source==='hedges')ui.action('clip','Clipped',s.clip);
@@ -57,7 +48,7 @@ export const baker={
     if(s.source!=='rocks')ui.action('wind',marine(s)?'Current':'Breeze',s.wind);
     if(s.source==='rocks')ui.range('Wetness','wet',0,100,1);
     ui.row('Library file','file',{});
-    ui.action('exportAsset','Export asset',undefined,!object.asset);
+    ui.action('exportAsset','Export .3kit',undefined,!object.asset);
   },
   change(s,key){
     if(key==='source')s.kind=Object.keys(sources[s.source])[0];
