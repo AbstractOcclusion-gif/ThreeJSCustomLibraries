@@ -2,10 +2,13 @@ import * as T from 'three';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {blueCedar,greenSpruce} from './cedar.js';
 
+import {commonOak} from './oak.js';
+
 const views={tree:'Whole tree',under:'Underneath',above:'Above',branch:'Bough'};
 export const trees={
   title:'Trees',items:{
     blueCedar:{title:'Blue Atlas cedar',latin:"Cedrus atlantica ‘Glauca’",grow:blueCedar},
+    oak:{title:'Common oak',latin:'Quercus robur',grow:commonOak},
     greenSpruce:{title:'Green spruce',latin:'Picea abies',grow:greenSpruce},
   },
   defaults:{kind:'blueCedar',seed:41,view:'tree'},
@@ -23,6 +26,10 @@ export const trees={
       root,bounds,
       get ground(){return s.view==='tree'||s.view==='above'?'shadow':false},
       frame(){
+        if(s.kind==='oak'){
+          if(s.view==='under')return {centre:new T.Vector3(.16,3.55,0),dir:new T.Vector3(.47,-1,.54),distance:3.37};
+          if(s.view==='branch')return {centre:new T.Vector3(.5,4,3.1),dir:new T.Vector3(.24,.12,1),distance:3.05};
+        }
         if(s.kind==='greenSpruce'){
           if(s.view==='under')return {centre:new T.Vector3(0,3.8,0),dir:new T.Vector3(.18,-1,.16),distance:3.55};
           if(s.view==='branch')return {centre:new T.Vector3(0,2.4,2.8),dir:new T.Vector3(.2,.07,1),distance:3.6};

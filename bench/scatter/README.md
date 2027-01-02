@@ -142,3 +142,21 @@ bark and shoot atlas. The spruce has a slimmer profile with ten tiers and
 downward-bending limbs. The green comes from vertex colours. At seed 041
 it has 53 limbs, 1780 sprays and 4630 triangles in a single draw. The
 Underneath and Bough viewpoints are framed for the smaller tree.
+
+## D05 · Common oak
+
+Open `/bench/scatter/?family=trees&preset=oak` or run
+`node scripts/build-scatter.mjs --oak` and open `dist/Scatter-Oak-D05.html`.
+The Trees library, inspection views, Seed, Save/Load, Turntable and GLB
+export are shared with the two conifers. The recipe is editable. The GLB
+contains one static mesh in metres with vertex shade, UVs and a _LEAF flag.
+
+The oak uses the botany tube sweep for its curved trunk, 12 scaffold limbs
+and 52 forks. Each fork carries 17 cards attached with branchCards along
+the actual wood segments. Four procedural shoot cutouts carry lobed leaves,
+twigs and veins on the same texture as the bark. The material uses a 0.42
+alpha cutoff. The 884 cards and wood total 3350 triangles in one draw.
+
+`node --test bench/scatter/check.mjs` checks the placement of every joint
+and card against the generated mesh for twelve seeds, the triangle budget,
+seed variation, recipe reload and resource disposal.

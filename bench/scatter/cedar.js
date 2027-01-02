@@ -1,4 +1,4 @@
-import * as T from 'three';
+import {treeMesh} from './tree-mesh.js';
 import {leavedTreeGeometry} from '../../src/trees/index.js';
 import {sprayRect,barkRect,cedarAtlas} from './cedar-spray.js';
 
@@ -57,14 +57,5 @@ function coniferGeometry(seed,species,reach,height,[red,green,blue]){
 }
 export const cedarGeometry=seed=>coniferGeometry(seed,profile,REACH,HEIGHT,[.72,.86,.86]);
 export const spruceGeometry=seed=>coniferGeometry(seed,spruce,spruceReach,spruceHeight,[.84,.86,.32]);
-export const blueCedar=seed=>conifer(cedarGeometry(seed),'Blue Atlas cedar');
-export const greenSpruce=seed=>conifer(spruceGeometry(seed),'Green spruce');
-
-function conifer(geometry,name){
-  const material=new T.MeshStandardMaterial({map:cedarAtlas(),side:T.DoubleSide,vertexColors:true,
-    alphaTest:cedarCut,roughness:.86});
-  const mesh=new T.Mesh(geometry,material);
-  mesh.name=name;
-  mesh.castShadow=mesh.receiveShadow=true;
-  return mesh;
-}
+export const blueCedar=seed=>treeMesh(cedarGeometry(seed),cedarAtlas(),'Blue Atlas cedar',cedarCut);
+export const greenSpruce=seed=>treeMesh(spruceGeometry(seed),cedarAtlas(),'Green spruce',cedarCut);

@@ -77,3 +77,57 @@ test(kind+' seats wood inside the taper and every needle card on its stem', asyn
   }
 });
 }
+
+test('oak forks share parent ring centres and leaf cards start on their own fork',async()=>{
+  const {oakGeometry}=await import('./oak.js');
+  const {oakStem}=await import('./oak-atlas.js');
+  for(const seed of [1,2,3,7,17,40,41,42,99,124,800,8192]){
+    const g=oakGeometry(seed),{position:p,leaf}=g.attributes;
+    assert.ok(g.index.count/3<=3782);
+    for(const attr of Object.values(g.attributes))assert.ok(attr.array.every(Number.isFinite));
+    let index=0;
+    const point=i=>new T.Vector3().fromBufferAttribute(p,i);
+    // The botany sweep duplicates its UV seam. Average the unique ring.
+    const tube=(rings,sides)=>Array.from({length:rings},()=>{
+      const centre=new T.Vector3();
+      for(let j=0;j<sides;j++)centre.add(point(index+j));
+      index+=sides+1;
+      return centre.divideScalar(sides);
+    });
+    const leader=tube(16,9),forks=[];
+    function fork(root){
+      const [a,b,c]=tube(3,4);
+      assert.ok(a.distanceTo(root)<1e-5);
+      forks.push([new T.Line3(a,b),new T.Line3(b,c)]);
+    }
+    for(let i=3;i<15;i++){
+      const branch=tube(5,5);
+      assert.ok(branch[0].distanceTo(leader[i])<1e-5);
+      for(const k of [2,2,3,4])fork(branch[k]);
+    }
+    for(let i=0;i<4;i++)fork(leader.at(-1));
+    assert.ok(leaf.getX(index-1)<0&&leaf.getX(index)>0);
+    for(const path of forks)for(let k=0;k<17;k++,index+=4){
+      const anchor=point(index).lerp(point(index+1),.5)
+        .lerp(point(index+2).lerp(point(index+3),.5),oakStem);
+      assert.ok(path.some(line=>line.closestPointToPoint(anchor,true,new T.Vector3()).distanceTo(anchor)<1e-5));
+    }
+    assert.equal(index,p.count);
+    g.dispose();
+  }
+});
+
+test('one oak atlas and one draw survive Seed and recipe reload and dispose on exit',()=>{
+  const recipe={...families.trees.defaults,kind:'oak'};
+  const data=decode(JSON.parse(JSON.stringify(encode('trees',recipe,defaultLook))));
+  const object=families.trees.create(data.recipe);
+  const {geometry,material}=object.root;
+  assert.equal(object.update(view).draws,1);
+  assert.equal(geometry.index.count/3,3350);
+  const released=new Set();
+  for(const item of [geometry,material,material.map])item.addEventListener('dispose',()=>released.add(item));
+  const next=families.trees.create({...recipe,seed:42});
+  assert.notDeepEqual(next.root.geometry.attributes.position.array,geometry.attributes.position.array);
+  next.dispose();object.dispose();
+  assert.equal(released.size,3);
+});
