@@ -38,12 +38,13 @@ test('bad files are rejected before creating meshes',()=>{
   }
 });
 
-test('cedar wood seats within the taper and every needle card starts on its supporting stem', async()=>{
-  const {cedarGeometry}=await import('./cedar.js');
+for(const [kind,expected] of [['cedarGeometry',[48,2023]],['spruceGeometry',[53,1780]]]){
+test(kind+' seats wood inside the taper and every needle card on its stem', async()=>{
+  const geometry=(await import('./cedar.js'))[kind];
   const vec=()=>new T.Vector3(),a=vec(),b=vec(),anchor=vec(),closest=vec();
   const stride=6; // pentagonal ring and UV seam
   for(const seed of [1,2,3,7,17,40,41,42,99,124,800,8192]){
-    const g=cedarGeometry(seed),{position:p,leaf}=g.attributes;
+    const g=geometry(seed),{position:p,leaf}=g.attributes;
     const trunk=p.count-2*stride;
     const bottom=p.getY(trunk),top=p.getY(trunk+1);
     const low=p.getX(trunk),high=p.getX(trunk+1);
@@ -71,7 +72,8 @@ test('cedar wood seats within the taper and every needle card starts on its supp
       }
     }
     assert.ok(limbs>35&&cards>1500);
-    if(seed===41)assert.deepEqual([limbs,cards],[48,2023]);
+    if(seed===41)assert.deepEqual([limbs,cards],expected);
     g.dispose();
   }
 });
+}

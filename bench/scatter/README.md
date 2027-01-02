@@ -133,3 +133,12 @@ The family releases geometry, texture and material on rebuild or exit.
 
 Run `node --test bench/scatter/check.mjs tests/trees/*.test.js tests/isolation/*.test.js`.
 The joint test checks every branch base and spray anchor for twelve seeds.
+
+## D04 · Green spruce
+
+Select Green spruce in Trees or run `node scripts/build-scatter.mjs --spruce`
+and open `dist/Scatter-Green-Spruce-D04.html`. The two trees use the same
+bark and shoot atlas. The spruce has a slimmer profile with ten tiers and
+downward-bending limbs. The green comes from vertex colours. At seed 041
+it has 53 limbs, 1780 sprays and 4630 triangles in a single draw. The
+Underneath and Bough viewpoints are framed for the smaller tree.

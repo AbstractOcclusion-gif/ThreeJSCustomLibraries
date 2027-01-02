@@ -17,6 +17,7 @@ const comparison=createComparison(stage,panel,invalidate);
 const recipes=Object.fromEntries(Object.entries(families).map(([id,f])=>[id,structuredClone(f.defaults)]));
 const query=new URLSearchParams(location.search).get('family');
 let family=Object.hasOwn(families,query)?query:document.body.dataset.family;
+if(family==='trees'&&document.body.dataset.preset==='greenSpruce')recipes.trees.kind='greenSpruce';
 if(document.body.dataset.preset===cove.kind||new URLSearchParams(location.search).get('preset')===cove.kind){
   family='diorama';recipes.diorama={...cove};
 }
