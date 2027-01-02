@@ -97,3 +97,49 @@ test('recipe validation, bake limits and failed GPU work keep the host safe',()=
   const clock=fromSource('plants',{...families.plants.defaults,view:'clock'});
   assert.equal(clock.clock,true);assert.equal(clock.quality,'fine');
 });
+
+import {findTypes,prototypeKey} from '../../bench/scatter/catalogue.js';
+
+test('Field and Fine coastal files keep all attributes, live controls and a bounded preview without rebaking',async()=>{
+  const keys=new Set();
+  for(const entry of findTypes({collection:'shallows'}))for(const quality of ['field','fine']){
+    const r=renderer(),s={...recipe(entry.source,entry.kind),quality};
+    keys.add(prototypeKey(s));
+    const a=bakeTemplate(r,s);
+    const buffer=await (await writeAsset(r,a,preset(s))).arrayBuffer();
+    const {asset,preset:saved}=readAsset(buffer);
+    for(const key of ['position','normal','uv']){
+      const attr=asset.geometry.attributes[key];
+      assert.ok(attr.array.every(Number.isFinite));
+      assert.deepEqual(attr.array,a.geometry.attributes[key].array);
+    }
+    const state=decode(saved).recipe;
+    const object=baker.create(state,null,r,asset);
+    assert.equal(object.asset,asset);
+    const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+    asset.material.onBeforeCompile(shader);
+    state.view='group';object.frame();
+    const stats=object.update({pbr:true});
+    assert.ok(stats.triangles<=160000&&stats.count<=100);
+    assert.equal(stats.draws,1);
+    if(entry.motion==='current'){
+      const depth={uniforms:{},vertexShader:T.ShaderLib.depth.vertexShader};
+      asset.depth.onBeforeCompile(depth);
+      assert.equal(depth.uniforms.bushWind,shader.uniforms.bushWind);
+      assert.match(depth.vertexShader,/max\(0\.,position.y\)/);
+      object.animate(1);
+      assert.notEqual(shader.uniforms.bushWind.value.y,0);
+      object.action('wind');object.update({pbr:true});
+      assert.equal(shader.uniforms.bushWind.value.y,0);
+    }else{
+      state.wet=85;object.update({pbr:true});
+      assert.equal(shader.uniforms.water.value,.85);
+    }
+    assert.equal(r.bakes,1);
+    let freed=0;
+    for(const image of asset.images)image.addEventListener('dispose',()=>freed++);
+    object.dispose();asset.dispose();a.dispose();
+    assert.equal(freed,2);assert.equal(r.targets.size,0);
+  }
+  assert.equal(keys.size,12);
+});

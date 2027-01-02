@@ -4,6 +4,7 @@ import './panel.css';
 import {downloadJson,readJsonFile} from '../../src/core/presets.js';
 import {onLeave} from '../kit/page-lifecycle.js';
 import {families,defaultLook,encode,decode} from './library.js';
+import {findTypes} from './catalogue.js';
 import {cove} from './cove.js';
 import {fromSource} from './baker/index.js';
 import {MAX_BYTES,readAsset,writeAsset} from './baker/file.js';
@@ -64,6 +65,7 @@ function rebuild(loaded){
 }
 function change(key,value){
   const s=recipe(),old=s[key];
+  if(key==='source')panel.setFilter('all');
   s[key]=value;
   const result=owner().change(s,key,old);
   if(result==='frame'){refresh();stage.frame(object);stage.illuminate(object,look)}
@@ -115,7 +117,12 @@ document.addEventListener('click',event=>{
   comparison.cancel();
   const [key,value]=Object.entries(button.dataset)[0];
   panel.report('');
-  if(key==='filter'){panel.setFilter(value);refresh()}
+  if(key==='filter'){
+    panel.setFilter(value);
+    const items=findTypes({source:recipe().source,collection:value==='all'?undefined:value});
+    if(items.length&&!items.some(item=>item.kind===recipe().kind))change('kind',items[0].kind);
+    else refresh();
+  }
   else if(key==='action')action(value);
   else if(key==='family'){
     if(family!==value){family=value;rebuild()}
@@ -128,6 +135,7 @@ document.addEventListener('click',event=>{
 document.addEventListener('input',e=>{
   const key=e.target.dataset.range;
   if(!key)return;
+  comparison.cancel();
   const value=Number(e.target.value);
   document.getElementById(key).textContent=e.target.value;
   if(key==='count')return;

@@ -72,8 +72,15 @@ export function createCove(s){
     function attach(points){
       return points.map(([x,z,scale,yaw])=>{
         ray.ray.origin.set(x,1,z);
-        const hit=ray.intersectObject(slabs.mesh,false)[0];
-        return {x,z,scale,yaw,y:(hit?.point.y??field.heightAt(x,z))-rootInset*scale,tint:.81+.38*random()};
+        let hit=ray.intersectObject(slabs.mesh,false)[0];
+        if(!hit){
+          // A narrow seed can chip away a margin. Retreat onto its nearest slab.
+          const distance=([a,b])=>Math.hypot(a-x,b-z);
+          [x,z]=outcrops.reduce((a,b)=>distance(a)<distance(b)?a:b);
+          ray.ray.origin.set(x,1,z);
+          hit=ray.intersectObject(slabs.mesh,false)[0];
+        }
+        return {x,z,scale,yaw,y:hit.point.y-rootInset*scale,tint:.81+.38*random()};
       });
     }
     const leaves=attach([[.57,.23,1.32,-.4],[.74,.26,.81,1],[.5,.1,.76,2],[-.85,.29,1.12,-.3],

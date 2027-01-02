@@ -82,3 +82,32 @@ covers the Studio frame through render submission. `vertices` counts position en
 instances, not measured GPU invocations. Compare at the same canvas size and repeat runs.
 At 30 FPS the frame interval is 33.3 ms. Check the slow frames (p95) as well as mean FPS.
 A refresh cap can hide differences. Software WebGL timings are not tablet results.
+
+## C04 · Mediterranean Shallows
+
+Use **Diorama → Shallows**, `/bench/scatter/?preset=shallows`, or build the single file
+with `node scripts/build-scatter.mjs --shallows`. Open `dist/Mediterranean-Shallows.html`.
+The original offline options and Rose bank entry still work. The
+[coastal workflow](baker/README.md#mediterranean-shallows--c01c05) describes the library,
+placement units and water-host bindings.
+
+This is a framed seabed. A seeded sand pocket uses the Dune crest heightfield.
+The reef's sow function chooses ribbon roots. A downward ray seats the red and green
+colonies on the actual slab triangles once per build. The foreground strand is laid out
+independently of the mesh files. The shared stage lights the sample. Choose Blades,
+Sea lettuce or Quartz to orbit a detail. Use Current for sway and to advance the wave
+bank. Caustics uses the water channel's projection material on a 56 × 56 grid with a
+192² half-float target, where supported. There is no ocean surface, wake or FFT.
+The cut walls receive no projected light. Camera, light, wetness and caustics stay
+outside the exported specimens.
+
+Start with Field and Hybrid. Fine applies full specimen meshes even to the background.
+Use the Baker to inspect a single Fine asset at lower total cost. Isolate Plants or
+Rocks and press Compare for the original timer and downloadable results. The caustic
+pass is disabled in isolation. For Scene, counters include the projection pass when
+active. Renderer submission fields describe the final colour render. The bytes field
+tracks retained maps and activeBytes tracks maps sampled in the selected mode. Changing
+quality or family releases the tile. The same transform buffers survive mode changes.
+
+Run the additional checks with
+`node --test bench/scatter/*mjs bench/rocks/study/check.mjs tests/vegetation/*.test.js tests/demo-diorama/*.test.js`.

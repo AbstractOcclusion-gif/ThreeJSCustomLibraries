@@ -96,3 +96,63 @@ live. Previously saved recipes retain their chosen mode. For the Galaxy Tab A9 t
 **Terrain → Scene → Compare**, repeat at the same camera and resolution, and check the p95
 against 33.3 ms. Also check the first bake and load separately. The T01 tablet measurements
 predate the two-map baker and cannot establish B02 frame times.
+
+## Mediterranean Shallows · C01–C05
+
+Start at **Diorama → Shallows**, or run `node scripts/build-scatter.mjs --shallows`.
+For a single asset, select **Baker → Plants** or **Baker → Rocks**, then the **Mediterranean Shallows**
+collection. **Beach pebbles** shares the quartz and limestone entries. Choosing a collection
+narrows the list for that source. Switching source clears the filter. Loading a finished
+file clears the filter too. Saving a recipe keeps the current settings independently.
+
+Import `findTypes`, `prototypeKey` and `collections` from `bench/scatter/catalogue.js` in
+authoring tools. Use the exported pack index in a runtime that should not import generators.
+
+```js
+const [schist] = findTypes({type:'rocks/schist',collection:'pebbles',biome:'island'});
+const key = prototypeKey({...schist, seed:41, quality:'field'});
+// rocks/schist/C03/41/natural/field
+const rockPool = findTypes({habitat:'rock pool',collection:'shallows'});
+```
+
+A type keeps the source and local kind. The prototype key adds the generator revision,
+seed, form and mesh level. A new light, placement, wetness, wind, collection or camera
+uses the same file. Bump the relevant revision when changing a generator. Habitat,
+substrate, depth in metres below the surface and exposure are placement guidance.
+Biome IDs are optional associations with existing terrain profiles. They do not
+make the terrain engine place anything.
+
+| Type | Nominal size | Suggested habitat | Motion |
+| --- | ---: | --- | --- |
+| plants/posidonia | 0.46 m | Sand, 1.6–11 m deep | Current |
+| plants/lettuce | 0.18 m | Rock pool, 0.7–4 m deep | Current |
+| plants/redFan | 0.21 m | Reef, 2.5–11 m deep | Current |
+| rocks/schist | 0.16 m | Gravel in swash | Fixed |
+| rocks/limestone | 0.22 m | Tidal sand | Fixed |
+| rocks/slab | 0.78 m | Rock in splash zone | Fixed |
+
+Plant geometry is already in metres, with its attachment near local zero. Use unit scale
+for the authored size. Stone follows the existing normalized hull convention. For exact
+width, divide the intended width by the geometry bounding box X extent before scaling.
+Set the contact height separately. Keep group transforms in a rock-group JSON.
+
+### Water hosts
+
+The file reader still takes a v1 ArrayBuffer. Bind a finished shared material once after
+the ocean's setShore call. Use the same hook for the near and far materials of live
+stones. The ocean drives the moving wet line and available caustics. Studio's manual
+Wetness control is a uniform preview.
+
+```js
+import {bindShore} from '../../rocks/study/shore.js';
+
+bindShore(asset.material, ocean.shoreBinding, {bounds});
+asset.configure(true, 0); // no extra uniform wetness
+// For submerged plants, once per prototype per frame
+asset.setCurrent(seconds, {x:currentX, z:currentZ}, swellPeriodSeconds);
+```
+
+Current uses the reef's horizontal flow units. Omit the last two arguments to preview
+its standard swell. To supply an already combined flow, call setWind with the combined
+horizontal vector and the host's motion time. Use setWind for land plants and shrubs.
+Dispose the asset before releasing the ocean binding. No atlas, URL or model is needed.

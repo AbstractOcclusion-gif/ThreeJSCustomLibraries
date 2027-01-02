@@ -27,7 +27,8 @@ const LIBRARY_ALLOWED = {
 // bench chrome (bench/ui-demo.js) mounts on every page. Built on by design: boundaries->trees, fire->particle flames,
 // pond->waterfall spray, ocean->storm spray, terrain->surface, vegetation->leaved trees.
 const PAGES = {
-  scatter: ['vegetation', 'trees', 'boundaries', 'rocks', 'terrain'],
+  // The cove projects the channel grid from the wave bank. Keep the rest of water out of Scatter.
+  scatter: ['vegetation', 'trees', 'boundaries', 'rocks', 'terrain', 'water/waves.js', 'water/channel-material.js'],
   botany: ['vegetation'],
   hedgerow: ['boundaries', 'trees', 'vegetation'],
   boundaries: ['boundaries', 'trees'], cable: ['cable'], camera: ['camera'], destruction: ['destruction', 'capture'],
@@ -114,7 +115,7 @@ test('module pages import only their own modules, the ones they are built on, co
         const target = resolveRelative(file, specifier);
         if (!posix(path.relative(SRC, target)).startsWith('..')) {
           const module = moduleOf(target);
-          assert.ok(allowed.has(module), `bench/${page}/ reaches src/${module} through ${posix(path.relative(ROOT, file))}`);
+          assert.ok(allowed.has(module) || allowed.has(posix(path.relative(SRC, target))), `bench/${page}/ reaches src/${module} through ${posix(path.relative(ROOT, file))}`);
         } else if (target.endsWith('.js')) queue.push(target);
       }
     }
