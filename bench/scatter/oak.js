@@ -45,7 +45,10 @@ function skeleton(seed,wood){
     const path=[base,offset(base,a+jitter(.65),r*.24,h*.47),
       offset(base,a+jitter(.34),r*.53,h*.61+jitter(.39)),
       offset(base,a+jitter(.24),r*.79,h*.76+jitter(.36)),end];
-    limb(wood,path,[radius,radius*.87,radius*.64,radius*.39,radius*.14],5);
+    // Round the exposed bend while retaining every fork attachment ring.
+    const before=path[1].clone().lerp(base,.31),after=path[1].clone().lerp(path[2],.32);
+    limb(wood,[base,before,after,...path.slice(2)],
+      [radius,radius*.91,radius*.8,radius*.64,radius*.39,radius*.14],5);
     for(const [k,sign] of [[2,-1],[2,1],[3,random()<.5?1:-1],[4,0]]){
       const root=path[k],yaw=a+sign*(1.16+jitter(.9))+jitter(.38);
       const rise=(k===2?.76:.27)+jitter(1.4),span=(k===4?.46:1.12)*(1+jitter(.43));

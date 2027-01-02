@@ -155,7 +155,7 @@ The oak uses the botany tube sweep for its curved trunk, 12 scaffold limbs
 and 52 forks. Each fork carries 17 cards attached with branchCards along
 the actual wood segments. Four procedural shoot cutouts carry lobed leaves,
 twigs and veins on the same texture as the bark. The material uses a 0.42
-alpha cutoff. The 884 cards and wood total 3350 triangles in one draw.
+alpha cutoff. The 884 cards and wood total 3470 triangles in one draw.
 
 `node --test bench/scatter/check.mjs` checks the placement of every joint
 and card against the generated mesh for twelve seeds, the triangle budget,

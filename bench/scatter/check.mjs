@@ -101,9 +101,9 @@ test('oak forks share parent ring centres and leaf cards start on their own fork
       forks.push([new T.Line3(a,b),new T.Line3(b,c)]);
     }
     for(let i=3;i<15;i++){
-      const branch=tube(5,5);
+      const branch=tube(6,5);
       assert.ok(branch[0].distanceTo(leader[i])<1e-5);
-      for(const k of [2,2,3,4])fork(branch[k]);
+      for(const k of [3,3,4,5])fork(branch[k]);
     }
     for(let i=0;i<4;i++)fork(leader.at(-1));
     assert.ok(leaf.getX(index-1)<0&&leaf.getX(index)>0);
@@ -123,7 +123,11 @@ test('one oak atlas and one draw survive Seed and recipe reload and dispose on e
   const object=families.trees.create(data.recipe);
   const {geometry,material}=object.root;
   assert.equal(object.update(view).draws,1);
-  assert.equal(geometry.index.count/3,3350);
+  assert.equal(geometry.index.count/3,3470);
+  const {data:pixels,width,height}=material.map.image;
+  let coverage=0;
+  for(let i=3;i<pixels.length;i+=4)coverage+=pixels[i];
+  assert.ok(coverage/(width*height*255)<material.alphaTest,'no opaque last mip across a grazing card');
   const released=new Set();
   for(const item of [geometry,material,material.map])item.addEventListener('dispose',()=>released.add(item));
   const next=families.trees.create({...recipe,seed:42});

@@ -5,11 +5,16 @@ import {seededRandom} from '../../src/core/hash.js';
 import {createDataTexture} from '../../src/core/data-texture.js';
 import {bell} from '../botany/shape.js';
 
-const CELL=384,SIDE=2*CELL,WIDTH=1024,EDGE=8;
+// The space around each cell also keeps very coarse mips below the
+// alpha threshold when a branch is seen almost edge-on against the sky.
+const CELL=384,SIDE=1024,EDGE=8,BARK_X=880;
+const PITCH_X=BARK_X/2,PITCH_Y=SIDE/2;
 const SHOOT_SEED=410,WOOD_SEED=126;
 export const oakStem=12/CELL;
-export const shootRects=[0,1,2,3].map(i=>[(i%2)*CELL/WIDTH,Math.floor(i/2)*.5,CELL/WIDTH,.5]);
-export const woodRect=[(SIDE+EDGE)/WIDTH,EDGE/SIDE,(WIDTH-SIDE-2*EDGE)/WIDTH,1-2*EDGE/SIDE];
+export const shootRects=[0,1,2,3].map(i=>[
+  ((i%2+.5)*PITCH_X-CELL/2)/SIDE,((Math.floor(i/2)+.5)*PITCH_Y-CELL/2)/SIDE,CELL/SIDE,CELL/SIDE
+]);
+export const woodRect=[(BARK_X+EDGE)/SIDE,EDGE/SIDE,(SIDE-BARK_X-2*EDGE)/SIDE,1-2*EDGE/SIDE];
 
 function shoot(plot,random){
   const {sin,cos,abs,PI}=Math;
@@ -56,19 +61,19 @@ function shoot(plot,random){
 }
 
 export function oakAtlas(){
-  const data=new Uint8ClampedArray(WIDTH*SIDE*4);
+  const data=new Uint8ClampedArray(SIDE*SIDE*4);
   function put(x,y,r,g,b,a=255){
-    const i=4*(y*WIDTH+x);
+    const i=4*(y*SIDE+x);
     data[i]=r;data[i+1]=g;data[i+2]=b;data[i+3]=a;
   }
-  for(let y=0;y<SIDE;y++)for(let x=0;x<SIDE;x++)put(x,y,91,135,49,0);
+  for(let y=0;y<SIDE;y++)for(let x=0;x<BARK_X;x++)put(x,y,91,135,49,0);
   for(const [i,[u,v]] of shootRects.entries()){
     shoot((x,y,r,g,b)=>{
-      if(x>=EDGE&&y>=EDGE&&x<CELL-EDGE&&y<CELL-EDGE)put(u*WIDTH+x,v*SIDE+y,r,g,b);
+      if(x>=EDGE&&y>=EDGE&&x<CELL-EDGE&&y<CELL-EDGE)put(u*SIDE+x,v*SIDE+y,r,g,b);
     },seededRandom(SHOOT_SEED+i));
   }
   const grain=seededRandom(WOOD_SEED),{sin,cos,abs}=Math;
-  for(let y=0;y<SIDE;y++)for(let x=SIDE;x<WIDTH;x++){
+  for(let y=0;y<SIDE;y++)for(let x=BARK_X;x<SIDE;x++){
     const u=x+2.6*sin(.026*y+.09*x)+1.4*cos(.052*y+.16*x)+.7*sin(.29*x+.09*y);
     const ridge=abs(sin(.195*u+cos(.12*u+.016*y)));
     const crack=abs(sin(.63*u+sin(.029*y+.21*x)));
@@ -76,5 +81,5 @@ export function oakAtlas(){
     const s=(.46+.58*ridge**.45-.34*(1-crack)**5)*(.76+.36*grain())+.22*lichen;
     put(x,y,128*s,111*s+13*lichen,90*s);
   }
-  return createDataTexture(new Uint8Array(data.buffer),WIDTH,SIDE,{filter:'mipmap',colorSpace:T.SRGBColorSpace,flipY:false});
+  return createDataTexture(new Uint8Array(data.buffer),SIDE,SIDE,{filter:'mipmap',colorSpace:T.SRGBColorSpace,flipY:false});
 }
