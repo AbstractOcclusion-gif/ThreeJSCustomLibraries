@@ -18,22 +18,35 @@ const oak=resolveProfile({base:'oak',cards:{
     shade:[.75,1.1],innerShade:.69,normalLift:.3}
 }});
 const offset=(p,a,r,h)=>p.clone().add(new T.Vector3(r*Math.cos(a),h,r*Math.sin(a)));
-function limb(g,path,radii,sides){
+function limb(g,path,radii,sides,caps){
   const n=path.length-1;
   g.tube(t=>{
     const i=Math.min(n-1,Math.floor(t*n));
     return path[i].clone().lerp(path[i+1],t*n-i).toArray();
   },t=>radii[Math.round(t*n)],()=>[1,1,1],n,sides);
+  // A continuation can lie entirely inside the parent's open end. Close
+  // its last ring with a fan using the existing vertices, minus the UV seam.
+  if(caps){
+    const first=g.model(0).joined-(sides+1);
+    for(let i=1;i<sides-1;i++)caps.push(first,first+i+1,first+i);
+  }
 }
 
-function skeleton(seed,wood){
+// A uniform smoothing pass rounds the entire exposed span. Keep both
+// endpoints and all fork rings, including the pair at the outer elbow.
+function fair(path){
+  return path.map((p,i)=>i===0||i===path.length-1?p:
+    p.clone().multiplyScalar(.5).addScaledVector(path[i-1],.25).addScaledVector(path[i+1],.25));
+}
+
+function skeleton(seed,wood,caps){
   const random=seededRandom(seed),jitter=scale=>(random()-.5)*scale;
   const phase=random()*TAU,arms=[];
   const leader=[-.22,.18,.84,1.44,1.76,2.06,2.39,2.66,2.92,3.23,3.64,4.08,4.48,4.94,5.46,6.21]
     .map((y,i)=>offset(new T.Vector3(.05*y,y,-.015*y),phase+i*.76,
       i<2?0:.044+.007*i*(.5+random()),0));
   const girth=[.53,.39,.325,.31,.294,.265,.24,.215,.201,.18,.158,.135,.11,.086,.061,.024];
-  limb(wood,leader,girth,9);
+  limb(wood,leader,girth,9,caps);
   // Long low scaffold branches, ascending forks, then a short rounded cap.
   const tiers=[[3,2.68,2.76],[4,2.89,3.13],[5,2.88,3.47],[6,2.96,3.8],
     [7,3.07,4.02],[8,3.05,4.38],[9,2.9,4.67],[10,2.86,5.1],
@@ -47,13 +60,15 @@ function skeleton(seed,wood){
       offset(base,a+jitter(.24),r*.79,h*.76+jitter(.36)),end];
     // Round the exposed bend while retaining every fork attachment ring.
     const before=path[1].clone().lerp(base,.31),after=path[1].clone().lerp(path[2],.32);
-    limb(wood,[base,before,after,...path.slice(2)],
-      [radius,radius*.91,radius*.8,radius*.64,radius*.39,radius*.14],5);
+    const curve=fair([base,before,after,...path.slice(2)]);
+    limb(wood,curve,
+      [radius,radius*.91,radius*.8,radius*.64,radius*.39,radius*.14],5,caps);
     for(const [k,sign] of [[2,-1],[2,1],[3,random()<.5?1:-1],[4,0]]){
-      const root=path[k],yaw=a+sign*(1.16+jitter(.9))+jitter(.38);
+      const root=curve[k+1],yaw=a+sign*(1.16+jitter(.9))+jitter(.38);
       const rise=(k===2?.76:.27)+jitter(1.4),span=(k===4?.46:1.12)*(1+jitter(.43));
-      const fork=[root,offset(root,yaw+jitter(.52),span*.55,rise*.46+jitter(.39)),
-        offset(root,yaw,span,rise)];
+      // Retain the original tips. Round the twig on the way out of the fork.
+      const fork=fair([root,offset(path[k],yaw+jitter(.52),span*.55,rise*.46+jitter(.39)),
+        offset(path[k],yaw,span,rise)]);
       const size=radius*(k===2?.36:k===3?.24:.09);
       limb(wood,fork,[size,size*.58,.003],4);
       arms.push(fork);
@@ -68,8 +83,9 @@ function skeleton(seed,wood){
   return arms;
 }
 
-function bark(wood){
+function bark(wood,caps){
   const g=prepare(wood.model(0)),{surface}=g.attributes;
+  g.setIndex([...g.index.array,...caps]);
   const uv=new T.BufferAttribute(new Float32Array(surface.count*2),2);
   const [u,v,w,h]=woodRect;
   for(let i=0;i<surface.count;i++)uv.setXY(i,u+(1+surface.getX(i))*.5*w,v+h*surface.getY(i));
@@ -100,8 +116,8 @@ function foliage(arms,seed){
 }
 
 export function oakGeometry(seed){
-  const wood=build(),arms=skeleton(seed,wood);
-  const parts=[bark(wood),foliage(arms,seed)],g=mergeGeometries(parts);
+  const wood=build(),caps=[],arms=skeleton(seed,wood,caps);
+  const parts=[bark(wood,caps),foliage(arms,seed)],g=mergeGeometries(parts);
   for(const part of parts)part.dispose();
   g.computeBoundingBox();
   return g;

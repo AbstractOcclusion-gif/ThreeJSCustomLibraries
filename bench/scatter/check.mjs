@@ -117,13 +117,53 @@ test('oak forks share parent ring centres and leaf cards start on their own fork
   }
 });
 
+// Coincident centrelines alone do not catch a twig nested inside an
+// open tube. Check actual triangle contact in the exported topology.
+test('oak branch surfaces meet the parent wood at all 64 joints',async()=>{
+  const {oakGeometry}=await import('./oak.js');
+  const ray=new T.Ray(),hit=new T.Vector3();
+  function crosses(face,other){
+    return face.some((a,i)=>{
+      const b=face[(i+1)%3];
+      ray.origin.copy(a);
+      ray.direction.subVectors(b,a);
+      return ray.intersectTriangle(...other,false,hit)&&hit.distanceToSquared(a)<=a.distanceToSquared(b);
+    });
+  }
+  for(const seed of [1,2,3,7,17,40,41,42,99,124,800,8192]){
+    const g=oakGeometry(seed),{position,leaf}=g.attributes;
+    const faces=[];
+    for(let i=0;i<g.index.count&&leaf.getX(g.index.getX(i))<0;i+=3){
+      faces.push(Array.from({length:3},(_,k)=>g.index.getX(i+k)));
+    }
+    let start=0;
+    function wood(rings,sides,parent){
+      const end=start+rings*(sides+1);
+      const part=faces.filter(([a])=>a>=start&&a<end)
+        .map(row=>row.map(i=>new T.Vector3().fromBufferAttribute(position,i)));
+      if(parent)assert.ok(part.some(a=>parent.some(b=>crosses(a,b)||crosses(b,a))),
+        'open joint at vertex '+start+' of seed '+seed);
+      start=end;
+      return part;
+    }
+    const trunk=wood(16,9);
+    for(let i=0;i<12;i++){
+      const branch=wood(6,5,trunk);
+      for(let j=0;j<4;j++)wood(3,4,branch);
+    }
+    for(let j=0;j<4;j++)wood(3,4,trunk);
+    assert.ok(leaf.getX(start)>0);
+    g.dispose();
+  }
+});
+
 test('one oak atlas and one draw survive Seed and recipe reload and dispose on exit',()=>{
   const recipe={...families.trees.defaults,kind:'oak'};
   const data=decode(JSON.parse(JSON.stringify(encode('trees',recipe,defaultLook))));
   const object=families.trees.create(data.recipe);
   const {geometry,material}=object.root;
   assert.equal(object.update(view).draws,1);
-  assert.equal(geometry.index.count/3,3470);
+  assert.equal(geometry.index.count/3,3513);
   const {data:pixels,width,height}=material.map.image;
   let coverage=0;
   for(let i=3;i<pixels.length;i+=4)coverage+=pixels[i];

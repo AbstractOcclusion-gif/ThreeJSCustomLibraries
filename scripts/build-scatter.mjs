@@ -23,7 +23,7 @@ export async function buildScatter(file='dist/Scatter-S01.html',family='diorama'
   await writeFile(file,html+'\n<!--\n'+notices.join('\n').replaceAll('--','—')+'\n-->\n');
 }
 if(import.meta.url===pathToFileURL(process.argv[1]).href){
-  if(process.argv.includes('--oak'))await buildScatter('dist/Scatter-Oak-D05.html','trees','oak');
+  if(process.argv.includes('--oak'))await buildScatter('dist/Scatter-Oak-D05.1.html','trees','oak');
   else if(process.argv.includes('--spruce'))await buildScatter('dist/Scatter-Green-Spruce-D04.html','trees','greenSpruce');
   else if(process.argv.includes('--cedar'))await buildScatter('dist/Scatter-Blue-Cedar-D03.html','trees');
   else if(process.argv.includes('--shallows'))await buildScatter('dist/Mediterranean-Shallows.html','diorama','shallows');
